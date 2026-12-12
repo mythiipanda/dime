@@ -541,14 +541,17 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const document = dom.window.document;
   assert.equal(document.querySelectorAll("table").length, 0, "four factors is a purpose-built comparison visual rather than a spreadsheet");
   assert.deepEqual([...document.querySelectorAll('[role="list"]')].map(node => node.getAttribute("aria-label")), ["Four factors comparison for BOS and DET"]);
-  const legend = [...document.querySelectorAll("div")].find(node => node.children.length === 3 && node.textContent?.includes("edge pp") && node.textContent?.includes("BOS"))!;
-  assert.equal((legend.textContent?.match(/BOS/g) ?? []).length, 1, "the first team is identified once in the persistent legend");
-  assert.equal((legend.textContent?.match(/DET/g) ?? []).length, 1, "the second team is identified once in the persistent legend");
-  assert.match(legend.textContent ?? "", /edge pp · right favors attack/);
+  const headerRow = [...document.querySelectorAll("div")].find(node => node.className.includes("lg:grid-cols") && node.textContent?.includes("BOS attack"))!;
+  assert.ok(headerRow, "each lane column is headed by its team");
+  assert.match(headerRow.textContent ?? "", /BOS attack/);
+  assert.match(headerRow.textContent ?? "", /DET attack/);
+  assert.ok(headerRow.querySelectorAll('span[style*="--lane-color"]').length >= 2, "the column headers carry the team dots beside the names");
+  assert.doesNotMatch(document.querySelector("section")!.textContent ?? "", /edge pp · right favors attack/, "no insider shorthand legend remains");
   const rows = [...document.querySelectorAll('[role="listitem"]')];
   assert.equal(rows.length, 4, "each factor renders exactly once");
   const visualCells = (row: Element) => [...row.querySelectorAll('span[aria-hidden="true"]')].map(node => node.textContent).filter(Boolean);
-  assert.deepEqual(visualCells(rows[0]), ["+1.3", "56.5% vs 55.2%", "+1.7", "54.8% vs 53.1%"], "each lane leads with the edge and keeps the raw attack/defense pair quiet");
+  assert.deepEqual(visualCells(rows[0]), ["+1.3", "56.5% off vs 55.2% def", "+1.7", "54.8% off vs 53.1% def"], "each lane leads with the edge and annotates which rate is the attack and which the defense");
+  assert.match(rows[0].textContent ?? "", /BOS attack/, "the lane carries its team identity at widths where the column header collapses");
   assert.match(rows[0].textContent ?? "", /BOS attack 56\.5%, DET defense 55\.2%, edge \+1\.3 percentage points\./, "screen readers receive the first pairing explicitly");
   assert.match(rows[0].textContent ?? "", /DET attack 54\.8%, BOS defense 53\.1%, edge \+1\.7 percentage points\./, "screen readers receive the reverse pairing explicitly");
   assert.match(rows[1].textContent ?? "", /edge −1\.2 percentage points/, "turnover edges invert because lower is better for the attack");
@@ -562,7 +565,7 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(parseFloat(negativeBar.style.left) < 50, true, "a negative edge extends left of the center spine");
   assert.equal(document.querySelectorAll('[role="listitem"] span[class*="w-[2px]"]').length, 8, "each lane carries a visible center spine");
   assert.equal(document.querySelectorAll('[role="listitem"] [class*="border-l"]').length, 0, "the comparison drops spreadsheet vertical rules");
-  assert.equal([...document.querySelectorAll('[role="listitem"] p')].every(node => node.className.includes("text-meta") && node.className.includes("text-ink-3")), true, "raw rates stay visually subordinate to the edge lanes");
+  assert.equal([...document.querySelectorAll('[role="listitem"] p')].filter(node => node.className.includes("mt-1")).every(node => node.className.includes("text-meta") && node.className.includes("text-ink-3")), true, "raw rates stay visually subordinate to the edge lanes");
   assert.doesNotMatch(document.querySelector("section")!.textContent ?? "", /−7\.5|\+7\.5|Upper bar|lower bar|right of center favors/, "no detached scale or instruction-manual legend remains");
   dom.window.close();
 });
@@ -626,7 +629,7 @@ test("Matchup game evidence hides team rows that conflict with the verified fina
 });
 
 test("Final matchup leads with verified game evidence and a structurally framed postgame dossier", async () => {
-  const team = (abbr: string) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
+  const team = (abbr: string) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: abbr === "BOS" ? 7 : 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
   const sqlRows = (rows: Record<string, unknown>[]) => Response.json({ ok: true, rows: { columns: [], rows, ms: 1, capped: false } });
   let sqlRequests = 0;
   await mount(<MatchupsView onAsk={() => {}} />, async (input, init) => {
@@ -660,15 +663,16 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     const text = host.textContent!;
     assert.doesNotMatch(text, /Did the season evidence hold\?/);
     assert.doesNotMatch(text, /BOS won by 14\./, "the scoreboard is not restated as generated prose");
-    assert.match(text, /Season net edgeEvenper 100 possessionsFinal marginBOS by 14ExpectationNew edge/, "the result reads as three scannable expectation facts");
+    assert.match(text, /Season net edgeBOS \+3\.0per 100 possessionsFinal marginBOS by 14Margin vs season edge\+11\.0BOS beat its season edge/, "the result reads as quantified expectation facts");
+    assert.doesNotMatch(text, /Same direction|Opposite direction/, "no vacuous direction verdict occupies the summary band");
     const verdictBand = [...host.querySelectorAll("dl")].find(node => node.textContent?.includes("Season net edge"));
     assert.ok(verdictBand);
     assert.match(verdictBand.textContent ?? "", /Largest lead/, "the decisive game facts share the verdict band rather than a separate rail");
     const comparisonRow = (label: string) => [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes(label));
     const comparisonCells = (label: string) => [...(comparisonRow(label)?.children ?? [])].map(node => node.textContent);
     assert.equal(comparisonRow("Game result"), undefined, "the game result appears once in the strip rather than repeating as a table row");
-    assert.deepEqual(comparisonCells("True shooting"), ["True shooting", "Even", "BOS +9.8", "New edge"]);
-    assert.deepEqual(comparisonCells("Three-point shooting"), ["Three-point shooting", "Even", "BOS +13.9", "New edge"]);
+    assert.deepEqual(comparisonCells("True shooting"), ["True shooting", "Even", "BOS +9.8"]);
+    assert.deepEqual(comparisonCells("Three-point shooting"), ["Three-point shooting", "Even", "BOS +13.9"]);
     assert.match(text, /Final-game detail/);
     assert.match(text, /Largest quarter edgeBOS by 9Q3 · BOS 32–23 DET/);
     assert.match(text, /Largest runBOS 11–0Q3 6:12–2:48/);
@@ -681,13 +685,14 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     assert.doesNotMatch(text, /Game evidence|Pregame context|Season matchup context/);
     assert.doesNotMatch(text, /Game breakdown|Final-game evidence is primary/);
     assert.doesNotMatch(text, /BOS vs DET|Final 117–103 on Dec 5, 2026|2026-27 season-long context/);
-    assert.match(text, /Four factorsSeason rates, each attack measured against the opposing defense/);
+    assert.match(text, /Four factorsSeason rates\. Each bar measures how far the attack beats the opposing defense, in percentage points\./);
     assert.equal((text.match(/117–103/g) ?? []).length, 1, "the verified score appears once in the continuous dossier");
     assert.match(text, /Source coverage is unavailable for this matchup/);
     assert.doesNotMatch(text, /Warehouse tables/);
     const askButtons = [...host.querySelectorAll("button")].filter(node => node.textContent?.includes("Ask about"));
     assert.equal(askButtons.length, 1, "one canonical ask action serves the final matchup");
     assert.equal(askButtons[0]?.textContent, "Ask about this game");
+    assert.notEqual(askButtons[0]?.getAttribute("data-variant"), "primary", "chrome never outranks the final score and edge numbers with the strongest fill on the surface");
     assert.equal([...host.querySelectorAll("details")].some(node => node.textContent?.includes("Season ratings")), false, "the redundant season-ratings disclosure is removed from postgame evidence");
     assert.doesNotMatch(text, /Offensive rating|Defensive rating|Pace/, "the postgame verdict does not duplicate the season table already represented in the dossier");
     assert.equal(sqlRequests, 1);
@@ -711,7 +716,8 @@ test("Final matchup without detailed evidence demotes the gap to inline provenan
     assert.match(absenceNote.className, /text-meta/, "the absence reads as inline provenance rather than a bold evidence stop");
     assert.doesNotMatch(absenceNote.className, /font-bold/);
     assert.doesNotMatch(host.textContent!, /BOS won by 14\./);
-    assert.match(host.textContent!, /Season net edgeEvenper 100 possessionsFinal marginBOS by 14ExpectationNew edge/);
+    assert.match(host.textContent!, /Season net edgeEvenper 100 possessionsFinal marginBOS by 14/);
+    assert.doesNotMatch(host.textContent!, /ExpectationNew edge|Margin vs season edge/, "a matchup with no season edge spends no summary slot on a vacuous verdict");
     const outcomeRow = [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes("Game result"));
     assert.equal(outcomeRow, undefined, "a lone game-result row collapses into the verdict band rather than a one-row table");
     assert.doesNotMatch(host.textContent!, /Season ratings before tip-off|What was expected\?/);
