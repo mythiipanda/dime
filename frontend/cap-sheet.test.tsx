@@ -719,7 +719,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const text = instrument.textContent ?? "";
     const groupText = group.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
-    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 2, "the payroll figure renders at the headline and again as the scale marker's direct label");
+    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 1, "the payroll figure renders once, at the headline, with the needle position carrying it on the scale");
     assert.doesNotMatch(groupText, /Under the luxury tax by/, "no headline restates a delta the instrument already carries");
     assert.ok(instrument.querySelector("dl") === null && instrument.querySelector("dt") === null, "the segmented stat-card strip is gone");
     const scale = instrument.querySelector("span.bg-inset");
