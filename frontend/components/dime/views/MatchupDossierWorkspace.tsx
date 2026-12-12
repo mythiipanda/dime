@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
@@ -240,19 +240,14 @@ function useDossierActions(workspace: ReturnType<typeof useDossierState>, data: 
   return { persist, share, exportPrint, exportMarkdown };
 }
 
-function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId, validPair, hasData, saveState, shareState, updatePayload, resetToGame, onAsk, askText, askContext, persist, share, exportPrint, exportMarkdown }: {
-  payload: MatchupDossierPayload;
+function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState, shareState, onAsk, askText, askContext, persist, share, exportPrint, exportMarkdown }: {
   mode: WorkspaceMode;
-  selectedGame?: SelectedGameContext;
-  loading: boolean;
+  hasData: boolean;
+  validPair: boolean;
   dirty: boolean;
   objectId: string | null;
-  validPair: boolean;
-  hasData: boolean;
   saveState: "idle" | "saving" | "saved" | "error";
   shareState: "idle" | "working" | "ready" | "error";
-  updatePayload: (patch: Partial<MatchupDossierPayload>) => void;
-  resetToGame: () => void;
   onAsk?: (text: string, context?: ViewContext) => void;
   askText: string;
   askContext: ViewContext | undefined;
@@ -261,7 +256,32 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
   exportPrint: () => void;
   exportMarkdown: () => void;
 }) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="quiet" className="text-ink-2" />
+      <OverflowMenu label="Matchup actions" trigger={<span className="inline-flex items-center gap-1">Save &amp; share<ChevronDown width={12} height={12} strokeWidth={2.2} aria-hidden className="text-ink-3" /></span>}>
+        <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
+        <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
+        <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>Print / PDF</OverflowMenuItem>
+        <OverflowMenuItem onSelect={exportMarkdown} disabled={!hasData}>Markdown</OverflowMenuItem>
+      </OverflowMenu>
+    </div>
+  );
+}
+
+function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId, updatePayload, resetToGame, actions }: {
+  payload: MatchupDossierPayload;
+  mode: WorkspaceMode;
+  selectedGame?: SelectedGameContext;
+  loading: boolean;
+  dirty: boolean;
+  objectId: string | null;
+  updatePayload: (patch: Partial<MatchupDossierPayload>) => void;
+  resetToGame: () => void;
+  actions?: ReactNode;
+}) {
   const followsSelectedGame = mode !== "compare" && !!selectedGame;
+  const statusSeparator = followsSelectedGame ? "" : " · ";
   return (
     <div className="border-b border-material-line pb-3">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
@@ -275,11 +295,11 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
                   <span> vs </span>
                   <span className="font-bold text-ink">{payload.team_b}</span>
                   <span> · </span>
+                  <span>{payload.season}</span>
                 </>
               ) : null}
-              <span>{payload.season}</span>
-              {!dirty && objectId ? <span> · saved</span> : null}
-              {dirty ? <span className="text-orange"> · unsaved changes</span> : null}
+              {!dirty && objectId ? <span>{statusSeparator}saved</span> : null}
+              {dirty ? <span className="text-orange">{statusSeparator}unsaved changes</span> : null}
             </p>
             <QuietDetails subtle label={<span className="text-ui font-semibold text-ink-2 transition-colors group-hover:text-ink">{mode === "compare" ? "Adjust comparison" : "Compare other teams"}</span>} className="mt-0 min-w-0 open:w-full [&_summary]:min-h-11 sm:[&_summary]:min-h-8">
               <div className="rounded-control bg-material-inset px-3 py-2.5">
@@ -296,15 +316,7 @@ function WorkspaceHeader({ payload, mode, selectedGame, loading, dirty, objectId
             </QuietDetails>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
-          <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="quiet" className="text-ink-2" />
-          <OverflowMenu label="Matchup actions" trigger={<span className="inline-flex items-center gap-1">Save &amp; share<ChevronDown width={12} height={12} strokeWidth={2.2} aria-hidden className="text-ink-3" /></span>}>
-            <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
-            <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
-            <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>Print / PDF</OverflowMenuItem>
-            <OverflowMenuItem onSelect={exportMarkdown} disabled={!hasData}>Markdown</OverflowMenuItem>
-          </OverflowMenu>
-        </div>
+        {actions}
       </div>
     </div>
   );
@@ -377,12 +389,14 @@ function dossierAskText(mode: WorkspaceMode, payload: MatchupDossierPayload, sel
   return `Prepare a game-prep matchup brief for ${pair} in ${payload.season}. Focus on four factors, lineup and rotation mismatches, shot-zone mismatches, key-player scouting and honest data gaps.`;
 }
 
-export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSeason, initialMode = "prep", selectedGame, onAsk }: {
+export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSeason, initialMode = "prep", selectedGame, masthead, evidence, onAsk }: {
   initialTeamA: string;
   initialTeamB: string;
   initialSeason: string;
   initialMode?: DossierMode;
   selectedGame?: SelectedGameContext;
+  masthead?: ReactNode;
+  evidence?: ReactNode;
   onAsk?: (text: string, context?: ViewContext) => void;
 }) {
   const workspace = useDossierState(initialTeamA, initialTeamB, initialSeason);
@@ -418,43 +432,82 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
     };
   }, [data, workspace.objectId, payload, mode, activeGameContext]);
 
+  const actionsRow = (
+    <WorkspaceActions
+      mode={mode}
+      hasData={!!data}
+      validPair={validPair}
+      dirty={workspace.dirty}
+      objectId={workspace.objectId}
+      saveState={workspace.saveState}
+      shareState={workspace.shareState}
+      onAsk={onAsk}
+      askText={dossierAskText(mode, payload, activeGameContext)}
+      askContext={provenanceContext}
+      persist={actions.persist}
+      share={actions.share}
+      exportPrint={actions.exportPrint}
+      exportMarkdown={actions.exportMarkdown}
+    />
+  );
+  const header = (
+    <WorkspaceHeader
+      payload={payload}
+      mode={mode}
+      selectedGame={activeGameContext}
+      loading={loading}
+      dirty={workspace.dirty}
+      objectId={workspace.objectId}
+      updatePayload={workspace.updatePayload}
+      resetToGame={resetToGame}
+      actions={masthead ? undefined : actionsRow}
+    />
+  );
+  const notices = (
+    <WorkspaceNotices
+      validPair={validPair}
+      saveState={workspace.saveState}
+      shareState={workspace.shareState}
+      shareUrl={workspace.shareUrl}
+      copied={workspace.copied}
+      onCopied={() => workspace.setCopied(true)}
+      savedObjects={workspace.savedObjects}
+      objectId={workspace.objectId}
+      openSaved={workspace.openSaved}
+    />
+  );
+  const content = (
+    <div className="mt-4">
+      <DossierContent payload={payload} data={data} loading={loading} error={error} validPair={validPair} />
+    </div>
+  );
+
+  if (masthead) {
+    return (
+      <section aria-labelledby="matchup-dossier-heading">
+        <article className="mt-3 min-w-0 rounded-3xl bg-material-panel shadow-material-panel">
+          <div className="border-b border-material-line px-4 py-3 sm:px-5">
+            {masthead}
+            <div className="mt-1.5 flex items-center justify-end">{actionsRow}</div>
+          </div>
+          <div className="px-4 py-3 sm:px-5">
+            {evidence}
+          </div>
+          <div className="border-t border-material-line px-4 py-4 sm:px-5">
+            {header}
+            {notices}
+            {content}
+          </div>
+        </article>
+      </section>
+    );
+  }
+
   return (
     <section aria-labelledby="matchup-dossier-heading">
-      <WorkspaceHeader
-        payload={payload}
-        mode={mode}
-        selectedGame={activeGameContext}
-        loading={loading}
-        dirty={workspace.dirty}
-        objectId={workspace.objectId}
-        validPair={validPair}
-        hasData={!!data}
-        saveState={workspace.saveState}
-        shareState={workspace.shareState}
-        updatePayload={workspace.updatePayload}
-        resetToGame={resetToGame}
-        onAsk={onAsk}
-        askText={dossierAskText(mode, payload, activeGameContext)}
-        askContext={provenanceContext}
-        persist={actions.persist}
-        share={actions.share}
-        exportPrint={actions.exportPrint}
-        exportMarkdown={actions.exportMarkdown}
-      />
-      <WorkspaceNotices
-        validPair={validPair}
-        saveState={workspace.saveState}
-        shareState={workspace.shareState}
-        shareUrl={workspace.shareUrl}
-        copied={workspace.copied}
-        onCopied={() => workspace.setCopied(true)}
-        savedObjects={workspace.savedObjects}
-        objectId={workspace.objectId}
-        openSaved={workspace.openSaved}
-      />
-      <div className="mt-4">
-        <DossierContent payload={payload} data={data} loading={loading} error={error} validPair={validPair} />
-      </div>
+      {header}
+      {notices}
+      {content}
     </section>
   );
 }
