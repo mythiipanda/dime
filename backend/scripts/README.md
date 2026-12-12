@@ -34,3 +34,30 @@ per-file error counts against `ts_strictness_baseline.json`. Counts may only shr
 a grown count or a file missing from the baseline fails the analyst CI lane. When
 fixes land, regenerate the ledger with `python backend/scripts/ts_strictness_gate.py --write-baseline`
 and commit the shrunken baseline in the same PR.
+
+## silver_player_impact (Floorprint)
+
+`seed_player_impact.py` materializes the Floorprint player-impact table: points
+per 100 possessions versus league average, blending the box-score SPM component
+with possession-level lineup evidence. The seeder recomputes shrinkage, the SPM
+fit, the prior blend and the final blend inline, but reads four versioned input
+artifacts from `backend/data/floorprint/` (override with
+`DIME_FLOORPRINT_ARTIFACTS`):
+
+- `impact_box_inputs_raw.parquet` — player-season box/hustle/PBP feature inputs
+- `impact_rapm_window.parquet` — trailing-three-season ridge RAPM training targets
+- `impact_rapm_single_season.parquet` — single-season in-house RAPM lineup component
+- `_positions_modal.parquet` — modal positions per player-season
+
+These artifacts are immutable historical derivations (possession-level RAPM fits
+and play-by-play feature parses over completed seasons) produced by the fully
+scripted lane pipeline — possession extraction and ridge fits, box/hustle/PBP
+feature derivations, mean-regression and the SPM fit — whose validation results
+are recorded in the metric spec and lane reports. They are staged on refresh
+hosts beside the warehouse rather than committed, the same distribution channel
+as other large data inputs; they regenerate only when a season completes. For the
+in-progress season the seeder uses `silver_on_off_derived` as the lineup proxy
+(`lineup_component_source='onoff_proxy'`); as soon as `silver_hist_possessions`
+gains current-season rows it fits single-season RAPM inline and the source flips
+to `possession_rapm` automatically. Walk-forward validation numbers and the
+calibration and proxy caveats are in the pull request that introduced the table.

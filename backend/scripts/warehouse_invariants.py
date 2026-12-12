@@ -110,6 +110,7 @@ UNIQUENESS_KEYS = {
     "silver_injury_entries": "(PERSON_ID, REPORT_DATE, INJURY)",
     "silver_on_off": "(_entity, _season, Stat, \"On\", \"Off\", \"On-Off\")",
     "silver_player_season": "(PLAYER_ID, _season)",
+    "silver_player_impact": "(player_id, _season)",
     "silver_hist_player_seasons": "(player_id, _season)",
 }
 
@@ -209,6 +210,7 @@ SEASON_SPAN_EXPECTATIONS = {
     "silver_lineups": ("2015-16", "2026-27"),
     "silver_on_off": ("2024-25", "2026-27"),
     "silver_on_off_derived": ("2024-25", "2026-27"),
+    "silver_player_impact": ("2015-16", "2026-27"),
     "silver_player_gamelogs": ("2024-25", "2026-27"),
     "silver_playoff_gamelogs": ("2010-11", "2025-26"),
     "silver_preseason_projections": ("2022-23", "2026-27"),
