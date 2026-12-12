@@ -48,8 +48,8 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
     : null;
   const totalGames = arc.reduce((sum, row) => sum + (row.gp ?? 0), 0);
   const cells: { label: string; value: string; detail?: string }[] = [];
-  if (careerFg != null) cells.push({ label: "Career shooting", value: `${(careerFg * 100).toFixed(1)}%` });
-  if (raptorMean != null) cells.push({ label: "Career RAPTOR", value: signed(raptorMean), detail: "per 100" });
+  if (careerFg != null) cells.push({ label: "Career FG%", value: `${(careerFg * 100).toFixed(1)}%` });
+  if (raptorMean != null) cells.push({ label: "Career RAPTOR", value: signed(raptorMean), detail: "per 100 possessions vs league average" });
   if (totalGames > 0) cells.push({ label: "Games played", value: totalGames.toLocaleString("en-US") });
   if (!cells.length) return null;
   return (
@@ -57,10 +57,10 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
       {cells.map((cell) => (
         <div key={cell.label} className="min-w-0">
           <dt className="text-ui font-medium text-ink-2">{cell.label}</dt>
-          <dd className="mt-1.5 flex items-baseline gap-1.5 font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink">
-            <span>{cell.value}</span>
-            {cell.detail && <span className="font-sans text-meta font-medium tracking-normal text-ink-3">{cell.detail}</span>}
+          <dd className="mt-1.5 font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink">
+            {cell.value}
           </dd>
+          {cell.detail && <p className="mt-1 max-w-44 text-meta leading-snug text-ink-3">{cell.detail}</p>}
         </div>
       ))}
     </dl>
@@ -250,8 +250,6 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   const ptsAnnotations = ptsPeakIdx >= 0
     ? [{ index: ptsPeakIdx, text: `Career-high ${fmt(ptsRows[ptsPeakIdx]?.pts)}` }]
     : [];
-  const raptorCoverageEnd = raptorRows[raptorRows.length - 1]?.season ?? "";
-  const raptorCoverageStart = raptorRows[0]?.season ?? "";
   const raptorAnnotations = raptorPeakIdx >= 0
     ? [{ index: raptorPeakIdx, text: `Peak ${fmt(raptorRows[raptorPeakIdx]?.raptor)}` }]
     : [];
@@ -331,8 +329,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
                       RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0).
                     </PopoverContent>
                   </Popover>
-                </span>{" "}
-                <span className="whitespace-nowrap font-normal tabular-nums text-ink-3">coverage {raptorCoverageStart === raptorCoverageEnd ? raptorCoverageEnd : `${raptorCoverageStart} – ${raptorCoverageEnd}`}</span>
+                </span>
               </h3>
             </div>
             <ArtifactChart
@@ -349,7 +346,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               includeDataTable={false}
               activeIndex={raptorActiveIndex}
               onPointClick={selectRaptorPoint}
-              marks={[{ value: 0, label: "League average 0" }]}
+              marks={[{ value: 0, label: "League average" }]}
               annotations={raptorAnnotations}
             />
           </div>
