@@ -5,7 +5,6 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { Select } from "@/components/ds/Select";
-import { TeamDot } from "../TeamDot";
 import { fmtDriver, ShapeChart } from "./history-shape-chart";
 import { Headshot, SEASONS } from "./history-shared";
 import type { AskFn, CompRow, CompsResponse } from "./history-shared";
@@ -43,7 +42,7 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
       <button
         type="button"
         data-testid="pin-season"
-        className="ml-auto text-meta text-accent underline-offset-2 hover:underline"
+        className="ml-auto text-meta text-ink-3 underline-offset-2 transition-colors hover:text-ink hover:underline"
         onClick={() => onPinChange({ player, season })}
       >
         Pin
@@ -51,13 +50,13 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
     );
   }
   return (
-    <span className="ml-auto flex items-center gap-1.5 rounded-md border border-line px-2 py-0.5 text-meta text-ink-2">
-      Pinned: {pin.player} {pin.season}
+    <span className="ml-auto flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-meta text-ink-2">
+      <span className="min-w-0 truncate">Pinned: {pin.player} {pin.season}</span>
       {pinId != null && pinDiffers && (comps?.player as { id?: number } | undefined)?.id != null && (
         <button
           type="button"
           data-testid="compare-pair"
-          className="text-accent underline-offset-2 hover:underline"
+          className="shrink-0 text-accent underline-offset-2 hover:underline"
           onClick={() => {
             const targetId = (comps?.player as { id?: number } | undefined)?.id;
             if (targetId == null || pinId == null || !pin) return;
@@ -76,8 +75,8 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
       <button
         type="button"
         data-testid="unpin"
-        aria-label="unpin"
-        className="text-ink-3 hover:text-ink"
+        aria-label="Unpin"
+        className="shrink-0 text-ink-3 hover:text-ink"
         onClick={() => onPinChange(null)}
       >
         <X size={12} aria-hidden="true" />
@@ -86,13 +85,22 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
   );
 }
 
+function qualificationMinimum(rule: string): string | null {
+  const match = rule.match(/^gp>=(\d+) and gp\*min>=(\d+) total minutes$/);
+  if (!match) return null;
+  return `at least ${match[1]} games and ${Number(match[2]).toLocaleString("en-US")} total minutes`;
+}
+
 function UnqualifiedNotice({ player, season, comps, onSelectSeason }:
   Pick<CompsSurfaceProps, "player" | "season" | "onSelectSeason"> & { comps: CompsResponse }) {
   if (!comps.qualification) return null;
+  const games = comps.qualification.gp;
+  const minutes = comps.qualification.total_min != null ? ` and ${Math.round(comps.qualification.total_min).toLocaleString("en-US")} total minutes` : "";
+  const minimum = qualificationMinimum(comps.qualification.rule);
   return (
     <div className="mt-2 border-y border-line/60 py-3 text-ui text-ink-2">
       <p>
-        {`${player}'s ${season} does not meet the era comps qualification minimum (${comps.qualification.rule}; this season: ${comps.qualification.gp} gp, ${comps.qualification.total_min != null ? `${Math.round(comps.qualification.total_min)} total minutes` : "minutes unavailable"}).`}
+        {`${player}'s ${season} season does not qualify for era comparisons.${minimum ? ` The minimum is ${minimum}.` : " The source qualification minimum applies."} This season has ${games} ${games === 1 ? "game" : "games"}${minutes}.`}
       </p>
       {comps.qualifying_seasons && comps.qualifying_seasons.length > 0 && (
         <p className="mt-1.5">
@@ -102,7 +110,7 @@ function UnqualifiedNotice({ player, season, comps, onSelectSeason }:
               {i > 0 && " · "}
               <button
                 type="button"
-                className=" text-meta text-accent underline-offset-2 hover:underline"
+                className="text-meta text-ink-2 underline decoration-line underline-offset-2 transition-colors hover:text-ink"
                 onClick={() => onSelectSeason(qualifyingSeason)}
               >
                 {qualifyingSeason}
@@ -178,12 +186,11 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
           <span className="min-w-0 truncate">
             {comp.PLAYER}
             <span className="ml-1.5 inline-flex items-center gap-1 text-meta text-ink-3">
-              <TeamDot team={comp.TEAM} />
               {comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}
             </span>
           </span>
           {comp.shared_archetype && comp.archetype && (
-            <span className="ml-1.5 rounded-md border border-line px-1.5 text-meta text-ink-3">{comp.archetype}</span>
+            <span className="ml-1.5 rounded-full border border-line px-1.5 text-meta text-ink-3">{comp.archetype}</span>
           )}
         </button>
         <span className="w-12 shrink-0 text-right tabular-nums font-medium text-ink">
@@ -192,7 +199,7 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
         <button
           type="button"
           data-testid={i === 0 ? "walk-comp" : undefined}
-          className=" text-meta text-accent underline-offset-2 hover:underline"
+          className="text-meta text-ink-3 underline-offset-2 transition-colors hover:text-ink hover:underline"
           onClick={() => walkTo(comp.PLAYER, comp.season)}
         >
           Open
@@ -253,7 +260,7 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
         <button
           type="button"
           data-testid="window-clear"
-          className=" text-meta text-accent underline-offset-2 hover:underline"
+          className="text-meta text-ink-3 underline-offset-2 transition-colors hover:text-ink hover:underline"
           onClick={() => { onWinStartChange(""); onWinEndChange(""); }}
         >
           Clear
@@ -267,7 +274,7 @@ export function EraCompsSection({ player, season, comps, compsLoading, compsErro
   return (
     <section id="era-comps" className="mt-5 scroll-mt-4 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-ui font-bold text-ink">
+        <h3 className="min-w-0 break-words text-ui font-bold text-ink">
           Era-relative neighbors · {player}
         </h3>
         <Select
@@ -290,8 +297,11 @@ export function EraCompsSection({ player, season, comps, compsLoading, compsErro
       {!compsLoading && !compsError && comps?.qualified === false && comps.qualification && (
         <UnqualifiedNotice player={player} season={season} comps={comps} onSelectSeason={onSelectSeason} />
       )}
+      {!compsLoading && !compsError && comps?.qualified !== false && comps?.rows && comps.rows.length === 0 && (
+        <DataState tone="absent" label="No era neighbors in this pool" className="mt-2" />
+      )}
       {!compsLoading && !compsError && comps?.qualified !== false && comps?.rows && comps.rows.length > 0 && (
-        <div key={`${player}-${season}-${winStart}-${winEnd}`} className="view-fade mt-2">
+        <div key={`${player}-${season}-${winStart}-${winEnd}`} className="mt-2 animate-in fade-in-0 duration-150 motion-reduce:animate-none">
           <MatchShape comps={comps} player={player} season={season} pin={pin} pinDiffers={pinDiffers} pinZ={pinZ} selectedComp={selectedComp} onAsk={onAsk} />
           <div className="mt-1.5">
             {comps.rows.map((comp, i) => (
@@ -304,7 +314,7 @@ export function EraCompsSection({ player, season, comps, compsLoading, compsErro
       <div className="mt-2 text-meta text-ink-3">
         <QuietDetails label={<>Similarity method</>}>
           <p className="text-meta leading-[1.6] text-ink-2">
-            similarity = 100/(1+d/20) over within-season z-scores; each feature standardized inside its own season's qualified pool, so the match is era-relative shape, not raw level
+            Similarity is 100/(1+d/20), where d is the distance between within-season z-scores. Each feature is standardized inside its own season's qualified pool, so the match compares era-relative shape rather than raw level.
           </p>
         </QuietDetails>
       </div>
