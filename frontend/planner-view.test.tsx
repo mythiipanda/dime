@@ -266,7 +266,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
       assert.match(meterLabel, pattern, `the first season keeps ${pattern} in its accessible meter description`);
     }
     assert.equal(meter.querySelectorAll('[style*="width"]').length, 0, "the consumer progress-bar fill from zero is removed");
-    assert.equal(meter.querySelectorAll('[class*="w-[2.5px]"]').length, 1, "one precise payroll endpoint mark carries the season position");
+    assert.equal(meter.querySelectorAll('[class*="size-2"]').length, 1, "one confident payroll endpoint dot carries the season position");
     assert.equal(meter.querySelectorAll('[class*="w-px"]').length, 4, "threshold ticks read as quiet number-line hairlines");
     const tickColors = new Set([...meter.querySelectorAll<HTMLElement>('[class*="w-px"]')].map((tick) => tick.style.backgroundColor));
     assert.equal(tickColors.size, 1, "threshold ticks share one restrained color instead of a multicolored pin series");

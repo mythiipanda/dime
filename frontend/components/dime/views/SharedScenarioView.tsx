@@ -15,7 +15,7 @@ import { OpenInDimeButton } from "@/components/dime/OpenInDimeButton";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
-import { exactnessLabel } from "@/lib/contract-labels";
+import { exactnessNote } from "@/lib/contract-labels";
 import { sharedDate } from "@/lib/shared-date";
 import { formatMoneyCompact } from "@/lib/money";
 
@@ -186,7 +186,7 @@ export function SharedScenarioView({
                 )}
                 {(season.cap_holds ?? 0) > 0 && (
                   <div className="flex justify-between">
-                    <span>cap holds{season.cap_holds_exactness ? ` (${season.cap_holds_exactness})` : ""}</span>
+                    <span>cap holds{exactnessNote(season.cap_holds_exactness) ? ` (${exactnessNote(season.cap_holds_exactness)})` : ""}</span>
                     <span>{money(season.cap_holds)}</span>
                   </div>
                 )}
@@ -207,8 +207,8 @@ export function SharedScenarioView({
                     <li key={i} className="flex items-baseline justify-between gap-3 text-meta">
                       <span className="min-w-0 text-ink-2">
                         {effect.detail}
-                        {effect.exactness !== "exact" && (
-                          <span className="ml-1.5 rounded-md border border-line px-1.5 py-px text-meta tracking-wide text-ink-3">{exactnessLabel(effect.exactness)}</span>
+                        {exactnessNote(effect.exactness) && (
+                          <span className="ml-1.5 rounded-md border border-line px-1.5 py-px text-meta tracking-wide text-ink-3">{exactnessNote(effect.exactness)}</span>
                         )}
                       </span>
                       <span className="shrink-0 text-meta tabular-nums text-ink-3">
@@ -242,7 +242,7 @@ export function SharedScenarioView({
                       title={tpe.note}
                       className={`rounded px-1.5 py-0.5 text-meta ${tpe.status === "active" ? "bg-field text-ink-2" : "bg-field/50 text-ink-3 line-through"}`}
                     >
-                      TPE {money(tpe.amount)} · {exactnessLabel(tpe.exactness)}
+                      TPE {money(tpe.amount)}{exactnessNote(tpe.exactness) ? ` · ${exactnessNote(tpe.exactness)}` : ""}
                     </span>
                   ))}
                 </div>

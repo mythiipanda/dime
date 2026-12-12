@@ -8,7 +8,7 @@ import type { ProjectionSeason } from "@/lib/planner";
 import { formatMoneyCompact } from "@/lib/money";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
-import { exactnessLabel } from "@/lib/contract-labels";
+import { exactnessNote } from "@/lib/contract-labels";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
@@ -542,6 +542,16 @@ function capHoldSeasonLabel(seasons: string[]): string {
   return seasons.length > 1 ? `${seasons[0]} through ${seasons[seasons.length - 1]}` : seasons[0];
 }
 
+function capHoldTotalsNote(blocks: ProjectionSeason[]): string | null {
+  const caveats = blocks
+    .map((block) => exactnessNote(block.cap_holds_exactness))
+    .filter((note): note is string => note != null && note !== "user-entered");
+  if (caveats.length === 0) return null;
+  if (caveats.some((note) => note === "unverified" || note === "unresolved")) return "Hold totals are unverified";
+  if (caveats.some((note) => note === "approximate")) return "Hold totals are approximate";
+  return "Hold totals are estimated";
+}
+
 export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: ProjectionSeason[]; editing: boolean; onAddMove: (move: ScenarioMove) => void }) {
   if (!editing) return null;
   const withHolds = seasons.filter((block) => (block.cap_hold_details ?? []).length > 0);
@@ -591,18 +601,18 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
           );
         })}
       </div>
-      <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1.5 border-t border-line-strong pt-2.5">
-        {withHolds.map((block) => (
-          <div key={block.season} className="min-w-0">
-            <p className="text-meta text-ink-3">{block.season} total</p>
-            <p className="ds-data-sm mt-0.5 font-semibold text-ink">
-              {block.cap_holds != null ? formatMoneyCompact(block.cap_holds) : "unpriced"}
-              {block.cap_holds_exactness && block.cap_holds_exactness !== "exact" && (
-                <span className="ml-1 text-meta font-normal text-ink-3">{exactnessLabel(block.cap_holds_exactness)}</span>
-              )}
-            </p>
-          </div>
-        ))}
+      <div className="mt-1 border-t border-line-strong pt-2.5">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+          {withHolds.map((block) => (
+            <div key={block.season} className="min-w-0">
+              <p className="text-meta text-ink-3">{block.season} total</p>
+              <p className="ds-data-sm mt-0.5 font-semibold text-ink">
+                {block.cap_holds != null ? formatMoneyCompact(block.cap_holds) : "unpriced"}
+              </p>
+            </div>
+          ))}
+        </div>
+        {capHoldTotalsNote(withHolds) && <p className="mt-2 text-meta text-ink-3">{capHoldTotalsNote(withHolds)}</p>}
       </div>
     </div>
   );
@@ -626,7 +636,7 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
                     {effect.delta >= 0 ? "+" : "−"}
                     {formatMoneyCompact(Math.abs(effect.delta))}
                   </span>
-                  {effect.exactness !== "exact" && <span className="text-meta text-ink-3">{exactnessLabel(effect.exactness)}</span>}
+                  {exactnessNote(effect.exactness) && <span className="text-meta text-ink-3">{exactnessNote(effect.exactness)}</span>}
                   {effect.disclosure && <span className="w-full text-meta leading-[1.5] text-ink-3">{effect.disclosure}</span>}
                 </li>
               ))}
