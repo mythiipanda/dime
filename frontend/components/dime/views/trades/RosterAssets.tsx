@@ -13,6 +13,7 @@ import {
   TRADE_SEASON,
 } from "./trade-utils";
 import { pickKey, pickLabel } from "./pick-utils";
+import { ContinuationFade, useScrollContinuation } from "@/components/dime/scroll-continuation";
 
 export type RosterViewState = {
   query: string;
@@ -270,6 +271,7 @@ export function TeamDraftCapital({
     .slice()
     .sort((a, b) => a.round - b.round || a.year - b.year || a.orig.localeCompare(b.orig));
   const [openRounds, setOpenRounds] = useState<Record<number, boolean>>({});
+  const picksContinuation = useScrollContinuation();
   const rows = groupByRoundAndYear(sorted);
   const roundNumbers = [...new Set([1, 2, ...rows.map((row) => row.round)])].sort((a, b) => a - b);
   const chipProps: PickChipActionProps = {
@@ -312,20 +314,24 @@ export function TeamDraftCapital({
         </span>
       </button>
       {open ? (
-        <div
-          tabIndex={0}
-          className="mt-1 max-h-20 space-y-1 overflow-y-auto overscroll-contain pb-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-        >
-          {roundNumbers.map((round) => (
-            <PickRoundLane
-              key={round}
-              round={round}
-              groups={rows.find((row) => row.round === round)?.groups ?? []}
-              open={Boolean(openRounds[round])}
-              onToggle={(value) => setOpenRounds((current) => ({ ...current, [value]: !current[value] }))}
-              chipProps={chipProps}
-            />
-          ))}
+        <div className="relative">
+          <div
+            ref={picksContinuation.ref}
+            tabIndex={0}
+            className="mt-1 max-h-20 space-y-1 overflow-y-auto overscroll-contain pb-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+          >
+            {roundNumbers.map((round) => (
+              <PickRoundLane
+                key={round}
+                round={round}
+                groups={rows.find((row) => row.round === round)?.groups ?? []}
+                open={Boolean(openRounds[round])}
+                onToggle={(value) => setOpenRounds((current) => ({ ...current, [value]: !current[value] }))}
+                chipProps={chipProps}
+              />
+            ))}
+          </div>
+          <ContinuationFade edge="down" visible={picksContinuation.edges.down} tone="inset" />
         </div>
       ) : null}
     </div>

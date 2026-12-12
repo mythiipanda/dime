@@ -110,10 +110,13 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     for (const zone of dropZones) {
       const className = zone.getAttribute("class") ?? "";
       assert.match(className, /\bmin-h-10\b/, "the resting package target is one slim ledger row");
-      const emptyTarget = zone.querySelector("[data-empty-drop-target]");
-      assert.ok(emptyTarget, "the empty package lane carries a visible target treatment");
-      assert.match(emptyTarget.getAttribute("class") ?? "", /border-dashed/, "the empty target reads as a drop region");
-      assert.match(emptyTarget.textContent ?? "", /Drop players or picks here/, "the empty target states the available action");
+      const well = zone.querySelector("[data-package-well]");
+      assert.ok(well, "the empty package lane is a solid tonal well");
+      const wellClass = well.getAttribute("class") ?? "";
+      assert.match(wellClass, /\bbg-material-inset\b/, "the well is a tonal inset surface");
+      assert.equal(wellClass.includes("border-dashed"), false, "the well carries no dashed placeholder edge");
+      assert.equal(zone.textContent?.includes("Drop players or picks here"), false, "the well carries no passive placeholder copy");
+      assert.match(well.textContent ?? "", /\$0/, "the empty well keeps the outgoing ledger sum at zero");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(host.textContent?.includes("Picks 1"), false, "team headers do not duplicate inventory telemetry");
@@ -220,10 +223,10 @@ test("an empty package slot exposes a direct drag-active state", async () => {
       removeItem: () => {},
     })));
     const target = host.querySelector("[data-drop-target]")!;
-    assert.match(target.textContent ?? "", /Release to add/, "the active target changes its instruction at the point of release");
-    assert.match(target.getAttribute("class") ?? "", /bg-accent-tint/, "the active row acknowledges the drag state");
-    const emptyTarget = target.querySelector("[data-empty-drop-target]")!;
-    assert.match(emptyTarget.getAttribute("class") ?? "", /border-accent/, "the active target strengthens its drop-region edge");
+    const well = target.querySelector("[data-package-well]")!;
+    const wellClass = well.getAttribute("class") ?? "";
+    assert.match(wellClass, /bg-accent-tint/, "the active well acknowledges the drag state");
+    assert.match(wellClass, /border-accent/, "the active well strengthens its edge at the point of release");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

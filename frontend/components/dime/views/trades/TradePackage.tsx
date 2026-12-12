@@ -52,66 +52,66 @@ export function TradePackage({
       role="group"
       aria-label={`${abbr} outgoing package`}
       data-drop-target
-      className={`flex min-h-10 min-w-0 flex-1 items-center gap-2 px-3 py-1 transition-colors duration-150 ${active ? "bg-accent-tint" : ""}`}
+      className="flex min-h-10 min-w-0 flex-1 items-stretch px-2 py-1"
     >
-      <DirectionLabel abbr={abbr} side={side} />
-      {isEmpty ? (
-        <span
-          data-empty-drop-target
-          className={`flex h-8 min-w-0 flex-1 items-center justify-center rounded-control border border-dashed px-3 text-center text-meta font-medium transition-colors duration-150 ${
-            active
-              ? "border-accent bg-material-panel text-accent-ink"
-              : "border-material-line-strong bg-material-inset text-ink-3"
-          }`}
-        >
-          {active ? "Release to add" : "Drop players or picks here"}
-        </span>
-      ) : (
-        <>
-          <div
-            role="group"
-            aria-label={`${abbr} outgoing assets`}
-            className="min-w-0 flex-1"
-          >
-            <div className="flex flex-wrap items-center gap-1.5 pr-1">
-              {pkg.players.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  className={`${packageChip} inline-flex items-center gap-1.5 pl-1`}
-                  onClick={() => removeItem(side, "player", name)}
-                  aria-label={`Remove ${name}`}
-                  title={`Remove ${name}`}
-                >
-                  <Headshot id={playerIds[normalizePlayerName(name)]} name={name} shape="chip" />
-                  {name}
-                  <span className="tabular-nums text-ink-3">
-                    {roster?.state === "ready"
-                      ? money(roster.players.find((player) => player.name === name)?.salary ?? 0)
-                      : ""}
-                  </span>
-                  ×
-                </button>
-              ))}
-              {pkg.picks.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={packageChip}
-                  onClick={() => removeItem(side, "pick", id)}
-                  aria-label={`Remove ${pickIdLabel(id)}`}
-                  title={pickIdLabel(id)}
-                >
-                  {pickIdLabel(id)} ×
-                </button>
-              ))}
+      <div
+        data-package-well
+        className={`flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-control border px-2.5 py-0.5 transition-colors duration-150 ${
+          active
+            ? "border-accent bg-accent-tint"
+            : "border-material-line bg-material-inset"
+        }`}
+      >
+        <DirectionLabel abbr={abbr} side={side} />
+        {isEmpty ? (
+          <span className="ds-data-sm ml-auto shrink-0 text-ink-3">{money(0)}</span>
+        ) : (
+          <>
+            <div
+              role="group"
+              aria-label={`${abbr} outgoing assets`}
+              className="min-w-0 flex-1"
+            >
+              <div className="flex flex-wrap items-center gap-1.5 pr-1">
+                {pkg.players.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className={`${packageChip} inline-flex items-center gap-1.5 pl-1`}
+                    onClick={() => removeItem(side, "player", name)}
+                    aria-label={`Remove ${name}`}
+                    title={`Remove ${name}`}
+                  >
+                    <Headshot id={playerIds[normalizePlayerName(name)]} name={name} shape="chip" />
+                    {name}
+                    <span className="tabular-nums text-ink-3">
+                      {roster?.state === "ready"
+                        ? money(roster.players.find((player) => player.name === name)?.salary ?? 0)
+                        : ""}
+                    </span>
+                    ×
+                  </button>
+                ))}
+                {pkg.picks.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={packageChip}
+                    onClick={() => removeItem(side, "pick", id)}
+                    aria-label={`Remove ${pickIdLabel(id)}`}
+                    title={pickIdLabel(id)}
+                  >
+                    {pickIdLabel(id)} ×
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-          {salary > 0 ? (
-            <span className="ds-data-sm shrink-0 text-ink-2">{money(salary)}</span>
-          ) : null}
-        </>
-      )}
+            {salary > 0 ? (
+              <span className="ds-data-sm shrink-0 text-ink-2">{money(salary)}</span>
+            ) : null}
+          </>
+        )}
+      </div>
     </div>
   );
 }

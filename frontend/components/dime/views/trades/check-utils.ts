@@ -7,7 +7,7 @@ export function legalVerdict(check: CheckState): boolean | null {
 }
 
 export function checkIssues(check: CheckState): string[] {
-  if (check.state === "ok") return check.rows.issues;
+  if (check.state === "ok") return Array.isArray(check.rows.issues) ? check.rows.issues : [];
   if (check.state === "ok-legs") return check.issues;
   return [];
 }
