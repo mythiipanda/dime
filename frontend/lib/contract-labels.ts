@@ -88,6 +88,11 @@ export function exactnessLabel(value: string | null | undefined): string {
   return EXACTNESS_LABELS[value] ?? "not declared";
 }
 
+export function exactnessNote(value: string | null | undefined): string | null {
+  if (!value || value === "exact") return null;
+  return EXACTNESS_LABELS[value] ?? null;
+}
+
 const RESTRICTION_STATUS_LABELS: Record<string, string> = {
   active: "Active",
   trigger: "Would trigger",

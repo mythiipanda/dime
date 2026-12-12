@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ProjectionSeason } from "@/lib/planner";
 import { formatMoneyCompact } from "@/lib/money";
-import { exactnessLabel } from "@/lib/contract-labels";
+import { exactnessNote } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
@@ -47,17 +47,18 @@ function makeThresholdFormat(ticks: readonly { value: number }[]): (value: numbe
   return (value: number) => `$${(value / 1_000_000).toFixed(decimals)}M`;
 }
 
-const NUMBER_LINE_TICK_COLOR = "color-mix(in srgb, var(--ink) 30%, transparent)";
+const TICK_MARK_COLOR = "color-mix(in srgb, var(--ink) 22%, transparent)";
+const LEADER_COLOR = "color-mix(in srgb, var(--ink) 45%, transparent)";
 
 function numberLineTicks(lines: ProjectionSeason["lines"]) {
-  return thresholdTicks(lines ?? {}).map((tick) => ({ ...tick, color: NUMBER_LINE_TICK_COLOR }));
+  return thresholdTicks(lines ?? {});
 }
 
 function PayrollEndpointMark({ leftPercent, color }: { leftPercent: number; color: string }) {
   return (
     <span
       aria-hidden="true"
-      className="absolute bottom-[-2px] top-[1px] w-[2.5px] -translate-x-1/2 rounded-full"
+      className="absolute top-[8px] size-2 -translate-x-1/2 -translate-y-1/2 rounded-full"
       style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: "0 0 0 1.5px var(--page)" }}
     />
   );
@@ -127,6 +128,7 @@ function PayrollThresholdBar({ block, domain, labelThresholds = false, className
   const overCap = block.pay_after > lines.cap;
   const endpointColor = violation ? "var(--red)" : overCap ? "var(--orange)" : "var(--ink)";
   const ticks = numberLineTicks(lines);
+  const labelTicks = ticks.map((tick) => ({ ...tick, color: LEADER_COLOR }));
   return (
     <div className={`col-span-2 row-start-2 min-w-0 self-center md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
       <span
@@ -139,12 +141,12 @@ function PayrollThresholdBar({ block, domain, labelThresholds = false, className
       >
         <NumberLineBaseline />
         {ticks.map((tick) => (
-          <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} hairline />
+          <ThresholdTickMark key={tick.key} color={TICK_MARK_COLOR} leftPercent={pos(tick.value)} hairline />
         ))}
         <PayrollEndpointMark leftPercent={payPos} color={endpointColor} />
       </span>
       {labelThresholds && (
-        <ThresholdPositionedLabels ticks={ticks} positionOf={pos} format={makeThresholdFormat(ticks)} overflow="drop" className="mt-[7px]" />
+        <ThresholdPositionedLabels ticks={labelTicks} positionOf={pos} format={makeThresholdFormat(ticks)} overflow="stagger" className="mt-[7px]" />
       )}
     </div>
   );
@@ -223,7 +225,7 @@ function SeasonSummary({ block, domain, separator, labelThresholds = false }: { 
           ))}
           {(block.trade_exceptions ?? []).map((tpe, i) => (
             <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
-              TPE {formatMoneyCompact(tpe.amount)} · {exactnessLabel(tpe.exactness)}
+              TPE {formatMoneyCompact(tpe.amount)}{exactnessNote(tpe.exactness) ? ` · ${exactnessNote(tpe.exactness)}` : ""}
             </span>
           ))}
         </div>
