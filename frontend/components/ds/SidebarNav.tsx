@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, LayoutGrid, Moon, PanelLeftClose, PanelLeftOpen, Pencil, Search, Sun, UserRound } from "lucide-react";
+import { ChevronDown, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Search, UserRound } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,6 +9,7 @@ import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/th
 
 export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; prepare?: () => void }
 export interface SidebarRecent { id: string; label: string; updated?: string }
+export interface SidebarUtility { id: string; label: string; icon: ReactNode; onSelect: () => void }
 
 const RAIL_FONT = (weight: number) => `${weight} 12px "Inter Variable", "Inter", sans-serif`;
 const ROW_HORIZONTAL_PADDING = 20;
@@ -128,15 +129,14 @@ function SidebarToolFamily({ family, activeNav, open, onToggle, onNavigate }: { 
   </div>;
 }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, dark = true, onNavigate, onNewChat, onPick, onCommand, onToggleTheme, onMobileClose }: {
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], onNavigate, onNewChat, onPick, onCommand, onCloseMobile }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
   mobileOpen?: boolean;
   defaultCollapsed?: boolean;
-  dark?: boolean;
+  utilities?: SidebarUtility[];
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void;
   onCommand?: () => void;
-  onToggleTheme?: () => void;
-  onMobileClose?: () => void;
+  onCloseMobile?: () => void;
 }) {
   const [preference, setPreference] = useState<boolean | null>(null);
   useLayoutEffect(() => {
@@ -144,7 +144,9 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
     if (stored !== null) setPreference(stored === "1");
   }, []);
   const wideViewport = useWideViewport();
-  const collapsed = (preference ?? (defaultCollapsed && !wideViewport)) && !mobileOpen;
+  const recentsSurface = activeNav === "chat" || activeNav === "boards" ? activeNav : null;
+  const railHasRecents = recentsSurface !== null && recents.length > 0;
+  const collapsed = (preference ?? (defaultCollapsed && (!wideViewport || !railHasRecents))) && !mobileOpen;
   function toggleCollapsed(next: boolean) {
     setPreference(next);
     window.localStorage.setItem("dime-sidebar-collapsed", next ? "1" : "0");
@@ -179,7 +181,6 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       return { recent, text, date };
     });
   }, [filtered, measure, listWidth, activeThread, activeNav]);
-  const recentsSurface = activeNav === "chat" || activeNav === "boards" ? activeNav : null;
   const recentsCopy = recentsSurface === "boards"
     ? { search: "Search boards", noMatch: "No matching boards.", region: "Recent boards", heading: "Recent boards" }
     : { search: "Search chats", noMatch: "No matching chats.", region: "Recent conversations", heading: "Recent chats" };
@@ -191,9 +192,13 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   const [familyOverrides, setFamilyOverrides] = useState<Record<string, boolean>>({});
   const familyOpen = (family: { title: string; items: SidebarItem[] }) =>
     familyOverrides[family.title] ?? family.items.some(item => item.id === activeNav);
-  const themeLabel = dark ? "Switch to light theme" : "Switch to dark theme";
-  const collapseLabel = mobileOpen ? "Close sidebar" : collapsed ? "Expand sidebar" : "Collapse sidebar";
-  const collapseAction = mobileOpen ? onMobileClose : () => toggleCollapsed(!collapsed);
+  const collapseLabel = mobileOpen ? "Close navigation" : collapsed ? "Expand sidebar" : "Collapse sidebar";
+  const dockUtilities: SidebarUtility[] = [...utilities, {
+    id: "collapse",
+    label: collapseLabel,
+    icon: mobileOpen || !collapsed ? <PanelLeftClose width={15} height={15} strokeWidth={1.5} /> : <PanelLeftOpen width={15} height={15} strokeWidth={1.5} />,
+    onSelect: () => { if (mobileOpen) onCloseMobile?.(); else toggleCollapsed(!collapsed); },
+  }];
   return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
     <div className="sidebar-brand-row">
       <div className="flex min-w-0 items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
@@ -237,8 +242,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
       <div className="sidebar-dock">
         <span className="sidebar-account-mark" aria-hidden="true"><UserRound width={14} height={14} strokeWidth={1.5} /></span>
         <span className="sidebar-dock-label">Local workspace</span>
-        {onToggleTheme && <SidebarDockButton label={themeLabel} onClick={onToggleTheme}>{dark ? <Sun width={15} height={15} strokeWidth={1.5} /> : <Moon width={15} height={15} strokeWidth={1.5} />}</SidebarDockButton>}
-        {collapseAction && <SidebarDockButton label={collapseLabel} onClick={collapseAction}>{collapsed ? <PanelLeftOpen width={15} height={15} strokeWidth={1.5} /> : <PanelLeftClose width={15} height={15} strokeWidth={1.5} />}</SidebarDockButton>}
+        {dockUtilities.map(utility => <SidebarDockButton key={utility.id} label={utility.label} onClick={utility.onSelect}>{utility.icon}</SidebarDockButton>)}
       </div>
     </div>
   </aside>;

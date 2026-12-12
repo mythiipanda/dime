@@ -110,6 +110,7 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     assert.ok(document.querySelector('input[aria-label="Filter columns in this table"]'), "the columns popover owns the column filter field");
     assert.match(document.body.textContent!, /DECIMAL\(10,2\)/);
     assert.equal(host.querySelector("h1")?.textContent, "Advanced"); assert.match(host.textContent!, /Player impact/); assert.doesNotMatch(host.textContent!, /silver_advanced/); assert.equal(host.querySelector<HTMLElement>('[aria-label="Copy table name silver_advanced"]')?.title, "silver_advanced");
+    assert.equal(host.querySelector('[aria-label="Back to all warehouse tables"]'), null, "the table switcher owns table escape without a duplicate header back-link");
     assert.ok(calls.some(url => url.includes("/warehouse/tables/silver_advanced"))); assert.ok(!calls.some(url => url.includes("/datasets/advanced")));
     const tableOption = (label: string) => [...document.querySelectorAll<HTMLElement>('[aria-label="Warehouse table list"] button')].find(button => button.textContent?.includes(label));
     assert.equal(host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')?.getAttribute("aria-label"), "Warehouse table: Advanced", "the table switcher announces the natural table name rather than the warehouse slug");
@@ -123,6 +124,9 @@ test("Data uses actual schema and types for arbitrary silver tables, including e
     await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
     await act(async () => tableOption("Broken")!.click());
     assert.match(host.textContent!, /Could not load this table/);
+    await act(async () => host.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')!.click());
+    await act(async () => tableOption("All tables")!.click());
+    assert.ok(host.querySelector('input[aria-label="Search tables and columns"]'), "the switcher menu returns to the complete table browser");
   });
 });
 
@@ -142,6 +146,7 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
     assert.doesNotMatch(host.textContent!, /C9/);
     const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
     assert.ok(tableWidth < 899, `fitted grid leaves unused slack outside the table instead of inflating text columns (got ${tableWidth})`);
+    assert.ok(host.querySelector("tbody tr:first-child td")?.className.includes("border-b"), "dense rows carry hairline horizontal separators");
     assert.equal(host.querySelector("thead th button > span:first-child")?.childElementCount, 1, "headers without any scale hint stay on one compact line");
   });
 });
@@ -251,6 +256,21 @@ test("Warehouse sample grid applies full metric scales and keeps uniform numeric
     const playerWidth = allWidths[0];
     assert.ok(playerWidth < 130, `player column stays near its content width instead of absorbing surplus (got ${playerWidth})`);
     assert.ok(numericWidths[0] > 68, `numeric pitch rises toward its cap when the container has slack (got ${numericWidths[0]})`);
+  });
+});
+
+test("Warehouse compressed grid surrenders text slack before numeric pitch", async () => {
+  const columns = [
+    { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
+    ...Array.from({ length: 7 }, (_, index) => ({ name: `NET_RATING_${index}`, type: "DOUBLE", unit: null, note: null, nullable: true })),
+  ];
+  const row: Record<string, unknown> = { PLAYER_NAME: "Giannis Antetokounmpo" };
+  columns.slice(1).forEach(column => { row[column.name] = 4.1; });
+  await mount(<WarehouseSampleGrid columns={columns} rows={[row]} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={680} version={1} sorting={[]} onSortingChange={() => {}} sortable />, async () => Response.json({}), async host => {
+    const widths = [...host.querySelectorAll<HTMLElement>("colgroup col")].map(col => Number.parseFloat(col.style.width ?? "0"));
+    assert.ok(widths[0] <= 152.5, `the identity column yields its slack first under compression (got ${widths[0]})`);
+    assert.ok(Math.min(...widths.slice(1)) >= 72, `numeric columns keep their scanning floor (got ${widths.slice(1)})`);
+    assert.ok(Math.max(...widths.slice(1)) < 78, `numeric columns compress as one rhythm after text slack is spent (got ${widths.slice(1)})`);
   });
 });
 
@@ -525,13 +545,11 @@ test("Matchup comparison uses paired values and explicit edges", async () => {
     assert.deepEqual(cells("3P%"), ["3P%", "37.0%", "Even", "37.0%"]);
     assert.match(host.textContent!, /Ratings per 100 possessions · pace per 48 minutes/);
     assert.doesNotMatch(host.textContent!, /Higher is better/);
-    const strips = [...host.querySelectorAll('ol[aria-label*="results"]')];
-    assert.equal(strips.length, 2, "each team anchors its own form strip");
-    const glyphs = strips.map(list => [...list.querySelectorAll("li")].map(node => node.textContent));
-    assert.deepEqual(glyphs[0], ["L", "W", "W", "L", "W"], "the strip reads oldest to newest");
-    assert.deepEqual(glyphs[1], ["L", "W", "W", "L", "W"]);
-    assert.equal(strips.every(list => [...list.querySelectorAll("li")].every(node => node.className.includes("rounded") && node.className.includes("size-"))), true, "form results render as shaped tiles rather than floating letters");
-    assert.equal(strips.every(list => [...list.querySelectorAll("li")].every(node => !node.getAttribute("style"))), true, "form tiles carry no team-colored inline furniture");
+    assert.equal(host.querySelectorAll('ol[aria-label*="results"]').length, 0, "form renders as a muted textual summary rather than saturated tiles");
+    const summaries = [...host.querySelectorAll('span[aria-label*="wins"]')];
+    assert.equal(summaries.length, 2, "each team anchors its own form summary");
+    assert.deepEqual(summaries.map(node => node.textContent), ["3–2 last 5", "3–2 last 5"], "the summary compresses the record for the last five games");
+    assert.ok(summaries.every(node => node.className.includes("text-ink-3") && !node.className.includes("bg-")), "form summaries stay muted and carry no saturated furniture");
     assert.doesNotMatch(host.textContent!, /oldest → newest|latest/);
   });
 });
@@ -576,7 +594,11 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(document.querySelectorAll('[role="listitem"] span[class*="w-px"]').length, 8, "each lane carries a zero-axis rule rather than a capsule");
   assert.equal(document.querySelectorAll('[role="listitem"] [class*="border-l"]').length, 0, "the comparison drops spreadsheet vertical rules");
   assert.equal([...document.querySelectorAll('[role="listitem"] p')].filter(node => node.className.includes("mt-1")).length, 0, "raw-rate captions no longer add a third line to every row");
-  assert.doesNotMatch(document.querySelector("section")!.textContent ?? "", /−7\.5|\+7\.5|Upper bar|lower bar|right of center favors|edge pp · right favors attack/, "no detached scale or instruction-manual legend remains");
+  assert.doesNotMatch(document.querySelector("section")!.textContent ?? "", /Upper bar|lower bar|right of center favors|edge pp · right favors attack/, "no detached scale or instruction-manual legend remains");
+  const sectionText = document.querySelector("section")!.textContent ?? "";
+  assert.equal((sectionText.match(/−7\.5/g) ?? []).length, 1, "the lower end tick labels the shared domain exactly once");
+  assert.equal((sectionText.match(/\+7\.5/g) ?? []).length, 1, "the upper end tick labels the shared domain exactly once");
+  assert.match(rows[0].className, /minmax\(240px,400px\)/, "lanes are capped into a compact instrument rather than stretching across the card");
   dom.window.close();
 });
 
@@ -709,7 +731,10 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     assert.equal(askButtons.length, 1, "one canonical ask action serves the final matchup");
     assert.equal(askButtons[0]?.textContent, "Ask about this game");
     const mastheadGroup = host.querySelector('[role="group"][aria-label="BOS Team at DET Team"]');
-    assert.ok(mastheadGroup?.parentElement?.contains(askButtons[0] ?? null), "the game actions live on the masthead band they act on");
+    assert.equal(mastheadGroup?.parentElement?.contains(askButtons[0] ?? null), false, "the actions no longer float loose beneath the masthead columns");
+    const headerRow = host.querySelector("#matchup-dossier-heading")?.parentElement?.parentElement;
+    assert.ok(headerRow?.contains(askButtons[0] ?? null), "the game actions group with the section header they act on");
+    assert.ok(headerRow?.contains(host.querySelector('button[aria-label="Matchup actions"]') ?? null), "save and share rides the same stable header position");
     assert.equal(askButtons[0]?.getAttribute("data-variant"), "quiet", "the ask action uses the same quiet chrome as the other header actions");
     assert.equal(host.querySelector('button[aria-label="Matchup actions"]')?.getAttribute("data-variant"), "quiet", "save and share uses the same quiet chrome");
     assert.equal(askButtons[0]?.className.includes("text-accent"), false, "chrome never outranks the final score and edge numbers with accent color");
@@ -815,7 +840,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.doesNotMatch(host.textContent!, /0 of 4/);
     assert.doesNotMatch(host.textContent!, /Choose two players\.|in one sourced view/);
     const title = host.querySelector("#compare-composer-title");
-    assert.equal(title?.textContent, "Pick two players");
+    assert.equal(title?.textContent, "Compare players");
     assert.equal(title?.classList.contains("sr-only"), false);
     assert.match(host.textContent!, /Start with a matchup/);
     assert.equal(host.querySelector("details"), null);
@@ -826,13 +851,15 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
-    assert.equal(firstExample?.children.length, 3);
-    assert.equal(firstExample?.children[1]?.textContent, "vs");
+    assert.equal(firstExample?.children.length, 4);
+    assert.equal(firstExample?.children[1]?.textContent, "27.7", "the left player's PTS sits in the first adjacent numeric column");
+    assert.equal(firstExample?.children[2]?.textContent, "26.9", "the right player's PTS sits in the second adjacent numeric column");
+    assert.doesNotMatch(firstExample?.textContent ?? "", /\bvs\b/i, "the repeated versus furniture is removed once the matchup concept is established");
     assert.match(rail?.textContent ?? "", /PTS · 2025-26 season lines/);
     assert.match(firstExample?.children[0]?.textContent ?? "", /DEN/);
-    assert.match(firstExample?.children[0]?.textContent ?? "", /27\.7/);
-    assert.match(firstExample?.children[2]?.textContent ?? "", /PHI/);
-    assert.match(firstExample?.children[2]?.textContent ?? "", /26\.9/);
+    assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /27\.7/, "the statistic no longer rides under the player name");
+    assert.match(firstExample?.children[3]?.textContent ?? "", /PHI/);
+    assert.doesNotMatch(firstExample?.children[3]?.textContent ?? "", /26\.9/, "the statistic no longer rides under the player name");
     assert.match(firstExample?.children[0]?.textContent ?? "", /Nikola Jokić/);
     assert.doesNotMatch(firstExample?.textContent ?? "", /\+0\.8/);
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
@@ -843,9 +870,9 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(searchInput?.getAttribute("aria-label"), "Player 1");
     assert.equal(searchInput?.closest("section")?.getAttribute("aria-labelledby"), "compare-composer-title", "the search input is part of the composer section the page title labels");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
-    assert.equal(compareButton?.textContent, "Compare");
+    assert.equal(compareButton?.textContent, "Pick two players", "the disabled action carries the progress copy");
     assert.equal(compareButton?.disabled, true);
-    assert.equal(compareButton?.getAttribute("data-variant"), "accent");
+    assert.equal(compareButton?.getAttribute("data-variant"), "secondary", "the unavailable action uses the quiet neutral treatment, not a tinted accent");
     assert.equal(compareButton?.getAttribute("data-unavailable"), "true");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
@@ -869,6 +896,7 @@ test("Compare composer reveals optional slots progressively", async () => {
       assert.doesNotMatch(host.textContent!, /Player 4/);
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Third player…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
+      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.textContent, "Compare");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "accent");
     },
   );

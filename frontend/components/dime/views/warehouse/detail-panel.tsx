@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Check, Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
@@ -61,10 +61,9 @@ function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls }
   const displayName = tableDisplayName(summary);
   const domain = tableDomainLabel(summary);
   return <div className="group flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-    {onBack ? <Button type="button" variant="quiet" size="xs" onClick={onBack} aria-label="Back to all warehouse tables" className="-ml-2 whitespace-nowrap px-1.5 text-ink-2"><ArrowLeft aria-hidden="true" width={12} height={12} /> All tables</Button> : null}
     <div className="flex min-w-0 shrink-0 flex-col">
       <div className="flex min-w-0 items-center gap-2">
-        <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h1>
+        <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} onBrowseAll={onBack} /></h1>
         <CopyTableName name={summary.name} />
       </div>
       {domain !== displayName ? <p className="-mt-0.5 min-w-0 truncate text-meta leading-4 text-ink-3">{domain}</p> : null}

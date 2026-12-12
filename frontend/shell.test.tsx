@@ -76,7 +76,7 @@ test("the expanded rail keeps tool families quiet at rest and anchors workspace 
       { id: "chat", label: "Ask", icon: <span /> },
       { id: "planner", label: "Planner", group: "Cap & roster", icon: <span /> },
       { id: "cap", label: "Cap", group: "Cap & roster", icon: <span /> },
-    ]} activeNav="chat" recents={[]} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} onCommand={() => { palette += 1; }} onToggleTheme={() => { theme += 1; }} dark={false} />));
+    ]} activeNav="chat" recents={[]} utilities={[{ id: "theme", label: "Switch to dark theme", icon: <span />, onSelect: () => { theme += 1; } }]} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} onCommand={() => { palette += 1; }} />));
     assert.equal(host.querySelector('[aria-current="page"]')?.textContent, "Ask");
     assert.equal(host.querySelector(".sidebar-tool-list"), null, "inactive tool families stay closed at rest");
     assert.equal(host.querySelectorAll(".sidebar-family-toggle").length, 1);
@@ -104,8 +104,8 @@ test("the mobile rail closes through its bottom rail control", async () => {
   const root = createRoot(host);
   let closed = 0;
   try {
-    await act(async () => root.render(<SidebarNav workspace="Dime" items={[{ id: "chat", label: "Ask", icon: <span /> }]} activeNav="chat" recents={[]} mobileOpen onMobileClose={() => { closed += 1; }} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} />));
-    const close = host.querySelector<HTMLButtonElement>('[aria-label="Close sidebar"]');
+    await act(async () => root.render(<SidebarNav workspace="Dime" items={[{ id: "chat", label: "Ask", icon: <span /> }]} activeNav="chat" recents={[]} mobileOpen onCloseMobile={() => { closed += 1; }} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} />));
+    const close = host.querySelector<HTMLButtonElement>('[aria-label="Close navigation"]');
     assert.ok(close, "the open mobile rail exposes a real close action");
     await act(async () => close.click());
     assert.equal(closed, 1);
@@ -155,8 +155,8 @@ test("planner owns its title instead of repeating the shell tab label", async ()
     await act(async () => root.render(<DimeShell />));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
     assert.equal(host.querySelector(".dime-top-tab"), null, "the shell does not repeat Planner above the planner-owned title");
-    assert.equal(host.querySelector(".dime-sidebar.is-collapsed"), null, "a roomy desktop keeps the data-surface rail expanded by default");
-    assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.textContent, "Planner", "the expanded rail labels the active planner destination");
+    assert.ok(host.querySelector(".dime-sidebar.is-collapsed"), "a data surface without recents keeps the rail collapsed so the workspace keeps its room");
+    assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.getAttribute("aria-label"), "Planner", "the collapsed rail still exposes the active planner destination");
     assert.match(host.textContent ?? "", /Cap planner/);
   } finally {
     await act(async () => root.unmount());
@@ -366,6 +366,8 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     await clickFamily("Cap & roster"); assert.doesNotMatch(host.textContent!, /Trades/);
     await click("Workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
     await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
+    await click("Open navigation"); assert.ok(host.querySelector(".is-mobile-open"));
+    await click("Close navigation"); assert.equal(host.querySelector(".is-mobile-open"), null);
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
     await click("Switch to dark theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
     await click("Library"); assert.match(host.textContent!, /Server project/);
