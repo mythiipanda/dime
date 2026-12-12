@@ -188,22 +188,54 @@ function isRateMetricColumn(name: string): boolean {
   return /^(off|def|net)(_rating|rtg)$/.test(base) || /^(o|d)?rtg$/.test(base) || /^(offensive|defensive)_rating$/.test(base) || IMPACT_METRIC_RE.test(base);
 }
 
-type SampleKey = { key: string; lowThreshold: number } | null;
+type SampleKey = { minutesOf: (row: WarehouseRow) => number | null; lowThreshold: number; legend: string } | null;
+
+const TOTAL_MINUTES_FLOOR = 150;
+
+function numericColumns(columns: WarehouseColumn[]): Set<string> {
+  return new Set(columns.filter(column => isNumericType(column.type)).map(column => column.name.toLowerCase()));
+}
+
+function medianOf(rows: WarehouseRow[], key: string): number {
+  const values = rows.map(row => row[key]).filter((value): value is number => typeof value === "number").sort((a, b) => a - b);
+  return values.length ? values[Math.floor(values.length / 2)] : 0;
+}
 
 function sampleKeyFor(columns: WarehouseColumn[], rows: WarehouseRow[]): SampleKey {
-  const numeric = new Set(columns.filter(column => isNumericType(column.type)).map(column => column.name.toLowerCase()));
+  const numeric = numericColumns(columns);
   const games = columns.find(column => /^(gp|g|games|games_played)$/i.test(column.name) && numeric.has(column.name.toLowerCase()));
-  if (games) return { key: games.name, lowThreshold: 10 };
   const minutes = columns.find(column => /^(min|mpg|minutes|minutes_per_game)$/i.test(column.name) && numeric.has(column.name.toLowerCase()));
-  if (!minutes) return null;
-  const values = rows.map(row => row[minutes.name]).filter((value): value is number => typeof value === "number").sort((a, b) => a - b);
-  const median = values.length ? values[Math.floor(values.length / 2)] : 0;
-  if (median && median < 60) return { key: minutes.name, lowThreshold: 8 };
-  return { key: minutes.name, lowThreshold: 150 };
+  if (minutes) {
+    const perGame = medianOf(rows, minutes.name) < 60;
+    if (perGame && games) return {
+      lowThreshold: TOTAL_MINUTES_FLOOR,
+      legend: `fewer than ${TOTAL_MINUTES_FLOOR} total minutes`,
+      minutesOf: row => typeof row[games.name] === "number" && typeof row[minutes.name] === "number" ? (row[games.name] as number) * (row[minutes.name] as number) : null,
+    };
+    if (perGame) return {
+      lowThreshold: 8,
+      legend: "fewer than 8 minutes per game",
+      minutesOf: row => typeof row[minutes.name] === "number" ? row[minutes.name] as number : null,
+    };
+    return {
+      lowThreshold: TOTAL_MINUTES_FLOOR,
+      legend: `fewer than ${TOTAL_MINUTES_FLOOR} minutes`,
+      minutesOf: row => typeof row[minutes.name] === "number" ? row[minutes.name] as number : null,
+    };
+  }
+  if (games) return {
+    lowThreshold: 10,
+    legend: "fewer than 10 games",
+    minutesOf: row => typeof row[games.name] === "number" ? row[games.name] as number : null,
+  };
+  return null;
 }
 
 function qualifiedSort(rows: WarehouseRow[], entry: { id: string; desc: boolean }, sample: Exclude<SampleKey, null>): WarehouseRow[] {
-  const qualified = (row: WarehouseRow): boolean => typeof row[sample.key] === "number" && (row[sample.key] as number) >= sample.lowThreshold;
+  const qualified = (row: WarehouseRow): boolean => {
+    const minutes = sample.minutesOf(row);
+    return minutes != null && minutes >= sample.lowThreshold;
+  };
   return [...rows].sort((rowA, rowB) => {
     const qualA = qualified(rowA);
     const qualB = qualified(rowB);
@@ -276,15 +308,8 @@ function cellContent(raw: unknown, column: WarehouseColumn, shape: SampleShape, 
 
 function rowIsLowSample(row: WarehouseRow, sample: SampleKey): boolean {
   if (!sample) return false;
-  const value = row[sample.key];
-  return typeof value === "number" && value < sample.lowThreshold;
-}
-
-function sampleLegendText(sample: Exclude<SampleKey, null>): string {
-  const key = sample.key.toLowerCase();
-  if (/^(gp|g|games|games_played)$/.test(key)) return `fewer than ${sample.lowThreshold} games`;
-  if (/^(mpg|minutes_per_game)$/.test(key)) return `fewer than ${sample.lowThreshold} minutes per game`;
-  return `fewer than ${sample.lowThreshold} minutes`;
+  const minutes = sample.minutesOf(row);
+  return minutes != null && minutes < sample.lowThreshold;
 }
 
 function SortCaret({ direction }: { direction: "asc" | "desc" }) {
@@ -380,6 +405,6 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
       </table>
     </div>
   </TableScrollRegion>
-  {dimmedVisible && sampleKey ? <p className="mt-1.5 text-meta leading-5 text-ink-3">Dimmed rows: {sampleLegendText(sampleKey)} (small sample)</p> : null}
+  {dimmedVisible && sampleKey ? <p className="mt-1.5 text-meta leading-5 text-ink-3">Dimmed rows: {sampleKey.legend} (small sample)</p> : null}
   </>;
 }

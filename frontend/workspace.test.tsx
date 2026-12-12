@@ -1289,3 +1289,28 @@ test("Warehouse passes loaded seasons and table filter changes to Shots", async 
     assert.equal(input().value, "2021-22");
   });
 });
+
+test("Warehouse sample grid dims low-minute noise below qualified rows on stabilized rating sorts", async () => {
+  const columns = [
+    { name: "PLAYER_NAME", type: "VARCHAR", unit: null, note: null, nullable: true },
+    { name: "GP", type: "INTEGER", unit: null, note: null, nullable: true },
+    { name: "MIN", type: "DOUBLE", unit: "minutes_per_game", note: null, nullable: true },
+    { name: "NET_RATING", type: "DOUBLE", unit: null, note: null, nullable: true },
+  ];
+  const rows = [
+    { PLAYER_NAME: "Koa Peat", GP: 10, MIN: 4.2, NET_RATING: 21.0 },
+    { PLAYER_NAME: "Rotation Wing", GP: 30, MIN: 28.0, NET_RATING: 3.0 },
+    { PLAYER_NAME: "Malevy Leons", GP: 11, MIN: 5.8, NET_RATING: 18.0 },
+  ];
+  function Harness() {
+    const [sorting, setSorting] = useState<SortingState>([{ id: "NET_RATING", desc: true }]);
+    return <WarehouseSampleGrid columns={columns} rows={rows} shape={{ playerNameCol: "PLAYER_NAME", teamCols: new Set<string>() }} fitted width={900} tableName="silver_advanced" version={1} sorting={sorting} onSortingChange={setSorting} sortable stabilizedDefault />;
+  }
+  await mount(<Harness />, async () => Response.json({}), async host => {
+    const names = [...host.querySelectorAll("tbody tr td:first-child")].map(cell => cell.textContent);
+    assert.deepEqual(names, ["Rotation Wing", "Koa Peat", "Malevy Leons"], "players under 150 total minutes sort below qualified rows even with gaudy ratings");
+    assert.match(host.textContent!, /fewer than 150 total minutes/, "the legend names the minutes floor honestly");
+    const koaRow = [...host.querySelectorAll("tbody tr")].find(tr => tr.textContent?.includes("Koa Peat"));
+    assert.ok(koaRow?.querySelector("td span span")?.className.includes("text-ink-2"), "low-minute player names render in the dimmed treatment");
+  });
+});
