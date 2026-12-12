@@ -744,15 +744,23 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.equal((text.match(/\$198\.0M/g) ?? []).length, 1, "the payroll figure renders once, at the headline, with the needle position carrying it on the scale");
     assert.doesNotMatch(groupText, /Under the luxury tax by/, "no headline restates a delta the instrument already carries");
     assert.ok(instrument.querySelector("dl") === null && instrument.querySelector("dt") === null, "the segmented stat-card strip is gone");
-    const scale = instrument.querySelector("span.bg-inset");
-    assert.ok(scale, "the threshold scale track renders");
-    const tickMarks = [...instrument.querySelectorAll("span")].filter(
-      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("inset-y"),
+    const axis = [...instrument.querySelectorAll("span")].find(
+      (span) => span.className.includes("border-b-2") && span.className.includes("border-line-strong"),
     );
-    assert.ok(tickMarks.length >= 5, "each threshold and payroll carry a positioned mark on the scale");
-    const protruding = tickMarks.filter((span) => span.className.includes("-inset-y"));
+    assert.ok(axis, "the threshold meter rests on a clear baseline axis");
+    const bands = [...axis.querySelectorAll("span")].filter(
+      (span) => span.getAttribute("style")?.includes("color-mix"),
+    );
+    assert.equal(bands.length, 3, "the tax and apron zones render as severity bands on the axis");
+    const tickMarks = [...axis.querySelectorAll("span")].filter(
+      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("inset-y") && span.className.includes("w-[2px]"),
+    );
+    assert.equal(tickMarks.length, 4, "each threshold carries a positioned tick inside the band");
+    const protruding = [...axis.querySelectorAll("span")].filter(
+      (span) => span.className.includes("top-[-3px]"),
+    );
     assert.equal(protruding.length, 1, "payroll is the only mark breaking out of the band");
-    assert.ok(protruding[0]?.className.includes("rounded-full"), "the payroll marker reads as a handle, not a hairline");
+    assert.ok(!protruding[0]?.className.includes("rounded-full"), "the payroll needle is a hairline, never a draggable handle");
     assert.match(text, /\$2\.4M room/, "threshold deltas render room-versus-over direction words instead of sign-alone semantics");
     assert.match(text, /tax \$200\.4M/, "threshold labels carry their explicit values at their positions");
     assert.match(text, /apron 1 \$209\.0M/, "the first apron label carries its value");
@@ -1181,9 +1189,11 @@ test("the persistent scenario rail opens with the signing composer and the prima
     assert.ok(railText.indexOf("Over the tax") >= 0 && railText.indexOf("Over the tax") < railText.indexOf("Scenario"), "the cap-status verdict leads the rail");
     assert.ok(railText.indexOf("Scenario") < railText.indexOf("Payroll vs tax"), "the scenario workspace precedes the secondary season ledger");
     const ledger = [...(rail?.querySelectorAll("details") ?? [])].find((entry) => entry.textContent?.includes("Payroll vs tax"));
-    assert.ok(ledger, "the season ledger is demoted into a details control");
-    assert.equal(ledger.hasAttribute("open"), false, "the season ledger rests collapsed");
+    assert.equal(ledger, undefined, "the season ledger renders persistently rather than collapsing behind a disclosure");
+    assert.match(railText, /Payroll vs tax/, "the payroll-versus-tax ledger is part of the resting rail");
+    assert.match(railText, /Waive, trade, and option decisions start in the grid/, "one concise cue points at the grid editing model");
     assert.equal(button.disabled, true, "the action stays disabled while the form is empty");
+    assert.equal(button.getAttribute("data-variant"), "secondary", "the unavailable submit is subdued instead of the loudest accent on the rail");
     const requestsBefore = mounted.scenarioRequests.length;
     await click(button);
     assert.equal(mounted.scenarioRequests.length, requestsBefore, "an empty submission adds no signing move");
@@ -1200,7 +1210,11 @@ test("a player row menu adds a waiver to the scenario", async () => {
       (button) => button.getAttribute("aria-label") === "Actions for Jayson Tatum",
     );
     assert.ok(trigger, "the player row exposes scenario actions");
-    assert.ok(!trigger.parentElement?.className.includes("opacity-0"), "the row action stays visible at rest");
+    const actionResting = trigger.parentElement?.className ?? "";
+    assert.ok(actionResting.includes("opacity-0"), "the row action rests quiet instead of striping the identity column");
+    assert.ok(actionResting.includes("group-hover:opacity-100"), "hovering the row reveals the action");
+    assert.ok(actionResting.includes("group-focus-within:opacity-100"), "keyboard focus into the row reveals the action");
+    assert.ok(actionResting.includes("any-pointer-coarse:opacity-100"), "touch devices keep the action visible without a hover path");
     await click(trigger);
     const waive = [...mounted.host.ownerDocument.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "Waive",

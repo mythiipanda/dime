@@ -7,7 +7,6 @@ import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { AskAction } from "../AskAction";
 import { SyncStatus } from "@/components/ds/SyncStatus";
-import { QuietDetails } from "@/components/ds/QuietDetails";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { MintedLink } from "@/components/dime/MintedLink";
 import {
@@ -74,7 +73,7 @@ function SigningForm({
           </label>
           <Button
             type="submit"
-            variant="accent"
+            variant={vm.canAddSigning ? "accent" : "secondary"}
             aria-label="Add signing"
             disabled={!vm.canAddSigning}
             className="justify-center whitespace-nowrap"
@@ -278,7 +277,7 @@ export function ScenarioAside({
   const [signingOpen, setSigningOpen] = useState(false);
   const composerOpen = moves.length === 0 || signingOpen;
   return (
-    <aside className="w-full shrink-0 lg:w-[300px]">
+    <aside className="w-full shrink-0 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:self-start lg:overflow-y-auto lg:w-[300px]">
       <CapStatusPanel
         sheet={sheet}
         totals={yearTotals(sheet.season)}
@@ -312,6 +311,11 @@ export function ScenarioAside({
         {moves.length > 0 && (
           <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
         )}
+        {moves.length === 0 && (
+          <p className="mt-2 text-meta leading-5 text-ink-3">
+            Waive, trade, and option decisions start in the grid.
+          </p>
+        )}
         {composerOpen ? (
           <SigningForm
             vm={vm}
@@ -331,13 +335,21 @@ export function ScenarioAside({
         )}
       </section>
 
-      <QuietDetails label="Payroll vs tax" className="mt-5">
-        <PayrollTaxBySeason
-          sheet={sheet}
-          seasons={seasons}
-          yearTotals={yearTotals}
-        />
-      </QuietDetails>
+      <section aria-labelledby="cap-payroll-tax-title" className="mt-5">
+        <h2
+          id="cap-payroll-tax-title"
+          className="text-meta font-semibold text-ink-3"
+        >
+          Payroll vs tax
+        </h2>
+        <div className="mt-1.5">
+          <PayrollTaxBySeason
+            sheet={sheet}
+            seasons={seasons}
+            yearTotals={yearTotals}
+          />
+        </div>
+      </section>
 
       <CapProvenance
         sheet={sheet}

@@ -65,6 +65,41 @@ function scalePositions(
   return { positionOf, payrollPosition: positionOf(payroll) };
 }
 
+function zoneBands(
+  ticks: readonly ThresholdTick[],
+  positionOf: (value: number) => number,
+): { key: string; from: number; to: number; color: string }[] {
+  const ordered = [...ticks].sort((a, b) => a.value - b.value);
+  const bands: { key: string; from: number; to: number; color: string }[] = [];
+  for (let index = 0; index < ordered.length; index += 1) {
+    const tick = ordered[index];
+    if (tick.key === "cap") continue;
+    const next = ordered[index + 1];
+    bands.push({
+      key: tick.key,
+      from: positionOf(tick.value),
+      to: next ? positionOf(next.value) : 100,
+      color: tick.color,
+    });
+  }
+  return bands;
+}
+
+function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute bottom-0 top-[-3px] w-[2px] -translate-x-1/2"
+      style={{ left: `${leftPercent}%`, backgroundColor: "var(--ink)" }}
+    >
+      <span
+        className="absolute -top-[5px] left-1/2 -translate-x-1/2 border-x-[4px] border-t-[5px] border-x-transparent"
+        style={{ borderTopColor: "var(--ink)" }}
+      />
+    </span>
+  );
+}
+
 function ThresholdScale({
   payroll,
   lines,
@@ -76,27 +111,35 @@ function ThresholdScale({
 }) {
   const ticks = thresholdTicks(lines);
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
+  const bands = zoneBands(ticks, positionOf);
   return (
     <div className={className}>
-      <span aria-hidden="true" className="relative block h-4 rounded-sm border border-line bg-inset">
+      <span
+        aria-hidden="true"
+        className="relative mt-2 block h-3 border-b-2 border-line-strong"
+      >
+        {bands.map((band) => (
+          <span
+            key={band.key}
+            className="absolute inset-y-0"
+            style={{
+              left: `${band.from}%`,
+              width: `${band.to - band.from}%`,
+              backgroundColor: `color-mix(in srgb, ${band.color} 11%, transparent)`,
+            }}
+          />
+        ))}
         {ticks.map((tick) => (
           <span
             key={tick.key}
-            className="absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-full"
+            className="absolute inset-y-0 w-[2px] -translate-x-1/2"
             style={{
               left: `${positionOf(tick.value)}%`,
               backgroundColor: tick.color,
             }}
           />
         ))}
-        <span
-          className="absolute -inset-y-[5px] w-[5px] -translate-x-1/2 rounded-full"
-          style={{
-            left: `${payrollPosition}%`,
-            backgroundColor: "var(--ink)",
-            boxShadow: "0 0 0 1.5px var(--surface)",
-          }}
-        />
+        <PayrollNeedle leftPercent={payrollPosition} />
       </span>
       <ThresholdPositionedLabels
         className="mt-1.5"
