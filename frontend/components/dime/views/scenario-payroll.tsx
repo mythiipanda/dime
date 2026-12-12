@@ -2,7 +2,7 @@
 
 import { formatMoneyCompact } from "@/lib/money";
 import { teamColor } from "@/lib/team-colors";
-import { thresholdTicks, ThresholdTickLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
+import { thresholdTicks, ThresholdPositionedLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
 
 function clamp(value: number, min: number, max: number): number {
@@ -41,7 +41,7 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
         <span aria-hidden="true" className="absolute top-1/2 size-[13px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2" style={{ left: `${payrollPos}%`, backgroundColor: fill, borderColor: "var(--surface)", boxShadow: "0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.2)" }} />
       </div>
     </div>
-    <ThresholdTickLabels ticks={labelledTicks} format={formatMoneyCompact} title="Cap, tax and apron lines" className="mt-1 gap-x-3.5" />
+    <ThresholdPositionedLabels ticks={labelledTicks} positionOf={pos} format={formatMoneyCompact} title="Cap, tax and apron lines" className="mt-1" />
   </div>;
 }
 
