@@ -147,7 +147,7 @@ function PickGroupChip({
       type="button"
       data-pick-chip
       data-round={first.round}
-      className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-control bg-material-panel px-2 leading-none text-ink-2 transition-colors hover:bg-material-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+      className="inline-flex h-8 shrink-0 cursor-grab items-center gap-1.5 whitespace-nowrap rounded-control bg-material-panel px-2 leading-none text-ink-2 transition-colors hover:bg-material-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent active:cursor-grabbing any-pointer-coarse:min-h-11"
       style={picked ? pickedChipStyle : undefined}
       aria-pressed={picked}
       aria-label={label}
@@ -190,7 +190,7 @@ function PickRoundLane({
   const collapsed = collapsible && !open;
   return (
     <div data-pick-round={round} className="flex min-h-8 items-start gap-2">
-      <span className="flex h-8 w-14 shrink-0 items-center whitespace-nowrap text-meta font-medium text-ink-3">
+      <span className="flex h-8 w-14 shrink-0 items-center whitespace-nowrap text-meta font-medium text-ink-3 any-pointer-coarse:min-h-11">
         {roundLabel(round)}
       </span>
       {collapsed ? (
@@ -199,7 +199,7 @@ function PickRoundLane({
           data-pick-disclosure={round}
           aria-expanded={open}
           aria-label={`Show ${pickCount} ${roundName(round)}-round picks`}
-          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1 text-meta leading-none text-ink-3 transition-colors hover:bg-hover hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1 text-meta leading-none text-ink-3 transition-colors hover:bg-hover hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
           onClick={() => onToggle(round)}
         >
           <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
@@ -228,11 +228,25 @@ function PickRoundLane({
   );
 }
 
+function pickInventorySummary(picks: DraftPick[]) {
+  if (picks.length === 0) return "No picks on record";
+  const firsts = picks.filter((pick) => pick.round === 1).length;
+  const seconds = picks.filter((pick) => pick.round === 2).length;
+  const others = picks.length - firsts - seconds;
+  const parts = [];
+  if (firsts) parts.push(`${firsts} ${firsts === 1 ? "first" : "firsts"}`);
+  if (seconds) parts.push(`${seconds} ${seconds === 1 ? "second" : "seconds"}`);
+  if (others) parts.push(`${others} other`);
+  return `${picks.length} ${picks.length === 1 ? "pick" : "picks"} · ${parts.join(" · ")}`;
+}
+
 export function TeamDraftCapital({
   side,
   abbr,
   pkg,
   roster,
+  open,
+  onToggle,
   onAssetDrag,
   removeItem,
   addPick,
@@ -241,6 +255,8 @@ export function TeamDraftCapital({
   abbr: string;
   pkg: Package;
   roster: Assets | undefined;
+  open: boolean;
+  onToggle: () => void;
   onAssetDrag: (event: DragEvent, name: string) => void;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
   addPick: (side: number, id: string) => void;
@@ -265,29 +281,53 @@ export function TeamDraftCapital({
     removeItem,
     addPick,
   };
+  const inventorySummary = roster?.state === "ready"
+    ? pickInventorySummary(picks)
+    : roster?.state === "error"
+      ? "Unavailable"
+      : "Loading…";
   return (
     <div
       data-draft-picks
       role="group"
       aria-label={`${abbr} draft capital`}
-      tabIndex={0}
-      className="h-[6.5rem] shrink-0 overflow-y-auto overscroll-contain border-b border-material-line px-4 py-2 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+      className="shrink-0 border-b border-material-line px-3 py-1"
     >
-      <div className="flex h-4 items-center justify-between gap-2">
-        <span className="text-meta font-medium text-ink-2">Draft capital</span>
-      </div>
-      <div className="mt-1 space-y-1">
-        {roundNumbers.map((round) => (
-          <PickRoundLane
-            key={round}
-            round={round}
-            groups={rows.find((row) => row.round === round)?.groups ?? []}
-            open={Boolean(openRounds[round])}
-            onToggle={(value) => setOpenRounds((current) => ({ ...current, [value]: !current[value] }))}
-            chipProps={chipProps}
-          />
-        ))}
-      </div>
+      <button
+        type="button"
+        data-draft-capital-toggle
+        aria-expanded={open}
+        aria-label={`${open ? "Hide" : "Show"} ${abbr} draft capital, ${inventorySummary}`}
+        className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control px-1 text-left text-meta leading-none text-ink-2 transition-colors hover:bg-material-panel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
+        onClick={onToggle}
+      >
+        <ChevronDown
+          aria-hidden="true"
+          className={`size-3 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none ${open ? "" : "-rotate-90"}`}
+          strokeWidth={2.5}
+        />
+        <span className="shrink-0 font-medium">Draft capital</span>
+        <span className="min-w-0 flex-1 truncate text-right tabular-nums text-ink-3">
+          {inventorySummary}
+        </span>
+      </button>
+      {open ? (
+        <div
+          tabIndex={0}
+          className="mt-1 max-h-20 space-y-1 overflow-y-auto overscroll-contain pb-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        >
+          {roundNumbers.map((round) => (
+            <PickRoundLane
+              key={round}
+              round={round}
+              groups={rows.find((row) => row.round === round)?.groups ?? []}
+              open={Boolean(openRounds[round])}
+              onToggle={(value) => setOpenRounds((current) => ({ ...current, [value]: !current[value] }))}
+              chipProps={chipProps}
+            />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -359,7 +399,11 @@ function RosterStatus({ roster, abbr, loadAssets }: { roster: Assets | undefined
   if (roster?.state === "error") return (
     <div className="px-3 py-2 text-meta text-red">
       {roster.error}{" "}
-      <button className="underline" onClick={() => loadAssets(abbr)}>
+      <button
+        type="button"
+        className="rounded-sm font-medium underline underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+        onClick={() => loadAssets(abbr)}
+      >
         Try again
       </button>
     </div>
@@ -451,7 +495,7 @@ function RosterPlayerRow({
         ) : (
           <Plus
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-accent-ink opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
+            className="size-3.5 shrink-0 text-ink-3 opacity-60 transition-[color,opacity] duration-150 group-hover:text-accent-ink group-hover:opacity-100 group-focus-visible:text-accent-ink group-focus-visible:opacity-100 motion-reduce:transition-none"
             strokeWidth={2.5}
           />
         )}

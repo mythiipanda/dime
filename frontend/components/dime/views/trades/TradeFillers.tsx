@@ -36,11 +36,12 @@ export function TradeFillers({
     <div className="space-y-1">
       {needs > 0 && !active && (
         <button
-          className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 hover:bg-hover"
+          type="button"
+          className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
           onClick={() => suggestFillers(side)}
         >
-          Side {team} needs {money(needs / 1_000_000)} more
-          outgoing · suggest fillers
+          {team} needs {money(needs / 1_000_000)} more outgoing ·
+          suggest fillers
         </button>
       )}
       {active && fillers.state === "loading" && (
@@ -67,7 +68,8 @@ export function TradeFillers({
               </span>
             </span>
             <button
-              className="h-6 shrink-0 rounded-full border border-line px-2.5 text-meta text-ink-2 hover:bg-hover"
+              type="button"
+              className="h-7 shrink-0 rounded-full border border-line px-2.5 text-meta text-ink-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
               onClick={() =>
                 row.players
                   .split(",")
