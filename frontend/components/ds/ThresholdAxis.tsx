@@ -57,6 +57,65 @@ function sameLayout(a: PositionedLayout, b: PositionedLayout): boolean {
   return aKeys.every((key) => a[key].shift === b[key]?.shift && a[key].row === b[key]?.row && Boolean(a[key].hidden) === Boolean(b[key]?.hidden));
 }
 
+type LabelItem = { key: string; width: number; center: number; clamped: number };
+
+function resolveDropLayout(items: LabelItem[], width: number, next: PositionedLayout) {
+  let pool = items;
+  const hiddenKeys = new Set<string>();
+  for (;;) {
+    let end = Number.NEGATIVE_INFINITY;
+    const centers = new Map<string, number>();
+    for (const item of pool) {
+      const half = item.width / 2;
+      const resolved = Math.max(item.clamped, end + ROW_GAP + half);
+      centers.set(item.key, resolved);
+      end = resolved + half;
+    }
+    const last = pool[pool.length - 1];
+    if (!last) break;
+    const overflowPx = end - (width - 1);
+    if (overflowPx > 0) {
+      const first = pool[0];
+      const firstLeft = (centers.get(first.key) ?? first.center) - first.width / 2;
+      const shiftLeft = Math.min(overflowPx, Math.max(0, firstLeft - 1));
+      if (shiftLeft > 0) {
+        for (const item of pool) centers.set(item.key, (centers.get(item.key) ?? item.center) - shiftLeft);
+        end -= shiftLeft;
+      }
+    }
+    if (end <= width + 0.5 || pool.length === 1) {
+      for (const item of pool) {
+        next[item.key] = { shift: (centers.get(item.key) ?? item.center) - item.center, row: 0 };
+      }
+      for (const key of hiddenKeys) next[key] = { shift: 0, row: 0, hidden: true };
+      break;
+    }
+    hiddenKeys.add(last.key);
+    pool = pool.slice(0, -1);
+  }
+}
+
+function resolveRowsLayout(items: LabelItem[], width: number, next: PositionedLayout) {
+  const rowEnds: number[] = [];
+  for (const item of items) {
+    let row = 0;
+    let resolved = item.clamped;
+    for (;;) {
+      const end = rowEnds[row];
+      if (end == null || resolved - item.width / 2 >= end + ROW_GAP) break;
+      resolved = end + ROW_GAP + item.width / 2;
+      if (resolved + item.width / 2 > width + 0.5) {
+        row += 1;
+        resolved = item.clamped;
+        continue;
+      }
+      break;
+    }
+    rowEnds[row] = resolved + item.width / 2;
+    next[item.key] = { shift: resolved - item.center, row };
+  }
+}
+
 export type ThresholdTickDetail = { text: string; color?: string } | null;
 
 export function ThresholdPositionedLabels({
@@ -99,58 +158,9 @@ export function ThresholdPositionedLabels({
           return { key: tick.key, width: measured, center, clamped };
         });
         if (overflow === "drop") {
-          let pool = items;
-          const hiddenKeys = new Set<string>();
-          for (;;) {
-            let end = Number.NEGATIVE_INFINITY;
-            const centers = new Map<string, number>();
-            for (const item of pool) {
-              const half = item.width / 2;
-              const resolved = Math.max(item.clamped, end + ROW_GAP + half);
-              centers.set(item.key, resolved);
-              end = resolved + half;
-            }
-            const last = pool[pool.length - 1];
-            if (!last) break;
-            const overflowPx = end - (width - 1);
-            if (overflowPx > 0) {
-              const first = pool[0];
-              const firstLeft = (centers.get(first.key) ?? first.center) - first.width / 2;
-              const shiftLeft = Math.min(overflowPx, Math.max(0, firstLeft - 1));
-              if (shiftLeft > 0) {
-                for (const item of pool) centers.set(item.key, (centers.get(item.key) ?? item.center) - shiftLeft);
-                end -= shiftLeft;
-              }
-            }
-            if (end <= width + 0.5 || pool.length === 1) {
-              for (const item of pool) {
-                next[item.key] = { shift: (centers.get(item.key) ?? item.center) - item.center, row: 0 };
-              }
-              for (const key of hiddenKeys) next[key] = { shift: 0, row: 0, hidden: true };
-              break;
-            }
-            hiddenKeys.add(last.key);
-            pool = pool.slice(0, -1);
-          }
+          resolveDropLayout(items, width, next);
         } else {
-          const rowEnds: number[] = [];
-          for (const item of items) {
-            let row = 0;
-            let resolved = item.clamped;
-            for (;;) {
-              const end = rowEnds[row];
-              if (end == null || resolved - item.width / 2 >= end + ROW_GAP) break;
-              resolved = end + ROW_GAP + item.width / 2;
-              if (resolved + item.width / 2 > width + 0.5) {
-                row += 1;
-                resolved = item.clamped;
-                continue;
-              }
-              break;
-            }
-            rowEnds[row] = resolved + item.width / 2;
-            next[item.key] = { shift: resolved - item.center, row };
-          }
+          resolveRowsLayout(items, width, next);
         }
       }
       setLayout((current) => (sameLayout(current, next) ? current : next));
