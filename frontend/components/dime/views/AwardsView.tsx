@@ -235,7 +235,6 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
         {candidate.player}
       </span>{" "}
       <TeamTag team={candidate.team} />
-      {leader ? <span className="whitespace-nowrap text-meta font-normal text-ink-3">{" · "}Leader</span> : null}
     </span>
   );
 }
@@ -258,10 +257,13 @@ function scorePresentation(candidates: Candidate[]): { rankFor: (candidate: Cand
   return { rankFor: (candidate) => sharedRank.get(displayKey(candidate.score)) ?? candidate.rank };
 }
 
-function ScoreValue({ score }: { score: number }) {
+function ScoreValue({ score, leader = false }: { score: number; leader?: boolean }) {
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
-      <span className="text-body font-bold leading-none tabular-nums text-ink">{scoreSigma(score)}</span>
+      <span className={leader
+        ? "font-head text-[1.25rem] font-bold leading-none tracking-tight tabular-nums text-ink"
+        : "text-body font-bold leading-none tabular-nums text-ink"
+      }>{scoreSigma(score)}</span>
     </div>
   );
 }
@@ -277,10 +279,10 @@ function DriverMagnitude({ z, label }: { z: number; label: string }) {
       signed
       tone="ink"
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
-      className="w-full"
+      className="w-14 shrink-0"
       trackless
-      trackClassName="h-1 bg-line"
-      barClassName="opacity-70"
+      trackClassName="h-1.5 bg-line"
+      baselineClassName="w-[2px] bg-ink-2"
     />
   );
 }
@@ -289,11 +291,9 @@ function DriverUnit({ driver }: { driver: Driver }) {
   const label = displayStatLabel(driver.stat);
   const z = typeof driver.z === "number" && Number.isFinite(driver.z) ? driver.z : null;
   return (
-    <span className="flex min-w-0 flex-col gap-1.5 lg:w-full lg:max-w-[9.5rem] lg:min-w-[5.5rem] lg:flex-1 xl:max-w-[10.5rem]">
-      <span className="flex min-w-0 items-baseline justify-between gap-1.5 whitespace-nowrap">
-        <span className="min-w-0 truncate text-meta leading-none text-ink-3">{label}</span>
-        <span className="shrink-0 tabular-nums text-ui font-semibold leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
-      </span>
+    <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+      <span className="shrink-0 text-meta leading-none text-ink-3">{label}</span>
+      <span className="shrink-0 tabular-nums text-ui font-semibold leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
       {z !== null ? <DriverMagnitude z={z} label={label} /> : null}
     </span>
   );
@@ -369,7 +369,7 @@ function LadderRow({ candidate, leader, displayRank }: {
   const shownStats = drivers.map((driver) => driver.stat);
   return (
     <div
-      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b border-line px-1 py-3 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4`}
+      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 py-3 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4 ${leader ? "border-line-strong" : "border-line"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{displayRank ?? candidate.rank}</span>
@@ -380,9 +380,9 @@ function LadderRow({ candidate, leader, displayRank }: {
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
       <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center">
-        <ScoreValue score={candidate.score} />
+        <ScoreValue score={candidate.score} leader={leader} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-end gap-x-5 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:flex-nowrap lg:justify-between lg:gap-x-3 lg:self-center lg:pt-0 xl:gap-x-4">
+      <div className="col-span-full row-start-2 flex flex-wrap items-center gap-x-5 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:self-center lg:pt-0">
         {drivers.map((driver) => (
           <DriverUnit key={driver.stat} driver={driver} />
         ))}
@@ -510,7 +510,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             <span />
             <span />
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
-            <span className="self-end text-right text-meta font-bold text-ink-2">Top drivers</span>
+            <span />
             <span className="flex min-w-0 items-center justify-end gap-1 self-end text-right text-meta font-bold leading-tight text-ink-2">
               Index
               <LadderInfoPopover />
