@@ -103,6 +103,11 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           <EraCompsSection
             player={player}
             season={selectedSeason}
+            seasonOptions={(() => {
+              const arcSeasons = [...(career?.rows ?? [])].reverse().map((row) => row.season).filter(Boolean);
+              const seasons = arcSeasons.includes(selectedSeason) ? arcSeasons : [selectedSeason, ...arcSeasons];
+              return seasons.map((value) => ({ value, label: value }));
+            })()}
             comps={comps}
             compsLoading={compsLoading}
             compsError={compsError}
