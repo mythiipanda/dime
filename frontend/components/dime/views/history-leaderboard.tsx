@@ -29,7 +29,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
     "Leaderboard unavailable",
   );
   return (
-    <section className="mt-2 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+    <section className="mt-5 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-ui font-bold text-ink">Era leaderboard</h3>
         <div className="ml-auto flex items-center gap-1.5">
@@ -85,7 +85,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
       )}
       {leaders?.meta?.source && (
         <div className="mt-2 text-meta leading-[1.6] text-ink-3">
-          {humanizeSourceName(leaders.meta.source)}{typeof leaders.meta.pool === "number" ? ` · ${leaders.meta.pool} qualified rows` : ""}
+          {humanizeSourceName(leaders.meta.source)}{typeof leaders.meta.pool === "number" ? ` · ${leaders.meta.pool} qualified players` : ""}
           <QuietDetails label={<>Exact leaderboard method</>}>
             <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
               <dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{leaders.meta.source}</dd>

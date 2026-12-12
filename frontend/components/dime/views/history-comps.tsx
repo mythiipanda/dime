@@ -265,7 +265,7 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
 
 export function EraCompsSection({ player, season, comps, compsLoading, compsError, pin, pinDiffers, pinZ, pinId, selectedComp, onSelectComp, onPinChange, walkTo, onSelectSeason, winStart, winEnd, onWinStartChange, onWinEndChange, seasonOptions, onAsk }: CompsSurfaceProps) {
   return (
-    <section id="era-comps" className="mt-3 scroll-mt-4 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+    <section id="era-comps" className="mt-5 scroll-mt-4 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-ui font-bold text-ink">
           Era-relative neighbors · {player}
