@@ -2,7 +2,7 @@
 
 import { formatMoneyCompact } from "@/lib/money";
 import { teamColor } from "@/lib/team-colors";
-import { thresholdTicks, ThresholdTickMark, type ThresholdTick } from "@/components/ds/ThresholdAxis";
+import { thresholdTicks, ThresholdPositionedLabels, ThresholdTickMark, type ThresholdTick } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
 
 function clamp(value: number, min: number, max: number): number {
@@ -42,16 +42,7 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
         <span aria-hidden="true" className="absolute top-1/2 size-[13px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2" style={{ left: `${payrollPos}%`, backgroundColor: fill, borderColor: "var(--surface)", boxShadow: "0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.2)" }} />
       </div>
     </div>
-    <div className="mt-1 grid grid-cols-2 items-center gap-x-3 gap-y-1.5 sm:grid-cols-3" title="Payroll, cap, tax and apron lines">
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-meta tabular-nums leading-none">
-        <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: fill }} />
-        <span className="font-semibold text-ink-2">Payroll</span>
-      </span>
-      {labelledTicks.map(tick => <span key={tick.key} className="inline-flex items-center gap-1.5 whitespace-nowrap text-meta tabular-nums leading-none">
-        <span aria-hidden="true" className="h-2.5 w-[2px] shrink-0 rounded-full" style={{ backgroundColor: tick.color }} />
-        <span><span className="font-semibold text-ink-2">{tick.name}</span> <span className="text-ink-3">{formatMoneyCompact(tick.value)}</span></span>
-      </span>)}
-    </div>
+    <ThresholdPositionedLabels className="mt-1" ticks={labelledTicks} positionOf={pos} format={formatMoneyCompact} title="Cap, tax and apron lines at their positions on the scale" />
   </div>;
 }
 
