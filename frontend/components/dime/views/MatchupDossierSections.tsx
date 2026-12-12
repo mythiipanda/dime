@@ -200,7 +200,7 @@ type FactorLane = {
   defense: string;
 };
 
-const factorLaneGridClasses = "grid min-h-5 grid-cols-[92px_minmax(0,1fr)] items-center gap-x-3 py-0.5 lg:grid-cols-[104px_minmax(160px,1fr)_168px] lg:gap-x-4";
+const factorLaneGridClasses = "grid min-h-5 grid-cols-[92px_minmax(0,1fr)] items-center gap-x-3 py-0.5 lg:grid-cols-[104px_minmax(160px,320px)_168px] lg:gap-x-4";
 
 function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [number, number] }) {
   const bar = laneBar(lane.edge, domain);
@@ -213,10 +213,10 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
         <span className={`text-body font-semibold leading-none tabular-nums ${label.neutral ? "text-ink-3" : "text-ink"}`}>{label.text}</span>
       </span>
       <span className="relative h-5 min-w-0">
-        <span className="absolute inset-y-0 w-px -translate-x-1/2 bg-ink-3/70" style={{ left: `${zeroPercent(domain)}%` }} />
+        <span className="absolute inset-y-0 w-[2px] -translate-x-1/2 rounded-full bg-ink-3" style={{ left: `${zeroPercent(domain)}%` }} />
         {bar ? (
           <span
-            className="absolute top-1/2 h-[5px] -translate-y-1/2 bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
+            className="absolute top-1/2 h-[7px] -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
             style={laneColorStyle(lane.color, bar.left, bar.width)}
           />
         ) : null}

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { StatusPill } from "@/components/ds/StatusPill";
 import { surfaceTeamColor } from "@/lib/team-colors";
 import { loadMatchupGameEvidence, type MatchupGameEvidence, type PlayerGameLine, type QuarterLine, type TeamGameLine } from "@/lib/matchup-game-evidence";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
@@ -278,7 +277,7 @@ function expectationComparisons(game: GameInput, evidence: MatchupGameEvidence |
 
 function VerdictBand({ facts }: { facts: DecidingFact[] }) {
   if (!facts.length) return null;
-  const columns = facts.length === 1 ? "grid-cols-1" : facts.length === 2 ? "grid-cols-2" : "grid-cols-2 sm:grid-cols-3";
+  const columns = facts.length === 1 ? "grid-cols-1" : facts.length === 2 ? "grid-cols-2" : facts.length === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-4";
   return (
     <div className="border-y border-line py-3">
       <dl className={`grid gap-x-4 gap-y-3 ${columns}`}>
@@ -363,22 +362,32 @@ function evidencePresent(evidence: MatchupGameEvidence | null) {
 export function FinalEvidenceAvailability({ game }: { game: GameInput }) {
   const { evidence, loading } = useGameEvidence(game);
   if (loading || evidencePresent(evidence) || evidence?.scoreConflict || evidence?.errors.length) return null;
-  return (
-    <StatusPill tone="neutral" dot={false} className="h-5 whitespace-nowrap px-2 text-meta font-medium leading-none text-ink-3">
-      Box score unavailable
-    </StatusPill>
-  );
+  return <span className="whitespace-nowrap text-meta text-ink-3">Box score unavailable</span>;
+}
+
+function seasonEdgeFact(game: GameInput): DecidingFact | null {
+  if (!finiteNumber(game.away.net_rating) || !finiteNumber(game.home.net_rating)) return null;
+  const diff = game.away.net_rating - game.home.net_rating;
+  if (Math.abs(diff) < 0.05) return null;
+  const favored = diff > 0 ? game.away.abbr : game.home.abbr;
+  return {
+    label: "Season net-rating edge",
+    value: `${favored} +${Math.abs(diff).toFixed(1)}`,
+    detail: "per 100 possessions",
+  };
 }
 
 export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
   const { evidence, loading } = useGameEvidence(game);
-  const facts = evidence ? decidingFacts(evidence, game.away.abbr, game.home.abbr) : [];
+  const gameFacts = evidence ? decidingFacts(evidence, game.away.abbr, game.home.abbr) : [];
+  const seasonFact = seasonEdgeFact(game);
+  const facts = seasonFact ? [seasonFact, ...gameFacts] : gameFacts;
   const hasTableEvidence = !!evidence && (evidence.teamLines.length > 0 || evidence.quarters.length > 0);
   const hasPlayerEvidence = !!evidence && evidence.players.length > 0;
   const hasEvidence = evidencePresent(evidence);
   const comparisons = loading ? [] : expectationComparisons(game, evidence);
 
-  if (!loading && !hasEvidence && !evidence?.scoreConflict && !evidence?.errors.length) return null;
+  if (!loading && !hasEvidence && !evidence?.scoreConflict && !evidence?.errors.length && !seasonFact) return null;
 
   return (
     <section aria-label="Final result against season expectation">

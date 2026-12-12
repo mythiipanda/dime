@@ -306,19 +306,6 @@ function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
   return "upcoming";
 }
 
-function finalExpectationFacts(game: MatchupGame): { season: string; result: string } | null {
-  if (game.away_score == null || game.home_score == null || game.away.net_rating == null || game.home.net_rating == null) return null;
-  const seasonDiff = game.away.net_rating - game.home.net_rating;
-  const finalDiff = game.away_score - game.home_score;
-  if (Math.abs(seasonDiff) < 0.05 || Math.abs(finalDiff) < 0.05) return null;
-  const favored = seasonDiff > 0 ? game.away.abbr : game.home.abbr;
-  const winner = finalDiff > 0 ? game.away.abbr : game.home.abbr;
-  return {
-    season: `Season net-rating edge: ${favored} +${Math.abs(seasonDiff).toFixed(1)} per 100`,
-    result: `Final margin: ${winner} by ${Math.abs(finalDiff).toFixed(0)}`,
-  };
-}
-
 function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; activeId: string; onSelect: (id: string) => void }) {
   if (games.length <= 1) return null;
   return (
@@ -381,7 +368,6 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
   const colors = surfaceTeamColorPair(game.away.abbr, game.home.abbr);
   const hasScore = game.away_score != null && game.home_score != null;
   const isFinal = slateState(game) === "final";
-  const expectation = isFinal ? finalExpectationFacts(game) : null;
   return (
     <div className="w-full" role="group" aria-label={`${teamDisplayName(game.away)} at ${teamDisplayName(game.home)}`}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-8">
@@ -398,12 +384,6 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
                 <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"><span aria-hidden className="mx-1">·</span>{game.network}</span> : null}</span>
                 {isFinal ? <FinalEvidenceAvailability game={game} /> : null}
               </span>
-              {expectation ? (
-                <span className="mt-1.5 max-w-48 text-balance text-meta leading-tight text-ink-3 sm:max-w-64">
-                  <span className="block">{expectation.season}</span>
-                  <span className="mt-0.5 block font-medium text-ink-2">{expectation.result}</span>
-                </span>
-              ) : null}
             </>
           ) : (
             <>
@@ -450,9 +430,9 @@ function MatchupEvidenceContext({ game }: { game: MatchupGame }) {
   );
 }
 
-function SlateHeader({ data }: { data: MatchupsResponse | null }) {
+function SlateHeader({ data, className = "" }: { data: MatchupsResponse | null; className?: string }) {
   return (
-    <p className="text-meta text-ink-3">
+    <p className={`text-meta text-ink-3 ${className}`}>
       {data?.season && <span>{data.season}</span>}
       {data?.date && <span>{data?.season ? " · " : ""}{slateDateLabel(data.date)} slate</span>}
       {data?.live && data.fetched_at
@@ -604,19 +584,20 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
   return (
     <div className="min-h-full w-full bg-material-canvas px-4 py-6 sm:px-8">
       <div className="mx-auto w-full max-w-[1120px]" style={{ minHeight: "max-content" }}>
-      <SlateHeader data={data} />
-
       {loading && <SlateLoading />}
 
       {!loading && error && <SlateError onRetry={() => setAttempt((current) => current + 1)} />}
 
       {!loading && !error && games.length === 0 && (
-        <p className="mt-4 text-meta text-ink-3">No games on the current slate.</p>
+        <DataState tone="absent" className="mt-4" label="No games on the current slate." />
       )}
 
       {!loading && !error && active && (
         <div className="mt-4">
-          <GameSwitcher games={games} activeId={active.id} onSelect={setActiveId} />
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <GameSwitcher games={games} activeId={active.id} onSelect={setActiveId} />
+            <SlateHeader data={data} className="ml-auto text-right" />
+          </div>
           {dossierWorkspace}
         </div>
       )}
