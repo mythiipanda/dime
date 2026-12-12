@@ -111,7 +111,7 @@ function DataTable({ label, children, className, widthClassName = "w-full" }: { 
   );
 }
 
-function userFacingSectionMessage(message: string | null | undefined) {
+export function userFacingServiceMessage(message: string | null | undefined) {
   const trimmed = message?.trim();
   if (!trimmed || MACHINE_NOISE_PATTERN.test(trimmed)) return null;
   return truncateAtWord(trimmed, 160);
@@ -121,9 +121,9 @@ type SectionFailure = { message: string; tone: "error" | "absent" };
 
 function sectionFailure(section: Section | undefined, missing: boolean): SectionFailure | null {
   if (!missing) return null;
-  const errorMessage = userFacingSectionMessage(section?.error);
+  const errorMessage = userFacingServiceMessage(section?.error);
   if (section?.error?.trim()) return { message: errorMessage ?? "Not available", tone: "error" };
-  return { message: userFacingSectionMessage(section?.note) ?? "Not available", tone: "absent" };
+  return { message: userFacingServiceMessage(section?.note) ?? "Not available", tone: "absent" };
 }
 
 function GamesTable({ games, team, label }: { games: FormGame[]; team: string; label: string }) {
