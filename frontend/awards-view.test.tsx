@@ -193,7 +193,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
     assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
     assert.ok(leaderRow.textContent?.includes("+1.42σ"), "the leader row states its projection in standard-deviation units at glance-level precision");
-    assert.ok(leaderRow.className.includes("minmax(12rem,17rem)"), "the player column fits the longest identity instead of reserving a full-width dead band");
+    assert.ok(leaderRow.className.includes("minmax(16rem,19rem)"), "the widened player column fits long identities without reserving a full-width dead band");
     assert.ok(leaderRow.className.includes("minmax(18.75rem,1fr)"), "the driver region absorbs medium-desktop slack after the player column cap");
     assert.ok(leaderRow.className.includes("minmax(18.75rem,20rem)"), "the wide driver region is capped so slack cannot pull the numeric axes apart");
     assert.ok(!leaderRow.textContent?.includes("leads by"), "the leader row drops the mirrored leads-by chip the runner-up already carries");
@@ -236,7 +236,12 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(raceIndex.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
     const contextRail = host.querySelector('[aria-label="Award context"]');
     assert.ok(contextRail?.contains(raceIndex), "a sparse award context pairs the cross-award index beside the ladder at wide width");
-    assert.ok(contextRail?.contains(winnersFooter ?? null), "the sparse rail pairs winner history in the same viewport instead of leaving the ladder alone");
+    assert.equal(contextRail?.contains(winnersFooter ?? null), false, "winner history anchors the main ladder footprint instead of narrowing the scanning rail");
+    const compactName = host.querySelector<HTMLElement>("[title='Current Gamma · BOS']");
+    assert.ok(compactName, "the cross-award rail renders compact contender identities");
+    assert.equal(compactName.classList.contains("truncate"), false, "rail contender names wrap at full width instead of ellipsizing");
+    const winnerName = [...host.querySelectorAll('[aria-label="Recent award winners"] span')].find((node) => node.textContent === "Shai Gilgeous-Alexander");
+    assert.equal(winnerName?.classList.contains("truncate"), false, "winner names remain intact in the history strip");
     const raceIndexGrid = [...raceIndex.querySelectorAll("div")].find((node) => node.className.includes("grid-cols-1"));
     assert.ok(raceIndexGrid?.className.includes("md:grid-cols-2"), "the cross-award index keeps wider two-up cards before the container has room for a rail");
     assert.ok(raceIndexGrid?.className.includes("@min-[81rem]:grid-cols-1"), "the sparse rail collapses the index to one readable column only when the container query has room");
@@ -491,6 +496,90 @@ test("awards renders an explicit dash for a missing case when the case column is
     const dashCell = absentNote?.parentElement;
     assert.ok(dashCell?.textContent?.includes("—"), "the absence reads as an honest em-dash in the case track");
     assert.ok(dashCell?.className.includes("max-xl:hidden"), "the dash appears only where the labeled case column exists, without competing display utilities");
+  } finally {
+    await act(async () => session.root.unmount());
+    globalThis.fetch = session.previousFetch;
+    session.dom.window.close();
+  }
+});
+
+test("awards suppresses repeated case fragments instead of filling the column with template sludge", async () => {
+  const repeatedCase = "weakest edge is APG (5.8 vs pool avg 6.8)";
+  const payload = {
+    ok: true,
+    season: "2026-27",
+    awards: [
+      {
+        award: "MVP",
+        ok: true,
+        season: "2026-27",
+        candidates: ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"].map((player, index) => ({
+          rank: index + 1,
+          player,
+          team: "MIL",
+          score: 1.8 - index * 0.2,
+          drivers: [
+            { stat: "ppg", value: 30 - index, z: 1.8 - index * 0.2 },
+            { stat: "rpg", value: 8 - index * 0.2, z: 0.8 - index * 0.1 },
+            { stat: "ts%", value: 0.61 - index * 0.01, z: 0.6 - index * 0.1 },
+          ],
+          case_for: `strongest edge is ppg at ${30 - index} (z +1.80)`,
+          case_against: repeatedCase,
+        })),
+      },
+    ],
+  };
+  const session = await renderAwards(payload);
+  try {
+    const ladder = session.host.querySelector('[aria-label="Award race ladder"]');
+    assert.ok(ladder, "the ladder renders");
+    assert.doesNotMatch(ladder?.textContent ?? "", /Weakest edge[\s\S]*APG/, "a weakness shared by every row is suppressed instead of repeated as filler");
+    const ladderHead = ladder?.querySelector(".border-b.border-line-strong");
+    assert.equal(ladderHead?.textContent?.includes("Case"), false, "the case column is removed when its entries carry no row-level distinction");
+    const leaderRow = ladder?.querySelector<HTMLElement>('[aria-label$="projection leader"]');
+    assert.ok(leaderRow?.className.includes("minmax(16rem,19rem)"), "the released case width returns to identity and evidence rather than a filler column");
+  } finally {
+    await act(async () => session.root.unmount());
+    globalThis.fetch = session.previousFetch;
+    session.dom.window.close();
+  }
+});
+
+test("awards rotates repeated weaknesses into distinctive hidden driver evidence when it exists", async () => {
+  const hiddenStats = ["bpg", "spg", "dreb/g", "eff/g", "net rating"];
+  const payload = {
+    ok: true,
+    season: "2026-27",
+    awards: [
+      {
+        award: "MVP",
+        ok: true,
+        season: "2026-27",
+        candidates: hiddenStats.map((stat, index) => ({
+          rank: index + 1,
+          player: `Distinctive ${index + 1}`,
+          team: "MIL",
+          score: 1.8 - index * 0.2,
+          drivers: [
+            { stat: "ppg", value: 30 - index, z: 1.8 - index * 0.2 },
+            { stat: "rpg", value: 8 - index * 0.2, z: 0.8 - index * 0.1 },
+            { stat, value: index === 4 ? 4.2 : 2.1 + index * 0.2, z: 1.1 - index * 0.1 },
+          ],
+          case_for: `strongest edge is ppg at ${30 - index} (z +1.80)`,
+          case_against: "weakest edge is APG (5.8 vs pool avg 6.8)",
+        })),
+      },
+    ],
+  };
+  const session = await renderAwards(payload);
+  try {
+    const ladder = session.host.querySelector('[aria-label="Award race ladder"]');
+    assert.ok(ladder, "the ladder renders");
+    assert.doesNotMatch(ladder?.textContent ?? "", /Weakest edge[\s\S]*APG/, "the repeated pool-wide weakness is not restated down the column");
+    assert.equal((ladder?.textContent?.match(/Key driver/g) ?? []).length, 4, "rows with a distinctive driver outside the shared columns rotate to that evidence");
+    assert.match(ladder?.textContent ?? "", /Key driver[\s\S]{0,24}SPG/, "the rotated case keeps its player value because the stat is not already visible");
+    const ladderHead = ladder?.querySelector(".border-b.border-line-strong");
+    assert.ok(ladderHead?.textContent?.includes("Case"), "distinct row-level evidence keeps the case column active");
   } finally {
     await act(async () => session.root.unmount());
     globalThis.fetch = session.previousFetch;
