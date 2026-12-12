@@ -59,12 +59,13 @@ test("dialogs keep their bounded scroll area inside the Radix scroll-lock shard"
   assert.doesNotMatch(palette, /className="overflow-hidden"/);
 });
 
-test("row actions rest hidden and escalate only through interaction or coarse pointers", () => {
+test("row actions rest as a quiet persistent affordance and escalate through interaction", () => {
   const system = readFileSync(new URL("./app/system.css", import.meta.url), "utf8");
   const resting = system.match(/\.ds-row-action\s*\{([^}]+)\}/)![1];
-  assert.match(resting, /opacity:\s*0(?:\D|$)/, "quiet row furniture does not repeat at rest");
-  assert.match(system, /\.group:hover \.ds-row-action[^{]*\{[^}]*opacity:\s*1/, "row hover reveals the action");
-  assert.match(system, /@media \(pointer: coarse\)\s*\{\s*\.ds-row-action\s*\{[^}]*opacity:\s*1/, "coarse pointers keep the action visible");
+  assert.match(resting, /opacity:\s*0\.45(?:\D|$)/, "row actions stay discoverable at rest without striping the column");
+  assert.doesNotMatch(resting, /opacity:\s*0;/, "editing affordances never vanish at rest");
+  assert.match(system, /\.group:hover \.ds-row-action[^{]*\{[^}]*opacity:\s*1/, "row hover escalates the action to full strength");
+  assert.match(system, /@media \(pointer: coarse\)\s*\{\s*\.ds-row-action\s*\{[^}]*opacity:\s*1/, "coarse pointers keep the action fully visible");
 });
 
 test("chat layout keeps horizontal containment so only vertical scrolling exists", () => {
