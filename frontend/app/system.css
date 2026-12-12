@@ -37,7 +37,7 @@
 .ds-data-hero { font-size: var(--type-data-hero); font-weight: 700; line-height: 1.15; letter-spacing: -0.022em; }
 .ds-meta { color: var(--ink-2); font-size: var(--type-meta); line-height: 1.45; }
 .ds-table-header { color: var(--ink-2); font-size: var(--type-meta); font-weight: 650; line-height: 1.35; }
-.ds-row-action { opacity: 0.45; transition: opacity var(--motion-fast) var(--ease-out-strong); }
+.ds-row-action { opacity: 0; transition: opacity var(--motion-fast) var(--ease-out-strong); }
 .group:hover .ds-row-action, .group:focus-within .ds-row-action, .ds-row-action:focus-visible, .ds-row-action:focus-within, .ds-row-action[data-state=open], .ds-row-action:has([data-state=open]) { opacity: 1; }
 @media (pointer: coarse) {
   .ds-row-action { opacity: 1; }
