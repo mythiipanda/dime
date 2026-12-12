@@ -111,12 +111,11 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
       const className = zone.getAttribute("class") ?? "";
       assert.match(className, /\bmin-h-9\b/, "the resting package target is one slim ledger row");
       const well = zone.querySelector("[data-package-well]");
-      assert.ok(well, "the empty package lane is a visible tonal well");
+      assert.ok(well, "the empty package lane renders inside the strip");
       const wellClass = well.getAttribute("class") ?? "";
-      assert.match(wellClass, /\bbg-material-inset\b/, "the well is a tonal inset surface");
-      assert.match(wellClass, /\bborder-dashed\b/, "the empty well carries a drop-target edge");
-      assert.match(wellClass, /\bshadow-inset-field\b/, "the empty well reads as an inset target");
-      assert.ok(zone.textContent?.includes("Drop players or picks here"), "the empty well names the drop action");
+      assert.equal(/\bborder-dashed\b/.test(wellClass), false, "the resting empty well carries no dashed input chrome");
+      assert.equal(/\bshadow-inset-field\b/.test(wellClass), false, "the resting empty well carries no inset field shadow");
+      assert.equal(zone.textContent?.includes("Drop players or picks here"), false, "the resting composer repeats no instructional drop copy");
       assert.equal(well.textContent?.includes("$0"), false, "the empty well carries no zero telemetry");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
@@ -183,12 +182,17 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     for (const row of rows) {
       assert.match(row.getAttribute("class") ?? "", /\bh-11\b/, "player rows use one fixed cross-seam grid height");
       assert.equal(row.tagName, "BUTTON", "the row is a native keyboard-operable control");
-      const addAffordance = row.querySelector(".opacity-60");
-      assert.ok(addAffordance, "the add affordance remains visible at rest");
-      assert.match(addAffordance.getAttribute("class") ?? "", /group-hover:opacity-100/, "hover strengthens the add affordance");
-      assert.match(addAffordance.getAttribute("class") ?? "", /group-focus-visible:opacity-100/, "keyboard focus strengthens the add affordance");
+      assert.equal(row.querySelector(".opacity-60"), null, "no dimmed plus hint repeats on every resting row");
+      assert.equal(row.querySelector("svg"), null, "an unpicked row carries no trailing icon furniture at rest");
+      assert.equal(row.querySelector("span[aria-hidden='true']"), null, "an unresolved headshot renders no monogram disc");
+      assert.match(row.getAttribute("class") ?? "", /hover:bg-material-panel/, "the row hover tint carries the click affordance");
       assert.match(row.getAttribute("class") ?? "", /cursor-grab/, "the row exposes its drag behavior");
     }
+    const totals = [...host.querySelectorAll("[data-roster-total]")];
+    assert.equal(totals.length, 2, "each roster column ends in an intentional total row");
+    assert.match(totals[0]!.textContent ?? "", /1 player/, "the total row names the roster count");
+    assert.match(totals[0]!.textContent ?? "", /\$39\.5M/, "the total row sums the column salary");
+    assert.match(totals[1]!.textContent ?? "", /\$20\.9M/, "the second column total matches its own ledger");
     const hartRow = rows.find((row) => row.textContent?.includes("Josh Hart"))!;
     assert.match(hartRow.textContent ?? "", /\$20\.9M/, "the exact salary still prints in the row");
     assert.match(hartRow.textContent ?? "", /2 yr · \$42\.9M/, "the row carries compact contract years and money");
