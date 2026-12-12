@@ -52,6 +52,7 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
     "silver_wowy": ("daily in season", 36 * 3600),
     "silver_wowy_derived": ("daily in season", 36 * 3600),
     "silver_on_off_derived": ("daily in season", 36 * 3600),
+    "silver_player_impact": ("derived metric rebuild (floorprint pipeline)", None),
     "silver_games_missed": ("daily in season", 36 * 3600),
     "silver_rosters": ("daily in season", 36 * 3600),
     "silver_salaries": ("weekly", 7 * _DAY),

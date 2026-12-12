@@ -74,6 +74,7 @@ SEEDERS = [
     ("clutch", "seed_clutch.py", ["--season"], False),
     ("wowy", "seed_wowy.py", ["--season"], True),
     ("on_off_derived", "seed_on_off_derived.py", [], False),
+    ("player_impact", "seed_player_impact.py", [], False),
     ("warehouse_inventory", "build_warehouse_inventory.py", [], False),
 ]
 
@@ -638,17 +639,6 @@ def check_table_registration(warehouse) -> list[str]:
             f"silver tables missing from FRESHNESS_RULES — publishing breaks "
             f"canonical-warehouse CI fleet-wide: {unregistered_fresh}")
     return problems
-
-
-def split_invariant_severity(problems: list[str]) -> tuple[list[str], list[str]]:
-    hard, warnings = [], []
-    for p in problems:
-        if any(p.startswith(table) and kind in p
-               for table, kind in INVARIANT_WARN_ONLY):
-            warnings.append(p)
-        else:
-            hard.append(p)
-    return hard, warnings
 
 
 def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
