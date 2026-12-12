@@ -124,8 +124,14 @@ test("empty trades surface teaches package construction and legible draft capita
     for (const zone of dropZones) assert.equal(zone.textContent?.includes("Click or drag players and picks here"), false, "slots drop the repeated guidance — the composer states it once");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("border"), false, "the slots lose their boxed inset outline in favor of tonal elevation");
     for (const zone of dropZones) assert.equal(zone.textContent?.includes("or click them in the roster below"), false, "the click-path narration is gone — the roster rows are visibly buttons");
-    for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("bg-material-inset"), false, "each empty slot is an open ledger region rather than another inset rectangle");
-    for (const zone of dropZones) assert.match(zone.getAttribute("class") ?? "", /\bmin-h-16\b/, "empty slots reserve compact functional drop space without telemetry furniture");
+    for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("min-h-"), false, "empty slots carry no tall minimum-height void at rest");
+    for (const zone of dropZones) assert.match(zone.textContent ?? "", /Drop players or picks here/, "each empty slot is a compact receiving tray that names its purpose");
+    for (const zone of dropZones) {
+      const tray = zone.lastElementChild;
+      assert.ok(tray, "the empty slot renders a compact receiving tray instead of blank space");
+      assert.match(tray?.getAttribute("class") ?? "", /\bh-9\b/, "the receiving tray stays compact rather than a tall void");
+      assert.match(tray?.getAttribute("class") ?? "", /\bbg-material-inset\b/, "the receiving tray reads as a quiet inset surface");
+    }
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("shadow-inset-field"), false, "empty slots drop inset box shadow at rest");
     for (const zone of dropZones) assert.equal((zone.getAttribute("class") ?? "").includes("rounded-2xl"), false, "empty slots have no resting box outline or radius");
     for (const zone of dropZones) assert.equal(/—|→/.test(zone.textContent ?? ""), false, "empty slots do not imitate before-after arithmetic");
@@ -166,6 +172,11 @@ test("empty trades surface teaches package construction and legible draft capita
     const protectedChip = [...firstRoundRowChips].find((chip) => chip.textContent?.includes("top-3"));
     assert.ok(protectedChip, "protection is visible on the chip itself, not relegated to hover copy");
     assert.match(protectedChip?.getAttribute("aria-label") ?? "", /top-3 protected/, "the protected chip keeps its full asset description for assistive technology");
+    assert.equal(protectedChip?.querySelector(".rounded-sm"), null, "protection no longer wears a second pill inside the chip");
+    assert.equal(protectedChip?.querySelector(".italic"), null, "no italic token styling survives inside the pick chips");
+    const protectionNote = [...(protectedChip?.querySelectorAll("span") ?? [])].find((el) => el.textContent?.includes("top-3"));
+    assert.match(protectionNote?.getAttribute("class") ?? "", /\btext-ink-3\b/, "protection prints in one consistent quiet secondary marker");
+    assert.equal((protectedChip?.textContent?.match(/·/g) ?? []).length, 0, "a protection-only chip needs no separator furniture");
     const unprotectedTwin = [...firstRoundRowChips].filter((chip) => chip.textContent?.startsWith("2027"));
     assert.equal(unprotectedTwin.length, 2, "the protected and unprotected 2027 firsts never flatten into one lookalike pill");
     for (const chip of unprotectedTwin) assert.equal(chip.querySelector(".rounded-full"), null, "no count badge merges materially different assets");
@@ -229,10 +240,10 @@ test("empty trades surface teaches package construction and legible draft capita
     assert.equal(affordance, undefined, "the per-row plus pseudo-button is gone — the whole row is the control");
     const plusIcon = row.querySelector("svg");
     assert.ok(plusIcon, "unpicked rows keep a plain-icon add affordance");
-    assert.equal((plusIcon.getAttribute("class") ?? "").includes("opacity-0"), false, "the per-row plus is persistent rather than hover-discovered");
-    assert.match(plusIcon.getAttribute("class") ?? "", /\btext-ink-3\b/, "the persistent plus stays quiet at rest");
-    assert.match(plusIcon.getAttribute("class") ?? "", /group-hover:text-accent-ink/, "the plus intensifies on row hover");
-    assert.match(plusIcon.getAttribute("class") ?? "", /group-focus-visible:text-accent-ink/, "the plus intensifies on keyboard focus");
+    assert.match(plusIcon.getAttribute("class") ?? "", /\bopacity-0\b/, "the per-row plus is hover-discovered rather than persistent furniture on every row");
+    assert.match(plusIcon.getAttribute("class") ?? "", /group-hover:opacity-100/, "the plus reveals on row hover");
+    assert.match(plusIcon.getAttribute("class") ?? "", /group-focus-visible:opacity-100/, "the plus reveals on keyboard focus");
+    assert.match(plusIcon.getAttribute("class") ?? "", /\btext-accent-ink\b/, "the revealed plus reads as an action, not a gray stripe");
     assert.match(row.getAttribute("class") ?? "", /focus-visible:outline-accent/, "the row carries a real focus ring");
     assert.match(row.getAttribute("class") ?? "", /\bhover:bg-material-panel\b/, "the row itself lifts on hover");
     assert.equal(row.getAttribute("aria-pressed"), "false", "the row exposes its selection state");
