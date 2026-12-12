@@ -34,21 +34,22 @@ function detailFixture(): TableDetail {
       { player: "Bryce Barnes", team: "NYK", gp: 4, min: 5.1, net_rating: -2.1, off_rating: 108.3, ts_pct: 49.4, efg_pct: 47.8, usg: 18.5 },
       { player: "Caleb Carter", team: "DEN", gp: 58, min: 24.8, net_rating: 3.2, off_rating: 114.8, ts_pct: 57.6, efg_pct: 53.4, usg: 21.7 },
     ],
-    seasons: ["2025-26"],
+    seasons: ["2025-26", "2024-25"],
     last_fetch: "2026-11-28T12:00:00Z",
     data_through: "2026-11-28",
     sources: ["nba_api"],
     freshness: { state: "recorded", last_fetch: "2026-11-28T12:00:00Z", data_through: "2026-11-28", sources: ["nba_api"], metadata_columns: { fetched_at: true, source: true, season: true } },
-    coverage: { season_count: 1, season_min: "2025-26", season_max: "2025-26", data_through: "2026-11-28" },
+    coverage: { season_count: 2, season_min: "2024-25", season_max: "2025-26", data_through: "2026-11-28" },
     limit: 100,
     offset: 0,
     returned: 3,
   };
 }
 
-async function renderSampleSection(host: HTMLElement) {
+async function renderSampleSection(host: HTMLElement, adjust?: (detail: TableDetail) => void) {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const detail = detailFixture();
+  adjust?.(detail);
   const root = createRoot(host);
   await act(async () => root.render(<SampleSection
     detail={detail}
@@ -76,7 +77,7 @@ async function renderSampleSection(host: HTMLElement) {
   return root;
 }
 
-test("sample controls keep provenance quiet and units inside the column headers", async () => {
+test("sample controls keep provenance quiet and units in slim spanners", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = await renderSampleSection(host);
@@ -89,6 +90,15 @@ test("sample controls keep provenance quiet and units inside the column headers"
     assert.match(host.textContent ?? "", /3 rows/);
     assert.match(host.textContent ?? "", /NBA API/);
     assert.match(host.textContent ?? "", /through Nov 28, 2026/);
+    const seasonSelect = host.querySelector<HTMLElement>("#warehouse-season-filter");
+    assert.ok(seasonSelect);
+    assert.match(seasonSelect.className, /ds-field/, "season renders as a discrete field control");
+    assert.match(seasonSelect.className, /h-8/, "season stays on the 32px control grid");
+    const columnsButton = host.querySelector<HTMLElement>('button[aria-label^="Columns,"]');
+    assert.ok(columnsButton);
+    assert.equal(columnsButton.dataset.variant, "secondary", "columns renders as a discrete secondary control");
+    assert.equal(columnsButton.textContent?.includes("9/9"), false, "the columns count stays inside the popover instead of crowding the trigger");
+    assert.equal(host.querySelector(".bg-inset"), null, "filter controls no longer sit inside one inset lozenge");
     const checkbox = host.querySelector('input[type="checkbox"]');
     assert.ok(checkbox);
     assert.match(checkbox.className, /checked:bg-transparent/);
@@ -109,17 +119,18 @@ test("sample controls keep provenance quiet and units inside the column headers"
     const shootingTier = tierCells.find(cell => cell.textContent === "%");
     assert.equal(ratingTier?.getAttribute("colspan"), "2", "the rating unit spans both rating columns");
     assert.equal(shootingTier?.getAttribute("colspan"), "3", "the percent unit spans all three shooting columns");
+    assert.equal(tierCells.some(cell => cell.className.includes("border-x")), false, "unit spanners stay hairline-only instead of becoming boxed cells");
     const headerNamed = (label: string) => [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes(label));
-    assert.match(headerNamed("GP")?.className ?? "", /border-l/, "context metrics open their own column group");
-    assert.match(headerNamed("Net Rating")?.className ?? "", /bg-surface/, "the analytical key carries persistent column emphasis");
-    assert.match(headerNamed("TS")?.className ?? "", /border-l/, "shooting metrics are grouped after ratings");
+    assert.doesNotMatch(headerNamed("Net Rating")?.className ?? "", /bg-surface/, "the analytical key does not fill the header");
+    const firstBodyCells = host.querySelectorAll("tbody tr:first-child td");
+    assert.equal([...firstBodyCells].some(cell => cell.className.includes("bg-surface")), false, "sorted priority never paints a body-column slab");
+    assert.equal([...firstBodyCells].some(cell => cell.className.split(/\s+/).includes("border-l")), false, "unit spanners are the single column-grouping system");
     assert.equal(host.querySelector("tbody tr:first-child td:first-child")?.textContent, "1", "rows carry ordinal positions");
   } finally {
     await act(async () => root.unmount());
     host.remove();
   }
 });
-
 test("floorprint columns render signed impact values at one decimal", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -154,6 +165,23 @@ test("floorprint columns render signed impact values at one decimal", async () =
     const floorprintHeader = [...host.querySelectorAll<HTMLElement>("th")].find((cell) => cell.textContent?.includes("Floorprint"));
     assert.ok(floorprintHeader, "the Floorprint column header renders");
     assert.match(floorprintHeader?.textContent ?? "", /Floorprint/);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("single-season tables omit the redundant season filter", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = await renderSampleSection(host, detail => {
+    detail.seasons = ["2025-26"];
+    detail.coverage.season_count = 1;
+    detail.coverage.season_min = "2025-26";
+  });
+  try {
+    assert.equal(host.querySelector("#warehouse-season-filter"), null);
+    assert.ok(host.querySelector('button[aria-label^="Columns,"]'));
   } finally {
     await act(async () => root.unmount());
     host.remove();
