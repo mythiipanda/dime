@@ -47,8 +47,8 @@ const uvarcLimiter = (() => {
 })();
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const UVARC_STALL_MS = (() => {
-    const n = Number(process.env.UVARC_STALL_MS ?? 15000);
-    return Number.isFinite(n) && n >= 5000 ? n : 15000;
+    const n = Number(process.env.UVARC_STALL_MS ?? 20000);
+    return Number.isFinite(n) && n >= 5000 ? n : 20000;
 })();
 
 export function uvarcStallCbThreshold() {
