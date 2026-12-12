@@ -955,7 +955,13 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     return Response.json({ ok: true });
   }, async host => {
     const sectionTitles = [...host.querySelectorAll(".draft-workspace section h2")].map(title => title.textContent);
-    assert.ok(sectionTitles.indexOf("Team fit") < sectionTitles.indexOf("Big board · 2027-28"), "team judgment precedes the supporting board");
+    const fitHeadline = "Ball security is the most actionable weakness. No viable shooting targets are available.";
+    assert.ok(sectionTitles.indexOf(fitHeadline) < sectionTitles.indexOf("Big board · 2027-28"), "team judgment precedes the supporting board");
+    assert.equal(host.querySelector("#draft-fit-headline")?.textContent, fitHeadline, "the fit panel heading carries the decision claim");
+    assert.doesNotMatch(host.textContent!, /\bTeam fit\b/, "the inventory label is replaced by the decision claim");
+    const constraintLine = [...host.querySelectorAll("#draft-fit-headline ~ p")].find(element => element.textContent?.includes("Room after holds"))!;
+    assert.ok(constraintLine, "the cap constraint sits directly under the claim");
+    assert.match(constraintLine.textContent!, /Room after holds −\$32\.0M · 2028-29/);
     assert.match(host.textContent!, /Big board · 2027-28/);
     assert.doesNotMatch(host.textContent!, /stats matched/);
     assert.match(host.textContent!, /Stats unavailable for 1 prospect/);
@@ -1039,12 +1045,13 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.match(fitRegion.className, /\bw-full\b/);
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bdraft-fit-table\b/);
-    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: 100%;\s*table-layout: fixed/, "the fit table fills its evidence panel");
-    assert.doesNotMatch(host.textContent!, /max-width: 26rem/, "the fit table is not capped inside a wide panel");
+    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: auto;\s*max-width: 100%/, "the fit table takes a natural measure so numeric columns scan beside the player");
+    assert.doesNotMatch(host.textContent!, /table-layout: fixed/, "no fixed layout stretches a dead channel between identity and evidence");
+    assert.match(host.textContent!, /\.draft-fit-player \{[^}]*max-width: 21rem/, "the identity column is capped against worst-case names");
     assert.doesNotMatch(host.textContent!, /draft-fit-panel-single/, "a single evidence group grows into its grid track instead of capping at a rail width");
     assert.match(host.textContent!, /\.draft-fit-groups \{\s*display: grid/, "populated groups compose on a responsive grid");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the coverage caveat is not detached below the evidence");
-    const leadCopy = [...host.querySelectorAll("p")].find(element => element.textContent?.includes("No viable shooting targets"))!;
+    const leadCopy = [...host.querySelectorAll("h2")].find(element => element.textContent?.includes("No viable shooting targets"))!;
     assert.ok(leadCopy, "the unrepresented shooting gap is disclosed without a fake table");
     assert.equal(leadCopy.closest(".draft-fit-scroll"), null, "the empty shooting group does not occupy a scrolling table column");
     assert.equal(fitRegion.querySelectorAll(".draft-fit-group").length, 1, "only populated groups claim grid columns");
