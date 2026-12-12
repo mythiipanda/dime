@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 
 export type ResolvedPlayer = { id: number; full_name: string; is_active?: boolean };
 
-export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, wide, placeholder, triggerClassName, inputClassName, leading }: {
+export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, wide, placeholder, triggerClassName, inputClassName, leading, hideSearchIcon }: {
   id: string;
   label?: string;
   inputLabel?: string;
@@ -30,6 +30,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
   triggerClassName?: string;
   inputClassName?: string;
   leading?: ReactNode;
+  hideSearchIcon?: boolean;
 }) {
   const [results, setResults] = useState<ResolvedPlayer[]>([]);
   const resultsRef = useRef<ResolvedPlayer[]>([]);
@@ -116,7 +117,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
         >
           <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
             {leading}
-            <Search aria-hidden className="size-4 shrink-0 text-ink-2" />
+            {!hideSearchIcon && <Search aria-hidden className="size-4 shrink-0 text-ink-2" />}
             <ComboboxInput
               id={id}
               aria-label={label ?? inputLabel ?? "Search players"}
