@@ -265,7 +265,8 @@ function ScoreValue({ score, leader = false }: { score: number; leader?: boolean
   );
 }
 
-const LADDER_GRID = "lg:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(20rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(19rem,22rem)_minmax(10rem,1fr)_6.5rem]";
+const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(20rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(19rem,22rem)_minmax(10rem,1fr)_6.5rem]";
+const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(20rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(12rem,14rem)_minmax(20rem,1fr)_6.5rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
   const direction = z === 0 ? "at" : z > 0 ? "above" : "below";
@@ -377,13 +378,23 @@ function selectCaseEdge(candidate: Candidate, columns: string[]): CaseEdge | nul
   return null;
 }
 
-function CaseLine({ candidate, columns, className = "" }: { candidate: Candidate; columns: string[]; className?: string }) {
-  if (!candidate.case_for && !candidate.case_against) return null;
-  const edge = selectCaseEdge(candidate, columns);
-  if (!edge) return null;
+function CaseLine({ candidate, columns, caseColumn }: { candidate: Candidate; columns: string[]; caseColumn: boolean }) {
+  const edge = (candidate.case_for || candidate.case_against) ? selectCaseEdge(candidate, columns) : null;
+  const placement = caseColumn
+    ? "col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:col-start-5 xl:col-end-6 xl:row-start-1 xl:mt-0 xl:self-center"
+    : "col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2";
+  if (!edge) {
+    if (!caseColumn) return null;
+    return (
+      <div className={`hidden xl:block ${placement}`}>
+        <span aria-hidden="true" className="text-meta leading-4 text-ink-3">—</span>
+        <span className="sr-only">No case beyond the visible drivers</span>
+      </div>
+    );
+  }
   const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
   return (
-    <div className={`mt-0.5 flex min-w-0 whitespace-normal text-meta leading-4 text-ink-2 xl:overflow-hidden ${className}`}>
+    <div className={`mt-0.5 flex min-w-0 whitespace-normal text-meta leading-4 text-ink-2 xl:overflow-hidden ${placement}`}>
       {edge.kind === "fragment" ? <CaseFragmentView fragment={edge.fragment} suppressValue={visibleStats.has(edge.fragment.stat.trim().toLowerCase())} /> : <span className="min-w-0 xl:truncate">{edge.text}</span>}
     </div>
   );
@@ -400,12 +411,14 @@ function MissingDriverCell({ stat, player }: { stat: string; player: string }) {
   );
 }
 
-function LadderRow({ candidate, leader, displayRank, tied, columns }: {
+function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseColumn }: {
   candidate: Candidate;
   leader?: boolean;
   displayRank?: number;
   tied?: boolean;
   columns: string[];
+  grid: string;
+  caseColumn: boolean;
 }) {
   const driverByStat = new Map<string, Driver>();
   for (const driver of Array.isArray(candidate.drivers) ? candidate.drivers : []) {
@@ -414,17 +427,19 @@ function LadderRow({ candidate, leader, displayRank, tied, columns }: {
   }
   return (
     <div
-      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4 ${leader ? "border-b-2 border-line-strong py-4 lg:py-5" : "border-b border-line py-3"}`}
+      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-4 ${leader ? "border-b-2 border-line-strong py-4 lg:py-5" : "border-b border-line py-3"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
-      <div className="lg:row-span-2 lg:self-center xl:row-span-1">
+      <div className={caseColumn ? "lg:row-span-2 lg:self-center xl:row-span-1" : "lg:row-span-2 lg:self-center"}>
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={leader ? 48 : 40} />
       </div>
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
       </div>
-      <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center xl:col-start-6">
+      <div className={caseColumn
+        ? "col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center xl:col-start-6"
+        : "col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center"}>
         <ScoreValue score={candidate.score} leader={leader} />
       </div>
       <div className="col-span-full row-start-2 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] items-center gap-x-4 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid-cols-3 lg:self-center lg:pt-0">
@@ -435,7 +450,7 @@ function LadderRow({ candidate, leader, displayRank, tied, columns }: {
             : <MissingDriverCell key={stat} stat={stat} player={candidate.player} />;
         })}
       </div>
-      <CaseLine candidate={candidate} columns={columns} className="col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:col-start-5 xl:col-end-6 xl:row-start-1 xl:mt-0 xl:self-center" />
+      <CaseLine candidate={candidate} columns={columns} caseColumn={caseColumn} />
     </div>
   );
 }
@@ -553,11 +568,16 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
   const chase = ranked.slice(1);
   const presentation = scorePresentation(ranked);
   const columns = boardDriverColumns(ranked);
+  const casedRows = ranked.filter((candidate) =>
+    (candidate.case_for || candidate.case_against) && selectCaseEdge(candidate, columns) !== null
+  ).length;
+  const caseColumn = casedRows * 2 > ranked.length;
+  const grid = caseColumn ? LADDER_GRID_CASE : LADDER_GRID_PLAIN;
   return (
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:flex-col">
-          <div className={`hidden ${LADDER_GRID} items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid`}>
+          <div className={`hidden ${grid} items-end gap-x-4 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid`}>
             <span />
             <span />
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
@@ -566,7 +586,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 <span key={stat} className="truncate text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
               ))}
             </span>
-            <span className="hidden self-end text-meta font-bold text-ink-2 xl:block">Case</span>
+            {caseColumn ? <span className="hidden self-end text-meta font-bold text-ink-2 xl:block">Case</span> : null}
             <span className="flex min-w-0 flex-col items-end self-end text-right leading-tight">
               <span className="flex items-center gap-1 text-meta font-bold text-ink-2">
                 Index
@@ -587,6 +607,8 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             displayRank={presentation.rankFor(leader)}
             tied={presentation.tied(leader)}
             columns={columns}
+            grid={grid}
+            caseColumn={caseColumn}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
@@ -597,6 +619,8 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
                 displayRank={presentation.rankFor(candidate)}
                 tied={presentation.tied(candidate)}
                 columns={columns}
+                grid={grid}
+                caseColumn={caseColumn}
               />
             ))}
           </section>
@@ -614,18 +638,18 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
               <span className="min-w-0 truncate text-ink-3">Award history from {displayWinnerSource(winners[0].source)}</span>
             ) : null}
           </div>
-          <div className="mt-0.5 grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] gap-x-6">
+          <div className="mt-0.5 flex flex-wrap gap-x-7 gap-y-0.5">
             {winners.map((winner) => (
               <div
                 key={`${winner.season}-${winner.player}`}
                 className="flex min-w-0 items-baseline gap-2 text-meta leading-6"
               >
                 <span className="shrink-0 tabular-nums text-ink-3">{winner.season}</span>
-                <span className="min-w-0 truncate font-semibold text-ink-2" title={winner.player}>{winner.player}</span>
+                <span className="min-w-0 max-w-[11rem] truncate font-semibold text-ink-2" title={winner.player}>{winner.player}</span>
                 {winner.share !== null ? (
-                  <span className="ml-auto shrink-0 tabular-nums text-ink-2">{(winner.share * 100).toFixed(1)}%</span>
+                  <span className="shrink-0 tabular-nums text-ink-3">{(winner.share * 100).toFixed(1)}%</span>
                 ) : (
-                  <span className="ml-auto shrink-0 text-ink-3">—</span>
+                  <span className="shrink-0 text-ink-3">—</span>
                 )}
               </div>
             ))}
@@ -780,10 +804,13 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
               ))}
             </RadioGroup.Root>
           </div>
+          <span className="flex-1" />
           {active?.season ?? data?.season ? (
             <span className="shrink-0 self-center whitespace-nowrap text-meta tabular-nums text-ink-3">{active?.season ?? data?.season} season</span>
           ) : null}
-          <span className="flex-1" />
+          {raceAction && (active?.season ?? data?.season) ? (
+            <span aria-hidden="true" className="h-4 w-px shrink-0 self-center bg-line" />
+          ) : null}
           </>
         ) : <span className="flex-1" />}
         {raceAction ? <div className="flex shrink-0 items-center py-0.5">{raceAction}</div> : null}
