@@ -88,9 +88,10 @@ function MoneyWithOption({
   if (salary == null) {
     return (
       <span className="relative z-10 flex w-full items-center justify-end leading-4">
-        <span aria-hidden="true" className="text-ink-3">
+        <span aria-hidden="true" className="min-w-0 flex-1 text-right text-ink-3">
           —
         </span>
+        <span className="ml-1 flex h-5 w-6 shrink-0 items-center justify-center" />
         <span className="sr-only">not under contract</span>
       </span>
     );

@@ -121,14 +121,9 @@ function PayrollNeedle({
       </span>
       <span
         aria-hidden="true"
-        className="absolute bottom-0 top-9 z-10 w-[3px] -translate-x-1/2 rounded-full"
+        className="absolute -bottom-[5px] top-[43px] z-10 w-[3px] -translate-x-1/2 rounded-full"
         style={{ left: `${leftPercent}%`, backgroundColor: "var(--ink)" }}
-      >
-        <span
-          className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rotate-45"
-          style={{ backgroundColor: "var(--ink)" }}
-        />
-      </span>
+      />
     </>
   );
 }
@@ -144,11 +139,16 @@ function ThresholdScale({
   season: string;
   className?: string;
 }) {
-  const ticks = thresholdTicks(lines);
+  const ticks = thresholdTicks(lines).map((tick) => {
+    const hot = tick.key === "apron1" || tick.key === "apron2";
+    return hot && payroll < tick.value
+      ? { ...tick, color: "var(--ink-3)" }
+      : tick;
+  });
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
   return (
     <div className={className}>
-      <div className="relative pt-11">
+      <div className="relative pt-12">
         <span
           aria-hidden="true"
           className="relative z-0 block h-5 border-b-2 border-line-strong"
