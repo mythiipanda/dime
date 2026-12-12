@@ -40,7 +40,7 @@ export function PlayerChip({ name, id, onRemove }: { name: string; id?: number; 
   return <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border border-line-soft bg-surface py-0.5 pl-1 pr-2 text-meta text-ink">
     <HeadshotImg id={id} name={name} boxClass="size-5" fontSize="8px" />
     {name}
-    <button type="button" aria-label={`Remove ${name}`} className="text-ink-3 hover:text-ink" onClick={onRemove}><X size={12} aria-hidden="true" /></button>
+    <button type="button" aria-label={`Remove ${name}`} className="rounded-sm text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink" onClick={onRemove}><X size={12} aria-hidden="true" /></button>
   </span>;
 }
 
