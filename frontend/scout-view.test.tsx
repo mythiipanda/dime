@@ -90,10 +90,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(cells[0], "34.4");
     assert.match(cells[1], /28\.7$/);
     assert.equal(cells[2], "-");
-    const minuteMeter = row.querySelector('[role="meter"][aria-label="Jaylen Brown minutes per game"]');
-    assert.ok(minuteMeter, "the minutes mark exposes its meter scale");
-    assert.equal(minuteMeter?.getAttribute("aria-valuemin"), "28", "the minutes scale zooms around the observed rotation instead of starting at zero");
-    assert.equal(minuteMeter?.getAttribute("aria-valuemax"), "37", "the minutes scale keeps a compact basketball range");
+    assert.equal(row.querySelector('[role="meter"]'), null, "minutes per game renders as a plain number without a redundant micro-meter");
     assert.equal(row.querySelector("img"), null, "dense rotation rows do not spend recognition space on tiny headshots");
     const longNameRow = Array.from(host.querySelectorAll("tr")).find((candidate) => candidate.textContent?.includes("Karl-Anthony Towns"));
     assert.ok(longNameRow, "long player names render in rotation rows");
@@ -107,7 +104,11 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /BOS \+1\.9/, "the edge delta names the leading team and margin");
     assert.match(host.textContent!, /per 100 possessions/, "the edge units stay attached to the readout");
     assert.match(host.textContent!, /NetOffenseDefense/, "the comparison keeps net, offense, and defense on one fixed grid");
-    assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 1, "the exact net rating appears only in the comparison table");
+    assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 2, "the net rating is direct-labeled on its zero-anchored bar beside the comparison table");
+    const edgeGroup = host.querySelector('[role="group"][aria-label*="Net rating comparison"]');
+    assert.ok(edgeGroup, "the edge visual is a compact labeled group rather than a symmetric league-scale axis");
+    assert.match(edgeGroup?.getAttribute("aria-label") ?? "", /BOS net rating \+5\.8/, "the group summary carries both signed ratings");
+    assert.equal(host.querySelector('[role="meter"][aria-label*="net rating"]'), null, "the paired bars stay textual through their direct labels, not meter chrome");
     assert.doesNotMatch(host.textContent!, /Top unit margin/, "top-unit evidence no longer owns a primary comparison column");
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
@@ -120,6 +121,9 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.doesNotMatch(host.textContent!, /Last meeting/, "the hero carries no duplicate fact rail");
     assert.doesNotMatch(host.textContent!, /1 out · 1 questionable/, "injury status counts are not concatenated into hero copy");
     assert.match(host.textContent!, /as of Sep 7/, "provenance renders as a quiet as-of date");
+    assert.equal(host.textContent!.match(/Data as of Sep 7/g)?.length ?? 0, 1, "the canonical freshness is hoisted once instead of repeating beside every section");
+    const header = host.querySelector("header");
+    assert.match(header?.textContent ?? "", /Data as of Sep 7/, "the dossier header owns the canonical freshness date");
     assert.doesNotMatch(host.textContent!, /updated Sep 7/, "provenance no longer leads with updated");
     assert.doesNotMatch(host.textContent!, /Team games/, "source names stay out of section headers");
     assert.match(host.textContent!, /Sources/, "source access uses user-facing language");
@@ -163,7 +167,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     const title = host.querySelector("h1");
     assert.equal(title?.textContent, "BOS vs NYK", "the matchup owns the visible page title");
     assert.ok(!title?.className.includes("sr-only"), "the matchup title is visible rather than screen-reader-only");
-    const caption = Array.from(host.querySelectorAll("p")).find((el) => el.textContent === "Rotation, lineups and tendencies for NYK");
+    const caption = Array.from(host.querySelectorAll("p")).find((el) => el.textContent?.startsWith("Rotation, lineups and tendencies for NYK"));
     assert.ok(caption, "the scouting context reads as secondary metadata");
     assert.ok(!caption?.closest("div")?.contains(action ?? null), "the game-plan action is separated from the caption line");
     assert.equal(host.querySelector('[role="meter"][aria-label*="net points per 100 possessions"]'), null, "the net-rating gap no longer owns a decorative meter");
