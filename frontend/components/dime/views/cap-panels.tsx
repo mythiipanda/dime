@@ -278,26 +278,23 @@ export function PayrollTaxBySeason({
   });
   if (rows.length === 0) return null;
   return (
-    <section className="mt-3 border-t border-line-soft pt-3">
-      <h2 className="font-head text-body font-bold text-ink">Payroll vs tax</h2>
-      <div className="mt-2 space-y-1.5 text-meta">
-        {rows.map((row) => (
-          <div
-            key={row.season}
-            className="flex items-baseline justify-between gap-3"
+    <div className="space-y-1.5 text-meta">
+      {rows.map((row) => (
+        <div
+          key={row.season}
+          className="flex items-baseline justify-between gap-3"
+        >
+          <span className="text-ink-2">{row.season}</span>
+          <span
+            className={`whitespace-nowrap tabular-nums ${
+              row.delta < 0 ? "text-red" : "text-ink-2"
+            }`}
           >
-            <span className="text-ink-2">{row.season}</span>
-            <span
-              className={`whitespace-nowrap tabular-nums ${
-                row.delta < 0 ? "text-red" : "text-ink-2"
-              }`}
-            >
-              {row.delta === 0 ? "at the line" : deltaCopy(row.delta)}
-            </span>
-          </div>
-        ))}
-      </div>
-    </section>
+            {row.delta === 0 ? "at the line" : deltaCopy(row.delta)}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -329,24 +326,21 @@ export function CapStatusPanel({
   const lines = sheet.lines[evaluationSeason];
   const payroll = scenario?.pay_after ?? totals?.payroll ?? null;
   return (
-    <section>
-      <h2 className="font-head text-body font-bold text-ink">Cap status</h2>
+    <section aria-label="Cap status">
       {!state ? (
-        <div className="mt-2">
-          <DataState
-            tone="absent"
-            label="Apron state unavailable."
-          />
-        </div>
+        <DataState
+          tone="absent"
+          label="Apron state unavailable."
+        />
       ) : (
-        <div className="mt-2 space-y-2">
+        <div className="space-y-2">
           {verdict && (
-            <p className={`text-ui font-medium leading-5 ${anyOver ? "text-red" : "text-ink"}`}>
+            <h2 className={`font-head text-xl font-bold leading-7 tracking-tight ${anyOver ? "text-red" : "text-ink"}`}>
               {verdict}
               {scenario && !anyOver && restrictions.length === 0
                 ? " · no restrictions active"
                 : ""}
-            </p>
+            </h2>
           )}
           {scenario && (
             <ApronDetailRows state={state} lines={lines} payroll={payroll} />

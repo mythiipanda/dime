@@ -21,7 +21,8 @@ for (const width of [1440, 320]) {
       contentType: "application/json",
       body: JSON.stringify({ ok: false, error: "cap sheet unavailable" }),
     }));
-    await page.locator("#cap-team").selectOption("ATL");
+    await page.locator("#cap-team").click();
+    await page.getByRole("option", { name: /Atlanta Hawks/ }).click();
     await expect(page.getByText(/last completed cap sheet is shown read-only/)).toBeVisible();
     await expect(page.locator("[inert]")).toHaveCount(1);
     await expect(page.getByText(/Evaluation season/)).toHaveCount(0);
