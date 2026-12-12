@@ -128,12 +128,8 @@ function ExampleIdentity({ player, index, reverse }: { player: ExampleMatchup["p
     <span className={`flex min-w-0 items-center gap-2.5 @xl:gap-3 ${reverse ? "flex-row-reverse text-right" : ""}`}>
       <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-9 shrink-0 rounded-full @xl:size-10" />
       <span className="min-w-0">
-        <span className={`flex items-center gap-1.5 ${reverse ? "justify-end" : ""}`}>
-          {!reverse && <PlayerSlotDot index={index} />}
-          <span className="truncate text-ui font-semibold leading-tight text-ink transition-colors duration-150 group-hover:text-accent-ink">
-            {compactPlayerName(player.name)}
-          </span>
-          {reverse && <PlayerSlotDot index={index} />}
+        <span className="block truncate text-ui font-semibold leading-tight text-ink transition-colors duration-150 group-hover:text-accent-ink">
+          {compactPlayerName(player.name)}
         </span>
         <span className="mt-1 block truncate text-meta leading-none text-ink-3">{player.team}</span>
       </span>
@@ -157,7 +153,7 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="group grid min-h-[4.75rem] w-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2 px-4 py-3 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-material-panel disabled:cursor-not-allowed disabled:opacity-70 @xl:grid-cols-[minmax(0,1fr)_3rem_2rem_3rem_minmax(0,1fr)] @xl:gap-x-3 @xl:px-6"
+      className="group grid min-h-[4.25rem] w-full min-w-0 grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] items-center gap-x-2 gap-y-2 px-4 py-3 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-material-panel disabled:cursor-not-allowed disabled:opacity-70 @xl:grid-cols-[minmax(0,1fr)_3rem_2rem_3rem_minmax(0,1fr)] @xl:gap-x-3 @xl:px-6"
     >
       <span className="col-start-1 row-start-1 min-w-0"><ExampleIdentity player={example.players[0]} index={0} reverse={false} /></span>
       <span className="col-start-1 row-start-2 flex justify-end @xl:col-start-2 @xl:row-start-1"><ExampleStat line={lines?.[0]} pending={lines === undefined} metric={metric} reverse={false} /></span>
@@ -182,7 +178,7 @@ function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Reco
     />
   );
   return (
-    <div className="flex min-h-0 flex-1 flex-col divide-y divide-line-soft">
+    <div className="flex min-h-0 flex-col divide-y divide-line-soft">
       {EXAMPLES.map(renderExample)}
     </div>
   );
@@ -286,14 +282,14 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
     <div className="flex w-full flex-1 flex-col">
       <section
         aria-labelledby="compare-composer-title"
-        className="grid w-full min-w-0 flex-1 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:min-h-[calc(100dvh-8.25rem)] lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
+        className="grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]"
       >
         <div className="flex min-w-0 flex-col px-5 py-8 sm:px-9 sm:py-10 lg:px-11 xl:px-12">
-          <div className="my-auto max-w-xl">
-            <h1 id="compare-composer-title" className="max-w-[11ch] font-head text-[clamp(2.5rem,4.2vw,3.75rem)] font-bold leading-[0.98] tracking-[-0.045em] text-ink">Compare players on the same evidence</h1>
-            <p className="mt-5 max-w-[31rem] text-body leading-relaxed text-ink-2">Season lines, impact, contracts, shooting zones, and age curves in one sourced read.</p>
+          <div className="max-w-xl">
+            <h1 id="compare-composer-title" className="font-head text-title font-semibold leading-tight tracking-tight text-ink">Compare players on the same evidence</h1>
+            <p className="mt-2 max-w-[31rem] text-body leading-relaxed text-ink-2">Season lines, impact, contracts, shooting zones, and age curves in one sourced read.</p>
           </div>
-          <div className="mt-10 grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
+          <div className="mt-6 grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)] sm:items-center">
             {renderSlot(0)}
             <span aria-hidden="true" className="flex h-8 items-center justify-center text-meta font-semibold uppercase tracking-[0.12em] text-ink-3 sm:h-12">vs</span>
             {renderSlot(1)}
@@ -302,8 +298,8 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
                 {Array.from({ length: visibleSlots - 2 }, (_, index) => renderSlot(index + 2))}
               </div>
             )}
-            <div className="mt-2 flex flex-col gap-3 sm:col-span-3 sm:flex-row sm:items-center sm:justify-between">
-              <p id="compare-composer-status" role="status" className="min-h-5 text-ui leading-normal text-ink-2">{status}</p>
+            <div className="mt-2 flex flex-col gap-3 sm:col-span-3 sm:flex-row sm:items-center sm:justify-end">
+              <p id="compare-composer-status" role="status" className="sr-only">{status}</p>
               <Button
                 id="compare-composer-submit"
                 variant={canCompare ? "primary" : "secondary"}
@@ -317,7 +313,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
           </div>
           {starterError && <p role="alert" className="mt-4 max-w-xl rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
         </div>
-        <aside className="@container flex min-h-[34rem] min-w-0 flex-col border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="compare-examples-title">
+        <aside className="@container flex min-w-0 flex-col border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="compare-examples-title">
           <div className="px-5 pb-5 pt-6 sm:px-6 lg:pt-8">
             <h2 id="compare-examples-title" className="font-head text-title font-semibold tracking-tight text-ink">Start with a matchup</h2>
             <p className="mt-2 text-meta text-ink-3">{TEASER_METRICS[0].label} · {DEFAULT_SEASON} season lines</p>
