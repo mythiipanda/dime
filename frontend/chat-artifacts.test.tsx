@@ -121,6 +121,17 @@ test("the live stream view renders the streaming anatomy while busy", () => {
   assert.ok(html.includes(ANSWER_TEXT), html);
 });
 
+test("live reasoning settles once answer text starts", () => {
+  const reasoningOnly = { ...runOf([["reasoning", { text: "checking the season rows" }]]), done: false };
+  const streamingHtml = liveAnswer(reasoningOnly);
+  assert.ok(streamingHtml.includes("reasoning-trace-stream"), streamingHtml);
+  assert.ok(!streamingHtml.includes("reasoning-trace-summary"), streamingHtml);
+  const answering = { ...runOf([["reasoning", { text: "checking the season rows" }], ["token", { text: "The answer starts." }]]), done: false };
+  const answeringHtml = liveAnswer(answering);
+  assert.ok(answeringHtml.includes("reasoning-trace-summary"), answeringHtml);
+  assert.ok(!answeringHtml.includes("reasoning-trace-stream"), answeringHtml);
+});
+
 function bothAnswers(run: LiveRun): string {
   return `${persistedAnswer(run)}${liveAnswer(run)}`;
 }

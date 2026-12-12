@@ -350,7 +350,7 @@ type AnalystOptions = {
     execution?: ReturnType<typeof createPiExecution>;
     journal?: RunJournal;
     saveChat: (thread: string, role: string, content: string, owner: string) => Promise<void>;
-    saveRun: (thread: string, q: string, answer: string, owner: string, run: string, durationMs?: number) => Promise<void>;
+    saveRun: (thread: string, q: string, answer: string, owner: string, run: string, durationMs?: number, reasoning?: string) => Promise<void>;
 };
 
 async function persistCompletedRun(
@@ -365,7 +365,7 @@ async function persistCompletedRun(
         store.saveSources(run, state.fresh, state.records, state.submission);
     if (!state.failed && state.answer && identity) {
         await options.saveChat(identity.thread, "ai", state.answer, identity.owner.slice(0, 80));
-        await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run, Date.now() - state.startedAt);
+        await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run, Date.now() - state.startedAt, state.reasoning);
         store.append(identity, question, state.answer, run, state.reasoning);
         try {
             const memoryRows = extractEvidenceMemory({

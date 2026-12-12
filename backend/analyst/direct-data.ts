@@ -23,6 +23,7 @@ export type DirectOperations = {
         owner: string;
         run_id: string;
         duration_ms?: number;
+        reasoning?: string;
     };
     product_threads: {
         owner: string;

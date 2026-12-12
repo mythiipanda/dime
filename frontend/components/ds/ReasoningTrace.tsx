@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { AgentDisclosure } from "@/components/motion/agents/agent-disclosure";
 
@@ -15,6 +15,7 @@ function thoughtLabel(ms: number | undefined): string {
 
 export function ReasoningTrace({ text, streaming, durationMs }: { text: string; streaming: boolean; durationMs?: number }) {
   const [open, setOpen] = useState(false);
+  const bodyId = useId();
   const streamRef = useRef<HTMLDivElement | null>(null);
   const pinnedRef = useRef(true);
   useEffect(() => {
@@ -25,7 +26,7 @@ export function ReasoningTrace({ text, streaming, durationMs }: { text: string; 
   if (!text.trim()) return null;
   if (streaming) {
     return (
-      <section className="reasoning-trace" aria-label="Reasoning in progress">
+      <section className="reasoning-trace" aria-label="Reasoning in progress" aria-live="off">
         <div className="reasoning-trace-live">
           <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" />
           <span>Thinking…</span>
@@ -33,7 +34,7 @@ export function ReasoningTrace({ text, streaming, durationMs }: { text: string; 
         <div
           className="reasoning-trace-stream"
           ref={streamRef}
-          aria-hidden="true"
+          tabIndex={0}
           onScroll={() => {
             const el = streamRef.current;
             if (!el) return;
@@ -45,12 +46,12 @@ export function ReasoningTrace({ text, streaming, durationMs }: { text: string; 
   }
   return (
     <section className="reasoning-trace" aria-label="Reasoning trace">
-      <button type="button" className="reasoning-trace-summary" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+      <button type="button" className="reasoning-trace-summary" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(value => !value)}>
         <ChevronRight aria-hidden="true" className={open ? "reasoning-trace-caret size-3.5 is-open" : "reasoning-trace-caret size-3.5"} />
         <span>{thoughtLabel(durationMs)}</span>
       </button>
       <AgentDisclosure open={open}>
-        <div className="reasoning-trace-body" tabIndex={0}>{text}</div>
+        <div id={bodyId} className="reasoning-trace-body" tabIndex={0}>{text}</div>
       </AgentDisclosure>
     </section>
   );

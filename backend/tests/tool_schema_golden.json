@@ -5074,6 +5074,12 @@
             "description": "Wall-clock duration of the run in milliseconds. Default: 0.",
             "title": "Duration Ms",
             "type": "integer"
+          },
+          "reasoning": {
+            "default": "",
+            "description": "Reasoning trace text to persist with the run. Default: ''.",
+            "title": "Reasoning",
+            "type": "string"
           }
         },
         "required": [
