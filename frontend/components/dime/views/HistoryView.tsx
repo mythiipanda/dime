@@ -9,6 +9,22 @@ import { CareerSection } from "./history-career";
 import { EraCompsSection } from "./history-comps";
 import { EraLeaderboard } from "./history-leaderboard";
 
+function peakSeasonOf(rows: NonNullable<CareerResponse["rows"]>): string | null {
+  let best: string | null = null;
+  let bestValue = -Infinity;
+  for (const key of ["raptor", "pts"] as const) {
+    for (const row of rows) {
+      const value = row[key];
+      if (value != null && value > bestValue) {
+        bestValue = value;
+        best = row.season;
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
 export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?: ViewContext) => void }) {
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const initialPlayer = initialParams?.get("player") || "Jayson Tatum";
@@ -40,8 +56,9 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const { data: career, error: careerError, loading: careerLoading } = useHistoryResource<CareerResponse>(
     player ? historyApiUrl(`/history/career?player=${encodeURIComponent(player)}`) : null,
     "Career arc unavailable",
-    () => {
-      setSelectedSeason(pendingSeason?.player === player ? pendingSeason.season : null);
+    (value) => {
+      const pending = pendingSeason?.player === player ? pendingSeason.season : null;
+      setSelectedSeason(pending ?? peakSeasonOf(value?.rows ?? []));
       setPendingSeason(null);
       setComps(null);
     },
@@ -84,22 +101,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const pinDiffers = pin != null && (pin.player !== player || pin.season !== selectedSeason);
   const { pinZ, pinId } = usePinShape(pin, pinDiffers);
 
-  const peakSeason = (() => {
-    const rows = career?.rows ?? [];
-    let best: string | null = null;
-    let bestValue = -Infinity;
-    for (const key of ["raptor", "pts"] as const) {
-      for (const row of rows) {
-        const value = row[key];
-        if (value != null && value > bestValue) {
-          bestValue = value;
-          best = row.season;
-        }
-      }
-      if (best) return best;
-    }
-    return null;
-  })();
+  const peakSeason = peakSeasonOf(career?.rows ?? []);
 
   return (
     <div className="w-full">

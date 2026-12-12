@@ -88,6 +88,19 @@ function SidebarMenuSection({ title, items, activeNav, onNavigate }: { title: st
   );
 }
 
+function SidebarToolFamily({ title, items, activeNav, open, onToggle, onNavigate }: { title: string; items: SidebarItem[]; activeNav: string; open: boolean; onToggle: () => void; onNavigate: (id: string) => void }) {
+  const listId = `sidebar-family-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  return (
+    <div className="sidebar-menu-section">
+      <button type="button" className="sidebar-family-toggle" aria-expanded={open} aria-controls={listId} onClick={onToggle}>
+        <span>{title}</span>
+        <ChevronDown className="sidebar-family-caret" width={12} height={12} aria-hidden="true" />
+      </button>
+      {open && <div id={listId} className="grid gap-0.5"><ToolMenuItems items={items} activeNav={activeNav} onNavigate={onNavigate} /></div>}
+    </div>
+  );
+}
+
 function toolFamilies(items: SidebarItem[]): { title: string; items: SidebarItem[] }[] {
   const groups: { title: string; items: SidebarItem[] }[] = [];
   for (const item of items) {
@@ -159,6 +172,9 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   const families = toolFamilies(toolItems);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [viewsOpen, setViewsOpen] = useState(false);
+  const [familyOverrides, setFamilyOverrides] = useState<Record<string, boolean>>({});
+  const familyOpen = (family: { title: string; items: SidebarItem[] }) =>
+    familyOverrides[family.title] ?? (activeToolItem ? family.items.some(item => item.id === activeNav) : true);
   useEffect(() => {
     if (activeTool && !collapsed) setToolsOpen(true);
   }, [activeTool, collapsed]);
@@ -185,7 +201,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
           {primaryItems.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={false} onNavigate={onNavigate} />)}
           {!!toolItems.length && <div className="sidebar-tools-inline">
             <button type="button" className="sidebar-row sidebar-tools-toggle" aria-expanded={toolsOpen} aria-controls="sidebar-tool-list" data-active={activeTool || undefined} onClick={() => setToolsOpen(open => !open)}><Wrench width={17} height={17} strokeWidth={1.5} /><span className="sidebar-copy">Tools</span><ChevronDown className="sidebar-tools-caret" width={14} height={14} /></button>
-            {toolsOpen && <div id="sidebar-tool-list" className="sidebar-tool-list">{families.map((family) => <SidebarMenuSection key={family.title} title={family.title} items={family.items} activeNav={activeNav} onNavigate={onNavigate} />)}</div>}
+            {toolsOpen && <div id="sidebar-tool-list" className="sidebar-tool-list">{families.map((family) => <SidebarToolFamily key={family.title} title={family.title} items={family.items} activeNav={activeNav} open={familyOpen(family)} onToggle={() => setFamilyOverrides(current => ({ ...current, [family.title]: !familyOpen(family) }))} onNavigate={onNavigate} />)}</div>}
           </div>}
         </>}
       </div>
