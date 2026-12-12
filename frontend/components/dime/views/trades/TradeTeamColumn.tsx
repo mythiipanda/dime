@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { teamColor } from "@/lib/team-colors";
 import { nbaTeams } from "@/lib/dime-data-trades";
@@ -26,17 +27,19 @@ export function TeamColumnHeader({
   teamsCount,
   setTeamAt,
   removeTeam,
+  controls,
 }: {
   abbr: string;
   side: number;
   teamsCount: number;
   setTeamAt: (index: number, abbr: string) => void;
   removeTeam: (index: number) => void;
+  controls?: ReactNode;
 }) {
   const color = teamColor(abbr);
   return (
     <div data-team-header className="flex h-14 min-w-0 items-center justify-between gap-2 px-4">
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-2">
         <span
           className="size-2.5 shrink-0 rounded-full"
           style={{ backgroundColor: color ?? "var(--line-strong)" }}
@@ -44,11 +47,14 @@ export function TeamColumnHeader({
         />
         <TeamSelect abbr={abbr} index={side} setTeamAt={setTeamAt} />
       </span>
-      {teamsCount > 2 && (
-        <Button size="icon" variant="quiet" aria-label={`Remove team ${side + 1}`} title="Remove team" onClick={() => removeTeam(side)}>
-          <X size={13} aria-hidden="true" />
-        </Button>
-      )}
+      <span className="flex shrink-0 items-center gap-0.5">
+        {controls}
+        {teamsCount > 2 && (
+          <Button size="icon" variant="quiet" aria-label={`Remove team ${side + 1}`} title="Remove team" onClick={() => removeTeam(side)}>
+            <X size={13} aria-hidden="true" />
+          </Button>
+        )}
+      </span>
     </div>
   );
 }

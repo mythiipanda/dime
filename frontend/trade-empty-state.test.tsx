@@ -30,7 +30,7 @@ function installTradeFetch() {
       const abbr = new URL(url, "http://x").searchParams.get("team") ?? "DAL";
       const players = abbr === "NYK" ? [{ name: "Josh Hart", salary: 20.9 }] : [{ name: "Kyrie Irving", salary: 39.5 }];
       const picks = abbr === "NYK"
-        ? [{ year: 2028, round: 1, orig: "NYK" }]
+        ? []
         : [
             { year: 2027, round: 1, orig: "DAL" },
             { year: 2027, round: 1, orig: "DAL", protection: "top-3 protected", conditional: true },
@@ -116,24 +116,28 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
       assert.match(wellClass, /\bbg-material-inset\b/, "the well is a tonal inset surface");
       assert.equal(wellClass.includes("border-dashed"), false, "the well carries no dashed placeholder edge");
       assert.equal(zone.textContent?.includes("Drop players or picks here"), false, "the well carries no passive placeholder copy");
-      assert.match(well.textContent ?? "", /\$0/, "the empty well keeps the outgoing ledger sum at zero");
+      assert.equal(well.textContent?.includes("$0"), false, "the empty well carries no zero telemetry");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(host.textContent?.includes("Picks 1"), false, "team headers do not duplicate inventory telemetry");
+    assert.equal(composerText.includes("Available players"), false, "roster filtering does not consume a separate toolbar band");
+    assert.equal(host.querySelectorAll("[data-team-header] button[title='Filter and sort players']").length, 2, "each team header carries the compressed roster control");
+    assert.ok(dropZones[0]!.querySelector("[data-draft-capital-toggle]"), "stocked draft capital rides inside the outgoing-asset strip");
+    assert.equal(dropZones[1]!.querySelector("[data-draft-capital-toggle]"), null, "an empty pick inventory exposes no dead disclosure");
+    assert.match(dropZones[1]!.textContent ?? "", /No picks/, "an empty pick inventory says so without zero telemetry");
 
     const pickStrips = [...host.querySelectorAll("[data-draft-picks]")];
     assert.equal(pickStrips.length, 2, "each team carries one draft-capital block");
     for (const strip of pickStrips) {
       assert.equal(strip.querySelectorAll("[data-pick-chip]").length, 0, "unengaged draft capital stays behind one compact disclosure");
-      assert.ok(strip.querySelector("[data-draft-capital-toggle]"), "each draft-capital block exposes its disclosure");
     }
-    assert.match(pickStrips[0]!.textContent ?? "", /12 picks · 7 firsts · 5 seconds/, "the collapsed strip keeps the real inventory count visible");
+    assert.match(pickStrips[0]!.textContent ?? "", /12 picks/, "the collapsed strip keeps the real inventory count visible");
     const capitalToggle = pickStrips[0]!.querySelector("[data-draft-capital-toggle]") as HTMLButtonElement;
+    assert.match(capitalToggle.getAttribute("aria-label") ?? "", /12 picks · 7 firsts · 5 seconds/, "the compact control exposes the full inventory breakdown accessibly");
     await act(async () => capitalToggle.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
-    for (const strip of host.querySelectorAll("[data-draft-picks]")) {
-      assert.equal((strip.querySelector("[data-draft-capital-toggle]") as HTMLButtonElement).getAttribute("aria-expanded"), "true", "draft-capital disclosure stays aligned across compared columns");
-    }
+    assert.equal(capitalToggle.getAttribute("aria-expanded"), "true", "draft-capital disclosure opens from its compact control");
+    assert.equal(pickStrips[1]!.querySelector("[data-pick-round]"), null, "an empty pick inventory never renders synthetic round lanes");
     const roundRows = [...pickStrips[0]!.querySelectorAll("[data-pick-round]")];
     assert.equal(roundRows.length, 2, "picks group into stable round lanes");
     for (const row of roundRows) assert.match(row.getAttribute("class") ?? "", /\bmin-h-8\b/, "each round lane starts on one fixed-height line");

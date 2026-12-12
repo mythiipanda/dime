@@ -53,7 +53,8 @@ function ExceptionEntryForm({
     >
       <input
         autoFocus
-        className="h-6 w-20 rounded-full border border-line bg-field px-1.5 text-meta text-ink max-md:min-h-11 max-md:text-base"
+        className="h-8 w-20 rounded-full border border-line bg-field px-2 text-meta text-ink max-md:min-h-11 max-md:text-base"
+        inputMode="decimal"
         placeholder="0.0"
         value={entry.amount}
         onChange={(event) =>
@@ -85,6 +86,11 @@ function ExceptionEntryForm({
   );
 }
 
+function exceptionKindLabel(kind: string | undefined) {
+  if (kind === "sign_and_trade") return "sign-and-trade";
+  return "ordinary";
+}
+
 function ExceptionInventoryRow({
   row,
   index,
@@ -94,11 +100,11 @@ function ExceptionInventoryRow({
   index: number;
   setInventory: Dispatch<SetStateAction<TpeRow[]>>;
 }) {
+  const kindLabel = exceptionKindLabel(row.kind);
   return (
     <div className="flex items-center justify-between gap-2 text-meta text-ink-2">
       <span>
-        {money(row.amount / 1_000_000)} {row.kind ?? "ordinary"}{" "}
-        exception
+        {money(row.amount / 1_000_000)} {kindLabel} exception
         <span className="ml-1 text-ink-3">
           {exactnessLabel(row.exactness ?? "user_declared")}
         </span>

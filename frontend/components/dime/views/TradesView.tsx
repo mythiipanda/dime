@@ -121,7 +121,7 @@ export default function TradesView({
   function loadScenario() {
     const saved = findSavedScenario();
     if (!saved) {
-      setLoadNote("No saved trade scenario found on any board");
+      setLoadNote("No saved trade scenarios on your boards");
       return;
     }
     setTeams(saved.teams);
@@ -133,7 +133,7 @@ export default function TradesView({
       verdict: saved.verdict,
     });
     if (saved.tpes) setInventory(saved.tpes);
-    setLoadNote(`loaded "${saved.title}" from "${saved.boardTitle}"`);
+    setLoadNote(`Loaded “${saved.title}” from “${saved.boardTitle}”`);
   }
 
   function sendToCapSheet(teamIndex: number) {
@@ -178,13 +178,13 @@ export default function TradesView({
             <p className="text-meta leading-none text-ink-3 max-sm:hidden">2–4 teams</p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-1.5 max-sm:absolute max-sm:right-4 max-sm:top-4">
-            {hasWork && <SyncStatus state={draftSyncState} className="px-1" />}
+            {hasWork && draftSyncState !== "session-only" && <SyncStatus state={draftSyncState} className="px-1" />}
             {hasWork && (
               <div className="flex items-center gap-0.5">
                 <span title="Pin trade table">
                   <PinButton artifact={buildPinArtifact(teams, pkgs, assets, check, multi)} />
                 </span>
-                <span title="Pin re-loadable scenario">
+                <span title="Pin reloadable scenario">
                   <PinButton artifact={buildScenarioArtifact(teams, pkgs, check)} />
                 </span>
               </div>

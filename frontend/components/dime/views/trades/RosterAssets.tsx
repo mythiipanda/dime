@@ -1,9 +1,10 @@
 import { useMemo, useState, type DragEvent } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { Select } from "@/components/ds/Select";
+import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { TextField } from "@/components/ds/TextField";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { teamColor } from "@/lib/team-colors";
-import { Check, ChevronDown, Plus, Search } from "lucide-react";
+import { Check, ChevronDown, ListFilter, Plus } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
 import {
@@ -25,18 +26,21 @@ export const defaultRosterView: RosterViewState = {
   sort: "salary-desc",
 };
 
-const SORT_OPTIONS = [
-  { value: "salary-desc", label: "Salary high–low" },
-  { value: "salary-asc", label: "Salary low–high" },
-  { value: "name", label: "Name A–Z" },
-] as const;
+const SORT_OPTIONS = ["salary-desc", "salary-asc", "name"] as const;
+const SORT_LABELS = {
+  "salary-desc": "Salary high to low",
+  "salary-asc": "Salary low to high",
+  name: "Name A–Z",
+} as const;
+
+const draftCapitalStatusClass = "flex h-9 shrink-0 items-center whitespace-nowrap px-2 text-meta leading-none text-ink-3 any-pointer-coarse:min-h-11";
 
 const rosterColumnGrid =
   "grid grid-cols-[minmax(0,1fr)_6rem_4rem_1rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_7rem_4.5rem_1rem] sm:gap-2";
 const rosterColumnGridCompact =
   "grid grid-cols-[minmax(0,1fr)_4rem_1rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_4.5rem_1rem] sm:gap-2";
 
-export function rosterHasContract(roster: Assets | undefined) {
+function rosterHasContract(roster: Assets | undefined) {
   return roster?.state === "ready" && roster.players.some((player) => player.contract);
 }
 
@@ -241,13 +245,65 @@ function pickInventorySummary(picks: DraftPick[]) {
   return `${picks.length} ${picks.length === 1 ? "pick" : "picks"} · ${parts.join(" · ")}`;
 }
 
-export function TeamDraftCapital({
+function draftCapitalSummary(roster: Assets | undefined) {
+  const picks = roster?.state === "ready" ? roster.picks : [];
+  return {
+    full: roster?.state === "ready"
+      ? pickInventorySummary(picks)
+      : roster?.state === "error"
+        ? "Unavailable"
+        : "Loading…",
+    compact: roster?.state === "ready"
+      ? `${picks.length} ${picks.length === 1 ? "pick" : "picks"}`
+      : roster?.state === "error"
+        ? "Unavailable"
+        : "Loading…",
+  };
+}
+
+export function TeamDraftCapitalControl({
+  abbr,
+  roster,
+  open,
+  onToggle,
+}: {
+  abbr: string;
+  roster: Assets | undefined;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const summary = draftCapitalSummary(roster);
+  if (roster?.state !== "ready") {
+    return <span className={draftCapitalStatusClass}>{summary.compact}</span>;
+  }
+  if (roster.picks.length === 0) {
+    return <span className={draftCapitalStatusClass}>No picks</span>;
+  }
+  return (
+    <button
+      type="button"
+      data-draft-capital-toggle
+      aria-expanded={open}
+      aria-label={`${open ? "Hide" : "Show"} ${abbr} draft capital, ${summary.full}`}
+      title={summary.full}
+      className="flex h-9 max-w-36 shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-2 text-meta leading-none text-ink-3 transition-colors hover:bg-material-panel hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
+      onClick={onToggle}
+    >
+      <span className="min-w-0 truncate tabular-nums">{summary.compact}</span>
+      <ChevronDown
+        aria-hidden="true"
+        className={`size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? "" : "-rotate-90"}`}
+        strokeWidth={2.5}
+      />
+    </button>
+  );
+}
+
+export function TeamDraftCapitalDetails({
   side,
   abbr,
   pkg,
   roster,
-  open,
-  onToggle,
   onAssetDrag,
   removeItem,
   addPick,
@@ -256,8 +312,6 @@ export function TeamDraftCapital({
   abbr: string;
   pkg: Package;
   roster: Assets | undefined;
-  open: boolean;
-  onToggle: () => void;
   onAssetDrag: (event: DragEvent, name: string) => void;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
   addPick: (side: number, id: string) => void;
@@ -273,7 +327,7 @@ export function TeamDraftCapital({
   const [openRounds, setOpenRounds] = useState<Record<number, boolean>>({});
   const picksContinuation = useScrollContinuation();
   const rows = groupByRoundAndYear(sorted);
-  const roundNumbers = [...new Set([1, 2, ...rows.map((row) => row.round)])].sort((a, b) => a - b);
+  const roundNumbers = rows.map((row) => row.round);
   const chipProps: PickChipActionProps = {
     side,
     abbr,
@@ -283,57 +337,26 @@ export function TeamDraftCapital({
     removeItem,
     addPick,
   };
-  const inventorySummary = roster?.state === "ready"
-    ? pickInventorySummary(picks)
-    : roster?.state === "error"
-      ? "Unavailable"
-      : "Loading…";
+  if (roster?.state !== "ready" || picks.length === 0) return null;
   return (
-    <div
-      data-draft-picks
-      role="group"
-      aria-label={`${abbr} draft capital`}
-      className="shrink-0 border-b border-material-line px-3 py-1"
-    >
-      <button
-        type="button"
-        data-draft-capital-toggle
-        aria-expanded={open}
-        aria-label={`${open ? "Hide" : "Show"} ${abbr} draft capital, ${inventorySummary}`}
-        className="flex h-8 w-full min-w-0 items-center gap-1.5 rounded-control px-1 text-left text-meta leading-none text-ink-2 transition-colors hover:bg-material-panel focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
-        onClick={onToggle}
+    <div className="relative px-2 pb-1">
+      <div
+        ref={picksContinuation.ref}
+        tabIndex={0}
+        className="max-h-20 space-y-1 overflow-y-auto overscroll-contain rounded-control bg-material-inset px-2 py-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
-        <ChevronDown
-          aria-hidden="true"
-          className={`size-3 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none ${open ? "" : "-rotate-90"}`}
-          strokeWidth={2.5}
-        />
-        <span className="shrink-0 font-medium">Draft capital</span>
-        <span className="min-w-0 flex-1 truncate text-right tabular-nums text-ink-3">
-          {inventorySummary}
-        </span>
-      </button>
-      {open ? (
-        <div className="relative">
-          <div
-            ref={picksContinuation.ref}
-            tabIndex={0}
-            className="mt-1 max-h-20 space-y-1 overflow-y-auto overscroll-contain pb-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
-          >
-            {roundNumbers.map((round) => (
-              <PickRoundLane
-                key={round}
-                round={round}
-                groups={rows.find((row) => row.round === round)?.groups ?? []}
-                open={Boolean(openRounds[round])}
-                onToggle={(value) => setOpenRounds((current) => ({ ...current, [value]: !current[value] }))}
-                chipProps={chipProps}
-              />
-            ))}
-          </div>
-          <ContinuationFade edge="down" visible={picksContinuation.edges.down} tone="inset" />
-        </div>
-      ) : null}
+        {roundNumbers.map((round) => (
+          <PickRoundLane
+            key={round}
+            round={round}
+            groups={rows.find((row) => row.round === round)?.groups ?? []}
+            open={Boolean(openRounds[round])}
+            onToggle={(value) => setOpenRounds((current) => ({ ...current, [value]: !current[value] }))}
+            chipProps={chipProps}
+          />
+        ))}
+      </div>
+      <ContinuationFade edge="down" visible={picksContinuation.edges.down} tone="inset" />
     </div>
   );
 }
@@ -345,7 +368,6 @@ export function TeamPlayerControls({
   setQuery,
   sort,
   setSort,
-  showContract,
 }: {
   abbr: string;
   count: number;
@@ -353,44 +375,41 @@ export function TeamPlayerControls({
   setQuery: (value: string) => void;
   sort: string;
   setSort: (value: string) => void;
-  showContract: boolean;
 }) {
-  const columnGrid = showContract ? rosterColumnGrid : rosterColumnGridCompact;
+  const active = query.length > 0 || sort !== defaultRosterView.sort;
   return (
-    <div>
-      <div className="flex h-12 items-center justify-between gap-2 border-b border-material-line px-4">
-        <span className="shrink-0 text-meta font-medium text-ink-2 max-sm:hidden">
-          Available players
-          <span className="tabular-nums text-ink-3"> · {count}</span>
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5 max-sm:flex-1">
-          <span className="relative min-w-0">
-            <Search aria-hidden="true" className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-ink-3" />
-            <TextField
-              aria-label={`Filter ${abbr} players`}
-              placeholder="Filter players"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="h-8 w-28 rounded-control pl-7 pr-2 text-ui sm:w-32"
-            />
-          </span>
-          <Select
-            aria-label={`Sort ${abbr} players`}
-            value={sort}
-            onValueChange={setSort}
-            options={SORT_OPTIONS}
-            className="h-8 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1.5 py-0 text-meta text-ink-2 shadow-none hover:bg-hover"
-            contentClassName="w-40"
-          />
-        </span>
-      </div>
-      <div className={`${columnGrid} h-7 border-b border-material-line px-4 text-meta leading-none text-ink-3`}>
-        <span>Player</span>
-        {showContract ? <span className="text-right">Contract</span> : null}
-        <span className="text-right">Salary</span>
-        <span aria-hidden="true" />
-      </div>
-    </div>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          aria-label={`Filter and sort ${abbr} players, ${count} shown`}
+          title="Filter and sort players"
+          className={`inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:size-11 ${
+            active ? "bg-accent-tint text-accent-ink" : "text-ink-3 hover:bg-material-panel hover:text-ink"
+          }`}
+        >
+          <ListFilter aria-hidden="true" className="size-4" strokeWidth={2.2} />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-64 gap-3 p-3">
+        <div className="flex justify-end text-meta tabular-nums text-ink-3">{count} shown</div>
+        <TextField
+          aria-label={`Filter ${abbr} players`}
+          placeholder="Filter players"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="h-9 rounded-control px-2.5 text-ui"
+        />
+        <SegmentedControl
+          label={`Sort ${abbr} players`}
+          options={SORT_OPTIONS}
+          value={sort as (typeof SORT_OPTIONS)[number]}
+          onChange={setSort}
+          labels={SORT_LABELS}
+          className="w-full flex-col items-stretch gap-1 p-1 [&>button]:min-h-8 [&>button]:justify-start"
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
