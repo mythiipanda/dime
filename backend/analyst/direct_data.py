@@ -1,6 +1,8 @@
 import json
 from langchain_core.tools import tool
 
+from analyst.direct_data_impact import attach_rotation_floorprint, compare_impact, floorprint_lookup
+
 @tool(description='List the supported warehouse-backed board metrics.')
 def product_board_metrics() -> dict:
     from analyst.boards import metrics
@@ -808,6 +810,7 @@ def product_awards(season: str = '') -> dict:
         })
     seasons = [a['season'] for a in awards if a.get('season')]
     return {'ok': True, 'season': seasons[0] if seasons else season, 'awards': awards}
+
 @tool(description='Assemble the opponent-scout dossier: form, four factors, shot profile, lineups, rotation, injuries, head-to-head.')
 def product_scout_dossier(team: str, opponent: str, season: str = '') -> dict:
     import asyncio
@@ -847,6 +850,8 @@ def product_scout_dossier(team: str, opponent: str, season: str = '') -> dict:
         'error': rotation.get('error'),
         'rows': rot_rows,
     }
+    effective_season = (scout.get('meta') or {}).get('season') or season
+    attach_rotation_floorprint(sections, str(effective_season))
     pack_rows = pack.get('rows') or {}
     scout_meta = scout.get('meta') or {}
     return {
@@ -938,6 +943,7 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
     if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     year = _hist_year(season) + 1
+    impact = floorprint_lookup(con, season, [pid]).get(pid, {})
     row = con.execute(
         """SELECT season, age, team_abbreviation, gp, min, pts, reb, ast, stl, blk,
                   fg_pct, fg3_pct, ft_pct, ts_pct, efg_pct, usg_pct, off_rating, def_rating, net_rating
@@ -945,7 +951,10 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
         [pid, year]).fetchone()
     keys = ["season", "age", "team", "gp", "mpg", "ppg", "rpg", "apg", "spg", "bpg", "fg_pct", "fg3_pct", "ft_pct", "ts_pct", "efg_pct", "usg_pct", "off_rating", "def_rating", "net_rating"]
     if row:
-        return {"ok": True, "row": dict(zip(keys, row)), "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+        line = dict(zip(keys, row))
+        line.update(impact)
+        table = "silver_hist_player_seasons + silver_player_impact" if impact else "silver_hist_player_seasons"
+        return {"ok": True, "row": line, "provenance": {"table": table, "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
     if "silver_player_season" in tables:
         current = con.execute(
             """SELECT AGE, TEAM, GP, MPG, PPG, RPG, APG, SPG, BPG, FG_PCT, FG3_PCT, FT_PCT, TS_PCT
@@ -953,27 +962,11 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
             [pid, season]).fetchone()
         if current:
             values = [year, *current, None, None, None, None, None]
-            return {"ok": True, "row": dict(zip(keys, values)), "provenance": {"table": "silver_player_season", "as_of": _compare_as_of(con, "silver_player_season")}}
+            line = dict(zip(keys, values))
+            line.update(impact)
+            table = "silver_player_season + silver_player_impact" if impact else "silver_player_season"
+            return {"ok": True, "row": line, "provenance": {"table": table, "as_of": _compare_as_of(con, "silver_player_season")}}
     return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
-
-def _compare_impact(con, pid: int, season: str, name: str = "") -> dict:
-    if "silver_raptor_player" not in _compare_tables(con):
-        return {"ok": False, "error": "silver_raptor_player not in warehouse"}
-    from shared.contracts import player_name_key_sql
-    cite = {"table": "silver_raptor_player", "as_of": _compare_as_of(con, "silver_raptor_player")}
-    end_year = _hist_year(season) + 1
-    key = player_name_key_sql("PLAYER_NAME")
-    row = con.execute(
-        f"SELECT RAPTOR_TOTAL, WAR_TOTAL, MP FROM silver_raptor_player WHERE {key} = {player_name_key_sql('?')} AND SEASON = ? LIMIT 1",
-        [name, end_year]).fetchone()
-    if not row:
-        return {"ok": False, "error": f"no impact row for {season}", "provenance": cite}
-    total = float(row[0])
-    rank = con.execute(
-        "SELECT COUNT(*) + 1 FROM silver_raptor_player WHERE SEASON = ? AND RAPTOR_TOTAL > ?",
-        [end_year, row[0]]).fetchone()[0]
-    of = con.execute("SELECT COUNT(*) FROM silver_raptor_player WHERE SEASON = ?", [end_year]).fetchone()[0]
-    return {"ok": True, "raptor_total": total, "war_total": float(row[1]), "mp": float(row[2]), "rank": int(rank), "of": int(of), "provenance": cite}
 
 def _compare_zones(con, pid: int, season: str) -> dict:
     if "silver_shots" not in _compare_tables(con):
@@ -1086,7 +1079,7 @@ def product_compare(players: str = '', season: str = '2025-26') -> dict:
             blocks = {}
             for label, builder in (
                 ("season_line", lambda: _compare_season_line(con, pid, useason)),
-                ("impact", lambda: _compare_impact(con, pid, useason, name)),
+                ("impact", lambda: compare_impact(con, pid, useason, name)),
                 ("zones", lambda: _compare_zones(con, pid, useason)),
                 ("contract", lambda: _compare_contract(con, pid, name)),
                 ("arc", lambda: _compare_arc(con, pid)),

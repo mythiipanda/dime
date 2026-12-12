@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
+import { METRICS } from "./components/dime/views/compare-metrics";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -63,4 +64,12 @@ test("sign-bearing rows diverge from a visible zero line, negative bars grow lef
   assert.ok(Math.abs(parseFloat(posBarEl.style.left) - zero) < 0.5, "positive bar starts at the zero line");
   await act(async () => root.unmount());
   dom.window.close();
+});
+
+test("Floorprint is the primary compare impact metric with its split beneath", () => {
+  const impact = METRICS.filter((metric) => metric.group === "Impact");
+  assert.deepEqual(impact.slice(0, 4).map((metric) => metric.key), ["floorprint", "floorprint_offense", "floorprint_defense", "net_rating"]);
+  assert.equal(impact[0].primary, true);
+  assert.equal(impact[0].fmt(2.36), "+2.4");
+  assert.equal(impact[2].fmt(-1.24), "−1.2");
 });

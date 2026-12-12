@@ -6,7 +6,7 @@ export const DEFAULT_SEASON = "2025-26";
 export type Cite = { table?: string; as_of?: string | null };
 type Block<T> = { ok?: boolean; error?: string; provenance?: Cite } & T;
 
-export type SeasonLine = { season: number; age: number; team: string; gp: number; mpg: number; ppg: number; rpg: number; apg: number; spg: number; bpg: number; fg_pct: number; fg3_pct: number; ft_pct: number; ts_pct: number; usg_pct: number; off_rating: number; def_rating: number; net_rating: number };
+export type SeasonLine = { season: number; age: number; team: string; gp: number; mpg: number; ppg: number; rpg: number; apg: number; spg: number; bpg: number; fg_pct: number; fg3_pct: number; ft_pct: number; ts_pct: number; usg_pct: number; off_rating: number; def_rating: number; net_rating: number; floorprint?: number; floorprint_offense?: number; floorprint_defense?: number; floorprint_box?: number; floorprint_lineup?: number; lineup_reliability?: number; lineup_component_source?: string; minutes?: number; possessions?: number };
 type ArcRow = { season: number; age: number | null; gp: number; pts: number; ts_pct: number; usg_pct: number };
 
 export type ComparePlayer = {

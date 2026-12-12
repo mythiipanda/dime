@@ -9,11 +9,12 @@ import { NBA_TEAM_ABBRS } from "@/lib/teams";
 import { extendTailwindMerge } from "tailwind-merge";
 import { formatFactorValue } from "@/lib/four-factors";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
+import { RotationImpactPanel } from "./scout-impact";
 import { surfaceTeamColor, teamColor } from "@/lib/team-colors";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
 import { FactorsComparison } from "./scout-factors";
 
-const cx = extendTailwindMerge({ extend: { classGroups: { "font-size": [{ text: ["meta", "ui", "body", "title"] }] } } });
+export const cx = extendTailwindMerge({ extend: { classGroups: { "font-size": [{ text: ["meta", "ui", "body", "title"] }] } } });
 
 const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left align-bottom text-meta font-bold text-ink-3 last:pr-0";
 const tableHeadNumeric = cx(tableHeadCell, "text-right tabular-nums");
@@ -46,7 +47,7 @@ function pct1(value: number) {
   return Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "-";
 }
 
-function formatSigned(value: number) {
+export function formatSigned(value: number) {
   return formatSignedNumber(value, 1);
 }
 
@@ -179,7 +180,7 @@ function FormStrip({ games, team }: { games: FormGame[]; team: string }) {
   );
 }
 
-function rotationNumber(value: unknown) {
+export function rotationNumber(value: unknown) {
   return typeof value === "number" ? value : null;
 }
 
@@ -923,6 +924,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
       <div className="grid items-start gap-y-12 xl:col-span-6 xl:border-r xl:border-line xl:pr-8">
         <SectionShell title="Rotation shape" {...freshness("rotation")} failure={sectionFailure(sections.rotation, model.rotationPlayers.length === 0)}>
           <RotationTable key={shownOpponent} tiers={model.rotationTiers} />
+          <RotationImpactPanel tiers={model.rotationTiers} />
         </SectionShell>
 
         <SectionShell title="Top lineups" {...freshness("top_lineups")} failure={sectionFailure(sections.top_lineups, model.lineups.length === 0)}>

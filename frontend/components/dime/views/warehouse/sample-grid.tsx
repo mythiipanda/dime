@@ -167,10 +167,16 @@ function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], availabl
   return shrunkWidths(columns, content, available);
 }
 
+function numericPrecision(column: WarehouseColumn, rows: WarehouseRow[]): number | null {
+  if (!isNumericType(column.type)) return null;
+  if (/^floorprint(?:_|$)/i.test(column.name)) return 1;
+  return columnDecimalPrecision(rows.map(row => row[column.name]));
+}
+
 export function countFittingColumns(columns: WarehouseColumn[], rows: WarehouseRow[], width: number, minimum: number): number {
   if (width < 100) return minimum;
   const budget = Math.max(320, width - ORDINAL_WIDTH - 4);
-  const precisionByColumn = new Map<string, number | null>(columns.map(column => [column.name, isNumericType(column.type) ? columnDecimalPrecision(rows.map(row => row[column.name])) : null]));
+  const precisionByColumn = new Map<string, number | null>(columns.map(column => [column.name, numericPrecision(column, rows)]));
   const widths = contentWidths(columns, rows, precisionByColumn);
   let used = 0;
   let count = 0;
@@ -204,7 +210,7 @@ const IMPACT_METRIC_RE = /^(pie|per|obpm|dbpm|bpm|vorp)$/;
 
 function isRateMetricColumn(name: string): boolean {
   const base = name.toLowerCase().replace(/^(e|sp_work)_/, "");
-  return /^(off|def|net)(_rating|rtg)$/.test(base) || /^(o|d)?rtg$/.test(base) || /^(offensive|defensive)_rating$/.test(base) || IMPACT_METRIC_RE.test(base);
+  return /^(off|def|net)(_rating|rtg)$/.test(base) || /^(o|d)?rtg$/.test(base) || /^(offensive|defensive)_rating$/.test(base) || IMPACT_METRIC_RE.test(base) || /^floorprint(?:_|$)/.test(base);
 }
 
 type SampleKey = { minutesOf: (row: WarehouseRow) => number | null; lowThreshold: number; legend: string } | null;
@@ -298,7 +304,7 @@ function displayNumber(raw: number, column: WarehouseColumn, precision: number |
 }
 
 function isSignedMetricColumn(name: string): boolean {
-  return /plus_?minus|net_?rating|netrtg/i.test(name) || /(^|_)diff(erence)?$/i.test(name);
+  return /plus_?minus|net_?rating|netrtg/i.test(name) || /(^|_)diff(erence)?$/i.test(name) || /^floorprint(?:_|$)/i.test(name);
 }
 
 function signedTone(value: number): string {
@@ -352,6 +358,13 @@ const METRIC_EXPANSIONS: Record<string, string> = {
   efg: "Effective field goal percentage",
   fg: "Field goal percentage",
   fg3: "Three-point percentage",
+  floorprint: "Floorprint",
+  floorprint_box: "Floorprint box component",
+  floorprint_box_defense: "Floorprint defensive box component",
+  floorprint_box_offense: "Floorprint offensive box component",
+  floorprint_defense: "Floorprint defense",
+  floorprint_lineup: "Floorprint lineup component",
+  floorprint_offense: "Floorprint offense",
   ft: "Free throw percentage",
   gp: "Games played",
   min: "Minutes",
@@ -362,6 +375,7 @@ const METRIC_EXPANSIONS: Record<string, string> = {
   ortg: "Offensive rating",
   per: "Player efficiency rating",
   pie: "Player impact estimate",
+  prior_floorprint: "Prior Floorprint",
   pts: "Points",
   reb: "Rebounds",
   stl: "Steals",
@@ -451,7 +465,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const fitWidth = width;
   const forcedOverflow = fitted && width > 0 && fitWidth < minimumFittedWidth(columns);
   const useFitted = fitted && !forcedOverflow;
-  const precisionByColumn = useMemo(() => new Map<string, number | null>(columns.map(column => [column.name, isNumericType(column.type) ? columnDecimalPrecision(rows.map(row => row[column.name])) : null])), [columns, rows]);
+  const precisionByColumn = useMemo(() => new Map<string, number | null>(columns.map(column => [column.name, numericPrecision(column, rows)])), [columns, rows]);
   const widths = useMemo(() => useFitted ? fittedWidths(columns, rows, fitWidth, precisionByColumn) : expandedWidths(columns, rows, precisionByColumn), [columns, rows, useFitted, fitWidth, precisionByColumn]);
   const tableColumns = useMemo(() => columnHelper.columns(columns.map(column => columnHelper.accessor(row => row[column.name], {
     id: column.name,

@@ -193,3 +193,36 @@ def test_product_awards_includes_prorated_candidates(awards_warehouse):
 
     assert boards["MVP"]["ok"] is True, boards["MVP"]
     assert boards["MVP"]["candidates"]
+
+
+def test_award_race_carries_floorprint_impact_when_present(awards_warehouse):
+    con = duckdb.connect(str(awards_warehouse))
+    try:
+        con.execute(
+            "CREATE TABLE silver_player_impact (player_id BIGINT, _season VARCHAR, "
+            "floorprint DOUBLE, floorprint_offense DOUBLE, floorprint_defense DOUBLE, "
+            "floorprint_box DOUBLE, floorprint_lineup DOUBLE, lineup_reliability DOUBLE, "
+            "lineup_component_source VARCHAR)"
+        )
+        con.execute(
+            "INSERT INTO silver_player_impact VALUES (1, '2026-27', 5.42, 3.21, 2.21, 4.82, 6.14, 0.72, 'possession_rapm')"
+        )
+    finally:
+        con.close()
+
+    from shared import store
+    from shared.tools.awards import get_award_race
+
+    store.warehouse_tables_cache_clear()
+    race = get_award_race.invoke({"award": "MVP", "season": "2026-27"})
+
+    assert race["ok"] is True, race
+    alpha = next(row for row in race["rows"]["candidates"] if row["player"] == "Current Alpha")
+    assert alpha["floorprint"] == pytest.approx(5.42)
+    assert alpha["floorprint_offense"] == pytest.approx(3.21)
+    assert alpha["floorprint_defense"] == pytest.approx(2.21)
+    assert alpha["floorprint_box"] == pytest.approx(4.82)
+    assert alpha["floorprint_lineup"] == pytest.approx(6.14)
+    assert alpha["lineup_reliability"] == pytest.approx(0.72)
+    assert alpha["lineup_component_source"] == "possession_rapm"
+    assert alpha["minutes"] == pytest.approx(1650)
