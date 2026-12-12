@@ -80,7 +80,7 @@ function priorSeasonSlugs(season: string, count: number): string[] {
 
 type CaseFragment = {
   stat: string;
-  value?: string;
+  value?: number | string;
   qualifier: string;
   detail?: string;
 };
@@ -201,7 +201,7 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   if (compactIdentity) {
     return (
       <span
-        className="block min-w-0 truncate font-semibold leading-snug text-ui text-ink"
+        className="block min-w-0 whitespace-normal font-semibold leading-snug text-ui text-ink [overflow-wrap:anywhere]"
         title={`${candidate.player} · ${candidate.team}`}
       >
         {candidate.player}
@@ -210,17 +210,19 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   }
   return (
     <span
-      className="block min-w-0 whitespace-normal leading-snug lg:truncate"
+      className="block min-w-0 whitespace-normal leading-snug [overflow-wrap:anywhere]"
       title={`${candidate.player} · ${candidate.team}`}
     >
       <span
         className={leader
-          ? "whitespace-normal font-head text-lg font-bold leading-tight tracking-tight text-ink lg:whitespace-nowrap"
-          : "whitespace-normal font-semibold leading-snug text-ui text-ink lg:whitespace-nowrap"}
+          ? "block whitespace-normal font-head text-lg font-bold leading-tight tracking-tight text-ink"
+          : "block whitespace-normal font-semibold leading-snug text-ui text-ink"}
       >
         {candidate.player}
-      </span>{" "}
-      <TeamTag team={candidate.team} />
+      </span>
+      <span className="mt-0.5 block">
+        <TeamTag team={candidate.team} />
+      </span>
     </span>
   );
 }
@@ -265,8 +267,8 @@ function ScoreValue({ score, leader = false }: { score: number; leader?: boolean
   );
 }
 
-const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(12rem,17rem)_minmax(18.75rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(12rem,17rem)_minmax(18.75rem,20rem)_minmax(10rem,1fr)_5.5rem]";
-const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(12rem,17rem)_minmax(18.75rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(12rem,17rem)_minmax(18.75rem,1fr)_5.5rem]";
+const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(15rem,19rem)_minmax(18.75rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,20rem)_minmax(9rem,1fr)_5.5rem]";
+const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_5.5rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
   const direction = z === 0 ? "at" : z > 0 ? "above" : "below";
@@ -305,7 +307,7 @@ function boardDriverColumns(candidates: Candidate[]): string[] {
   let position = 0;
   candidates.forEach((candidate, rowIndex) => {
     const seenInRow = new Set<string>();
-    for (const driver of Array.isArray(candidate.drivers) ? candidate.drivers : []) {
+    for (const driver of candidateDrivers(candidate)) {
       const key = driver.stat.trim().toLowerCase();
       if (!key) continue;
       if (!firstSeenByStat.has(key)) firstSeenByStat.set(key, position++);
@@ -325,6 +327,7 @@ function boardDriverColumns(candidates: Candidate[]): string[] {
 function caseQualifierLabel(qualifier: string): string {
   if (qualifier === "best in pool") return "Pool best";
   if (qualifier === "strongest edge") return "Top strength";
+  if (qualifier === "key driver") return "Key driver";
   if (qualifier === "weakest edge") return "Weakest edge";
   return qualifier;
 }
@@ -358,28 +361,78 @@ type CaseEdge =
   | { kind: "fragment"; fragment: CaseFragment }
   | { kind: "noise"; text: string };
 
-function selectCaseEdge(candidate: Candidate, columns: string[]): CaseEdge | null {
+function caseEdgeKey(edge: CaseEdge): string {
+  return edge.kind === "fragment"
+    ? `${edge.fragment.qualifier}:${edge.fragment.stat.trim().toLowerCase()}`
+    : `noise:${edge.text.trim().toLowerCase()}`;
+}
+
+function candidateDrivers(candidate: Candidate): Driver[] {
+  if (!Array.isArray(candidate.drivers)) return [];
+  return candidate.drivers.filter((driver) => driver && typeof driver.stat === "string" && driver.stat.trim().length > 0);
+}
+
+function hiddenDriverEdge(candidate: Candidate, columns: string[]): CaseEdge | null {
   const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
-  const leaderStat = candidate.case_for.match(/^leads the pool in (.+?) at /)?.[1];
-  const averageStat = candidate.case_against.match(/^no clear weakness - closest to the pool average in (.+?) \(/)?.[1];
-  const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
-  const parsedFor = candidate.case_for ? parseCaseFor(candidate.case_for) : null;
-  const parsedAgainst = candidate.case_against ? parseCaseAgainst(candidate.case_against) : null;
-  const noiseAgainst = candidate.case_against && !parsedAgainst && !repeatAverage ? humanizeFallbackCase(candidate.case_against) : "";
-  if (parsedFor) {
-    if (!visibleStats.has(parsedFor.stat.trim().toLowerCase())) return { kind: "fragment", fragment: parsedFor };
-    if (parsedAgainst?.qualifier === "weakest edge") return { kind: "fragment", fragment: parsedAgainst };
-    if (noiseAgainst) return { kind: "noise", text: noiseAgainst };
-    return null;
+  for (const driver of candidateDrivers(candidate)) {
+    if (!visibleStats.has(driver.stat.trim().toLowerCase())) {
+      return { kind: "fragment", fragment: { stat: driver.stat, value: driver.value, qualifier: "key driver" } };
+    }
   }
-  const noiseFor = candidate.case_for ? humanizeFallbackCase(candidate.case_for) : "";
-  const noise = noiseFor || noiseAgainst;
-  if (noise) return { kind: "noise", text: noise };
   return null;
 }
 
-function CaseLine({ candidate, columns, caseColumn }: { candidate: Candidate; columns: string[]; caseColumn: boolean }) {
-  const edge = (candidate.case_for || candidate.case_against) ? selectCaseEdge(candidate, columns) : null;
+function caseChoices(candidate: Candidate, columns: string[]): CaseEdge[] {
+  const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
+  const caseFor = typeof candidate.case_for === "string" ? candidate.case_for : "";
+  const caseAgainst = typeof candidate.case_against === "string" ? candidate.case_against : "";
+  const leaderStat = caseFor.match(/^leads the pool in (.+?) at /)?.[1];
+  const averageStat = caseAgainst.match(/^no clear weakness - closest to the pool average in (.+?) \(/)?.[1];
+  const repeatAverage = leaderStat !== undefined && leaderStat === averageStat;
+  const parsedFor = caseFor ? parseCaseFor(caseFor) : null;
+  const parsedAgainst = caseAgainst ? parseCaseAgainst(caseAgainst) : null;
+  const noiseFor = caseFor && !parsedFor ? humanizeFallbackCase(caseFor) : "";
+  const noiseAgainst = caseAgainst && !parsedAgainst && !repeatAverage ? humanizeFallbackCase(caseAgainst) : "";
+  const choices: CaseEdge[] = [];
+  const seen = new Set<string>();
+  const add = (edge: CaseEdge | null) => {
+    if (!edge) return;
+    const key = caseEdgeKey(edge);
+    if (seen.has(key)) return;
+    seen.add(key);
+    choices.push(edge);
+  };
+  if (parsedFor && !visibleStats.has(parsedFor.stat.trim().toLowerCase())) add({ kind: "fragment", fragment: parsedFor });
+  if (parsedAgainst?.qualifier === "weakest edge") add({ kind: "fragment", fragment: parsedAgainst });
+  if (noiseFor) add({ kind: "noise", text: noiseFor });
+  if (noiseAgainst) add({ kind: "noise", text: noiseAgainst });
+  add(hiddenDriverEdge(candidate, columns));
+  return choices;
+}
+
+function selectCaseEdges(candidates: Candidate[], columns: string[]): Map<Candidate, CaseEdge> {
+  const choicesByCandidate = new Map(candidates.map((candidate) => [candidate, caseChoices(candidate, columns)]));
+  const firstChoiceCounts = new Map<string, number>();
+  for (const choices of choicesByCandidate.values()) {
+    const first = choices[0];
+    if (first) firstChoiceCounts.set(caseEdgeKey(first), (firstChoiceCounts.get(caseEdgeKey(first)) ?? 0) + 1);
+  }
+  const repeatedFirstChoices = new Set([...firstChoiceCounts].filter(([, count]) => count > 1).map(([key]) => key));
+  const used = new Set<string>();
+  const selected = new Map<Candidate, CaseEdge>();
+  for (const [candidate, choices] of choicesByCandidate) {
+    const edge = choices.find((choice) => {
+      const key = caseEdgeKey(choice);
+      return !used.has(key) && !repeatedFirstChoices.has(key);
+    });
+    if (!edge) continue;
+    used.add(caseEdgeKey(edge));
+    selected.set(candidate, edge);
+  }
+  return selected;
+}
+
+function CaseLine({ edge, columns, caseColumn }: { edge: CaseEdge | null; columns: string[]; caseColumn: boolean }) {
   const placement = caseColumn
     ? "col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:col-start-5 xl:col-end-6 xl:row-start-1 xl:mt-0 xl:self-center"
     : "col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2";
@@ -411,7 +464,7 @@ function MissingDriverCell({ stat, player }: { stat: string; player: string }) {
   );
 }
 
-function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseColumn }: {
+function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseColumn, caseEdge }: {
   candidate: Candidate;
   leader?: boolean;
   displayRank?: number;
@@ -419,15 +472,16 @@ function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseCo
   columns: string[];
   grid: string;
   caseColumn: boolean;
+  caseEdge: CaseEdge | null;
 }) {
   const driverByStat = new Map<string, Driver>();
-  for (const driver of Array.isArray(candidate.drivers) ? candidate.drivers : []) {
+  for (const driver of candidateDrivers(candidate)) {
     const key = driver.stat.trim().toLowerCase();
     if (!driverByStat.has(key)) driverByStat.set(key, driver);
   }
   return (
     <div
-      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-4 lg:py-5" : "border-b border-line py-3"}`}
+      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-4 lg:py-6" : "border-b border-line py-3 lg:py-5"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
@@ -450,7 +504,7 @@ function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseCo
             : <MissingDriverCell key={stat} stat={stat} player={candidate.player} />;
         })}
       </div>
-      <CaseLine candidate={candidate} columns={columns} caseColumn={caseColumn} />
+      <CaseLine edge={caseEdge} columns={columns} caseColumn={caseColumn} />
     </div>
   );
 }
@@ -460,7 +514,7 @@ function rankedCandidates(board: AwardBoard): Candidate[] {
 }
 
 function IndexContenderRow({ candidate, leader, displayRank, tied }: { candidate: Candidate; leader?: boolean; displayRank?: number; tied?: boolean }) {
-  const edge = [...(Array.isArray(candidate.drivers) ? candidate.drivers : [])].sort((a, b) => b.z - a.z)[0];
+  const edge = [...candidateDrivers(candidate)].sort((a, b) => b.z - a.z)[0];
   const edgeParts = edge ? driverParts(edge) : null;
   return (
     <div className={`grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
@@ -555,27 +609,27 @@ function displayWinnerSource(source: string): string {
   return label === "Basketball reference" ? "Basketball Reference" : label;
 }
 
-function WinnerHistory({ winners, rail = false }: { winners: WinnerReference[]; rail?: boolean }) {
+function WinnerHistory({ winners }: { winners: WinnerReference[] }) {
   if (winners.length === 0) return null;
   return (
     <section
       aria-label="Recent award winners"
-      className={`border-t border-line px-1 py-2 ${rail ? "@min-[81rem]:border-t-0 @min-[81rem]:px-0 @min-[81rem]:py-0" : ""}`}
+      className="border-t border-line px-1 py-2"
     >
-      <div className={`flex items-baseline justify-between gap-3 text-meta leading-5 ${rail ? "@min-[81rem]:flex-col @min-[81rem]:items-start @min-[81rem]:gap-0.5" : ""}`}>
+      <div className="flex items-baseline justify-between gap-3 text-meta leading-5">
         <span className="shrink-0 text-ink-3">Recent winners</span>
         {winners[0]?.source ? (
           <span className="min-w-0 truncate text-ink-3">Award history from {displayWinnerSource(winners[0].source)}</span>
         ) : null}
       </div>
-      <div className={`mt-0.5 flex flex-wrap gap-x-7 gap-y-0.5 ${rail ? "@min-[81rem]:gap-x-4" : ""}`}>
+      <div className="mt-0.5 flex flex-wrap gap-x-7 gap-y-0.5">
         {winners.map((winner) => (
           <div
             key={`${winner.season}-${winner.player}`}
-            className={`flex min-w-0 items-baseline gap-2 text-meta leading-6 ${rail ? "@min-[81rem]:w-full" : ""}`}
+            className="flex min-w-0 items-baseline gap-2 text-meta leading-6"
           >
             <span className="shrink-0 tabular-nums text-ink-3">{winner.season}</span>
-            <span className={`min-w-0 max-w-[11rem] truncate font-semibold text-ink-2 ${rail ? "@min-[81rem]:max-w-none" : ""}`} title={winner.player}>{winner.player}</span>
+            <span className="min-w-0 whitespace-normal font-semibold text-ink-2 [overflow-wrap:anywhere]" title={winner.player}>{winner.player}</span>
             {winner.share !== null ? (
               <span className="shrink-0 tabular-nums text-ink-3">{(winner.share * 100).toFixed(1)}%</span>
             ) : (
@@ -591,7 +645,7 @@ function WinnerHistory({ winners, rail = false }: { winners: WinnerReference[]; 
 function Board({ board }: { board: AwardBoard }) {
   if (!board.ok || board.candidates.length === 0) {
     return (
-      <div className="rounded-card bg-surface px-5 py-8 text-center shadow-hairline">
+      <div className="rounded-card bg-surface px-4 py-2 shadow-hairline">
         <DataState tone={board.error && board.state !== "empty" ? "error" : "absent"} label={board.error || "No projection available for this award yet."} />
       </div>
     );
@@ -601,9 +655,8 @@ function Board({ board }: { board: AwardBoard }) {
   const chase = ranked.slice(1);
   const presentation = scorePresentation(ranked);
   const columns = boardDriverColumns(ranked);
-  const casedRows = ranked.filter((candidate) =>
-    (candidate.case_for || candidate.case_against) && selectCaseEdge(candidate, columns) !== null
-  ).length;
+  const caseEdges = selectCaseEdges(ranked, columns);
+  const casedRows = ranked.filter((candidate) => caseEdges.has(candidate)).length;
   const caseColumn = casedRows * 2 > ranked.length;
   const grid = caseColumn ? LADDER_GRID_CASE : LADDER_GRID_PLAIN;
   return (
@@ -642,6 +695,7 @@ function Board({ board }: { board: AwardBoard }) {
             columns={columns}
             grid={grid}
             caseColumn={caseColumn}
+            caseEdge={caseEdges.get(leader) ?? null}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
@@ -654,6 +708,7 @@ function Board({ board }: { board: AwardBoard }) {
                 columns={columns}
                 grid={grid}
                 caseColumn={caseColumn}
+                caseEdge={caseEdges.get(candidate) ?? null}
               />
             ))}
           </section>
@@ -783,37 +838,37 @@ function AwardsLoading() {
   );
 }
 
-function AwardsResult({ active, activeWinners, otherRaces, useContextRail, hasAwardContext }: {
+function AwardsResult({ active, activeWinners, otherRaces, useContextRail }: {
   active: AwardBoard;
   activeWinners: WinnerReference[];
   otherRaces: { board: AwardBoard; candidates: Candidate[] }[];
   useContextRail: boolean;
-  hasAwardContext: boolean;
 }) {
+  const wideContext = otherRaces.length > 1;
+  const footerMeasure = useContextRail ? "mx-auto w-full max-w-[81rem]" : wideContext ? "" : "mx-auto w-full max-w-[62rem]";
   return (
     <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
       <div key={active.award} className="@container flex min-h-full flex-col">
         <div className={useContextRail
           ? "min-w-0 xl:my-auto @min-[81rem]:grid @min-[81rem]:grid-cols-[minmax(0,62rem)_18rem] @min-[81rem]:items-start @min-[81rem]:justify-center @min-[81rem]:gap-x-4"
-          : hasAwardContext
+          : wideContext
             ? "min-w-0 xl:my-auto"
             : "mx-auto w-full max-w-[62rem] xl:my-auto"
         }>
           <div className="min-w-0">
             <Board board={active} />
-            {!useContextRail && activeWinners.length > 0 ? (
-              <div className="mt-3">
-                <WinnerHistory winners={activeWinners} />
-              </div>
-            ) : null}
           </div>
           {useContextRail ? (
             <aside aria-label="Award context" className="mt-6 flex min-w-0 flex-col gap-6 @min-[81rem]:mt-0 @min-[81rem]:border-l @min-[81rem]:border-line @min-[81rem]:pl-4">
-              <WinnerHistory winners={activeWinners} rail />
               <AwardRaceIndex groups={otherRaces} rail />
             </aside>
           ) : null}
         </div>
+        {activeWinners.length > 0 ? (
+          <div className={`mt-3 ${footerMeasure}`}>
+            <WinnerHistory winners={activeWinners} />
+          </div>
+        ) : null}
         {!useContextRail && otherRaces.length > 0 ? (
           <div className="mt-8">
             <AwardRaceIndex groups={otherRaces} />
@@ -874,8 +929,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
   const active = boards.find((b) => b.award === tab) ?? boards.find((b) => b.ok) ?? boards[0];
   const activeWinners = active ? winnerHistory[active.award] ?? [] : [];
   const otherRaces = active ? raceIndexGroups(boards, active.award) : [];
-  const hasAwardContext = activeWinners.length > 0 || otherRaces.length > 0;
-  const useContextRail = hasAwardContext && otherRaces.length <= 1;
+  const useContextRail = otherRaces.length === 1;
   const raceAction = active && onAsk ? (
     <AskAction
       onAsk={onAsk}
@@ -916,13 +970,13 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
           compact
           level={2}
           title="Award projections couldn't be loaded"
-          detail="Dime couldn't reach the live projections right now."
+          detail="The live projection service did not respond."
           onRetry={() => setAttempt(current => current + 1)}
         />
       ) : null}
       {!loading && !error && boards.length === 0 ? (
-        <div className="grid flex-1 place-items-center px-4 pb-8">
-          <div className="w-full max-w-[34rem] rounded-card border border-line bg-surface px-5 py-8 text-center shadow-hairline">
+        <div className="px-4 pt-4">
+          <div className="w-full max-w-[34rem] rounded-card border border-line bg-surface px-4 py-2 shadow-hairline">
             <DataState tone="absent" label="No award projections are available" />
           </div>
         </div>
@@ -933,7 +987,6 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
           activeWinners={activeWinners}
           otherRaces={otherRaces}
           useContextRail={useContextRail}
-          hasAwardContext={hasAwardContext}
         />
       ) : null}
     </div>
