@@ -7,7 +7,7 @@ import { EvidenceTd, EvidenceTh } from "./ds/EvidenceTable";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { DataBar } from "./ds/DataBar";
 import { columnPercentiles, metricPresentation, type Board, type BoardCell, type BoardColumn, type BoardMetric, type BoardPresentation } from "../lib/boards";
-import { playerHeadshotUrl } from "../lib/team-colors";
+import { liftTeamColor, playerHeadshotUrl, teamColor } from "../lib/team-colors";
 import { TeamDot } from "./dime/TeamDot";
 import { formatMoneyCompact, measureColumnProfile } from "../lib/numeric-semantics";
 
@@ -24,13 +24,28 @@ function playerInitials(name: string): string {
   return parts.slice(0, 2).map(part => part[0]?.toUpperCase() || "").join("");
 }
 
-export function PlayerHeadshot({ id, name, className = "flex size-7" }: { id: number; name: string; className?: string }) {
+export function PlayerHeadshot({ id, name, team, className = "flex size-7" }: { id: number; name: string; team?: string | null; className?: string }) {
   const primary = playerHeadshotUrl(id);
   const sources = primary ? [primary, playerHeadshotFallbackUrl(id)] : [];
   const [sourceIndex, setSourceIndex] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const failed = sourceIndex >= sources.length;
-  return <span aria-hidden="true" style={{ "--headshot-initials": `"${playerInitials(name)}"`, background: "color-mix(in oklab, var(--ink) 7%, var(--surface))" } as CSSProperties} className={`relative shrink-0 items-center justify-center overflow-hidden rounded-full bg-inset text-meta font-semibold text-ink-3 ring-1 ring-line-soft before:content-(--headshot-initials) ${className}`}>
+  const color = teamColor(team);
+  const style = {
+    "--headshot-initials": `"${playerInitials(name)}"`,
+    ...(color ? {
+      "--headshot-bg": `color-mix(in srgb, ${color} 13%, var(--surface))`,
+      "--headshot-bg-dark": `color-mix(in srgb, ${liftTeamColor(color)} 24%, var(--surface))`,
+      "--headshot-fg": `color-mix(in srgb, ${color} 68%, var(--ink))`,
+      "--headshot-fg-dark": `color-mix(in srgb, ${liftTeamColor(color)} 80%, var(--ink))`,
+      "--headshot-ring": `color-mix(in srgb, ${color} 34%, var(--line-soft))`,
+      "--headshot-ring-dark": `color-mix(in srgb, ${liftTeamColor(color)} 34%, var(--line-soft))`,
+    } : { background: "color-mix(in oklab, var(--ink) 7%, var(--surface))" }),
+  } as unknown as CSSProperties;
+  const tintClasses = color
+    ? "bg-[var(--headshot-bg)] dark:bg-[var(--headshot-bg-dark)] text-[var(--headshot-fg)] dark:text-[var(--headshot-fg-dark)] ring-[var(--headshot-ring)] dark:ring-[var(--headshot-ring-dark)]"
+    : "bg-inset text-ink-3 ring-line-soft";
+  return <span aria-hidden="true" style={style} className={`relative shrink-0 items-center justify-center overflow-hidden rounded-full text-meta font-semibold ring-1 before:content-(--headshot-initials) ${tintClasses} ${className}`}>
     {!failed && <img key={sources[sourceIndex]} src={sources[sourceIndex]} alt="" width={32} height={32} loading="lazy" className={"absolute inset-0 h-full w-full origin-top scale-125 object-cover object-top transition-opacity duration-200 motion-reduce:transition-none" + (loaded ? "" : " opacity-0")} onLoad={() => setLoaded(true)} onError={() => { setLoaded(false); setSourceIndex(index => index + 1); }} />}
   </span>;
 }
@@ -143,8 +158,8 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           </EvidenceTh>;
         })}
       </tr></thead>
-      <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`group transition-colors duration-150 focus-within:bg-hover/60${selected === row.player_id ? " bg-hover" : ""}`}>
-        <EvidenceTh scope="row" className="sticky left-0 z-10 border-b border-r border-line-soft bg-page px-2 py-1 font-normal"><div className="relative flex items-center"><div className="min-w-0 flex-1"><button type="button" title={row.name} className="flex h-8 w-full min-w-0 items-center gap-2 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><span className="w-4 shrink-0 text-right text-meta tabular-nums text-ink-3">{index + 1}</span><PlayerHeadshot id={row.player_id} name={row.name} /><span className="min-w-0 flex-1"><span className="block truncate text-ui font-medium leading-4 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-meta leading-3 tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span></span></button></div>
+      <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`group transition-colors duration-150 hover:bg-hover/50 focus-within:bg-hover/60 motion-reduce:transition-none${selected === row.player_id ? " bg-hover" : ""}`}>
+        <EvidenceTh scope="row" className={"sticky left-0 z-10 border-b border-r border-line-soft px-2 py-1 font-normal transition-colors duration-150 motion-reduce:transition-none " + (selected === row.player_id ? "bg-hover" : "bg-page group-hover:bg-inset group-focus-within:bg-inset")}><div className="relative flex items-center"><div className="min-w-0 flex-1"><button type="button" title={row.name} className="flex h-8 w-full min-w-0 items-center gap-2 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><span className="w-4 shrink-0 text-right text-meta tabular-nums text-ink-3">{index + 1}</span><PlayerHeadshot id={row.player_id} name={row.name} team={row.team} /><span className="min-w-0 flex-1"><span className="block truncate text-ui font-medium leading-4 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-meta leading-3 tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span></span></button></div>
           {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="absolute bottom-0 right-0 text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
             <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUp size={13} />Move up</Button>
             <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDown size={13} />Move down</Button>
