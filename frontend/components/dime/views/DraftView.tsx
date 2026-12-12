@@ -102,13 +102,6 @@ function impliedCapCeiling(cap: FitCap) {
   return (cap.committed ?? 0) + (cap.option_salary ?? 0) + (cap.roster_charges ?? 0) + (cap.projected_room ?? 0);
 }
 
-function capOperandMoney(value: number | null) {
-  if (value == null || !Number.isFinite(value)) return "-";
-  const absolute = Math.abs(value);
-  if (absolute >= 1_000_000 || Math.round(absolute / 1_000) >= 1_000) return `${value < 0 ? "−" : ""}${(absolute / 1_000_000).toFixed(1)}`;
-  return formatMoneyCompact(value);
-}
-
 function CapTerm({ operator = "", label, value, final = false }: { operator?: string; label: string; value: number | null; final?: boolean }) {
   const negative = final && value != null && value < 0;
   return (
@@ -116,11 +109,10 @@ function CapTerm({ operator = "", label, value, final = false }: { operator?: st
       <span aria-hidden="true" className={`leading-none text-ink-3 ${final ? "font-head text-lg font-semibold" : "text-ui"}`}>{operator}</span>
       <span className={`min-w-0 text-ui leading-5 ${final ? "font-semibold text-ink" : "text-ink-3"}`}>{label}</span>
       <span
-        title={final ? undefined : money(value)}
         className={final
           ? `whitespace-nowrap font-head text-xl font-semibold tabular-nums leading-none tracking-tight ${negative ? "text-red" : "text-ink"}`
           : "whitespace-nowrap text-ui tabular-nums leading-5 text-ink-2"}
-      >{final ? money(value) : capOperandMoney(value)}</span>
+      >{money(value)}</span>
     </div>
   );
 }
@@ -133,7 +125,7 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   const zeroTerm = (value: number | null | undefined) => value === 0;
   return (
     <div className="min-w-0">
-      <h3 className="text-ui font-semibold leading-5 text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap">{" · "}{capSeason}</span> : null}<span className="ml-2 whitespace-nowrap text-meta font-normal text-ink-3">$ millions</span></h3>
+      <h3 className="text-ui font-semibold leading-5 text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap">{" · "}{capSeason}</span> : null}</h3>
       {cap.option_salary != null && cap.option_salary > 0 ? (
         <p className="mt-1 text-meta leading-4 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
       ) : null}
@@ -332,10 +324,12 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
               <table className="draft-fit-table text-left text-ui">
                 <thead className="text-meta text-ink-3">
                   <tr>
-                    <EvidenceTh className="pb-2 pr-2 font-normal">Player</EvidenceTh>
-                    <EvidenceTh className="pb-2 pr-2 font-normal">Profile</EvidenceTh>
-                    <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-2 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
-                    <EvidenceTh numeric className="whitespace-nowrap pb-2 font-normal">Cap hold</EvidenceTh>
+                    <EvidenceTh className="draft-fit-player pb-2 pr-2 font-normal">Player</EvidenceTh>
+                    {contextStats.map(stat => (
+                      <EvidenceTh key={stat.key} numeric className="draft-fit-ctx whitespace-nowrap pb-2 pr-2 font-normal">{stat.label}</EvidenceTh>
+                    ))}
+                    <EvidenceTh numeric className="draft-fit-key whitespace-nowrap pb-2 pr-2 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
+                    <EvidenceTh numeric className="draft-fit-hold whitespace-nowrap pb-2 font-normal">Cap hold</EvidenceTh>
                   </tr>
                 </thead>
                 <tbody>
@@ -347,7 +341,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                     const holdNote = holdKind === "uncounted" ? "not counted" : holdKind === "unknown" ? "status unknown" : null;
                     return (
                       <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
-                        <EvidenceTd className="truncate border-b border-line-soft py-2.5 pr-2" title={row.name}>
+                        <EvidenceTd className="draft-fit-player truncate border-b border-line-soft py-2.5 pr-2" title={row.name}>
                           <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
                           <span className="mt-0.5 block truncate text-meta text-ink-3">{row.team} · {faTypeLabel(row.fa_type)}{row.gp != null ? ` · ${row.gp} GP` : ""}</span>
                           {profileItems.length ? (
@@ -356,9 +350,11 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                             </span>
                           ) : null}
                         </EvidenceTd>
-                        <EvidenceTd className="border-b border-line-soft py-2.5 pr-2 align-middle" title={profile || undefined}>
-                          {profile ? <span className="block truncate text-meta leading-5 text-ink-2">{profile}</span> : <span className="text-meta text-ink-3">-</span>}
-                        </EvidenceTd>
+                        {contextStats.map(stat => (
+                          <EvidenceTd key={stat.key} numeric className="draft-fit-ctx border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
+                            <span className="block text-ink-2">{formatFitStat(stat.key, fitKeyStatValue(row, stat.key))}</span>
+                          </EvidenceTd>
+                        ))}
                         <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
                           <span className="block font-semibold text-ink">{formatFitStat(group.key, keyValue)}</span>
                         </EvidenceTd>
@@ -378,7 +374,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
         ) : null}
       </div>
       {optionPending.length ? <p className="mt-3 text-meta leading-5 text-ink-3">{optionPending.length === 1 ? "Cap hold depends on a pending option decision" : "Cap holds depend on pending option decisions"}: {optionPending.map(row => row.name).join(", ")}.</p> : null}
-      {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? " is" : "s are"} not ranked because the key statistics are unavailable: {keyLabels.join(", ")}.</p> : null}
+      {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? "" : "s"} can't be ranked: the ranking statistics ({keyLabels.join(", ")}) are unavailable.</p> : null}
     </div>
   );
 }
@@ -404,15 +400,15 @@ function fitLeadText(gaps: Gap[], grouping: FitGrouping | null) {
   if (!ordered.length) return null;
   const rankedFactors = new Set((grouping?.groups ?? []).filter(group => group.rows.length && group.gap).map(group => group.gap!.factor));
   const lead = ordered.find(gap => rankedFactors.has(gap.factor));
-  if (!lead) return `${ordered[0].label} is the largest measured weakness, but this pool has no viable targets for ${naturalList(ordered.map(gap => gap.label.toLowerCase()))}.`;
+  if (!lead) return `No viable ${naturalList(ordered.map(gap => gap.label.toLowerCase()))} targets are available.`;
   const unaddressed = ordered.filter(gap => !rankedFactors.has(gap.factor));
-  if (!unaddressed.length) return `${lead.label} is the lead gap.`;
+  if (!unaddressed.length) return `${lead.label} is the most actionable weakness.`;
   const gap = unaddressed[0];
   const missing = naturalList(unaddressed.map(item => item.label.toLowerCase()));
   if (gapSeverity(gap) > gapSeverity(lead)) {
-    return `${gap.label} is the larger weakness, but this pool has no viable ${missing} targets. ${lead.label} is the best addressable gap.`;
+    return `No viable ${missing} targets are available; ${lead.label.toLowerCase()} is the most actionable weakness.`;
   }
-  return `${lead.label} is the best addressable gap. This pool has no viable ${missing} targets.`;
+  return `${lead.label} is the most actionable weakness. No viable ${missing} targets are available.`;
 }
 
 function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: number; stats_matched?: number; stats_missing?: number }) {
@@ -468,13 +464,13 @@ const draftWorkspaceCss = `
   table-layout: fixed;
   border-collapse: collapse;
 }
-.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 30%; position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
-.draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 5rem; }
-.draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 6.25rem; }
+.draft-fit-player { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
+.draft-fit-table th.draft-fit-ctx { width: 4.5rem; }
+.draft-fit-table th.draft-fit-key { width: 5rem; }
+.draft-fit-table th.draft-fit-hold { width: 6.25rem; }
 .draft-fit-profile-inline { display: none; }
 @container (max-width: 34rem) {
-  .draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: auto; }
-  .draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { display: none; }
+  .draft-fit-ctx { display: none; }
   .draft-fit-profile-inline { display: flex; }
 }
 @container (max-width: 17.5rem) {
