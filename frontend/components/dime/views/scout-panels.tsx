@@ -6,17 +6,19 @@ import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NBA_TEAM_ABBRS } from "@/lib/teams";
-import { cn } from "@/lib/utils";
+import { extendTailwindMerge } from "tailwind-merge";
 import { formatFactorValue } from "@/lib/four-factors";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { teamColor } from "@/lib/team-colors";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
 import { FactorsComparison } from "./scout-factors";
 
+const cx = extendTailwindMerge({ extend: { classGroups: { "font-size": [{ text: ["meta", "ui", "body", "title"] }] } } });
+
 const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left align-bottom text-meta font-bold text-ink-3 last:pr-0";
-const tableHeadNumeric = cn(tableHeadCell, "text-right tabular-nums");
+const tableHeadNumeric = cx(tableHeadCell, "text-right tabular-nums");
 const tableCell = "border-b border-line py-2 pr-3 text-left align-middle text-ui text-ink-2 last:pr-0";
-const tableNumeric = cn(tableCell, "text-right tabular-nums text-ink");
+const tableNumeric = cx(tableCell, "text-right tabular-nums text-ink");
 const matchupSelectClass = "h-full w-full cursor-pointer appearance-none rounded-full bg-transparent pl-8 pr-7 text-ui font-bold text-ink outline-none transition-colors duration-150 hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink";
 const MACHINE_NOISE_PATTERN = /[{}\[\]<>]|\b(?:warehouse|duckdb|sql|payload|traceback)\b|\b[a-z]+_[a-z0-9_]+\b/i;
 
@@ -78,7 +80,7 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
   const date = asOf ? compactDate(asOf) : null;
   if (!date) return null;
   return (
-    <span className={cn("inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-meta font-normal leading-5 tabular-nums", stale ? "text-orange" : "text-ink-3")}>
+    <span className={cx("inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-meta font-normal leading-5 tabular-nums", stale ? "text-orange" : "text-ink-3")}>
       {stale ? <span className="size-1.5 shrink-0 rounded-full bg-orange" aria-hidden="true" /> : null}
       {stale ? `Older data · ${date}` : `Data as of ${date}`}
     </span>
@@ -87,7 +89,7 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
 
 function SectionShell({ title, asOf, stale, failure, children, className }: { title: string; asOf?: string; stale?: boolean; failure?: SectionFailure | null; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("min-w-0", className)}>
+    <section className={cx("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2.5">
         <div className="min-w-0">
           <h2 className="font-head text-lg font-semibold tracking-tight text-ink" style={{ wordSpacing: "0.12em" }}>{title}</h2>
@@ -106,7 +108,7 @@ function SectionShell({ title, asOf, stale, failure, children, className }: { ti
 function DataTable({ label, children, className, widthClassName = "w-full" }: { label: string; children: ReactNode; className?: string; widthClassName?: string }) {
   return (
     <div className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label={label} tabIndex={0}>
-      <table className={cn(widthClassName, "border-collapse", className)}>{children}</table>
+      <table className={cx(widthClassName, "border-collapse", className)}>{children}</table>
     </div>
   );
 }
@@ -139,15 +141,43 @@ function GamesTable({ games, team, label }: { games: FormGame[]; team: string; l
       <tbody>
         {games.map((game, index) => (
           <tr key={`${game.date}-${game.matchup}-${index}`}>
-            <td className={cn(tableCell, "w-12 whitespace-nowrap text-meta tabular-nums text-ink-3")}>{compactDate(game.date) ?? "-"}</td>
-            <td className={cn(tableCell, "min-w-0 text-ink")}>{compactMatchup(game.matchup, team)}</td>
-            <td className={cn(tableNumeric, "whitespace-nowrap")}>
+            <td className={cx(tableCell, "w-12 whitespace-nowrap text-meta tabular-nums text-ink-3")}>{compactDate(game.date) ?? "-"}</td>
+            <td className={cx(tableCell, "min-w-0 text-ink")}>{compactMatchup(game.matchup, team)}</td>
+            <td className={cx(tableNumeric, "whitespace-nowrap")}>
               <span className={game.wl === "W" ? "font-bold text-ink" : "text-ink-3"}>{game.wl}</span> {game.pts ?? "-"}-{game.opp_pts ?? "-"}
             </td>
           </tr>
         ))}
       </tbody>
     </DataTable>
+  );
+}
+
+function formGameTime(game: FormGame) {
+  const time = Date.parse(game.date);
+  return Number.isNaN(time) ? 0 : time;
+}
+
+function FormStrip({ games, team }: { games: FormGame[]; team: string }) {
+  const decided = games.filter((game) => game.wl === "W" || game.wl === "L");
+  if (decided.length < 3) return null;
+  const ordered = [...decided].sort((left, right) => formGameTime(left) - formGameTime(right));
+  const sequence = ordered.map((game) => game.wl).join(" ");
+  return (
+    <span
+      role="img"
+      aria-label={`${team} game results, oldest to latest: ${sequence}`}
+      title={`Oldest to latest: ${sequence}`}
+      className="inline-flex shrink-0 items-center gap-1"
+    >
+      {ordered.map((game, index) => (
+        <span
+          key={`${game.date}-${index}`}
+          aria-hidden="true"
+          className={cx("inline-block size-2 rounded-full", game.wl === "W" ? "bg-ink" : "border border-line-strong bg-transparent")}
+        />
+      ))}
+    </span>
   );
 }
 
@@ -158,12 +188,12 @@ function rotationNumber(value: unknown) {
 export function TeamColorDot({ abbrev, className }: { abbrev?: string; className?: string }) {
   const color = teamColor(abbrev);
   if (!color) return null;
-  return <span className={cn("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
+  return <span className={cx("pointer-events-none inline-block size-2.5 shrink-0 rounded-full", className)} style={{ backgroundColor: color }} aria-hidden="true" />;
 }
 
 function RatingHeadCell({ label, className }: { label: string; className?: string }) {
   return (
-    <th scope="col" className={cn("whitespace-nowrap px-2 pb-2 text-right align-bottom text-meta font-bold text-ink-2 last:pr-0", className)}>
+    <th scope="col" className={cx("whitespace-nowrap px-2 pb-2 text-right align-bottom text-meta font-bold text-ink-2 last:pr-0", className)}>
       {label}
     </th>
   );
@@ -181,14 +211,21 @@ function EdgeDelta({ a, b }: { a: PackTeam; b: PackTeam }) {
   const edge = edgeLeader(a, b);
   if (!edge) return null;
   const leader = edge.tied ? null : edge.leader;
+  const trailing = leader ? (leader === a ? b : a) : null;
   const label = leader?.abbrev ? `${leader.abbrev} ${formatSigned(edge.delta)}` : leader ? formatSigned(edge.delta) : "Even";
+  const rankNote = leader && trailing && typeof leader.net_rank === "number" && typeof trailing.net_rank === "number"
+    ? `#${leader.net_rank} vs #${trailing.net_rank} in the league`
+    : null;
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 items-center gap-2">
         {leader?.abbrev ? <TeamColorDot abbrev={leader.abbrev} className="size-3" /> : null}
         <span className="whitespace-nowrap font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">{label}</span>
       </div>
-      <p className="mt-2 text-meta leading-5 text-ink-3">{leader ? "per 100 possessions" : "net rating per 100 possessions"}</p>
+      <p className="mt-2 text-meta leading-5 text-ink-3">
+        {leader ? "per 100 possessions" : "net rating per 100 possessions"}
+        {rankNote ? ` · ${rankNote}` : ""}
+      </p>
     </div>
   );
 }
@@ -250,7 +287,7 @@ function EdgeMetadata({ a, b }: { a: PackTeam; b: PackTeam }) {
   const topUnits = [a, b].map(topUnitStats).filter((unit): unit is TopUnitStats => Boolean(unit));
   if (!hasRecord && topUnits.length === 0) return null;
   return (
-    <dl className="max-w-[24rem] space-y-1.5 text-meta leading-5 tabular-nums">
+    <dl className="max-w-[24rem] space-y-1.5 border-t border-line pt-3 text-meta leading-5 tabular-nums">
       {hasRecord ? (
         <div className="flex gap-3">
           <dt className="w-14 shrink-0 text-ink-3">Record</dt>
@@ -261,7 +298,7 @@ function EdgeMetadata({ a, b }: { a: PackTeam; b: PackTeam }) {
         <div className="flex gap-3">
           <dt className="w-14 shrink-0 text-ink-3">Top unit</dt>
           <dd className="min-w-0 flex-1 text-ink-2">
-            <div className="grid grid-cols-[minmax(3rem,1fr)_4rem_3.5rem] gap-x-3 gap-y-1">
+            <div className="grid w-fit grid-cols-[auto_3.5rem_2.75rem] gap-x-3 gap-y-1">
               <span className="col-start-2 text-right text-ink-3">per 48</span>
               <span className="col-start-3 text-right text-ink-3">min</span>
               {topUnits.map((unit) => (
@@ -291,9 +328,9 @@ function RotationRow({ player }: { player: RotationPlayer }) {
   const diff = rotationNumber(player.DIFF);
   return (
     <tr>
-      <th scope="row" className={cn(tableCell, "min-w-0 break-words font-normal leading-5 text-ink")}>{name}</th>
+      <th scope="row" className={cx(tableCell, "min-w-0 break-words font-normal leading-5 text-ink")}>{name}</th>
       <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
-      <td className={cn(tableCell, "text-right tabular-nums text-ink-2")}>{pts == null ? "-" : pts.toFixed(1)}</td>
+      <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>{pts == null ? "-" : pts.toFixed(1)}</td>
       <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
     </tr>
   );
@@ -374,7 +411,7 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
           onClick={() => setExpanded((current) => !current)}
           className="mt-2 flex items-center gap-1.5 rounded-control py-1.5 pr-3 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
         >
-          <ChevronDown className={cn("size-3.5 transition-transform duration-150", expanded && "rotate-180")} aria-hidden="true" />
+          <ChevronDown className={cx("size-3.5 transition-transform duration-150", expanded && "rotate-180")} aria-hidden="true" />
           {expanded ? "Show fewer" : tiered ? `Show bench and fringe (${hiddenCount})` : `${hiddenCount} more`}
         </button>
       ) : null}
@@ -408,19 +445,19 @@ function LineupTable({ lineups }: { lineups: LineupRow[] }) {
         <tr>
           <th scope="col" className={tableHeadCell}>Lineup</th>
           <th scope="col" className={tableHeadNumeric}>Min</th>
-          <th scope="col" className={cn(tableHeadNumeric, "whitespace-nowrap")}>Plus-minus</th>
-          <th scope="col" className={cn(tableHeadNumeric, "hidden sm:table-cell")}>W-L</th>
-          {showSample && <th scope="col" className={cn(tableHeadCell, "hidden text-right md:table-cell")}>Sample</th>}
+          <th scope="col" className={cx(tableHeadNumeric, "whitespace-nowrap")}>Plus-minus</th>
+          <th scope="col" className={cx(tableHeadNumeric, "hidden sm:table-cell")}>W-L</th>
+          {showSample && <th scope="col" className={cx(tableHeadCell, "hidden text-right md:table-cell")}>Sample</th>}
         </tr>
       </thead>
       <tbody>
         {lineups.map((lineup, index) => (
           <tr key={`${lineup.group}-${index}`}>
-            <th scope="row" className={cn(tableCell, "font-normal leading-5 text-ink")}><LineupGroup group={lineup.group} /></th>
-            <td className={cn(tableNumeric, "whitespace-nowrap")}>{Math.round(lineup.min)}</td>
-            <td className={cn(tableNumeric, "whitespace-nowrap")}>{formatSigned(lineup.plus_minus)}</td>
-            <td className={cn(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
-            {showSample && <td className={cn(tableCell, "hidden whitespace-nowrap text-right text-meta text-ink-3 md:table-cell")}>{lineup.sample ?? "-"}</td>}
+            <th scope="row" className={cx(tableCell, "font-normal leading-5 text-ink")}><LineupGroup group={lineup.group} /></th>
+            <td className={cx(tableNumeric, "whitespace-nowrap")}>{Math.round(lineup.min)}</td>
+            <td className={cx(tableNumeric, "whitespace-nowrap")}>{formatSigned(lineup.plus_minus)}</td>
+            <td className={cx(tableNumeric, "hidden whitespace-nowrap sm:table-cell")}>{lineup.w}-{lineup.l}</td>
+            {showSample && <td className={cx(tableCell, "hidden whitespace-nowrap text-right text-meta text-ink-3 md:table-cell")}>{lineup.sample ?? "-"}</td>}
           </tr>
         ))}
       </tbody>
@@ -467,7 +504,7 @@ function ShotProfile({ zones }: { zones: ShotZone[] }) {
       <tbody>
         {zones.map((zone) => (
           <tr key={zone.zone}>
-            <th scope="row" className={cn(tableCell, "font-normal leading-5 text-ink")} title={zoneLabel(zone.zone) === zone.zone ? undefined : zone.zone}>{zoneLabel(zone.zone)}</th>
+            <th scope="row" className={cx(tableCell, "font-normal leading-5 text-ink")} title={zoneLabel(zone.zone) === zone.zone ? undefined : zone.zone}>{zoneLabel(zone.zone)}</th>
             <td className={tableNumeric}>
               <span className="grid grid-cols-[minmax(2.5rem,1fr)_5.5ch] items-center gap-2 sm:gap-3">
                 <DataBar
@@ -482,7 +519,7 @@ function ShotProfile({ zones }: { zones: ShotZone[] }) {
                 <span className="text-right text-ink-2">{pct1(zone.share)}</span>
               </span>
             </td>
-            <td className={tableNumeric}>
+            <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>
               <span className="block leading-5">{pct1(zone.fg_pct)}</span>
               <span className="block text-meta font-normal leading-4 text-ink-3">{Number.isFinite(zone.fga) ? `${zone.fga.toLocaleString()} FGA` : "-"}</span>
             </td>
@@ -743,11 +780,11 @@ function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenan
           {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
         </div>
       </div>
-      <div className="mt-3 grid items-start gap-x-8 gap-y-5 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,24rem)_auto_minmax(16rem,1fr)]">
+      <div className="mt-3 grid items-start gap-x-8 gap-y-5 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className="min-w-0">
           <EdgeComparisonTable a={a} b={b} />
         </div>
-        <div className="min-w-0 space-y-4 lg:contents">
+        <div className="flex min-w-0 flex-col gap-4">
           <EdgeDelta a={a} b={b} />
           <EdgeMetadata a={a} b={b} />
         </div>
@@ -839,8 +876,9 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
       <SectionShell className="xl:col-span-6" title="Recent form" {...freshness("recent_form")} failure={sectionFailure(sections.recent_form, !model.form)}>
         {model.form && (
           <>
-            <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-body font-bold text-ink">Last 10: {model.form.last10_record ?? "-"}</span>
+              <FormStrip games={model.form.games ?? []} team={shownOpponent} />
               {model.form.avg_pts != null && <span className="text-ui tabular-nums text-ink-3">{model.form.avg_pts} for / {model.form.avg_opp_pts} against</span>}
             </div>
             <GamesTable games={model.form.games ?? []} team={shownOpponent} label={`${shownOpponent} recent games`} />
