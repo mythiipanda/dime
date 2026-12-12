@@ -9,7 +9,7 @@ import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { analyticalRank, defaultSortColumn, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, splitMetricVariants, TEAM_RE } from "./format";
-import { tableDomainLabel } from "./table-identity";
+import { tableDisplayName, tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SampleSection } from "./sample-section";
 
@@ -58,6 +58,8 @@ function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls }
       <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2.5 gap-y-1.5">{controls}</div>
     </div>;
   }
+  const displayName = tableDisplayName(summary);
+  const domain = tableDomainLabel(summary);
   return <div className="group flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
     {onBack ? <Button type="button" variant="quiet" size="xs" onClick={onBack} aria-label="Back to all warehouse tables" className="-ml-2 whitespace-nowrap px-1.5 text-ink-2"><ArrowLeft aria-hidden="true" width={12} height={12} /> All tables</Button> : null}
     <div className="flex min-w-0 shrink-0 flex-col">
@@ -65,7 +67,7 @@ function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls }
         <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={summary.name} onSelect={onSelect} /></h1>
         <CopyTableName name={summary.name} />
       </div>
-      <p className="-mt-0.5 min-w-0 truncate text-meta leading-4 text-ink-3">{tableDomainLabel(summary)}</p>
+      {domain !== displayName ? <p className="-mt-0.5 min-w-0 truncate text-meta leading-4 text-ink-3">{domain}</p> : null}
     </div>
   </div>;
 }
@@ -170,7 +172,6 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   }, [defaultSorting]);
   if (!selectedSummary) return <div className="border-b border-line px-4 py-2 lg:px-5">
     <WarehouseObjectIdentity summary={null} tables={tables} onSelect={onSelect} onBack={null} controls={controls} />
-    <div className="py-5"><DataState tone="absent" label="Select a warehouse table" /></div>
   </div>;
   return <>
     <div className="border-b border-line px-4 py-1.5 lg:px-5">

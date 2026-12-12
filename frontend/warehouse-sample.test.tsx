@@ -1,0 +1,100 @@
+import "./test-dom";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import type { TableDetail, WarehouseColumn } from "./lib/warehouse";
+import { SampleSection } from "./components/dime/views/warehouse/sample-section";
+
+function column(name: string, type: string, unit: string | null = null): WarehouseColumn {
+  return { name, type, unit, note: null, nullable: true };
+}
+
+function detailFixture(): TableDetail {
+  const columns = [
+    column("player", "VARCHAR"),
+    column("team", "VARCHAR"),
+    column("gp", "BIGINT"),
+    column("min", "DOUBLE", "minutes_per_game"),
+    column("net_rating", "DOUBLE", "per_100_possessions"),
+    column("ts_pct", "DOUBLE", "pct_0_100"),
+  ];
+  return {
+    ok: true,
+    table: "silver_player_impact",
+    layer: "silver",
+    count: 3,
+    columns,
+    rows: [
+      { player: "Aiden Anderson", team: "BOS", gp: 66, min: 31.2, net_rating: 8.4, ts_pct: 61.2 },
+      { player: "Bryce Barnes", team: "NYK", gp: 4, min: 5.1, net_rating: -2.1, ts_pct: 49.4 },
+      { player: "Caleb Carter", team: "DEN", gp: 58, min: 24.8, net_rating: 3.2, ts_pct: 57.6 },
+    ],
+    seasons: ["2025-26"],
+    last_fetch: "2026-11-28T12:00:00Z",
+    data_through: "2026-11-28",
+    sources: ["nba_api"],
+    freshness: { state: "recorded", last_fetch: "2026-11-28T12:00:00Z", data_through: "2026-11-28", sources: ["nba_api"], metadata_columns: { fetched_at: true, source: true, season: true } },
+    coverage: { season_count: 1, season_min: "2025-26", season_max: "2025-26", data_through: "2026-11-28" },
+    limit: 100,
+    offset: 0,
+    returned: 3,
+  };
+}
+
+async function renderSampleSection(host: HTMLElement) {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const detail = detailFixture();
+  const root = createRoot(host);
+  await act(async () => root.render(<SampleSection
+    detail={detail}
+    season="2025-26"
+    onSeasonChange={() => {}}
+    query=""
+    onQueryChange={() => {}}
+    sampleColumns={detail.columns}
+    sampleNoise={new Set()}
+    sampleShape={{ playerNameCol: "player", teamCols: new Set(["team"]) }}
+    showAllColumns={false}
+    showTechnical={false}
+    onToggleAllColumns={() => {}}
+    onToggleTechnical={() => {}}
+    variantCount={0}
+    showVariants={false}
+    onToggleVariants={() => {}}
+    settled
+    sorting={[]}
+    onSortingChange={() => {}}
+    schemaColumns={detail.columns}
+    schemaHasNotes={false}
+    stabilizedDefault={false}
+  />));
+  return root;
+}
+
+test("sample controls keep provenance quiet and units inside the column headers", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = await renderSampleSection(host);
+  try {
+    const provenanceButton = host.querySelector('button[aria-label="Show source and freshness details"]');
+    assert.ok(provenanceButton);
+    assert.equal(provenanceButton.className.includes("ds-field"), false);
+    assert.match(host.textContent ?? "", /3 rows/);
+    assert.match(host.textContent ?? "", /NBA API/);
+    assert.match(host.textContent ?? "", /through Nov 28, 2026/);
+    const checkbox = host.querySelector('input[type="checkbox"]');
+    assert.ok(checkbox);
+    assert.match(checkbox.className, /checked:bg-transparent/);
+    assert.doesNotMatch(checkbox.className, /checked:bg-accent/);
+    assert.equal(host.querySelectorAll('input[type="range"]').length, 0);
+    assert.equal(host.querySelectorAll("thead tr").length, 1);
+    const headerText = host.querySelector("thead")?.textContent ?? "";
+    assert.match(headerText, /MIN\s*per game/);
+    assert.match(headerText, /Net Rating\s*per 100/);
+    assert.match(headerText, /TS\s*%/);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
