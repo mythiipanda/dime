@@ -110,20 +110,6 @@ function validateMoveDraft(moveType: MoveType, partner: string, team: string, ou
   return errors;
 }
 
-function draftPristine(moveType: MoveType, outgoing: string[], incoming: string[], player: string, amount: string): boolean {
-  if (moveType === "trade") return !outgoing.length && !incoming.length;
-  return !player.trim() && !amount.trim();
-}
-
-function draftSummary(moveType: MoveType, outgoing: string[], incoming: string[], player: string, amount: string, years: string, exception: string, stretch: boolean): string {
-  const money = formatMoneyCompact(Number(amount) * 1_000_000);
-  const name = player.trim();
-  if (moveType === "trade") return `${outgoing.length} sent, ${incoming.length} received`;
-  if (moveType === "waive") return `waive ${name}${stretch ? " with the stretch provision" : ""}`;
-  if (moveType === "signing") return `sign ${name} at ${money}, ${exception.replace(/_/g, " ")}`;
-  return `extend ${name} at ${money} over ${years} year${years === "1" ? "" : "s"}`;
-}
-
 function FieldLabel({ children }: { children: ReactNode }) {
   return <span className="mb-1.5 flex items-center gap-1.5 text-meta font-semibold text-ink-2">{children}</span>;
 }
@@ -245,8 +231,8 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
 function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seasons, payrollBreakdown }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; payrollBreakdown: ReactNode }) {
   const payrollText = basePayroll != null ? formatMoneyCompact(basePayroll) : "—";
   const trajectory = seasons.slice(0, 3);
-  return <aside className="flex min-h-0 min-w-0 flex-col border-t border-line-soft bg-material-inset xl:border-l xl:border-t-0" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
-    <div className="flex min-h-0 flex-1 flex-col px-5 pb-6 pt-6 sm:px-7 xl:px-6 xl:pb-7 xl:pt-7">
+  return <aside className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
+    <div className="flex min-w-0 flex-col px-5 pb-6 pt-6 sm:px-7 xl:px-6 xl:pb-7 xl:pt-7">
       <section aria-label={`Starting cap position, ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-b border-line-soft pb-4">
         <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -516,15 +502,6 @@ export default function ScenarioSimulatorView() {
   const canAdd = unitCount < 3;
   const liveErrors = validateMoveDraft(moveType, partner, team, outgoing, incoming, player, amount, years, service);
   const draftReady = !Object.keys(liveErrors).length;
-  const draftUntouched = draftPristine(moveType, outgoing, incoming, player, amount);
-  const firstGap = MOVE_FIELD_ORDER.map(field => liveErrors[field]).find(Boolean) ?? "";
-  const readinessText = !canAdd
-    ? "This simulator evaluates at most three moves in order."
-    : draftUntouched
-      ? `Start with move ${unitCount + 1}.`
-      : draftReady
-        ? `Ready: ${draftSummary(moveType, outgoing, incoming, player, amount, years, exception, stretch)}`
-        : firstGap;
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
@@ -625,10 +602,7 @@ export default function ScenarioSimulatorView() {
             </>}
             <div className="border-t border-line-soft pt-3.5">
               {formError && <p role="alert" className="mb-2 rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
-                <p className={`min-w-0 flex-1 basis-52 text-meta leading-snug ${draftReady && !draftUntouched ? "font-medium text-ink-2" : "text-ink-3"}`}>{readinessText}</p>
-                {canAdd ? <Button variant="accent" className="h-10 shrink-0 px-6 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="shrink-0 text-meta font-semibold text-ink-3">Sequence full</span>}
-              </div>
+              {canAdd ? <Button variant={draftReady ? "accent" : "secondary"} className="h-10 px-5 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
               <QuietDetails label={<>Evaluation date<span className="ml-1.5 font-normal text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
                 <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value || todayInputValue())} /></label>
               </QuietDetails>
@@ -637,20 +611,15 @@ export default function ScenarioSimulatorView() {
   );
   const formCollapsed = moves.length > 0 && !formOpen;
   if (!sequenceActive) {
-    return <div className="workspace-page flex min-h-full flex-col">
+    return <div className="workspace-page">
+      <h1 className="sr-only">Scenario simulator</h1>
       {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
-      <section aria-labelledby="scenario-resting-title" className="grid w-full min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="flex min-w-0 flex-col px-5 py-6 sm:px-8 sm:py-8 lg:px-10 xl:px-12">
-          <div className="my-auto w-full">
-            <h1 id="scenario-resting-title" className="font-head text-title font-semibold tracking-tight text-ink">Scenario simulator</h1>
-            <p className="mt-2 max-w-[34rem] text-ui leading-relaxed text-ink-2">Add up to three moves in order. Legality, roster, and payroll update after each one.</p>
-            <div className="mt-6 border-t border-line-soft pt-5">
-              {builderFields}
-            </div>
-          </div>
-        </div>
+      <div className="grid w-full min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Panel title="Move 1" description="Up to three moves in order. Legality, roster, and payroll update after each one.">
+          {builderFields}
+        </Panel>
         <RestingOutcomePreview team={team} basePayroll={basePayroll} baseLines={baseLines} baseRoster={baseRoster} seasons={baselineSeasons} payrollBreakdown={restingPayrollBreakdown} />
-      </section>
+      </div>
     </div>;
   }
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
