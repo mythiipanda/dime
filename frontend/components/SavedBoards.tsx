@@ -10,7 +10,7 @@ function HeadshotStrip({ board }: { board: Board }) {
   if (!shown.length) return null;
   return (
     <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-      {shown.map((row) => <PlayerHeadshot key={row.player_id} id={row.player_id} name={row.name} className="flex size-6" />)}
+      {shown.map((row) => <PlayerHeadshot key={row.player_id} id={row.player_id} name={row.name} team={row.team} className="flex size-6" />)}
     </span>
   );
 }
