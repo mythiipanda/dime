@@ -24,7 +24,7 @@ const awardsPayload = {
             { stat: "PPG", value: 25.0, z: 0.8 },
           ],
           case_for: "leads the pool in team win% at 78.0",
-          case_against: "weakest edge is RPG (10.0 vs pool avg 8.0)",
+          case_against: "weakest edge is TS% (62.0 vs pool avg 58.0)",
         },
         {
           rank: 2,
@@ -141,7 +141,6 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     );
     assert.equal((leaderText.match(/PPG/g) ?? []).length, 1, "each driver stat labels its own compact unit exactly once");
     assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
-    assert.doesNotMatch(text, /10\.0 · pool average 8\.0/, "the mechanical weakest-edge template no longer repeats down every row");
     assert.doesNotMatch(text, /\+104\.2/, "defensive rating is a level, not a signed net-rating style delta");
     assert.doesNotMatch(text, /Case against/);
     assert.doesNotMatch(text, /0\.78\s*team win%/);
@@ -184,20 +183,23 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(runnerUpRow?.firstElementChild?.textContent, "2", "the chase pack continues the ranking");
     assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
     assert.ok(leaderRow.textContent?.includes("+1.42σ"), "the leader row states its projection in standard-deviation units at glance-level precision");
+    assert.ok(leaderRow.className.includes("minmax(12rem,14rem)"), "the player column fits the longest identity instead of reserving a full-width dead band");
+    assert.ok(leaderRow.className.includes("minmax(20rem,1fr)"), "the driver region absorbs medium-desktop slack after the player column cap");
     assert.ok(!leaderRow.textContent?.includes("leads by"), "the leader row drops the mirrored leads-by chip the runner-up already carries");
-    assert.match(leaderRow.textContent ?? "", /Pool best/, "the leader row carries its case line in the same slot as every other row, so rank one is never the sparsest row");
-    assert.ok((leaderRow.textContent?.match(/78\.0%/g) ?? []).length >= 1, "the leader's pool-best stat lives in its evidence cell");
-    assert.doesNotMatch(leaderRow.textContent ?? "", /Relative weakness/, "the leader row drops the templated weakness fragment that read as generated slop");
+    assert.doesNotMatch(leaderRow.textContent ?? "", /Pool best/, "a pool-best case already visible in the driver columns is not restated underneath the name");
+    assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the leader's pool-best value appears only in its evidence cell");
+    assert.match(leaderRow.textContent ?? "", /Weakest edge[\s\S]{0,24}TS% · pool average 58\.0%/, "the replacement case line carries the non-duplicative counter-evidence");
+    assert.equal((leaderRow.textContent?.match(/62\.0%/g) ?? []).length, 1, "counter-evidence does not repeat a player value already visible in its driver column");
     const meter = host.querySelector<HTMLElement>('[role="meter"]');
-    assert.ok(meter?.parentElement?.className.includes("flex-1"), "evidence meters share their fixed column geometry while filling the composed evidence band");
+    assert.equal(meter?.parentElement?.className.includes("flex-1"), false, "evidence meters no longer stretch away from their values across the composed evidence band");
+    assert.ok(meter?.parentElement?.className.includes("w-full"), "each evidence meter fills only its compact directional lane");
+    const meterCluster = meter?.parentElement?.parentElement?.parentElement;
+    assert.ok(meterCluster?.className.includes("w-[5rem]"), "the value and its directional evidence lanes form one fixed-width glyph cluster");
     assert.ok(!meter?.className.includes("bg-line"), "the meter lane drops the dominant gray track so fills carry the evidence alone");
     const meterSpans = [...(meter?.querySelectorAll("span") ?? [])];
-    const centerTick = meterSpans.find((node) => node.className.includes("w-px") && node.className.includes("bg-ink"));
-    const meterFill = meterSpans.find((node) => node !== centerTick && !node.className.includes("w-px"));
+    const meterFill = meterSpans.find((node) => node.className.includes("inset-y-0"));
     assert.ok(meterFill, "the z-score fill is present in the lane");
-    assert.ok(centerTick, "the center tick marking the pool average is visually discernible in the lane");
-    assert.ok(centerTick?.className.includes("-inset-y-[2px]"), "the pool-average baseline extends past the fill so it reads at every magnitude");
-    assert.ok(meterFill && centerTick && meterSpans.indexOf(centerTick) > meterSpans.indexOf(meterFill), "the center tick paints above the fill so the pool-average baseline stays visible");
+    assert.equal(meterSpans.some((node) => node.className.includes("w-px") && node.className.includes("bg-ink")), false, "the value itself anchors the bar instead of a center tick floating inside a long remainder");
     assert.equal(meterFill?.className.includes("opacity-55"), false, "the fill no longer washes out into a gray-on-gray progress-bar read");
     assert.ok(meterFill?.className.includes("bg-accent"), "a positive z-score fill reads as accent so magnitude comparisons survive the five-foot test");
     const allFills = [...host.querySelectorAll('[role="meter"]')].flatMap((node) => [...node.querySelectorAll("span")]).filter((node) => node.className.includes("inset-y-0") && !node.className.includes("w-px"));
@@ -211,8 +213,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(!chasePack?.textContent?.includes("trails by"), "chase rows do not repeat arithmetic already encoded by the two index values");
     assert.equal(host.querySelectorAll('[role="img"]').length, 0, "no absence glyphs remain anywhere in the ladder");
     assert.equal(chasePack?.textContent?.includes("11.5"), false, "a driver outside the board's shared columns does not break the fixed columnar scanning grid");
-    const runnerUpUnits = runnerUpRow?.querySelectorAll("[class*='w-11']") ?? [];
-    assert.equal(runnerUpUnits.length, 2, "the runner-up fills only the shared columns its drivers belong to");
+    assert.equal(runnerUpRow?.querySelectorAll('[role="meter"]').length, 2, "the runner-up fills only the shared columns its drivers belong to");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
@@ -246,7 +247,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     });
     const popoverText = dom.window.document.body.textContent ?? "";
     assert.match(popoverText, /how far that stat sits from the pool average, in standard deviations/, "the info affordance reveals the full z-score methodology");
-    assert.match(popoverText, /−3σ to \+3σ/, "the meter range is stated inside the methodology popover");
+    assert.match(popoverText, /Bars extend right above the pool average and left below it, capped at 3σ/, "the directional meter rule is stated inside the methodology popover");
     assert.match(popoverText, /exactly equal index scores share a rank/, "the methodology discloses that only exact underlying ties share a rank");
     assert.equal(leaderRow.className.split(/\s+/).some((token) => token === "border-l-accent" || token === "border-l-2"), false, "the leader row drops the accent rail that read as tab-selection language");
     assert.equal(leaderRow.className.split(/\s+/).includes("bg-surface"), false, "the leader row drops the persistent selected-looking fill");
@@ -262,9 +263,12 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(chaseAvatarBox?.getAttribute("style")?.includes("40px"), "chase avatars keep the quieter shared row geometry");
     const chaseRowText = chasePack?.textContent ?? "";
     assert.match(chaseRowText, /stays close on team win%/, "every row carries its single case edge in the same anatomy, including unparseable backend noise degraded gracefully");
-    const unitValue = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "78.0%");
+    const unitValue = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "78.0%" && node.children.length === 0);
     assert.ok(unitValue?.className.includes("font-semibold"), "the driver value carries glance weight inside its unit");
-    const unitLabel = unitValue?.parentElement?.querySelector("span");
+    assert.ok(unitValue?.className.includes("text-right"), "a positive driver right-aligns its value so the following bar starts at the digits");
+    const negativeUnitValue = [...(runnerUpRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "60.0%" && node.children.length === 0);
+    assert.ok(negativeUnitValue?.className.includes("text-left"), "a negative driver left-aligns its value so the preceding bar ends at the digits");
+    const unitLabel = unitValue?.parentElement?.parentElement?.firstElementChild;
     assert.equal(unitLabel?.textContent, "WIN%", "the stat label shares one fixed-width line with its value so the two read as one coupled unit");
   } finally {
     await act(async () => root.unmount());
