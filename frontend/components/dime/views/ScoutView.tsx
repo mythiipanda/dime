@@ -38,8 +38,12 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-ink-3">
               <TeamColorDot abbrev={shownOpponent} />
               <span>Rotation, lineups and tendencies for {shownOpponent}</span>
-              {canonicalAsOf ? <span aria-hidden="true" className="text-line-strong">·</span> : null}
-              {canonicalAsOf ? <FreshnessNote asOf={canonicalAsOf} /> : null}
+              {canonicalAsOf ? (
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span aria-hidden="true" className="text-line-strong">·</span>
+                  <FreshnessNote asOf={canonicalAsOf} />
+                </span>
+              ) : null}
             </p>
           )}
         </div>
