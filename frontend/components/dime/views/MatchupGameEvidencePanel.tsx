@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
+import { StatusPill } from "@/components/ds/StatusPill";
 import { surfaceTeamColor } from "@/lib/team-colors";
 import { loadMatchupGameEvidence, type MatchupGameEvidence, type PlayerGameLine, type QuarterLine, type TeamGameLine } from "@/lib/matchup-game-evidence";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
@@ -242,19 +243,6 @@ function edgeText(diff: number, away: string, home: string, suffix = "") {
   return `${team} +${Math.abs(diff).toFixed(1)}${suffix}`;
 }
 
-function outcomeComparison(game: GameInput): ExpectationComparison | null {
-  if (!finiteNumber(game.away.net_rating) || !finiteNumber(game.home.net_rating) || !finiteNumber(game.away_score) || !finiteNumber(game.home_score)) return null;
-  const seasonDiff = game.away.net_rating - game.home.net_rating;
-  const finalDiff = game.away_score - game.home_score;
-  const finalSide = direction(finalDiff);
-  const winner = finalSide > 0 ? game.away.abbr : finalSide < 0 ? game.home.abbr : null;
-  return {
-    label: "Game result",
-    season: edgeText(seasonDiff, game.away.abbr, game.home.abbr),
-    final: winner ? `${winner} by ${Math.abs(finalDiff).toFixed(0)}` : "Even",
-  };
-}
-
 function shootingComparison(label: string, seasonAway: number | null | undefined, seasonHome: number | null | undefined, finalAway: number | null, finalHome: number | null, away: string, home: string): ExpectationComparison | null {
   if (!finiteNumber(seasonAway) || !finiteNumber(seasonHome) || !finiteNumber(finalAway) || !finiteNumber(finalHome)) return null;
   const seasonDiff = seasonAway - seasonHome;
@@ -278,8 +266,6 @@ function finalThreePct(line: TeamGameLine) {
 
 function expectationComparisons(game: GameInput, evidence: MatchupGameEvidence | null): ExpectationComparison[] {
   const rows: ExpectationComparison[] = [];
-  const outcome = outcomeComparison(game);
-  if (outcome) rows.push(outcome);
   const awayLine = evidence?.teamLines.find(line => line.team === game.away.abbr);
   const homeLine = evidence?.teamLines.find(line => line.team === game.home.abbr);
   if (!awayLine || !homeLine) return rows;
@@ -306,18 +292,6 @@ function VerdictBand({ facts }: { facts: DecidingFact[] }) {
       </dl>
     </div>
   );
-}
-
-function MissingFinalGameDetail({ usesVerifiedScore }: { usesVerifiedScore: boolean }) {
-  return (
-    <p className="mt-2 text-meta leading-snug text-ink-3">
-      Detailed final-game statistics are unavailable.{usesVerifiedScore ? " The comparison uses the verified final score only." : ""}
-    </p>
-  );
-}
-
-function shootingEdgesPresent(rows: ExpectationComparison[]): boolean {
-  return rows.some(row => row.label !== "Game result");
 }
 
 function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationComparison[]; away: string; home: string }) {
@@ -353,7 +327,7 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
   );
 }
 
-export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
+function useGameEvidence(game: GameInput) {
   const [evidence, setEvidence] = useState<MatchupGameEvidence | null>(null);
   const [loading, setLoading] = useState(true);
   const evidenceInput = useMemo(() => ({
@@ -379,14 +353,32 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
     };
   }, [evidenceInput]);
 
+  return { evidence, loading };
+}
+
+function evidencePresent(evidence: MatchupGameEvidence | null) {
+  return !!evidence && (evidence.teamLines.length > 0 || evidence.quarters.length > 0 || evidence.players.length > 0);
+}
+
+export function FinalEvidenceAvailability({ game }: { game: GameInput }) {
+  const { evidence, loading } = useGameEvidence(game);
+  if (loading || evidencePresent(evidence) || evidence?.scoreConflict || evidence?.errors.length) return null;
+  return (
+    <StatusPill tone="neutral" dot={false} className="h-5 whitespace-nowrap px-2 text-meta font-medium leading-none text-ink-3">
+      Box score unavailable
+    </StatusPill>
+  );
+}
+
+export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
+  const { evidence, loading } = useGameEvidence(game);
   const facts = evidence ? decidingFacts(evidence, game.away.abbr, game.home.abbr) : [];
   const hasTableEvidence = !!evidence && (evidence.teamLines.length > 0 || evidence.quarters.length > 0);
   const hasPlayerEvidence = !!evidence && evidence.players.length > 0;
-  const hasEvidence = hasTableEvidence || hasPlayerEvidence;
-  const evidenceState = loading ? "loading" : hasEvidence ? "present" : evidence?.scoreConflict || evidence?.errors.length ? "error" : "absent";
+  const hasEvidence = evidencePresent(evidence);
   const comparisons = loading ? [] : expectationComparisons(game, evidence);
-  const outcome = comparisons.find(row => row.label === "Game result");
-  const metricComparisons = comparisons.filter(row => row.label !== "Game result");
+
+  if (!loading && !hasEvidence && !evidence?.scoreConflict && !evidence?.errors.length) return null;
 
   return (
     <section aria-label="Final result against season expectation">
@@ -403,12 +395,10 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
       {!loading ? (
         <>
           <VerdictBand facts={facts} />
-          {metricComparisons.length ? (
+          {comparisons.length ? (
             <>
-              <ExpectationComparisonTable rows={metricComparisons} away={game.away.abbr} home={game.home.abbr} />
-              {shootingEdgesPresent(comparisons) ? (
-                <p className="mt-1.5 text-meta leading-snug text-ink-3">Shooting edges are percentage points.</p>
-              ) : null}
+              <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />
+              <p className="mt-1.5 text-meta leading-snug text-ink-3">Shooting edges are percentage points.</p>
             </>
           ) : null}
         </>
@@ -435,7 +425,6 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
           label="Some final-game statistics could not be loaded."
         />
       ) : null}
-      {!loading && evidenceState === "absent" ? <MissingFinalGameDetail usesVerifiedScore={!!outcome} /> : null}
       {!loading && hasEvidence && evidence ? (
         <div className="mt-5 border-t border-line pt-4">
           <h4 className="text-ui font-bold leading-tight text-ink">Final-game detail</h4>
