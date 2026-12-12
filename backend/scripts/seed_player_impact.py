@@ -460,7 +460,6 @@ def build_frame(box, window, single, positions, con, current_season):
 def output_frame(full, current_season):
     import datetime
     asof = datetime.date.today().isoformat()
-    cur_year = int(current_season[:4]) + 1
     out = pd.DataFrame({
         "player_id": full["player_id"].astype("int64"),
         "player_name": full["player_name"].astype(str),
@@ -502,7 +501,7 @@ def main() -> None:
     try:
         full = build_frame(box, window, single, positions, con, season)
         out = output_frame(full, season)
-        cols = ", ".join(f"{name} {typ}" for name, typ in PUBLIC_SCHEMA[:-3])
+        con.register("out", out)
         con.execute(f"CREATE OR REPLACE TABLE {TABLE} AS SELECT *, "
                     "'derived:floorprint' AS _source, "
                     "CAST(current_timestamp AS VARCHAR) AS _fetched_at, "

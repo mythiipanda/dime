@@ -1,13 +1,8 @@
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
 
-BACKEND = Path(__file__).resolve().parent.parent
-
-import seed_player_impact as spi
+from scripts import seed_player_impact as spi
 
 rng = np.random.RandomState(7)
 
