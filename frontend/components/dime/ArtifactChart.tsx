@@ -254,12 +254,13 @@ function renderAnnotationMarker(text?: string, containerWidth = 640, placement: 
       textAnchor = "end";
       labelX = Math.max(cx - 9, Math.min(plotRight, plotLeft + labelWidth));
     }
+    const quietPoint = metadata && text;
     return <g pointerEvents="none">
-      <circle cx={cx} cy={cy} r={text ? 4 : 5} fill={color} stroke="var(--surface)" strokeWidth={1.5} />
+      {quietPoint ? null : <circle cx={cx} cy={cy} r={text ? 4 : 5} fill={color} stroke="var(--surface)" strokeWidth={1.5} />}
       {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={11} fontWeight={metadata ? 400 : 600} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke">
         {metadata && parts?.value ? <>
           {parts.label ? <tspan>{parts.label}</tspan> : null}
-          <tspan fontWeight={600} fill="var(--ink-2)">{parts.value}</tspan>
+          <tspan fontWeight={400} fill="var(--ink-2)">{parts.value}</tspan>
         </> : text}
       </text> : null}
     </g>;
@@ -385,11 +386,11 @@ type InlineReferenceLabelProps = {
   viewBox?: { x?: number; y?: number; width?: number };
 };
 
-function renderInlineReferenceLabel(text: string, dy: number, insidePlot = false, metadata = false) {
+function renderInlineReferenceLabel(text: string, dy: number, metadata = false) {
   return function InlineReferenceLabel({ viewBox }: InlineReferenceLabelProps) {
     if (!viewBox || typeof viewBox.x !== "number" || typeof viewBox.y !== "number" || typeof viewBox.width !== "number") return null;
-    const x = insidePlot ? viewBox.x + viewBox.width - 4 : viewBox.x + viewBox.width + 8;
-    return <text x={x} y={viewBox.y + dy - (insidePlot ? 8 : 0)} textAnchor={insidePlot ? "end" : "start"} dominantBaseline="central" fontSize={11} fontWeight={metadata ? 400 : 500} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke={insidePlot ? "var(--surface)" : "none"} strokeWidth={insidePlot ? 3 : 0} paintOrder="stroke">
+    const x = viewBox.x + viewBox.width - 4;
+    return <text x={x} y={viewBox.y + dy - 8} textAnchor="end" dominantBaseline="central" fontSize={11} fontWeight={metadata ? 400 : 500} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
       {text}
     </text>;
   };
@@ -486,11 +487,8 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     : 0;
   const legendInEndLabels = multiLineSeries && series.length <= 4 && !labelValues && containerWidth >= 520;
   const lineInlineMarkLabels = variant === "line" && inlineMarkLabels && !legendInEndLabels;
-  const compactLineMarkLabels = lineInlineMarkLabels && containerWidth < 400;
   const endLabelMargin = legendInEndLabels ? Math.max(42, longestEndLabel * 6.9 + 14) : 20;
-  const longestMarkLabelChars = lineInlineMarkLabels && !compactLineMarkLabels ? Math.max(0, ...(marks ?? []).map((mark) => mark.label.length)) : 0;
-  const markGutterMargin = longestMarkLabelChars > 0 ? longestMarkLabelChars * 6.1 + 16 : 0;
-  const lineLabelMargin = variant === "line" ? Math.max(endLabelMargin, markGutterMargin) : 42;
+  const lineLabelMargin = variant === "line" ? endLabelMargin : 42;
   const rows = variant === "bar"
     ? data.map((row, i) => (numbered ? { ...row, label: `${i + 1}. ${row.label}` } : row))
     : data;
@@ -661,7 +659,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: xLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
               <YAxis tick={axisTick} tickLine={false} axisLine={false} width={lineYAxisWidth} tickCount={4} interval={lineYDomain ? 0 : undefined} ticks={lineYTicks} domain={lineYDomain ?? (includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"])} />
               <Tooltip contentStyle={tooltipStyle} isAnimationActive={false} />
-              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="2 4" label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, compactLineMarkLabels, metadataLabels) : undefined} />)}
+              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="2 4" label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, metadataLabels) : undefined} />)}
               {series.map((s, i) => {
                 const color = toneColor[s.tone ?? (i === 0 ? "ink" : "muted")];
                 const smoothed = Boolean(rollingValues[i]);
