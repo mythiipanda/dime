@@ -19,7 +19,7 @@ import {
 } from "@/lib/capsheet-fixture";
 import { type YearTotals } from "./cap-payroll";
 import { CapGrid } from "./cap-grid";
-import { CapOrientation, CapStatusPanel, type ApronState } from "./cap-panels";
+import { CapOrientation, type ApronState } from "./cap-panels";
 import { ScenarioWorkspace } from "./cap-scenario";
 import { useCapScenario, type CapScenarioView } from "./use-cap-scenario";
 import {
@@ -414,23 +414,15 @@ function CapSheetWorkspace({
       aria-busy={loading}
     >
       <div className="rounded-3xl bg-material-panel p-4 shadow-material-panel sm:p-5">
-        <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
-          <CapOrientation
-            sheet={sheet}
-            totals={orientationTotals}
-            lines={sheet.lines[evaluationSeason] ?? sheet.lines[sheet.season]}
-            state={state}
-            showStatus={moves.length === 0}
-            includePending={includePending}
-            season={evaluationSeason}
-          />
-          <CapStatusPanel
-            sheet={sheet}
-            totals={yearTotals(sheet.season)}
-            state={state}
-            scenario={vm.scenario}
-          />
-        </div>
+        <CapOrientation
+          sheet={sheet}
+          totals={orientationTotals}
+          lines={sheet.lines[evaluationSeason] ?? sheet.lines[sheet.season]}
+          state={state}
+          showStatus={moves.length === 0}
+          includePending={includePending}
+          season={evaluationSeason}
+        />
         <ScenarioWorkspace
           vm={vm}
           sheet={sheet}

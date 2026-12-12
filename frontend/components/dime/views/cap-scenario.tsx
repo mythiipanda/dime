@@ -157,6 +157,13 @@ function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
       {vm.scenarioError && (
         <p className="text-meta text-red">{vm.scenarioError}</p>
       )}
+      {(scenario?.errors ?? []).map((err, i) => (
+        <p key={i} className="text-meta text-red">
+          {typeof err === "string"
+            ? err
+            : `Move ${err.move ?? i}: ${err.error ?? "Move unavailable"}`}
+        </p>
+      ))}
       {scenario && (
         <p className="pt-1.5 text-meta tabular-nums text-ink">
           <span className="text-ink-2">Payroll after:</span>{" "}

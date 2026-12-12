@@ -112,8 +112,8 @@ function ColumnGroup({
           key={season}
           className={
             season === sheet.season
-              ? `${currentSeasonTint} border-x border-line-strong`
-              : undefined
+              ? `w-28 ${currentSeasonTint} border-x border-line-strong`
+              : "w-28"
           }
         />
       ))}
@@ -273,7 +273,7 @@ function PlayerRow({
   );
   const contractType = contractNounLabel(player.contract_type, { underContract });
   return (
-    <tr className="group">
+    <tr className="group border-b border-line last:border-b-0">
       <td className={`${stickyPlayerCell} py-1 align-middle`}>
         <span className="relative block min-w-0 pr-8 any-pointer-coarse:pr-12">
           <span className="block truncate text-ui font-medium leading-4 text-ink">
@@ -481,7 +481,7 @@ function ThresholdRows({
   );
 }
 
-const gridTableWidth = "w-full min-w-[50rem] table-fixed border-collapse text-meta";
+const gridTableWidth = "w-fit table-fixed border-collapse text-meta";
 
 function TotalsFooter({
   sheet,
@@ -495,7 +495,7 @@ function TotalsFooter({
   includePending: boolean;
 }) {
   return (
-    <table className={gridTableWidth}>
+    <table className={`${gridTableWidth} border-t-2 border-line-strong`}>
       <ColumnGroup sheet={sheet} seasons={seasons} />
       <tbody>
         <PayrollTotalsRows

@@ -1,6 +1,5 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { restrictionStatusLabel } from "@/lib/contract-labels";
 import { DataState } from "@/components/ds/DataState";
@@ -81,62 +80,68 @@ export function thresholdStateColor(state: ThresholdMarginState): string {
   return "var(--ink-3)";
 }
 
-function PayrollNeedle({
-  leftPercent,
-  payroll,
-  caption,
+function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -inset-y-[3px] z-10 w-[3px] -translate-x-1/2 rounded-full"
+      style={{
+        left: `${leftPercent}%`,
+        backgroundColor: "var(--accent)",
+        boxShadow: "0 0 0 1px var(--surface)",
+      }}
+    />
+  );
+}
+
+function ZoneBands({
+  ticks,
+  positionOf,
 }: {
-  leftPercent: number;
-  payroll: number;
-  caption: string;
+  ticks: readonly ThresholdTick[];
+  positionOf: (value: number) => number;
 }) {
-  const labelRef = useRef<HTMLSpanElement>(null);
-  const [shift, setShift] = useState(0);
-  useLayoutEffect(() => {
-    const label = labelRef.current;
-    const frame = label?.parentElement;
-    if (!label || !frame) return undefined;
-    const compute = () => {
-      const width = frame.clientWidth;
-      if (width === 0) return;
-      const center = (leftPercent / 100) * width;
-      const half = label.offsetWidth / 2;
-      const clamped = Math.min(
-        Math.max(center, half + 1),
-        Math.max(half + 1, width - half - 1),
-      );
-      setShift((current) => {
-        const next = clamped - center;
-        return Math.abs(current - next) < 0.5 ? current : next;
+  const ordered = [...ticks].sort((a, b) => a.value - b.value);
+  const alphas = [7, 10, 14, 18];
+  const bands: { key: string; left: number; width: number; color: string; alpha: number }[] = [];
+  for (let index = 0; index < ordered.length - 1; index += 1) {
+    const from = positionOf(ordered[index].value);
+    const to = positionOf(ordered[index + 1].value);
+    bands.push({
+      key: `${ordered[index].key}-${ordered[index + 1].key}`,
+      left: from,
+      width: to - from,
+      color: ordered[index + 1].color,
+      alpha: alphas[Math.min(index, alphas.length - 1)],
+    });
+  }
+  const last = ordered[ordered.length - 1];
+  if (last) {
+    const from = positionOf(last.value);
+    if (from < 100) {
+      bands.push({
+        key: `beyond-${last.key}`,
+        left: from,
+        width: 100 - from,
+        color: last.color,
+        alpha: alphas[alphas.length - 1],
       });
-    };
-    compute();
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(compute);
-    observer?.observe(frame);
-    observer?.observe(label);
-    return () => observer?.disconnect();
-  }, [leftPercent]);
+    }
+  }
   return (
     <>
-      <span
-        ref={labelRef}
-        className="absolute top-0 z-20 flex w-max flex-col items-center whitespace-nowrap"
-        style={{
-          left: `${leftPercent}%`,
-          transform: `translateX(calc(-50% + ${shift}px))`,
-        }}
-      >
-        <span className="ds-data-hero text-ink">
-          {formatMoneyCompact(payroll)}
-        </span>
-        <span className="mt-0.5 text-meta leading-3 text-ink-3">{caption}</span>
-      </span>
-      <span
-        aria-hidden="true"
-        className="absolute -bottom-[4px] top-[40px] z-10 w-1 -translate-x-1/2 rounded-full"
-        style={{ left: `${leftPercent}%`, backgroundColor: "var(--accent)" }}
-      />
+      {bands.map((band) => (
+        <span
+          key={band.key}
+          aria-hidden="true"
+          className="absolute inset-y-0"
+          style={{
+            left: `${band.left}%`,
+            width: `${band.width}%`,
+            backgroundColor: `color-mix(in srgb, ${band.color} ${band.alpha}%, transparent)`,
+          }}
+        />
+      ))}
     </>
   );
 }
@@ -183,13 +188,11 @@ function ThresholdScale({
   payroll,
   lines,
   state,
-  season,
   className,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
   state: ApronState | null | undefined;
-  season: string;
   className?: string;
 }) {
   const ticks = thresholdTicks(lines).map((tick) => ({
@@ -201,11 +204,12 @@ function ThresholdScale({
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
   return (
     <div className={className}>
-      <div className="relative pt-11">
+      <div className="relative mt-3">
         <span
           aria-hidden="true"
           className="relative z-0 block h-4 border-b-2 border-line-strong"
         >
+          <ZoneBands ticks={ticks} positionOf={positionOf} />
           {ticks.map((tick) => (
             <ThresholdTickMark
               key={tick.key}
@@ -214,12 +218,8 @@ function ThresholdScale({
               hairline
             />
           ))}
+          <PayrollNeedle leftPercent={payrollPosition} />
         </span>
-        <PayrollNeedle
-          leftPercent={payrollPosition}
-          payroll={payroll}
-          caption={`Payroll estimate · ${season}`}
-        />
       </div>
       <ThresholdPositionedLabels
         className="mt-2"
@@ -231,6 +231,14 @@ function ThresholdScale({
       />
     </div>
   );
+}
+
+function apronVerdict(state: ApronState | null | undefined): string | null {
+  if (!state) return null;
+  if (state.over_apron2) return "Over the second apron";
+  if (state.over_apron1) return "Over the first apron";
+  if (state.over_tax) return "Over the tax";
+  return "Under tax and both aprons";
 }
 
 export function CapOrientation({
@@ -257,6 +265,9 @@ export function CapOrientation({
     totals && payrollDiverges
       ? payrollAdditionParts(totals, includePending)
       : [];
+  const verdict = apronVerdict(state);
+  const anyOver =
+    !!state && (state.over_tax || state.over_apron1 || state.over_apron2);
   return (
     <div
       role="group"
@@ -265,11 +276,27 @@ export function CapOrientation({
     >
       {totals && lines && (
         <div>
+          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-1.5">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+              <span className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
+                {formatMoneyCompact(totals.payroll)}
+              </span>
+              <span className="text-meta leading-4 text-ink-3">
+                Payroll estimate · {cur}
+              </span>
+            </div>
+            {verdict && (
+              <span
+                className={`text-ui font-bold leading-5 ${anyOver ? "text-red" : "text-ink-2"}`}
+              >
+                {verdict}
+              </span>
+            )}
+          </div>
           <ThresholdScale
             payroll={totals.payroll}
             lines={lines}
             state={state}
-            season={cur}
             className="min-w-0"
           />
           {payrollDiverges && (
@@ -292,65 +319,6 @@ export function CapOrientation({
           className="mt-1"
         />
       )}
-    </div>
-  );
-}
-
-function ApronDetailRows({
-  state,
-  lines,
-  payroll,
-}: {
-  state: ApronState;
-  lines: CapSheetResponse["lines"][string] | undefined;
-  payroll: number | null;
-}) {
-  const rows = [
-    ["tax", "Tax", state.over_tax],
-    ["apron1", "First apron", state.over_apron1],
-    ["apron2", "Second apron", state.over_apron2],
-  ] as const;
-  return (
-    <div className="space-y-1.5 text-meta">
-      {rows.map(([key, label, over]) => {
-        const threshold = lines?.[key];
-        const margin =
-          threshold != null && payroll != null ? threshold - payroll : null;
-        const marginAgrees =
-          margin != null && (margin === 0 || over === (margin < 0));
-        const detail =
-          margin == null || !marginAgrees
-            ? over
-              ? "over"
-              : "under"
-            : margin === 0
-              ? "at the line"
-              : deltaCopy(margin);
-        const risk = thresholdMarginState(key, payroll, threshold);
-        const riskColor =
-          marginAgrees && (risk === "breached" || risk === "threatened")
-            ? thresholdStateColor(risk)
-            : over
-              ? "var(--red)"
-              : undefined;
-        return (
-          <div
-            key={key}
-            className="flex items-baseline justify-between gap-3"
-          >
-            <span className="text-ink-2">{label}</span>
-            <span
-              className={`whitespace-nowrap ds-data-sm ${riskColor ? "" : "text-ink"}`}
-              style={riskColor ? { color: riskColor } : undefined}
-            >
-              {detail}
-              {margin != null && margin > 0 && marginAgrees ? (
-                <span className="sr-only"> room</span>
-              ) : null}
-            </span>
-          </div>
-        );
-      })}
     </div>
   );
 }
@@ -380,69 +348,5 @@ export function RestrictionList({
         </div>
       ))}
     </div>
-  );
-}
-
-export function CapStatusPanel({
-  sheet,
-  totals,
-  state,
-  scenario,
-}: {
-  sheet: CapSheetResponse;
-  totals: YearTotals | null;
-  state: ApronState | null | undefined;
-  scenario: ScenarioResponse | null;
-}) {
-  const restrictions = scenario?.restrictions ?? [];
-  const errors = scenario?.errors ?? [];
-  const anyOver = !!state && (state.over_tax || state.over_apron1 || state.over_apron2);
-  const verdict = !state
-    ? null
-    : state.over_apron2
-      ? "Over the second apron"
-      : state.over_apron1
-        ? "Over the first apron"
-        : state.over_tax
-          ? "Over the tax"
-          : "Under tax and both aprons";
-  const evaluationSeason = scenario?.season ?? sheet.season;
-  const lines = sheet.lines[evaluationSeason];
-  const payroll = scenario?.pay_after ?? totals?.payroll ?? null;
-  return (
-    <section aria-label="Cap status">
-      {!state ? (
-        <DataState
-          tone="absent"
-          label="Apron state unavailable."
-        />
-      ) : (
-        <div className="space-y-2">
-          {verdict && (
-            <div className="flex items-baseline justify-between gap-3 border-b border-line pb-1">
-              <h2 className={`min-w-0 font-head text-lg font-bold leading-6 tracking-tight ${anyOver ? "text-red" : "text-ink"}`}>
-                {verdict}
-                {scenario && !anyOver && restrictions.length === 0
-                  ? " · no restrictions active"
-                  : ""}
-              </h2>
-              <span className="shrink-0 text-meta leading-4 text-ink-3">Room</span>
-            </div>
-          )}
-          <ApronDetailRows state={state} lines={lines} payroll={payroll} />
-        </div>
-      )}
-      {errors.length > 0 && (
-        <div className="mt-2 pt-2">
-          {errors.map((err, i) => (
-            <p key={i} className="text-meta text-red">
-              {typeof err === "string"
-                ? err
-                : `Move ${err.move ?? i}: ${err.error ?? "Move unavailable"}`}
-            </p>
-          ))}
-        </div>
-      )}
-    </section>
   );
 }

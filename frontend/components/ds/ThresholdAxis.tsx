@@ -164,7 +164,7 @@ export function ThresholdPositionedLabels({
             }}
           >
             <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-              <span className={quiet ? "text-ink-3" : "font-semibold text-ink-2"}>{tick.name}</span> <span className="text-ink-3">{format(tick.value)}</span>
+              <span className={quiet ? "text-ink-3" : "font-semibold text-ink-2"}>{tick.name}</span> <span className={quiet ? "text-ink-3" : "text-ink-2"}>{format(tick.value)}</span>
             </span>
             {detail && (
               <span
