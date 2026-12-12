@@ -34,11 +34,16 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   const over = margin < 0;
   const labelledTicks = ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }));
   const ariaLabel = Math.abs(margin) < 1 ? "Payroll is at the luxury tax line" : `Payroll is ${formatMoneyCompact(Math.abs(margin))} ${over ? "over" : "below"} the luxury tax line`;
+  const labelLeft = `clamp(1.75rem, ${payrollPos}%, calc(100% - 1.75rem))`;
   return <div className="mt-2.5">
-    <div className="relative h-[22px] select-none" role="img" aria-label={ariaLabel}>
-      <div className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-line">
-        <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${payrollPos}%`, backgroundColor: fill }} />
-        {ordered.map(tick => <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />)}
+    <div className="relative select-none" role="img" aria-label={ariaLabel}>
+      <div className="relative h-4">
+        <span aria-hidden="true" className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-meta font-semibold tabular-nums leading-none text-ink" style={{ left: labelLeft }}>{formatMoneyCompact(payroll)}</span>
+      </div>
+      <div className="relative h-[15px]">
+        <div className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-line">
+          {ordered.map(tick => <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />)}
+        </div>
         <span aria-hidden="true" className="absolute top-1/2 size-[13px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2" style={{ left: `${payrollPos}%`, backgroundColor: fill, borderColor: "var(--surface)", boxShadow: "0 0 0 1px var(--line), 0 1px 2px rgb(0 0 0 / 0.2)" }} />
       </div>
     </div>

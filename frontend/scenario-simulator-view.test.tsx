@@ -109,6 +109,10 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     await chooseSelect(host, "Team", "Denver Nuggets");
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
+    const populatedWell = host.querySelector("[aria-label='Team trade lane'] .bg-material-inset")!;
+    const composer = [...populatedWell.querySelectorAll("div")].find(element => element.className.includes("border-t") && element.querySelector("#scenario-outgoing-search"));
+    assert.ok(composer, "a populated lane seats its search as a bottom composer separated by a hairline");
+    assert.ok(populatedWell.textContent?.includes("Nikola Jokic"), "the asset rows sit above the composer inside the well");
     const swap = [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Swap teams") as HTMLButtonElement;
     await act(async () => {
       swap.click();
@@ -226,7 +230,7 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.equal(lanePair.className.includes("grid-cols-1"), true, "narrow layouts stack the lanes at full width");
     assert.equal(lanePair.className.includes("sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"), true, "wider layouts sit the lanes beside a real swap control");
     const outgoingWell = outgoingLane.querySelector(".bg-material-inset")!;
-    assert.ok(outgoingWell.className.includes("min-h-"), "each lane is an asset well with real height, not a bare form field");
+    assert.equal(outgoingWell.className.includes("min-h-"), false, "an empty lane collapses to its composer instead of holding a fixed-height void");
     assert.ok(outgoingWell.contains(outgoingSearch), "the player search composes inside the asset well it fills");
     assert.match(outgoingLane.textContent!, /Send/, "the outgoing lane carries its direction in the lane header");
     assert.match(incomingLane.textContent!, /Receive/, "the incoming lane carries its direction in the lane header");
@@ -656,9 +660,9 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     const taxMarginCell = [...trajectoryRegion.querySelectorAll("tbody td")].find(cell => cell.textContent?.includes("$3.0M"))!;
     assert.match(taxMarginCell.querySelector("span")!.className, /whitespace-nowrap/, "trajectory margins never wrap their numeric value and qualifier into ragged lines");
     assert.match(taxMarginCell.className, /px-2/, "numeric trajectory columns carry explicit gutters");
-    assert.equal(host.querySelector("[data-payroll-scale-label]"), null, "the scale carries no floating payroll label repeating the hero figure");
+    assert.equal(host.querySelector("[data-payroll-scale-label]"), null, "the scale carries no floating payroll label detached from the marker position");
     const payrollMentions = host.textContent!.match(/\$190\.0M/g) ?? [];
-    assert.ok(payrollMentions.length <= 2, "the payroll figure is stated by the hero and at most one margin context, not tripled around the scale");
+    assert.ok(payrollMentions.length <= 3, "the payroll figure is stated by the hero, the axis marker label, and at most one margin context");
     assert.match(host.textContent!, /Cap \$154\.0M/, "the salary cap position is direct-labeled with its value");
     assert.match(host.textContent!, /Tax \$187\.0M/, "the tax position is direct-labeled with its value");
     assert.match(host.textContent!, /Apron 1 \$195\.0M/, "the first apron position is direct-labeled with its value");
@@ -668,8 +672,8 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.equal(scaleRegion.querySelector("svg"), null, "scale does not need leader-line machinery");
     assert.equal([...scaleRegion.querySelectorAll("span")].some(element => element.style.opacity === "0.18"), false, "the scale does not duplicate the stated tax margin as a second filled encoding");
     const scaleFill = [...scaleRegion.querySelectorAll("span")].find(element => element.style.width.endsWith("%") && element.style.backgroundColor);
-    assert.ok(scaleFill, "the track fills up to the payroll position in the team color");
-    assert.ok(Number.parseFloat(scaleFill!.style.width) > 50, "a payroll past the tax line fills most of the landmark window");
+    assert.equal(scaleFill, undefined, "the cropped positional axis carries no fill masquerading as zero-based progress");
+    assert.match(scaleRegion.textContent!, /\$190\.0M/, "the payroll marker carries its value directly on the axis");
     const tickPositions = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[3px]")).map(element => Number.parseFloat(element.style.left));
     assert.equal(tickPositions.length, 4, "every cap-system landmark remains on the track");
     assert.ok(tickPositions.length && [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[3px]")).every(element => element.className.includes("-inset-y-")), "threshold ticks carry real height beyond the track instead of near-invisible hairlines");
