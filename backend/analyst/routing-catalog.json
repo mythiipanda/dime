@@ -285,12 +285,12 @@
     },
     {
       "chunks": [
-        "- Match the artifact to the ask's shape even when the ask never names a kind: a ranked list, leaderboard, top-N board, roster or any multi-row result carries a 'table'; a head-to-head or X-vs-Y ask carries a 'compare'; a trend, season path or progression carries a 'chart'; a dated rarity/record enumeration carries a 'timeline'; a court-location or shot-diet ",
+        "- Match the artifact to the ask's shape even when the ask never names a kind: a ranked list, leaderboard, top-N board, roster or any multi-row result carries a 'table'; an exactly-two head-to-head or X-vs-Y ask carries a 'compare'; a two-continuous-variable relationship carries a 'scatter'; an explicit plot/chart, trend, season path, ranked bar or percentile profile carries a 'chart'; a dated rarity/record enumeration carries a 'timeline'; a court-location, shot-diet or zone-profile ",
         "ask carries a 'shot_chart'. Data you already hold belongs in the artifact payload, not prose alone."
       ]
     },
     "- Emit only artifacts that directly support the current question. A plain lookup (leaders, standings, one stat) deserves at most one compact table; never attach memos, cards or visuals about another domain (trades, draft, scouting) the question did not ask about, and never re-emit an artifact an earlier turn already delivered.",
-    "- A kind named in the ask is a deliverable contract, not a suggestion: a demanded `kind`, a JSON spec, or an executive dashboard listing components each requires its own artifact entry with the payload filled — every demanded kind, every demanded field, before the prose.",
+    "- A kind named in the ask is a deliverable contract, not a suggestion: a demanded `kind`, a JSON spec, or an executive dashboard listing components each requires its own artifact entry with the payload filled — every demanded kind, every demanded field, before the prose. A table never satisfies a non-table visual kind; when a visual artifact and a table are both demanded, submit them as separate artifacts.",
     {
       "chunks": [
         "- The catalog carries no `bar`, `pie` or grouped-bar kinds: a demand for one is a chart artifact with variant 'bar' (series per group, xLabels per category) — emitting a bare chart or a compare instead does not satisfy the demand. A demand naming several deliverables (a compare deliverable plus a comparison table, a chart plus a summary table) means one arti",

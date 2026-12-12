@@ -80,8 +80,8 @@ test("CI regenerates routing outputs and rejects any byte drift", () => {
 test("generated system prompt preserves the pre-migration effective text byte-for-byte", async () => {
     const module = await importGeneratedPrompt(generatedSource);
     const prompt = module.renderSystemPrompt("2026-27");
-    assert.equal(prompt.length, 30437);
-    assert.equal(sha256(prompt), "bcd5ac28f7792175d1f0566eb8c47a7dc7fb8cbfe93053e95e3955beb5bdba37");
+    assert.equal(prompt.length, 30703);
+    assert.equal(sha256(prompt), "145dac414425496296600cb7b7d689df83af76b04be5e0f80c4e8266eabce2c4");
     const bullet = prompt.split("\n").find(line => line.startsWith("- Invocation forms:"));
     assert.ok(bullet);
     assert.equal(bullet.length, 6350);
