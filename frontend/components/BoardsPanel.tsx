@@ -79,10 +79,10 @@ function useTemplatePreview(template: BoardTemplate): TemplatePreviewRow[] | nul
     const seedMetricId = template.seed.metric_id;
     const previewMetricIds = templatePreviewMetricIds(template).filter(id => id !== seedMetricId);
     const ctrl = new AbortController();
-    seedTemplateRows(boardStatsSeason, template, 3, ctrl.signal)
+    seedTemplateRows(boardStatsSeason, template, 4, ctrl.signal)
       .then(result => {
         if (ctrl.signal.aborted) return;
-        const ids = result.player_ids.slice(0, 3);
+        const ids = result.player_ids.slice(0, 4);
         const rowsFor = (cells: typeof result.cells) => ids.map(id => ({
           id,
           name: result.players[id]?.name || "Player not recorded",
@@ -154,11 +154,23 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
+  const fullRows = rows.slice(0, 3);
+  const cueRow = rows.length > 3 ? rows[3] : null;
+  const renderCells = (row: TemplatePreviewRow) => columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2 pl-3 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>);
+  const renderPlayerCell = (row: TemplatePreviewRow) => <td className="max-w-0 py-2 pr-3 align-middle">
+    <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+      <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
+      <span className="min-w-0">
+        <span className="block truncate text-ui font-medium leading-snug text-ink" title={row.name}>{row.name}</span>
+        <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span>
+      </span>
+    </span>
+  </td>;
   return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
     <table className="w-full table-fixed border-collapse" style={{ minWidth: `${12 + columns.reduce((sum, { emphasis }) => sum + (emphasis ? 5.25 : 4.5), 0)}rem` }}>
       <colgroup>
-        <col style={{ width: "12rem" }} />
-        {columns.map(({ metric }) => <col key={metric.id} />)}
+        <col />
+        {columns.map(({ metric, emphasis }) => <col key={metric.id} style={{ width: emphasis ? "5.25rem" : "4.5rem" }} />)}
       </colgroup>
       <thead>
         <tr>
@@ -167,18 +179,26 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
         </tr>
       </thead>
       <tbody>
-        {rows.map(row => <tr key={row.id} className="border-t border-line-soft">
-          <td className="max-w-0 py-2 pr-3 align-middle">
-            <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-              <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
-              <span className="min-w-0">
-                <span className="block truncate text-ui font-medium leading-snug text-ink" title={row.name}>{row.name}</span>
-                <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span>
+        {fullRows.map(row => <tr key={row.id} className="border-t border-line-soft">
+          {renderPlayerCell(row)}
+          {renderCells(row)}
+        </tr>)}
+        {cueRow ? <tr key={cueRow.id} className="border-t border-line-soft">
+          <td className="max-w-0 py-0 pr-3 align-middle">
+            <span className="block h-3.5 overflow-hidden [mask-image:linear-gradient(to_bottom,black_0%,transparent_100%)]">
+              <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+                <PlayerHeadshot id={cueRow.id} name={cueRow.name} className="flex size-8 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block truncate text-ui font-medium leading-snug text-ink">{cueRow.name}</span>
+                  <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={cueRow.team} />{cueRow.team || "Team not recorded"}</span>
+                </span>
               </span>
             </span>
           </td>
-          {columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2 pl-3 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
-        </tr>)}
+          {columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-0 pl-3 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-none text-ink" : "text-ui font-medium leading-none text-ink-2")}>
+            <span className="block h-3.5 overflow-hidden pt-0.5 [mask-image:linear-gradient(to_bottom,black_0%,transparent_100%)]">{format ? format(cueRow.values[metric.id] ?? null) : exemplarValue(exemplarStat(cueRow, metric, signedByMetric[metric.id] ?? false))}</span>
+          </td>)}
+        </tr> : null}
       </tbody>
     </table>
   </div>;
@@ -208,7 +228,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
     </div>
     <div className="mt-4 flex flex-wrap items-center justify-end gap-x-2 gap-y-2 border-t border-line-soft pt-3">
-      {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 basis-48 text-meta leading-4 text-ink-3">{previewCaption(template, previewRows.length)}</p> : null}
+      {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 basis-48 text-meta leading-4 text-ink-3">{previewCaption(template, Math.min(previewRows.length, 3))}</p> : null}
       {columnsReady ? <Popover>
         <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Metric definitions for the ${template.title} board`}><Info size={14} /></Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
@@ -222,7 +242,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : null}
-      <Button size="sm" variant="primary" className="shrink-0 font-medium" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" variant="quiet" className="shrink-0 font-semibold text-accent-ink hover:bg-accent-tint" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </div>
   </article>;
 }
