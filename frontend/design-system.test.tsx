@@ -345,9 +345,9 @@ test("history trajectories outrank their chrome and references", () => {
   assert.match(career, /variant="secondary" size="sm" onClick=\{analyzeArc\}/, "analyze arc is demoted from the solid primary treatment so the player identity owns the header");
   assert.match(career, /variant="quiet" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "shot chart stays a quiet navigation action");
   assert.ok(career.includes('aria-label="Select a season to compare eras"'), "a persistent season picker makes the era-comparison workflow explicit");
-  assert.ok(!career.includes("Export PNG"), "the low-frequency export no longer competes as a labeled secondary button");
-  assert.ok(career.includes('aria-label="Download career trajectory as PNG"'), "export remains available as a quiet icon action scoped to the trajectory panel");
-  assert.ok(career.includes("rowSpan={teamSpans[rowIndex]}"), "repeated teams collapse into deliberate rowspans instead of blank holes");
+  assert.ok(career.includes('aria-label="Download career trajectory as PNG"'), "export remains available as a quiet action scoped to the trajectory panel heading");
+  assert.ok(!career.includes("rowSpan") && !career.includes("teamSpans"), "repeated teams repeat as muted values in every row — no rowspan compression reads as missing data");
+  assert.ok(!career.includes("QuietDetails label=\"Chart data\""), "the redundant chart-data disclosure stays removed — the season log carries exact values");
   assert.ok(!shared.includes("recharts-cartesian-axis-tick-value]:[font-weight:600]"), "axis ticks stay regular-weight metadata");
 });
 
