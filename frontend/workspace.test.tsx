@@ -949,10 +949,10 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /Cap room equation · 2028-29/);
     const capBand = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
     assert.ok(capBand, "the cap equation is exposed as a labeled group");
-    for (const fragment of ["Cap ceiling", "$194.0M", "Committed salary", "$178.0M", "Pending options", "$12.0M", "Roster charges", "$6.0M", "Active holds", "$30.0M", "Projected room", "Room after holds"]) {
+    for (const fragment of ["Cap ceiling", "194.0", "Committed salary", "178.0", "Pending options", "12.0", "Roster charges", "6.0", "Active holds", "30.0", "Projected room", "Room after holds"]) {
       assert.ok(capBand.textContent!.includes(fragment), `cap equation band carries ${fragment}`);
     }
-    const roomFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−$2.0M");
+    const roomFigure = [...capBand.querySelectorAll("span")].find(element => element.textContent === "−2.0");
     assert.ok(roomFigure, "the projected room outcome is the equation's intermediate readout");
     assert.doesNotMatch(roomFigure!.className, /clamp/, "the intermediate room outcome does not outrank the bottom line");
     assert.doesNotMatch(roomFigure!.className, /text-red/, "the intermediate negative stays neutral so the bottom line owns the failure tone");
@@ -974,6 +974,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.ok(fitHero!.contains(fitScroll), "the target evidence shares the fit section with the cap equation");
     assert.ok(capBand.compareDocumentPosition(fitScroll) & 4, "the cap equation stays under the gap ledger before target evidence");
     assert.match(host.textContent!, /Counted as exercised/);
+    assert.match(host.textContent!, /Cap room equation · 2028-29\$ millions/, "the equation states its unit once in the header");
     assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
     assert.doesNotMatch(capBand.parentElement?.innerHTML ?? "", /uppercase/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
@@ -987,8 +988,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const gapLedgerTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!;
     assert.equal(host.querySelector(".draft-fit-group h4"), null, "a single populated group does not add a second header row");
     assert.doesNotMatch(gapLedgerTitle.className, /font-head|text-title/, "child evidence headers stay below panel-title scale");
-    assert.match(host.textContent!, /Ball security is the lead addressable gap\. No targets are ranked for shooting\./, "the lead claim carries its coverage caveat");
-    assert.doesNotMatch(host.textContent!, /Ball security is the lead addressable gap: 13\.9 TOV%/, "the lead does not restate the ledger stat values");
+    assert.match(host.textContent!, /Ball security is the best addressable gap\. This pool has no viable shooting targets\./, "the lead claim carries its coverage caveat");
+    assert.doesNotMatch(host.textContent!, /Ball security is the best addressable gap: 13\.9 TOV%/, "the lead does not restate the ledger stat values");
     assert.equal(host.textContent!.match(/The target board starts/g), null, "no editorial headline remains");
     assert.equal([...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target"), undefined, "a single populated group does not repeat the card-level count");
     assert.doesNotMatch(host.textContent!, /1 ranked target|cap projection/, "the fit cards do not repeat count or team-context metadata");
@@ -1018,7 +1019,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(host.textContent!, /draft-fit-panel-single/, "a single evidence group grows into its grid track instead of capping at a rail width");
     assert.match(host.textContent!, /\.draft-fit-groups \{\s*display: grid/, "populated groups compose on a responsive grid");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the coverage caveat is not detached below the evidence");
-    const leadCopy = [...host.querySelectorAll("p")].find(element => element.textContent?.includes("No targets are ranked for shooting"))!;
+    const leadCopy = [...host.querySelectorAll("p")].find(element => element.textContent?.includes("no viable shooting targets"))!;
     assert.ok(leadCopy, "the unrepresented shooting gap is disclosed without a fake table");
     assert.equal(leadCopy.closest(".draft-fit-scroll"), null, "the empty shooting group does not occupy a scrolling table column");
     assert.equal(fitRegion.querySelectorAll(".draft-fit-group").length, 1, "only populated groups claim grid columns");
@@ -1030,7 +1031,9 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(fitCells?.[0]?.className ?? "", /border-b border-line-soft/);
     assert.equal(fitCells?.[0]?.getAttribute("title"), "Trae Young");
     assert.match(fitCells?.[0]?.textContent ?? "", /ATL · /);
-    for (const fragment of ["25.4 PPG", "35.4% 3P", "76 GP"]) assert.ok(fitCells?.[1]?.textContent?.includes(fragment), `the profile column carries ${fragment}`);
+    for (const fragment of ["25.4 PPG", "35.4% 3P"]) assert.ok(fitCells?.[1]?.textContent?.includes(fragment), `the profile column carries ${fragment}`);
+    assert.match(fitCells?.[0]?.textContent ?? "", /76 GP/, "games played moves into the player metadata");
+    assert.doesNotMatch(fitCells?.[1]?.textContent ?? "", /76 GP/, "the profile column stays a single controlled cluster");
     assert.doesNotMatch(fitCells?.[1]?.textContent ?? "", /11\.2 APG/, "the profile does not duplicate the keyed statistic");
     assert.equal(fitCells?.[2]?.textContent, "11.2", "the keyed statistic stays compact in its numeric column");
     assert.equal(fitCells?.[0]?.querySelector("[class*='team-dot']"), null, "team color is not duplicated beside the team abbreviation");
@@ -1057,7 +1060,7 @@ test("Draft fit lead selects by measured severity and keeps the coverage caveat 
     },
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
-    assert.match(host.textContent!, /Offense is the lead addressable gap\. Shooting is worse, but no targets are ranked for shooting\./);
+    assert.match(host.textContent!, /Shooting is the larger weakness, but this pool has no viable shooting targets\. Offense is the best addressable gap\./);
     const ledger = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!.parentElement!;
     assert.ok((ledger.textContent ?? "").indexOf("Shooting") < (ledger.textContent ?? "").indexOf("Offense"), "the ledger orders gaps by measured severity");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the caveat is not detached below the evidence");
@@ -1093,7 +1096,9 @@ test("Draft fit promotes discriminating context stats and suppresses flat ones",
     const primaryRow = [...fitRegion.querySelectorAll("tr")].find(row => row.textContent?.includes("Primary Wing"))!;
     const cells = primaryRow.querySelectorAll("td");
     assert.ok(cells[0].textContent?.startsWith("Primary WingATL · unrestricted"), "the player cell leads with identity and contract context");
-    for (const fragment of ["38.0% 3P", "70 GP"]) assert.ok(cells[1].textContent?.includes(fragment), `the profile column carries ${fragment}`);
+    assert.ok(cells[1].textContent?.includes("38.0% 3P"), "the profile column carries 38.0% 3P");
+    assert.match(cells[0].textContent ?? "", /70 GP/, "games played moves into the player metadata");
+    assert.doesNotMatch(cells[1].textContent ?? "", /70 GP/, "the profile column stays a single controlled cluster");
     assert.equal(cells[2].textContent, "20.1", "the keyed metric stays compact in its numeric column");
     assert.doesNotMatch(fitRegion.textContent!, /APG/, "a flat assist range does not repeat as metadata noise");
     assert.equal(fitRegion.querySelector("[class*='team-dot']"), null, "target rows do not duplicate team color beside team abbreviations");
