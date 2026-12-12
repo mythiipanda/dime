@@ -144,7 +144,7 @@ function TradeLane({ direction, teamSelect, laneLabel, names, playerIds, onRemov
     </div>
     <div className="pt-2.5">
       {populated ? <div className="mb-2 flex flex-col gap-0.5">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div> : null}
-      {searchControl}
+      <div className={scenarioSearchClass}>{searchControl}</div>
     </div>
     <FieldError id={errorId} message={error} />
   </div>;
@@ -648,13 +648,12 @@ export default function ScenarioSimulatorView() {
   const formCollapsed = moves.length > 0 && !formOpen;
   if (!sequenceActive) {
     return <div className="workspace-page flex min-h-full flex-col">
-      <h1 className="sr-only">Scenario simulator</h1>
       {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
       <section aria-labelledby="scenario-resting-title" className="mx-auto my-auto w-full max-w-[72rem] min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel">
         <div className="px-5 py-5 sm:px-8 xl:px-10">
           <div className="mb-5">
-            <h2 id="scenario-resting-title" className="text-meta font-semibold text-ink-3">Move 1</h2>
-            <p className="mt-1 text-meta leading-relaxed text-ink-3">Up to three moves in order. Legality, roster, and payroll update after each.</p>
+            <h1 id="scenario-resting-title" className="ds-page-title">New scenario</h1>
+            <p className="mt-1.5 text-ui leading-relaxed text-ink-2">Up to three moves in order. Legality, roster, and payroll update after each.</p>
           </div>
           {builderFields}
         </div>
