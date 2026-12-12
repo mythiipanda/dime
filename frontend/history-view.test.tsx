@@ -248,7 +248,9 @@ test("browser back restores the surface from the URL spine", async () => {
       (globalThis as any).window.dispatchEvent(new (globalThis as any).window.Event("popstate"));
     });
     await flush();
-    assert.match(host.textContent ?? "", /Era-relative neighbors · Michael Jordan 1996-97/, "popstate recenters the surface on the URL position");
+    assert.match(host.textContent ?? "", /Era-relative neighbors · Michael Jordan/, "popstate recenters the surface on the URL position");
+    const compsPicker = host.querySelector("button[aria-label='Select a season to compare eras']");
+    assert.match(compsPicker?.textContent ?? "", /1996-97/, "the era-comps picker carries the recentered season");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -267,7 +269,9 @@ test("walking a comp recenters the surface on that player-season and updates the
     act(() => { (walk as HTMLElement).click(); });
     await flush();
     const text = host.textContent ?? "";
-    assert.match(text, /Era-relative neighbors · Kobe Bryant 2008-09/, "surface recenters on the comp player-season");
+    assert.match(text, /Era-relative neighbors · Kobe Bryant/, "surface recenters on the comp player-season");
+    const walkedPicker = host.querySelector("button[aria-label='Select a season to compare eras']");
+    assert.match(walkedPicker?.textContent ?? "", /2008-09/, "the era-comps picker carries the walked season");
     const url = (globalThis as any).window.location.href;
     assert.ok(url.includes("player=Kobe"), `URL carries the spine position, got ${url}`);
     assert.ok(url.includes("season=2008-09"), `URL carries the season, got ${url}`);
@@ -426,14 +430,18 @@ test("career hero carries compact interpretive aggregates in the header grid", a
     assert.ok(raptorCell.querySelector("button[aria-label='About career RAPTOR']"), "the methodology moves into a compact info affordance bound inside the RAPTOR stat");
     assert.match(raptorCell.querySelector("dd")?.className ?? "", /text-xl/, "RAPTOR keeps the strongest but no longer monumental value scale");
     const fgLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career FG%");
-    assert.match(fgLabel?.parentElement?.querySelector("dd")?.className ?? "", /text-lg/, "career shooting is secondary to impact");
+    assert.match(fgLabel?.parentElement?.querySelector("dd")?.className ?? "", /text-xl/, "career shooting shares the RAPTOR stat's type scale — peer metrics read as one cluster");
     const stats = raptorLabel?.closest("dl");
     assert.ok(stats, "career aggregates render as a compact stat cluster");
     assert.match(stats.className, /items-start/, "stat labels and values share one top-aligned reading rhythm");
     assert.doesNotMatch(stats.className, /justify-between/, "the stat cluster no longer floats across empty header space");
     assert.doesNotMatch(stats.className, /border-t/, "the stat cluster drops divider chrome");
     const header = host.querySelector("header");
-    assert.match(header?.querySelector("div")?.className ?? "", /xl:grid-cols-12/, "identity, stats and controls lock to one header grid");
+    const band = header?.querySelector("div");
+    assert.match(band?.className ?? "", /flex/, "the header composes as one flex band");
+    assert.doesNotMatch(band?.className ?? "", /xl:grid-cols-12/, "identity, stats and controls no longer scatter across a wide grid");
+    const identityCluster = raptorLabel?.closest("div.flex-1");
+    assert.ok(identityCluster?.textContent?.includes("Michael Jordan"), "career stats bond to the identity block as one continuous cluster");
     assert.match(header?.textContent ?? "", /2 seasons · 81 games · 1996-97/, "games move into the compact tenure line");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
   } finally {
@@ -447,9 +455,7 @@ test("season selection is explicit in the trajectory panel and mirrored across c
   try {
     await act(async () => root.render(<HistoryView />));
     await flush();
-    const picker = host.querySelector("button[aria-label='Select a season to compare eras']");
-    assert.ok(picker, "a persistent season picker anchors the compare-eras workflow");
-    assert.match(picker.textContent ?? "", /Compare season/, "the picker invites season selection before anything is chosen");
+    assert.ok(!host.querySelector("button[aria-label='Select a season to compare eras']"), "the season picker lives inside the era-comps section it controls — absent before a season is chosen");
     const scoring = host.querySelector('figure[aria-label="Scoring trajectory"]');
     assert.ok(scoring, "scoring chart renders");
     const point = scoring.querySelector("g[role='button'][aria-label^='96-97']");
@@ -463,8 +469,13 @@ test("season selection is explicit in the trajectory panel and mirrored across c
     const selectedMarker = pointRings[pointRings.length - 1];
     assert.equal(selectedMarker?.getAttribute("r"), "5", "the selected season point carries a stronger marker");
     assert.equal(selectedMarker?.getAttribute("stroke"), "var(--accent-ink)", "the selected marker is ringed in the accent hue");
-    assert.match(picker.textContent ?? "", /1996-97/, "the picker mirrors the season chosen anywhere else on the surface");
-    assert.match(picker.parentElement?.textContent ?? "", /1996-97 selected/, "the toolbar states the selected season in words beside the marks it affects");
+    const anchor = host.querySelector("a[href='#era-comps']");
+    assert.ok(anchor, "the trajectory panel anchors the selection to the era-comps section it spawns");
+    assert.match(anchor?.textContent ?? "", /1996-97 era comparisons/, "the anchor names both the season and its consequence");
+    const picker = host.querySelector("button[aria-label='Select a season to compare eras']");
+    assert.ok(picker, "the picker renders inside the era-comps section once a season is chosen");
+    assert.match(picker?.textContent ?? "", /1996-97/, "the picker mirrors the season chosen anywhere else on the surface");
+    assert.ok(picker?.closest("section#era-comps"), "the picker is co-located with the era-comps section it controls");
     const selectedToggle = Array.from(host.querySelectorAll("tr button[aria-pressed='true']")).find((node) => node.textContent === "1996-97");
     assert.ok(selectedToggle, "the season log row exposes the same pressed selection");
     assert.match((selectedToggle as HTMLElement).className, /accent-ink/, "the selected row's season reads in the accent ink, not weight alone");
@@ -546,8 +557,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     const chartGrid = scoring.parentElement?.parentElement;
     assert.match(chartGrid?.className ?? "", /lg:grid-cols-2/, "the two sparse trajectories share a denser side-by-side desktop arrangement");
     assert.equal(raptor.parentElement?.parentElement, chartGrid, "both trajectories live in the same compact chart grid");
-    const picker = host.querySelector("button[aria-label='Select a season to compare eras']");
-    assert.equal(picker?.parentElement?.nextElementSibling, chartGrid, "comparison controls sit immediately before the visualization they affect");
+    assert.ok(!host.querySelector("button[aria-label='Select a season to compare eras']"), "the trajectory panel carries no context-leaking picker — the control lives in the era-comps section it drives");
     const heading = Array.from(host.querySelectorAll("h3")).find((node) => node.textContent === "Career trajectory");
     const exportInHeader = heading?.parentElement?.querySelector("button[aria-label='Download career trajectory as PNG']");
     assert.ok(exportInHeader, "export is grouped beside the panel heading that scopes what it exports");
