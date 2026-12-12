@@ -64,6 +64,29 @@ test("the collapsed rail exposes the active destination and one grouped navigati
   }
 });
 
+test("board recents stay out of the rail until boards exist and search waits for a small collection", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  const items = [{ id: "boards", label: "Boards", icon: <span>B</span> }];
+  const render = (recents: { id: string; label: string }[]) => act(async () => root.render(<SidebarNav workspace="Dime" items={items} activeNav="boards" recents={recents} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} />));
+  try {
+    await render([]);
+    assert.equal(host.querySelector('[aria-label="Search boards"]'), null);
+    assert.equal(host.querySelector('[role="region"]'), null);
+    assert.doesNotMatch(host.textContent!, /No boards yet|Recent/);
+    await render([{ id: "board-1", label: "Guards" }]);
+    assert.match(host.textContent!, /Recent/);
+    assert.equal(host.querySelector('[aria-label="Search boards"]'), null);
+    await render([1, 2, 3, 4].map(index => ({ id: `board-${index}`, label: `Board ${index}` })));
+    assert.ok(host.querySelector('[aria-label="Search boards"]'));
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
 test("planner owns its title instead of repeating the shell tab label", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "http://localhost/?tab=planner&thread=planner_thread" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
