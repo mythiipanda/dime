@@ -65,32 +65,6 @@ function scalePositions(
   return { positionOf, payrollPosition: positionOf(payroll) };
 }
 
-const ZONE_TINT: Record<string, string> = {
-  cap: "color-mix(in srgb, var(--ink) 7%, transparent)",
-  tax: "color-mix(in srgb, var(--accent) 28%, transparent)",
-  apron1: "color-mix(in srgb, var(--orange) 30%, transparent)",
-  apron2: "color-mix(in srgb, var(--red) 30%, transparent)",
-};
-
-function zoneSegments(
-  ticks: readonly ThresholdTick[],
-  positionOf: (value: number) => number,
-): { key: string; left: number; width: number; color: string }[] {
-  const ordered = [...ticks].sort((a, b) => a.value - b.value);
-  const segments: { key: string; left: number; width: number; color: string }[] = [];
-  for (let index = 0; index < ordered.length; index++) {
-    const tick = ordered[index];
-    const tint = ZONE_TINT[tick.key];
-    if (!tint) continue;
-    const left = positionOf(tick.value);
-    const next = ordered[index + 1];
-    const end = next ? positionOf(next.value) : 100;
-    if (end - left < 0.5) continue;
-    segments.push({ key: tick.key, left, width: end - left, color: tint });
-  }
-  return segments;
-}
-
 function ThresholdScale({
   payroll,
   lines,
@@ -102,23 +76,9 @@ function ThresholdScale({
 }) {
   const ticks = thresholdTicks(lines);
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
-  const zones = zoneSegments(ticks, positionOf);
   return (
     <div className={className}>
       <span aria-hidden="true" className="relative block h-4 rounded-sm border border-line bg-inset">
-        <span className="absolute inset-0 overflow-hidden rounded-sm">
-          {zones.map((zone) => (
-            <span
-              key={zone.key}
-              className="absolute bottom-0 top-0"
-              style={{
-                left: `${zone.left}%`,
-                width: `${zone.width}%`,
-                backgroundColor: zone.color,
-              }}
-            />
-          ))}
-        </span>
         {ticks.map((tick) => (
           <span
             key={tick.key}
@@ -148,7 +108,7 @@ function ThresholdScale({
           if (delta === 0) return null;
           return {
             text: deltaCopy(delta),
-            color: delta < 0 ? "var(--red)" : undefined,
+            color: delta < 0 && tick.key !== "cap" ? "var(--red)" : undefined,
           };
         }}
       />
@@ -315,7 +275,15 @@ export function CapStatusPanel({
   const restrictions = scenario?.restrictions ?? [];
   const errors = scenario?.errors ?? [];
   const anyOver = !!state && (state.over_tax || state.over_apron1 || state.over_apron2);
-  const allClear = !!state && !anyOver && restrictions.length === 0;
+  const verdict = !state
+    ? null
+    : state.over_apron2
+      ? "Over the second apron"
+      : state.over_apron1
+        ? "Over the first apron"
+        : state.over_tax
+          ? "Over the tax"
+          : "Under tax and both aprons";
   const screening = state != null && apronScreeningEstimate(sheet, totals);
   const evaluationSeason = scenario?.season ?? sheet.season;
   const lines = sheet.lines[evaluationSeason];
@@ -332,13 +300,17 @@ export function CapStatusPanel({
         </div>
       ) : (
         <div className="mt-2 space-y-2">
-          {allClear && (
-            <p className="text-ui font-medium leading-5 text-ink">
-              Under tax and both aprons
-              {scenario ? " · no restrictions active" : ""}
+          {verdict && (
+            <p className={`text-ui font-medium leading-5 ${anyOver ? "text-red" : "text-ink"}`}>
+              {verdict}
+              {scenario && !anyOver && restrictions.length === 0
+                ? " · no restrictions active"
+                : ""}
             </p>
           )}
-          <ApronDetailRows state={state} lines={lines} payroll={payroll} />
+          {scenario && (
+            <ApronDetailRows state={state} lines={lines} payroll={payroll} />
+          )}
           {restrictions.length > 0 && (
             <div className="border-t border-line-soft pt-2">
               <RestrictionList restrictions={restrictions} />
