@@ -4,16 +4,36 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 
-test("scout rotation renders per-game points rather than season totals", async () => {
+function installDom() {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=scout" });
   Object.assign(globalThis, {
     window: dom.window,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
+    HTMLInputElement: dom.window.HTMLInputElement,
+    HTMLButtonElement: dom.window.HTMLButtonElement,
+    HTMLAnchorElement: dom.window.HTMLAnchorElement,
+    HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
+    HTMLSelectElement: dom.window.HTMLSelectElement,
     Element: dom.window.Element,
     Node: dom.window.Node,
+    NodeFilter: dom.window.NodeFilter,
+    MutationObserver: dom.window.MutationObserver,
+    Event: dom.window.Event,
+    CustomEvent: dom.window.CustomEvent,
+    KeyboardEvent: dom.window.KeyboardEvent,
+    MouseEvent: dom.window.MouseEvent,
+    PointerEvent: dom.window.PointerEvent,
+    getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
+    requestAnimationFrame: dom.window.requestAnimationFrame?.bind(dom.window) ?? ((callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 0)),
+    cancelAnimationFrame: dom.window.cancelAnimationFrame?.bind(dom.window) ?? clearTimeout,
     IS_REACT_ACT_ENVIRONMENT: true,
   });
+  return dom;
+}
+
+test("scout rotation renders per-game points rather than season totals", async () => {
+  const dom = installDom();
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = String(input);
@@ -26,12 +46,16 @@ test("scout rotation renders per-game points rather than season totals", async (
           team: { abbrev: "BOS", record: "46-24", net_rating: 5.8, net_rank: 3, off_rating: 119.4, def_rating: 113.6, top_lineups: [{ PLUS_MINUS: 8.4, SAMPLE_TIER: "high" }] },
           opponent: { abbrev: "NYK", record: "43-27", net_rating: 3.9, net_rank: 7, off_rating: 117.8, def_rating: 113.9, injury_count: 2, top_lineups: [{ PLUS_MINUS: 5.6, SAMPLE_TIER: "medium" }] },
         },
-        provenance: { warehouse_id: "warehouse-test", sources: [] },
+        provenance: { warehouse_id: "warehouse-test", sources: [
+          { section: "rotation", table: "silver_player_game_stats", as_of: "2026-09-07", note: "Team context" },
+          { section: "shot_profile", table: "silver_shots", as_of: "2026-09-07", note: "silver_shots payload unavailable" },
+        ] },
         sections: {
           recent_form: { source: "silver_team_games", as_of: "2026-09-07", rows: { last10_record: "7-3", games: [] } },
           head_to_head: { source: "silver_team_games", rows: { record: "1-0", games: [{ date: "Feb 24, 2026", matchup: "NYK at BOS", wl: "L", pts: 104, opp_pts: 112 }] } },
           four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55 }, defense: { efg_pct: 0.52 } } },
           injuries: { source: "silver_injury_entries", rows: [{ player: "Mitchell Robinson", status: "Out" }, { player: "Pacome Dadiet", status: "Questionable" }] },
+          top_lineups: { source: "silver_lineups", note: "silver_lineups payload failed" },
           rotation: {
             source: "rotation_check",
             ok: true,
@@ -63,14 +87,19 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(cells[0], "34.4");
     assert.match(cells[1], /28\.7$/);
     assert.equal(cells[2], "-");
-    assert.ok(row.querySelector('[role="meter"][aria-label="Jaylen Brown minutes per game"]'), "the minutes bar exposes its meter scale");
+    const minuteMeter = row.querySelector('[role="meter"][aria-label="Jaylen Brown minutes per game"]');
+    assert.ok(minuteMeter, "the minutes mark exposes its meter scale");
+    assert.equal(minuteMeter?.getAttribute("aria-valuemin"), "30", "the minutes scale zooms around the observed rotation instead of starting at zero");
+    assert.equal(minuteMeter?.getAttribute("aria-valuemax"), "39", "the minutes scale keeps a compact basketball range");
     assert.equal(row.querySelector("img"), null, "dense rotation rows do not spend recognition space on tiny headshots");
     assert.match(host.textContent!, /MPG/);
     assert.match(host.textContent!, /PPG/);
     assert.doesNotMatch(host.textContent!, /2037\.7/);
-    assert.doesNotMatch(host.textContent!, /Net edge/, "the derivable subtraction hero no longer owns a third of the comparison panel");
-    assert.doesNotMatch(host.textContent!, /BOS \+1\.9/, "the edge delta is not restated beside the columns it derives from");
-    assert.match(host.textContent!, /Net rating/, "the comparison table carries the net-rating columns directly");
+    assert.match(host.textContent!, /Net edge/, "the comparison leads with the derived net edge");
+    assert.match(host.textContent!, /BOS \+1\.9/, "the edge delta names the leading team and margin");
+    assert.match(host.textContent!, /per 100 possessions/, "the edge units stay attached to the readout");
+    assert.match(host.textContent!, /NetOffenseDefense/, "the comparison keeps net, offense, and defense on one fixed grid");
+    assert.doesNotMatch(host.textContent!, /Top unit margin/, "top-unit evidence no longer owns a primary comparison column");
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
     assert.match(host.textContent!, /Recent form/);
@@ -84,11 +113,36 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /as of Sep 7/, "provenance renders as a quiet as-of date");
     assert.doesNotMatch(host.textContent!, /updated Sep 7/, "provenance no longer leads with updated");
     assert.doesNotMatch(host.textContent!, /Team games/, "source names stay out of section headers");
+    assert.match(host.textContent!, /Sources/, "source access uses user-facing language");
+    assert.doesNotMatch(host.textContent!, /Inspect exact sources|Warehouse reference/, "implementation language stays out of the closed source control");
+    assert.doesNotMatch(host.textContent!, /silver_lineups payload failed/, "raw section noise degrades to an unavailable state instead of leaking into the surface");
+    const sourcesButton = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Sources");
+    assert.ok(sourcesButton, "the edge strip owns the source action");
+    await act(async () => sourcesButton.click());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const sourcePanel = dom.window.document.querySelector('[aria-label="Sources for opponent prep"]');
+    const sourceText = sourcePanel?.querySelector(":scope > dl")?.textContent ?? "";
+    assert.match(sourceText, /Rotation/, "source rows use basketball-section language");
+    assert.match(sourceText, /Team context/, "ordinary source notes remain visible");
+    assert.doesNotMatch(sourceText, /silver_player_game_stats|silver_shots|warehouse-test|payload/, "machine identifiers and raw-payload noise stay behind technical details");
+    const details = sourcePanel?.querySelector("details");
+    assert.ok(details && !details.open, "technical source details are explicitly opt-in");
+    const technicalDetails = Array.from(dom.window.document.querySelectorAll("summary")).find((summary) => summary.textContent?.includes("Technical details"));
+    assert.ok(technicalDetails, "technical source details are available");
+    await act(async () => technicalDetails.click());
+    assert.equal(details.open, true, "technical details open on demand");
+    assert.match(details.textContent ?? "", /silver_player_game_stats/, "technical details reveal the exact table when opened");
+    assert.match(details.textContent ?? "", /warehouse-test/, "technical details reveal the warehouse reference when opened");
+    await act(async () => sourcesButton.click());
     const factorMeter = host.querySelector('[role="meter"][aria-label*="eFG%"]');
     assert.ok(factorMeter, "four factors render as normalized delta meters");
     const factorLabel = factorMeter?.getAttribute("aria-label") ?? "";
     assert.match(factorLabel, /offense 55\.0%, defense 52\.0%/, "the factor meter exposes both values to assistive tech");
     assert.match(factorLabel, /offense stronger by 3\.0 percentage points/, "the factor meter declares the directional gap");
+    assert.match(factorMeter?.innerHTML ?? "", /bg-ink/, "factor gaps use a neutral diverging fill rather than team or accent color");
+    assert.doesNotMatch(factorMeter?.innerHTML ?? "", /var\(--accent\)|background-color/, "factor direction is encoded spatially rather than by action or team color");
     assert.doesNotMatch(host.textContent!, /right of zero always favors the offense/, "the defense-offense column pairing encodes the gap direction spatially, not in prose");
     assert.doesNotMatch(host.textContent!, /Offense \+3\.0 pp/, "rows no longer repeat verdict fragments beside every bar");
     assert.doesNotMatch(host.textContent!, /Arrows point in the better direction/, "the factor chart needs no instruction line");
@@ -116,15 +170,7 @@ test("scout rotation renders per-game points rather than season totals", async (
 });
 
 test("scout hero renders honest plus-minus units, percentage factors, and demotes stale injuries", async () => {
-  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=scout" });
-  Object.assign(globalThis, {
-    window: dom.window,
-    document: dom.window.document,
-    HTMLElement: dom.window.HTMLElement,
-    Element: dom.window.Element,
-    Node: dom.window.Node,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
+  const dom = installDom();
   const previousFetch = globalThis.fetch;
   const fresh = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
   const stale = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
@@ -191,15 +237,7 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
 });
 
 test("scout compacts an empty injury report below the shot and factor evidence", async () => {
-  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=scout" });
-  Object.assign(globalThis, {
-    window: dom.window,
-    document: dom.window.document,
-    HTMLElement: dom.window.HTMLElement,
-    Element: dom.window.Element,
-    Node: dom.window.Node,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
+  const dom = installDom();
   const previousFetch = globalThis.fetch;
   const stale = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
   globalThis.fetch = async (input) => {
@@ -240,7 +278,10 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     assert.ok(shotSection?.textContent?.includes("40.0%"), "zone share renders directly beside its label");
     assert.ok(shotSection?.textContent?.includes("62.0%"), "zone accuracy renders on narrow and wide layouts");
     assert.equal(shotSection?.querySelector("[style*='color-mix']"), null, "shot zones no longer use a ranked pastel color ramp");
-    assert.ok(shotSection?.querySelector('[role="meter"][aria-label="Restricted area share of attempts"]'), "each zone row carries its own share meter with an accessible label");
+    const shareMeter = shotSection?.querySelector('[role="meter"][aria-label="Restricted area share of attempts"]');
+    assert.ok(shareMeter, "each zone row carries its own share meter with an accessible label");
+    assert.doesNotMatch(shareMeter?.innerHTML ?? "", /background-color/, "shot frequency stays on a neutral fill rather than opponent team color");
+    assert.ok(shotSection?.textContent?.includes("120 FGA"), "attempt volume stays attached to efficiency as secondary metadata");
     assert.equal(shotSection?.querySelector('[role="img"]'), null, "the detached flat composition strip is gone in favor of row-integrated share bars");
     assert.ok(text.indexOf("Shot profile") < text.indexOf("Four factors"), "shot evidence leads the right rail when injuries are empty");
     assert.ok(text.indexOf("Four factors") < text.indexOf("Injury report"), "the compact injury state yields to factor evidence");
