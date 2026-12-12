@@ -8,7 +8,7 @@ import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DataState } from "@/components/ds/DataState";
-import { fmtRows, PRIORITY_COLUMN_COUNT } from "./format";
+import { fmtDate, fmtDateTime, fmtRelativeAge, fmtRows, PRIORITY_COLUMN_COUNT } from "./format";
 import { SchemaTable } from "./schema-disclosure";
 import { countFittingColumns, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
 import { detailComplete, rowsTarget } from "./use-detail-rows";
@@ -26,13 +26,16 @@ function seasonOptions(seasons: string[]) {
 
 function RowsStatus({ detail, settled }: { detail: TableDetail; settled: boolean }) {
   const loaded = detail.rows.length;
-  if (!settled) {
-    const target = rowsTarget(detail.count);
-    if (loaded >= target) return null;
-    return <p role="status" className="ml-auto text-right text-meta tabular-nums text-ink-3">Loading rows — {fmtRows(loaded)} of {fmtRows(target)}</p>;
-  }
-  if (loaded < detail.count) return <p className="ml-auto text-right text-meta tabular-nums text-ink-3">Showing {fmtRows(loaded)} of {fmtRows(detail.count)} rows</p>;
-  return null;
+  const target = rowsTarget(detail.count);
+  const rowsText = !settled && loaded < target ? `${fmtRows(loaded)} of ${fmtRows(detail.count)} rows loaded` : loaded < detail.count ? `Showing ${fmtRows(loaded)} of ${fmtRows(detail.count)} rows` : `${fmtRows(detail.count)} rows`;
+  const fetchedValue = detail.freshness.last_fetch ?? detail.last_fetch;
+  const fetched = fetchedValue && Number.isFinite(Date.parse(fetchedValue)) ? fetchedValue : null;
+  const age = fmtRelativeAge(fetched);
+  const stale = fetched ? Date.now() - Date.parse(fetched) > 7 * 86400000 : false;
+  return <p role={!settled && loaded < target ? "status" : undefined} className="ml-auto flex min-w-0 max-w-full flex-wrap items-baseline justify-end gap-x-2 gap-y-0.5 text-right text-meta tabular-nums leading-5 text-ink-3">
+    <span className="text-ink-2">{rowsText}</span>
+    {fetched ? <span title={`Fetched ${fmtDateTime(fetched)}`} className={stale ? "text-orange" : undefined}>fetched {fmtDate(fetched)}{age && age !== "today" ? ` (${age})` : ""}</span> : null}
+  </p>;
 }
 
 export function SampleSection({ detail, season, onSeasonChange, query, onQueryChange, sampleColumns, sampleNoise, sampleShape, showAllColumns, showTechnical, onToggleAllColumns, onToggleTechnical, variantCount, showVariants, onToggleVariants, settled, sorting, onSortingChange, schemaColumns, schemaHasNotes, stabilizedDefault }: {
@@ -84,17 +87,17 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
         <Select aria-label="Filter sample rows by season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-full px-2.5 pl-[3.625rem]" contentClassName="min-w-36" />
         <span aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-meta text-ink-3">Season</span>
       </div> : null}
-      <div className="relative w-52 min-w-40">
-        <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
-        <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-8 font-medium" />
-      </div>
       <Popover>
         <PopoverTrigger asChild><button type="button" className="ds-field group flex h-8 w-auto touch-manipulation items-center gap-2.5 px-2.5 text-left text-ui">
           <span className="text-meta text-ink-3">Columns</span>
           <span className="font-medium tabular-nums text-ink">{gridColumns.length} of {detail.columns.length}</span>
           <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
         </button></PopoverTrigger>
-        <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
+        <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
+          <div className="relative">
+            <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
+            <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-8 font-medium" />
+          </div>
           {!filtering && (hiddenColumnCount || defaultHiddenCount) ? <p className="px-1 pb-1 text-meta tabular-nums text-ink-3">{gridColumns.length} shown{hiddenColumnCount ? ` · ${hiddenColumnCount} lower priority` : ""}{defaultHiddenCount ? ` · ${defaultHiddenCount} hidden by default` : ""}</p> : null}
           {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-1">
             {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}

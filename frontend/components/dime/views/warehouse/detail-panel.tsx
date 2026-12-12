@@ -8,7 +8,7 @@ import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { analyticalRank, defaultSortColumn, fmtDate, fmtDateTime, fmtRelativeAge, fmtRows, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE } from "./format";
+import { analyticalRank, defaultSortColumn, fmtDate, fmtRows, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SampleSection } from "./sample-section";
@@ -27,25 +27,12 @@ function fmtDateOrRaw(value: string): string {
 function provenanceItems(detail: TableDetail, omitSeasonSpan: boolean): string[] {
   const items: string[] = [];
   if (detail.sources.length) items.push(detail.sources.map(sourceLabel).join(", "));
-  if (detail.freshness.last_fetch) {
-    const age = fmtRelativeAge(detail.freshness.last_fetch);
-    items.push(`fetched ${fmtDateOrRaw(detail.freshness.last_fetch)}${age && age !== "today" ? ` (${age})` : ""}`);
-  }
   if (!omitSeasonSpan && detail.coverage.season_count && detail.coverage.season_max) {
     items.push(!detail.coverage.season_min || detail.coverage.season_min === detail.coverage.season_max ? detail.coverage.season_max : `${detail.coverage.season_min} – ${detail.coverage.season_max}`);
   }
   const dataThroughValue = detail.freshness.data_through || detail.coverage.data_through;
   if (dataThroughValue) items.push(`data through ${fmtDateOrRaw(dataThroughValue)}`);
   return items;
-}
-
-function provenanceTitle(detail: TableDetail): string | undefined {
-  if (!detail.freshness.last_fetch) return undefined;
-  const parts = [`Fetched ${fmtDateTime(detail.freshness.last_fetch)}`];
-  const dataThroughValue = detail.freshness.data_through || detail.coverage.data_through;
-  if (dataThroughValue) parts.push(`data through ${fmtDateOrRaw(dataThroughValue)}`);
-  if (detail.sources.length) parts.push(`source: ${detail.sources.join(", ")}`);
-  return parts.join(" · ");
 }
 
 function dedupeSampleColumns(columns: WarehouseColumn[], rows: Record<string, unknown>[]): WarehouseColumn[] {
@@ -114,7 +101,7 @@ function DetailMetaLine({ summary, detail, season }: { summary: WarehouseTableSu
   const provenanceText = provenance.map(unbreakable).join(" · ");
   return <p aria-label="Table shape, source and freshness" className="flex min-w-0 max-w-full flex-wrap items-baseline justify-end gap-x-3 gap-y-0.5 text-meta leading-5">
     <span className="min-w-0 text-ink-2">{shapeText}</span>
-    {provenanceText ? <span title={detail ? provenanceTitle(detail) : undefined} className="min-w-0 text-ink-3">{provenanceText}</span> : null}
+    {provenanceText ? <span className="min-w-0 text-ink-3">{provenanceText}</span> : null}
   </p>;
 }
 

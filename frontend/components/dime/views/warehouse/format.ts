@@ -164,12 +164,12 @@ const LABEL_ALIASES: Record<string, string> = {
   team_tricode: "Team",
   player_name: "Player",
   full_name: "Player",
-  w_pct: "Win %",
-  winpct: "Win %",
-  win_pct: "Win %",
-  l_pct: "Loss %",
-  losspct: "Loss %",
-  loss_pct: "Loss %",
+  w_pct: "Win rate",
+  winpct: "Win rate",
+  win_pct: "Win rate",
+  l_pct: "Loss rate",
+  losspct: "Loss rate",
+  loss_pct: "Loss rate",
   e_off_rating: "Est. Offensive Rating",
   e_def_rating: "Est. Defensive Rating",
   e_net_rating: "Est. Net Rating",
@@ -193,16 +193,14 @@ export function columnLabel(column: WarehouseColumn): string {
     ranked = true;
     tokens = tokens.slice(0, -1);
   }
-  const percentish = !ranked && (isPercentUnit(column.unit) || tokens.some(token => /^(pct|percent)$/i.test(token)));
   const words = tokens.filter(token => !/^(pct|percent)$/i.test(token)).map((token, index) => {
     const lower = token.toLowerCase();
     if (index === 0 && tokens.length > 1 && (lower === "e" || lower === "est" || lower === "estimated")) return "Est.";
     if (UPPER_TOKENS.has(lower) || /^\d/.test(lower)) return lower.toUpperCase();
     return lower[0].toUpperCase() + lower.slice(1);
   });
-  const label = words.join(" ");
-  const base = percentish ? (label ? `${label}%` : "%") : label || column.name;
-  return ranked ? `${base} Rank` : base;
+  const label = words.join(" ") || column.name;
+  return ranked ? `${label} Rank` : label;
 }
 
 export function columnFullLabel(column: WarehouseColumn): string {
@@ -221,25 +219,20 @@ function isRatingName(base: string): boolean {
   return /^(off|def|net)_rating$/.test(base) || /^(off|def|net)?rtg$/.test(base);
 }
 
+function isPercentColumn(column: WarehouseColumn): boolean {
+  return isPercentUnit(column.unit) || /(^|_)(pct|percent)(_|$)/i.test(column.name);
+}
+
 export function columnScaleHint(column: WarehouseColumn): string | null {
+  const base = metricBaseName(column.name);
+  if (/_rank$/.test(base)) return null;
+  if (isPercentColumn(column)) return "%";
   const unit = (column.unit ?? "").trim().toLowerCase();
   if (PER_GAME_UNITS.has(unit)) return "per game";
   if (PER_100_UNITS.has(unit)) return "per 100 poss";
   if (unit) return null;
-  const base = metricBaseName(column.name);
-  if (/_rank$/.test(base)) return null;
   if (isRatingName(base)) return "per 100 poss";
   if (base === "pie") return "0\u20131 share";
-  return null;
-}
-
-export function columnGroupLabel(column: WarehouseColumn): string | null {
-  const base = metricBaseName(column.name);
-  if (/_rank$/.test(base)) return null;
-  if (isRatingName(base)) return "Ratings";
-  if (/^(ts|efg|fg|fg2|fg3|ft)_pct$/.test(base) || /^(ts|efg)$/.test(base)) return "Shooting";
-  if (/^usg(_pct)?$/.test(base)) return "Usage";
-  if (/^(pie|per|ws|ws48|obpm|dbpm|bpm|vorp)$/.test(base)) return "Impact";
   return null;
 }
 

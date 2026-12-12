@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { columnSizingFeature, createColumnHelper, metaHelper, rowSortingFeature, tableFeatures, useTable, type SortingState } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
-import { columnDecimalPrecision, columnFullLabel, columnGroupLabel, columnLabel, columnScaleHint, fmtCell, isFractionUnit, isIdColumn, isNumericType } from "./format";
+import { columnDecimalPrecision, columnFullLabel, columnLabel, columnScaleHint, fmtCell, isFractionUnit, isIdColumn, isNumericType } from "./format";
 import { TableScrollRegion } from "./scroll-region";
 
 export type WarehouseRow = Record<string, unknown>;
@@ -36,15 +36,14 @@ function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precis
   return cellLength;
 }
 
-function hintNeed(column: WarehouseColumn, hoisted: Set<string>): number {
-  if (hoisted.has(column.name)) return 0;
+function hintNeed(column: WarehouseColumn): number {
   const hint = columnScaleHint(column);
   return hint ? hint.length * 5.8 + 16 : 0;
 }
 
-function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null, hoisted: Set<string>): number {
+function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null): number {
   const cellLength = cellContentLength(column, rows, precision);
-  const headerLength = Math.max(columnLabel(column).length * 7.4 + 15, hintNeed(column, hoisted));
+  const headerLength = Math.max(columnLabel(column).length * 7.4 + 15, hintNeed(column));
   const contentLength = Math.max(headerLength, Math.min(cellLength, 24) * 7.7);
   let width = contentLength + 26;
   if (isNumericType(column.type)) width = Math.max(width, 72);
@@ -57,7 +56,6 @@ const NUMERIC_LABEL_CAP = 92;
 const TEXT_WIDTH_CAP = 240;
 
 function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisionByColumn: Map<string, number | null>): Map<string, number> {
-  const hoisted = columnGroupInfo(columns).hoisted;
   let pitch = NUMERIC_PITCH_MIN;
   columns.forEach(column => {
     if (!isNumericType(column.type)) return;
@@ -65,9 +63,9 @@ function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisi
     pitch = Math.max(pitch, Math.min(NUMERIC_PITCH_CAP, Math.min(cellLength, 24) * 7.7 + 26));
   });
   const widths = columns.map(column => {
-    const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null, hoisted);
+    const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null);
     if (!isNumericType(column.type)) return Math.min(TEXT_WIDTH_CAP, need);
-    const headerNeed = Math.max(Math.min(NUMERIC_LABEL_CAP, columnLabel(column).length * 7.4 + 15 + 26), hintNeed(column, hoisted));
+    const headerNeed = Math.max(Math.min(NUMERIC_LABEL_CAP, columnLabel(column).length * 7.4 + 15 + 26), hintNeed(column));
     return headerNeed > pitch + 6 ? headerNeed : pitch;
   });
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
@@ -141,39 +139,6 @@ function expandedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precis
     const minimum = index === 0 ? 176 : 84;
     return [column.name, Math.min(280, Math.max(minimum, content.get(column.name) ?? minimum))];
   }));
-}
-
-type GroupCell = { kind: "start"; label: string; span: number } | { kind: "covered" } | { kind: "empty" };
-
-type GroupInfo = { cells: GroupCell[]; hoisted: Set<string> };
-
-function columnGroupInfo(columns: WarehouseColumn[]): GroupInfo {
-  const runs: { start: number; end: number; label: string }[] = [];
-  let index = 0;
-  while (index < columns.length) {
-    const label = columnGroupLabel(columns[index]);
-    if (!label) {
-      index += 1;
-      continue;
-    }
-    let end = index + 1;
-    while (end < columns.length && columnGroupLabel(columns[end]) === label) end += 1;
-    runs.push({ start: index, end, label });
-    index = end;
-  }
-  const cells: GroupCell[] = columns.map(() => ({ kind: "empty" }));
-  const hoisted = new Set<string>();
-  runs.forEach(run => {
-    const span = run.end - run.start;
-    if (span < 2) return;
-    const members = columns.slice(run.start, run.end);
-    const hints = members.map(member => columnScaleHint(member));
-    const shared = hints[0] && hints.every(hint => hint === hints[0]) ? hints[0] : null;
-    if (shared) members.forEach(member => hoisted.add(member.name));
-    cells[run.start] = { kind: "start", label: shared ? `${run.label} · ${shared}` : run.label, span };
-    for (let cover = run.start + 1; cover < run.end; cover += 1) cells[cover] = { kind: "covered" };
-  });
-  return { cells, hoisted };
 }
 
 function compareCellValues(valueA: unknown, valueB: unknown): number {
@@ -343,10 +308,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
   const table = useTable({ features: gridFeatures, columns: tableColumns, data: sortedRows, getRowId, state: { sorting }, onSortingChange, manualSorting: true, autoResetSorting: false });
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   const fittedTableWidth = useMemo(() => [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
-  const groupInfo = useMemo(() => columnGroupInfo(columns), [columns]);
-  const groups = groupInfo.cells;
-  const hoistedHints = groupInfo.hoisted;
-  const hasGroups = groups.some(cell => cell.kind === "start");
+  const hasScaleHints = useMemo(() => columns.some(column => columnScaleHint(column)), [columns]);
   const dimmedVisible = sampleKey != null && sortedRows.some(row => rowIsLowSample(row, sampleKey));
   return <>
   <TableScrollRegion label={`${tableName} sample rows`} maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} snapRows bottomReserve={0}>
@@ -354,14 +316,6 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
       <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-ui ${useFitted ? "table-fixed" : "w-max"}`}>
       <colgroup>{columns.map(column => <col key={column.name} style={widthStyle(widths.get(column.name))} />)}</colgroup>
       <thead className="sticky top-0 z-20 bg-page">
-      {hasGroups ? <tr>{columns.map((column, columnIndex) => {
-        const cell = groups[columnIndex];
-        if (cell.kind === "covered") return null;
-        const pinned = columnIndex === 0 && !useFitted;
-        const pinnedClass = pinned ? "sticky left-0 z-30 border-r border-line bg-page" : "";
-        if (cell.kind === "start") return <th key={column.name} scope="colgroup" colSpan={cell.span} className="px-2 pt-1 text-center text-meta font-normal leading-4 text-ink-3"><span className="block border-b border-line-strong pb-0.5">{cell.label}</span></th>;
-        return <td key={column.name} className={`px-2 pt-1 ${pinnedClass}`} />;
-      })}</tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>{headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
@@ -370,13 +324,13 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, table
         const activeSort = sorting.find(entry => entry.id === column.name);
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
-        const hint = hoistedHints.has(column.name) ? null : columnScaleHint(column);
+        const hint = columnScaleHint(column);
         const labelContent = <span className={`flex w-full min-w-0 flex-col ${numeric ? "items-end" : "items-start"}`}>
           <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap ${numeric ? "justify-end" : "justify-start"}`}>
             <span className="min-w-0 truncate">{columnLabel(column)}</span>
             {sortable && sorted ? <SortCaret direction={sorted} /> : null}
           </span>
-          <span className="block h-4 whitespace-nowrap font-normal leading-4 text-ink-3">{hint ?? ""}</span>
+          {hasScaleHints ? <span className="block h-4 whitespace-nowrap font-normal leading-4 text-ink-3">{hint ?? ""}</span> : null}
         </span>;
         return <th key={header.id} scope="col" title={columnFullLabel(column)} aria-label={columnFullLabel(column)} aria-sort={ariaSort} className={`border-b border-line-strong px-2 py-1 align-bottom font-head text-meta font-semibold ${sorted ? "text-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? <button type="button" onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex w-full cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
