@@ -7,7 +7,7 @@ import { addRow, boardTemplates, getBoard, listBoards, newBoard, saveBoard, type
 
 const metricLabels: Record<string, string> = { ppg: "Points", ts_pct: "TS%", usg_pct: "Usage", ast_pct: "Assist share", fg3_pct: "3P%", salary_2026_27: "2026–27 salary", bpg: "Blocks", reb_pct: "Rebound share", def_rating: "Defensive rating", mpg: "Minutes", apg: "Assists", ast_to: "Assist / turnover", tov_pct: "Turnover rate", pie: "PIE", net_rating: "Net rating", gp: "Games played" };
 const metrics: BoardMetric[] = [...new Set(boardTemplates.flatMap(template => template.columns))].map((id) => ({ id, label: metricLabels[id] ?? id, category: "Scoring", unit: id === "salary_2026_27" ? "usd" : id.endsWith("_pct") || id === "pie" ? "pct" : id === "gp" ? "count" : id.includes("rating") || id === "ast_to" ? "rating" : "per_game", table: "silver_player_season", column: id.toUpperCase(), higher_is_better: true, definition: `${id} definition` }));
-const players = { "201939": { name: "Stephen Curry", team: "GSW" }, "203999": { name: "Nikola Jokić", team: "DEN" } };
+const players = { "201939": { name: "Stephen Curry", team: "GSW" }, "203999": { name: "Nikola Jokić", team: "DEN" }, "1629029": { name: "Luka Dončić", team: "DAL" } };
 const requests: { path: string; body: Record<string, unknown> }[] = [];
 const asks: string[] = [];
 
@@ -42,7 +42,8 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
     requests.push({ path, body });
     if (path.endsWith("/metrics")) return options.catalogFailure ? Response.json({ detail: "Metric catalog unavailable" }, { status: 503 }) : Response.json({ ok: true, metrics });
     if (path.endsWith("/seed")) {
-      const ids = options.seedEmpty ? [] : [201939, 203999];
+      const requested = typeof body.n === "number" ? body.n : 3;
+      const ids = options.seedEmpty ? [] : [201939, 203999, 1629029].slice(0, requested);
       const metricId = String(body.metric_id || "ppg");
       const cells = Object.fromEntries(ids.map((pid, index) => [pid, { [metricId]: { value: index === 0 ? 31.4 : 27.6, citation: { table: "silver_player_season", column: metricId.toUpperCase(), season: body.season, source: "warehouse-test", fetched_at: "2026-09-01", sql: "SELECT * FROM silver_player_season WHERE _season = ?", params: [body.season], row_key: { PLAYER_ID: pid } } } }]));
       return Response.json({ ok: true, player_ids: ids, cells, players });
@@ -90,11 +91,11 @@ test("empty libraries use one board creation gallery", async () => {
     const previewFills = requests.filter(r => r.path.endsWith("/fill"));
     assert.equal(previewFills.length, 4);
     assert.deepEqual(previewFills.map(fill => (fill.body.metric_ids as string[])[0]).sort(), ["ast_pct", "pie", "reb_pct", "ts_pct"]);
-    assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 2));
+    assert.ok(requests.some(r => r.path.endsWith("/seed") && r.body.n === 3));
     const candidateSeeds = requests.filter(r => r.path.endsWith("/seed") && r.body.n === 25).map(r => r.body.metric_id).sort();
     assert.deepEqual(candidateSeeds, ["pie", "salary_2026_27"], "the value template seeds a cost-adjusted candidate pool, not raw production");
     const valueTemplateCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
-    assert.match(valueTemplateCard.textContent!, /Showing 2 of 10 · 15\+ MPG · 2025–26 · ranked by PIE relative to 2026–27 salary/);
+    assert.match(valueTemplateCard.textContent!, /Top 3 of 10 · 15\+ MPG · 2025–26 · ranked by PIE relative to 2026–27 salary/);
     const caption = [...valueTemplateCard.querySelectorAll("p")].find(el => el.textContent?.includes("ranked by PIE"));
     assert.ok(caption);
     assert.ok(!caption.className.includes("truncate"));
@@ -111,10 +112,13 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(m.host.textContent!, /Judge whether a high-volume guard is efficient enough to build an offense around\./);
     assert.doesNotMatch(m.host.textContent!, /ranked by .{0,80} context\./);
     assert.doesNotMatch(m.host.textContent!, /10-player pool/);
-    assert.match(m.host.textContent!, /Showing 2 of 10 · 20\+ MPG · 2025–26/);
+    assert.match(m.host.textContent!, /Top 3 of 10 · 20\+ MPG · 2025–26/);
     assert.doesNotMatch(m.host.textContent!, /See \d+ more in the full board/);
     assert.doesNotMatch(m.host.textContent!, /Points, TS%, Usage, Assist share, 3P%, 2026–27 salary/);
     const scoringCard = m.host.querySelector('[aria-label="Scoring guards template"]')!;
+    const previewHeadshot = scoringCard.querySelector("img")!;
+    assert.ok(previewHeadshot.parentElement?.style.background.includes("color-mix"));
+    assert.ok(previewHeadshot.className.includes("scale-125"), "headshots use one face-forward crop treatment");
     const visiblePointsLabels = [...scoringCard.querySelectorAll("th")].filter(el => el.textContent === "Points");
     assert.equal(visiblePointsLabels.length, 1);
     const valueCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
@@ -125,7 +129,9 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(previewRegion.className.includes("overflow-x-auto"));
     const previewTable = previewRegion.querySelector("table")!;
     assert.ok(previewTable.className.includes("table-fixed"));
-    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["45%", "18.333333333333332%", "18.333333333333332%", "18.333333333333332%"]);
+    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["11rem"]);
+    assert.equal(previewTable.querySelectorAll("tbody tr").length, 3);
+    assert.ok([...previewTable.querySelectorAll("thead th")].slice(1).every(el => el.className.includes("whitespace-nowrap")));
     assert.ok(valueCard.className.includes("min-w-0"));
     const valueHeaders = [...valueCard.querySelectorAll("thead th")].map(el => el.textContent);
     assert.deepEqual(valueHeaders.slice(1), ["PIE per\u00a0$M", "PIE", "2026–27 salary"], "the value card leads with the per-dollar ranking basis so the emphasis column agrees with the row order");
@@ -156,7 +162,7 @@ test("creates a template, fills real row ids, saves its cache and opens a source
     assert.doesNotMatch(m.host.querySelector("tbody th")!.textContent!, /^1SC/);
     assert.doesNotMatch(m.host.textContent!, /Warehouse only|No model required/);
     const fill = requests.find((r) => r.path.endsWith("/fill"))!;
-    assert.deepEqual(fill.body.player_ids, [201939, 203999]);
+    assert.deepEqual(fill.body.player_ids, [201939, 203999, 1629029]);
     assert.equal(fill.body.season, "2025-26");
     const saved = listBoards()[0]; assert.equal(getBoard(saved.id)?.cells["201939"].ppg.value, 25.5);
     await click(m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry · Points"]')!);
@@ -223,6 +229,7 @@ test("metric picker shows definitions and Library reuses saved-board links", asy
     const opened: string[] = [];
     const { SavedBoards } = await import("./components/SavedBoards");
     await act(async () => m.root.render(<SavedBoards onOpen={(id) => opened.push(id)} />));
+    assert.ok(m.host.querySelector("span.rounded-full img"), "saved-board avatars reuse the controlled headshot disc");
     await click(button(m.host, "Open"));
     assert.ok(opened.length === 1);
     assert.ok(listBoards().some((b) => b.id === saved.id));
