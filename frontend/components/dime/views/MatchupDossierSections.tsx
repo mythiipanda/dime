@@ -198,6 +198,10 @@ function FactorLane({ edge, attackValue, defenseValue, attackTeam, defenseTeam, 
   const accessibleEdge = label.neutral ? label.text : `${label.text} percentage points`;
   return (
     <div className="min-w-0">
+      <p className="mb-1 inline-flex items-center gap-1.5 text-meta font-medium leading-none text-ink-2 lg:hidden">
+        <LegendDot color={color} />
+        {attackTeam} attack
+      </p>
       <div className="flex items-center gap-3">
         <div aria-hidden className="relative h-4 min-w-[96px] flex-1">
           <span className="absolute inset-y-0 z-10 w-[2px] -translate-x-1/2 rounded-full bg-ink-3" style={{ left: `${zeroPercent(domain)}%` }} />
@@ -211,7 +215,7 @@ function FactorLane({ edge, attackValue, defenseValue, attackTeam, defenseTeam, 
         <span aria-hidden className={`w-[42px] shrink-0 text-right leading-none tabular-nums ${decisive ? "font-head text-body font-bold text-ink" : "text-ui font-medium text-ink-3"}`}>{label.text}</span>
       </div>
       <p className="mt-1 text-meta leading-snug tabular-nums text-ink-3">
-        <span aria-hidden>{attackValue} vs {defenseValue}</span>
+        <span aria-hidden>{attackValue} off vs {defenseValue} def</span>
         <span className="sr-only">{attackTeam} attack {attackValue}, {defenseTeam} defense {defenseValue}, edge {accessibleEdge}.</span>
       </p>
     </div>
@@ -231,15 +235,15 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   const strongest = FACTORS.reduce((largest, [key]) => Math.max(largest, edgeMagnitude(factorEdge(a, b, key)), edgeMagnitude(factorEdge(b, a, key))), 0);
   const isStrongest = (edge: number | null) => strongest >= 0.05 && edgeMagnitude(edge) === strongest;
   return (
-    <SectionShell title="Four factors" subtitle="Season rates, each attack measured against the opposing defense" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle="Season rates. Each bar measures how far the attack beats the opposing defense, in percentage points." unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <div>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-meta leading-snug text-ink-3">
-            <span className="inline-flex items-center gap-1.5"><LegendDot color={colors.away} /><span className="font-medium text-ink-2">{payload.team_a}</span><span>attack</span></span>
-            <span className="inline-flex items-center gap-1.5"><LegendDot color={colors.home} /><span className="font-medium text-ink-2">{payload.team_b}</span><span>attack</span></span>
-            <span>edge pp · right favors attack</span>
+          <div className="hidden pb-1 lg:grid lg:grid-cols-[minmax(128px,0.7fr)_minmax(0,1fr)_minmax(0,1fr)] lg:gap-x-6">
+            <span aria-hidden />
+            <span className="inline-flex items-center gap-1.5 text-ui font-medium text-ink-2"><LegendDot color={colors.away} />{payload.team_a} attack</span>
+            <span className="inline-flex items-center gap-1.5 text-ui font-medium text-ink-2"><LegendDot color={colors.home} />{payload.team_b} attack</span>
           </div>
-          <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="mt-2 divide-y divide-line">
+          <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="divide-y divide-line">
             {FACTORS.map(([key, label]) => {
               const edgeA = factorEdge(a, b, key);
               const edgeB = factorEdge(b, a, key);
