@@ -113,6 +113,10 @@ export function renderGeneratedPromptSource(catalog) {
 export function renderRoutingDetailDocument(catalog, constants) {
     const values = cbaTemplateValues(catalog, constants);
     const lines = catalog.toolRoutingDetail.map((entry, index) => {
+        if (Array.isArray(entry?.segments))
+            return entry.segments
+                .map((part, partIndex) => renderTemplate(resolvePart(part, catalog, "detailSlices", `toolRoutingDetail[${index}].segments[${partIndex}]`), values))
+                .join("\n");
         const text = resolveEntry(entry, catalog, "detailSlices", `toolRoutingDetail[${index}]`);
         return renderTemplate(text, values);
     });

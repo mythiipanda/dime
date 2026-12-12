@@ -140,14 +140,14 @@ def test_rotation_floorprint_attachment_uses_player_season_rows(monkeypatch):
     )
     monkeypatch.setattr(store, "connect", lambda **_kw: con)
 
-    from analyst.direct_data import _attach_rotation_floorprint
+    from analyst.direct_data_impact import attach_rotation_floorprint
 
     sections = {"rotation": {"source": "silver_player_season", "rows": {"tiers": {
         "core": [{"PLAYER_ID": 893, "PLAYER": "Michael Jordan"}],
         "bench": [],
         "fringe": [],
     }}}}
-    _attach_rotation_floorprint(sections, "1996-97")
+    attach_rotation_floorprint(sections, "1996-97")
     row = sections["rotation"]["rows"]["tiers"]["core"][0]
 
     assert row.get("floorprint") == pytest.approx(6.42)

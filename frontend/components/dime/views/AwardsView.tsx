@@ -15,9 +15,10 @@ import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
 import { humanizeSourceName } from "@/lib/provenance";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
+import { ImpactEvidence, scoreSigma, ScoreValue } from "./awards-impact";
 
 type Driver = { stat: string; value: number; z: number };
-type Candidate = {
+export type Candidate = {
   rank: number;
   player: string;
   team: string;
@@ -235,10 +236,6 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   );
 }
 
-function scoreSigma(value: number): string {
-  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}σ`;
-}
-
 function scorePresentation(candidates: Candidate[]): {
   rankFor: (candidate: Candidate) => number;
   tied: (candidate: Candidate) => boolean;
@@ -261,41 +258,6 @@ function RankNumber({ rank, tied, leader }: { rank: number; tied?: boolean; lead
     <span className={leader ? "whitespace-nowrap text-meta font-bold tabular-nums text-ink" : "whitespace-nowrap text-meta tabular-nums text-ink-3"}>
       {tied ? `T-${rank}` : rank}
     </span>
-  );
-}
-
-function ScoreValue({ score, leader = false }: { score: number; leader?: boolean }) {
-  return (
-    <div className="flex w-full min-w-0 flex-col items-end">
-      <span className={leader
-        ? "font-head text-[1.25rem] font-bold leading-none tracking-tight tabular-nums text-accent-ink xl:text-[1.45rem]"
-        : "text-body font-semibold leading-none tabular-nums text-ink"
-      }>{scoreSigma(score)}</span>
-    </div>
-  );
-}
-
-function floorprintCaveat(candidate: Candidate): string | null {
-  const reliability = candidate.lineup_reliability;
-  if (typeof reliability === "number" && Number.isFinite(reliability) && reliability < 0.4) return "Low reliability";
-  if (typeof candidate.minutes === "number" && Number.isFinite(candidate.minutes) && candidate.minutes < 500) return "Low minutes";
-  return null;
-}
-
-function ImpactEvidence({ candidate, leader = false, floorprintMode }: { candidate: Candidate; leader?: boolean; floorprintMode: boolean }) {
-  if (!floorprintMode) return <ScoreValue score={candidate.score} leader={leader} />;
-  const value = candidate.floorprint;
-  const hasValue = typeof value === "number" && Number.isFinite(value);
-  const caveat = floorprintCaveat(candidate);
-  return (
-    <div className="flex w-full min-w-0 flex-col items-end gap-0.5 text-right">
-      <span className={leader
-        ? "font-head text-[1.25rem] font-bold leading-none tracking-tight tabular-nums text-accent-ink xl:text-[1.45rem]"
-        : "text-body font-semibold leading-none tabular-nums text-ink"
-      }>{hasValue ? formatSignedNumber(value, 1) : "—"}</span>
-      <span className="whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">Award index {scoreSigma(candidate.score)}</span>
-      {caveat ? <span className="whitespace-nowrap text-meta leading-none text-orange">{caveat}</span> : null}
-    </div>
   );
 }
 
