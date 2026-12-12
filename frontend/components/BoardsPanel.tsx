@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Copy, Download, Info, Plus, RefreshCw, Share2, X } from "lucide-react";
+import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
@@ -68,7 +68,7 @@ function templatePreviewMetricIds(template: BoardTemplate): string[] {
   const rest = template.columns.filter(id => id !== seedMetricId);
   const extras = (template.cost_metric_id && rest.includes(template.cost_metric_id)
     ? [template.cost_metric_id, ...rest.filter(id => id !== template.cost_metric_id)]
-    : rest).slice(0, 2);
+    : rest).slice(0, template.cost_metric_id ? 1 : 2);
   return (extras.length ? extras : [template.columns[0] ?? seedMetricId]).filter((id): id is string => !!id);
 }
 
@@ -122,6 +122,27 @@ function exemplarStat(row: TemplatePreviewRow, metric: BoardMetric, signed: bool
   return { presentation: metricPresentation(metric), value: row.values[metric.id] ?? null, signed };
 }
 
+interface PreviewColumn { metric: BoardMetric; emphasis: boolean; format?: (value: number | null) => string }
+
+const valueIndexMetricId = "value-index-per-million";
+
+function valueIndexMetric(seedMetric: BoardMetric): BoardMetric {
+  return { id: valueIndexMetricId, label: `${seedMetric.label} per $M`, category: seedMetric.category, unit: "rating", table: "", column: "", higher_is_better: true, definition: "" };
+}
+
+function formatValueIndex(value: number | null): string {
+  return value == null ? "–" : value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function withValueIndex(rows: TemplatePreviewRow[], seedMetricId: string, costMetricId: string): TemplatePreviewRow[] {
+  return rows.map(row => {
+    const production = row.values[seedMetricId] ?? null;
+    const cost = row.values[costMetricId] ?? null;
+    const index = production != null && cost != null && cost > 0 ? production / (cost / 1_000_000) : null;
+    return { ...row, values: { ...row.values, [valueIndexMetricId]: index } };
+  });
+}
+
 function previewCaption(template: BoardTemplate, rowsShown: number): string {
   const seed = template.seed;
   const parts = [`Top ${rowsShown} of ${seed?.n ?? rowsShown}`];
@@ -131,7 +152,7 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
   return parts.join(" · ");
 }
 
-function TemplatePreviewTable({ rows, columns, caption, rankNote, className = "" }: { rows: TemplatePreviewRow[]; columns: { metric: BoardMetric; emphasis: boolean }[]; caption: string; rankNote?: string; className?: string }) {
+function TemplatePreviewTable({ rows, columns, caption, rankNote, className = "" }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; caption: string; rankNote?: string; className?: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   return <div className={"mt-4 border-t border-line-soft pt-3 " + className}>
     <table className="w-full table-fixed border-collapse">
@@ -156,7 +177,7 @@ function TemplatePreviewTable({ rows, columns, caption, rankNote, className = ""
               </span>
             </span>
           </td>
-          {columns.map(({ metric, emphasis }) => <td key={metric.id} className={"truncate py-2.5 pl-3 align-baseline text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
+          {columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"truncate py-2.5 pl-3 align-baseline text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>)}
         </tr>)}
       </tbody>
     </table>
@@ -173,21 +194,23 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const columnsReady = columnList.length > 0 && columnList.every(({ metric }) => !!metric);
   const costMetric = metrics.find(metric => metric.id === template.cost_metric_id);
   const rankNote = template.cost_metric_id && seedMetric && costMetric ? `ranked by ${seedMetric.label} relative to ${costMetric.label}` : undefined;
-  const previewColumns = [seedMetric, ...previewMetrics]
+  const costAdjusted = !!(seedMetric && costMetric && seedMetricId && template.cost_metric_id);
+  const previewColumns: PreviewColumn[] = [seedMetric, ...previewMetrics]
     .filter((metric): metric is BoardMetric => !!metric)
     .filter((metric, index, list) => list.findIndex(entry => entry.id === metric.id) === index)
     .sort((a, b) => (a.id === seedMetricId ? 0 : 1) - (b.id === seedMetricId ? 0 : 1))
-    .map(metric => ({ metric, emphasis: metric.id === seedMetricId }));
+    .map(metric => ({ metric, emphasis: !costAdjusted && metric.id === seedMetricId }));
+  if (costAdjusted && seedMetric) previewColumns.unshift({ metric: valueIndexMetric(seedMetric), emphasis: true, format: formatValueIndex });
+  const previewRows = preview && costAdjusted && seedMetricId && template.cost_metric_id ? withValueIndex(preview, seedMetricId, template.cost_metric_id) : preview;
   return <article aria-label={`${template.title} template`} className="flex min-h-40 w-full flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
     <div className="min-w-0">
       <h3 className="font-head text-ui font-medium tracking-tight text-ink">{template.title}</h3>
       <p className="mt-1.5 text-ui leading-snug text-ink-2">{template.summary}</p>
     </div>
-    {columnsReady ? <p className="mt-3 text-meta leading-relaxed text-ink-3">{columnList.map(({ metric }) => metric?.label).filter(Boolean).join(" · ")}</p> : null}
-    {preview && preview.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={preview} columns={previewColumns} caption={previewCaption(template, preview.length)} rankNote={rankNote} /> : null}
+    {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} caption={previewCaption(template, previewRows.length)} rankNote={rankNote} /> : null}
     <div className="mt-auto flex items-center justify-between gap-3 border-t border-line-soft pt-4">
       {columnsReady ? <Popover>
-        <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Read the metric definitions for the ${template.title} board`}><Info size={14} aria-hidden="true" /></Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button size="sm" variant="quiet" className="-ml-2 text-ink-3" aria-label={`Metric definitions for the ${template.title} board`}>Metric definitions</Button></PopoverTrigger>
         <PopoverContent align="start" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
           {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
             <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
