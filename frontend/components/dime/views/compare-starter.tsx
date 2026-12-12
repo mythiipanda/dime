@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { LoaderCircle, User, X } from "lucide-react";
 import { EASE_OUT } from "@/lib/ease";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -46,8 +46,8 @@ const EXAMPLES: ExampleMatchup[] = [
   },
 ];
 
-const TEASER_METRICS = METRICS.filter(metric => metric.key === "ppg");
-const TEASER_CAPTION = `${TEASER_METRICS[0].label} · ${DEFAULT_SEASON} season lines`;
+const TEASER_METRICS = METRICS.filter(metric => metric.key === "ppg" || metric.key === "net_rating");
+const TEASER_CAPTION = `${TEASER_METRICS.map(metric => metric.label).join(" · ")} · ${DEFAULT_SEASON} season lines`;
 
 type TeaserLines = (SeasonLine | null)[];
 
@@ -115,22 +115,34 @@ function ExampleIdentity({ player, index, reverse }: { player: ExampleMatchup["p
   );
 }
 
-function ExampleStat({ value, leader }: { value: string | null; leader: boolean }) {
-  const missing = value == null || value === "—";
+function ExampleStat({ primary, secondary, primaryLeader, secondaryLeader }: { primary: string | null; secondary: string | null; primaryLeader: boolean; secondaryLeader: boolean }) {
+  const primaryMissing = primary == null || primary === "—";
+  const secondaryMissing = secondary == null || secondary === "—";
   return (
-    <span className={`hidden text-center text-data-sm tabular-nums sm:block ${missing ? "font-medium text-ink-3" : leader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>
-      {value ?? ""}
+    <span className="hidden flex-col items-center gap-1 sm:flex">
+      <span className={`text-center text-data-sm tabular-nums leading-none ${primaryMissing ? "font-medium text-ink-3" : primaryLeader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>
+        {primary ?? ""}
+      </span>
+      <span className={`text-center text-meta tabular-nums leading-none ${secondaryMissing ? "text-ink-3" : secondaryLeader ? "font-semibold text-ink-2" : "text-ink-3"}`}>
+        {secondary ?? ""}
+      </span>
     </span>
   );
 }
 
 function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; loading: boolean; disabled: boolean; onLoad: () => void }) {
-  const metric = TEASER_METRICS[0];
+  const [primaryMetric, secondaryMetric] = TEASER_METRICS;
   const pending = lines === undefined;
   const hasTeaser = Array.isArray(lines) && lines.some(Boolean);
-  const stats = example.players.map((_, index) => pending || !hasTeaser ? null : teaserMetricValue(lines?.[index] ?? null, metric));
-  const comparison = metricComparison(example.players.map((_, index) => lines?.[index]?.[metric.key]), metric.direction);
-  const leaderIndex = comparison && !comparison.tied ? comparison.leaderIndex : null;
+  const statValues = (metric: (typeof TEASER_METRICS)[number]) => example.players.map((_, index) => pending || !hasTeaser ? null : teaserMetricValue(lines?.[index] ?? null, metric));
+  const primaryStats = statValues(primaryMetric);
+  const secondaryStats = statValues(secondaryMetric);
+  const leaderFor = (metric: (typeof TEASER_METRICS)[number]) => {
+    const comparison = metricComparison(example.players.map((_, index) => lines?.[index]?.[metric.key]), metric.direction);
+    return comparison && !comparison.tied ? comparison.leaderIndex : null;
+  };
+  const primaryLeader = leaderFor(primaryMetric);
+  const secondaryLeader = leaderFor(secondaryMetric);
   return (
     <button
       type="button"
@@ -141,11 +153,11 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       className="group grid min-h-12 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_1.5rem_minmax(0,1fr)] items-center gap-x-2 px-4 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 sm:grid-cols-[minmax(0,1fr)_3.25rem_1.5rem_3.25rem_minmax(0,1fr)]"
     >
       <ExampleIdentity player={example.players[0]} index={0} reverse={false} />
-      <ExampleStat value={loading ? null : stats[0]} leader={leaderIndex === 0} />
+      <ExampleStat primary={loading ? null : primaryStats[0]} secondary={loading ? null : secondaryStats[0]} primaryLeader={primaryLeader === 0} secondaryLeader={secondaryLeader === 0} />
       <span className="flex items-center justify-center text-meta font-medium uppercase leading-none tracking-[0.06em] text-ink-3">
         {loading ? <LoaderCircle size={15} className="animate-spin text-accent-ink motion-reduce:animate-none" aria-hidden="true" /> : "vs"}
       </span>
-      <ExampleStat value={loading ? null : stats[1]} leader={leaderIndex === 1} />
+      <ExampleStat primary={loading ? null : primaryStats[1]} secondary={loading ? null : secondaryStats[1]} primaryLeader={primaryLeader === 1} secondaryLeader={secondaryLeader === 1} />
       <ExampleIdentity player={example.players[1]} index={1} reverse />
     </button>
   );
@@ -194,8 +206,18 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           onPick={onAddPick}
           disabled={picksFull}
           placeholder={SLOT_PLACEHOLDERS[index] ?? "Another player…"}
-          triggerClassName="h-14 min-w-0! rounded-control border-line-strong bg-field px-4 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
-          inputClassName="h-14 text-ui focus-visible:outline-none!"
+          hideSearchIcon
+          leading={
+            <span
+              aria-hidden="true"
+              className="grid size-10 shrink-0 place-items-center rounded-full bg-inset lg:size-12"
+              style={{ boxShadow: `0 0 0 2px color-mix(in srgb, ${playerSlotColor(index)} 55%, transparent)` }}
+            >
+              <User size={16} className="text-ink-3 lg:size-5" />
+            </span>
+          }
+          triggerClassName="h-16 min-w-0! rounded-control border-line-strong bg-field px-3 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink lg:h-20"
+          inputClassName="h-16 text-ui focus-visible:outline-none! lg:h-20"
         />
       </div>
     );
@@ -254,7 +276,6 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   onLoadExample: (key: string, names: string[]) => void;
 }) {
   const canCompare = picks.length >= 2;
-  const reduceMotion = useReducedMotion() ?? false;
   const teasers = useExampleTeasers();
   const previousPickCount = useRef(picks.length);
   const focusAfterPick = useRef(false);
@@ -285,7 +306,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const examplesCaption = teaserCaption(teasers);
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
-      <div className="mx-auto w-full max-w-6xl">
+      <div className="mx-auto my-auto w-full max-w-6xl">
         <header className="w-full max-w-2xl">
           <h1 id="compare-composer-title" className="ds-page-title font-head">Compare players</h1>
           <p className="mt-2 text-body leading-normal text-ink-2">Season lines, impact, contracts, shooting zones, and age curves for two to four players.</p>
@@ -309,23 +330,17 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
                 )}
               </div>
               {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
-              {!canCompare && <p className="mt-4 text-meta text-ink-3" aria-live="polite">{pickHelperLabel(picks.length)}</p>}
-              {canCompare && (
-                <motion.div
-                  initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.18, ease: EASE_OUT }}
-                  className="mt-5"
-                >
-                  <Button
-                    id="compare-composer-submit"
-                    variant="accent"
-                    size="md"
-                    onClick={onCompare}
-                    className="h-12 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200 lg:h-14 lg:text-body"
-                  >Compare</Button>
-                </motion.div>
-              )}
+              <div className="mt-5">
+                <Button
+                  id="compare-composer-submit"
+                  variant={canCompare ? "accent" : "secondary"}
+                  size="md"
+                  disabled={!canCompare}
+                  onClick={onCompare}
+                  className="h-12 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200 lg:h-14 lg:text-body"
+                >{canCompare ? "Compare" : pickHelperLabel(picks.length)}</Button>
+                {!canCompare && <p className="sr-only" aria-live="polite">{pickHelperLabel(picks.length)}</p>}
+              </div>
             </div>
           </div>
           <aside className="flex min-w-0 flex-col border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="compare-examples-title">

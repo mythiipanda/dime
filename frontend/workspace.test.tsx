@@ -875,7 +875,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
   const exampleIds = [203999, 203954, 1641705, 1631096, 1630162, 1628983, 1629029, 1628369, 203076, 203507, 2544, 201142];
   const teaserFixture = {
     ok: true, season: "2025-26",
-    players: exampleIds.map(id => ({ player_id: id, season_line: { ok: true, row: { ppg: id === 203999 ? 27.7 : id === 203954 ? 26.9 : 26.4, rpg: 12.4, apg: 9.0 } } })),
+    players: exampleIds.map(id => ({ player_id: id, season_line: { ok: true, row: { ppg: id === 203999 ? 27.7 : id === 203954 ? 26.9 : 26.4, rpg: 12.4, apg: 9.0, net_rating: id === 203999 ? 6.4 : id === 203954 ? 8.1 : 5.2 } } })),
   };
   const compareCalls: string[] = [];
   await mount(<CompareView initialPicks={[]} />, async input => {
@@ -907,17 +907,22 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const firstExample = rail?.querySelector("button");
     assert.equal(firstExample?.children.length, 5);
     assert.match(firstExample?.children[0]?.textContent ?? "", /Jokić$/, "the left identity column holds only the short athlete form");
-    assert.equal(firstExample?.children[1]?.textContent, "27.7", "the left PTS sits in its own fixed numeric column");
+    assert.match(firstExample?.children[1]?.textContent ?? "", /^27\.7/, "the left PTS opens its own fixed numeric column");
+    assert.match(firstExample?.children[1]?.textContent ?? "", /\+6\.4/, "the net rating rides as the quiet second signal under PTS");
     assert.equal(firstExample?.children[2]?.textContent, "vs", "the two values are separated by an explicit versus position");
-    assert.equal(firstExample?.children[3]?.textContent, "26.9", "the right PTS sits in its own fixed numeric column");
+    assert.match(firstExample?.children[3]?.textContent ?? "", /^26\.9/, "the right PTS opens its own fixed numeric column");
+    assert.match(firstExample?.children[3]?.textContent ?? "", /\+8\.1/, "the trailing scorer can still lead the impact signal");
     assert.match(firstExample?.children[4]?.textContent ?? "", /^Embiid/, "the right identity column holds only the short athlete form");
     const leaderValue = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "27.7");
     const trailingValue = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "26.9");
     assert.match(leaderValue?.className ?? "", /font-bold text-ink/, "the leading teaser value carries the stronger emphasis");
     assert.match(trailingValue?.className ?? "", /font-medium text-ink-2/, "the trailing teaser value stays quieter");
-    assert.match(rail?.textContent ?? "", /PTS · 2025-26 season lines/);
+    const impactLeader = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "+8.1");
+    const impactTrailer = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "+6.4");
+    assert.match(impactLeader?.className ?? "", /font-semibold text-ink-2/, "the impact leader is readable without matching the primary weight");
+    assert.match(impactTrailer?.className ?? "", /text-ink-3/, "the impact trailer stays quiet");
+    assert.match(rail?.textContent ?? "", /PTS · Net · 2025-26 season lines/);
     assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /Nikola Jokić/, "the rail uses the intentionally short athlete form");
-    assert.doesNotMatch(firstExample?.textContent ?? "", /\+0\.8/);
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
     assert.equal(firstExample?.querySelector("svg"), null, "no decorative chevron column — the row itself is the clickable button");
     assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /PTS/, "the stat unit is declared once in the rail header, not repeated per player");
@@ -926,10 +931,10 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(searchInput?.getAttribute("aria-label"), "Player 1");
     assert.equal(searchInput?.closest("section")?.getAttribute("aria-labelledby"), "compare-composer-title", "the search input is part of the composer section the page title labels");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
-    assert.equal(compareButton, null, "no dead disabled control occupies the action position before two picks exist");
-    const helperCopy = [...host.querySelectorAll("p")].find(paragraph => paragraph.textContent === "Pick two players");
-    assert.ok(helperCopy, "the instruction reads as small helper copy adjacent to the slots");
-    assert.equal(helperCopy?.closest("button"), null, "the instruction is not dressed as a button");
+    assert.ok(compareButton, "the terminal action is persistent instead of appearing only after two picks");
+    assert.equal(compareButton?.disabled, true, "the persistent action is disabled until two picks exist");
+    assert.equal(compareButton?.textContent, "Pick two players", "the disabled action carries the next step instead of separate tiny helper copy");
+    assert.equal(compareButton?.getAttribute("data-variant"), "secondary", "the unavailable action stays quiet until two picks light it up");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
