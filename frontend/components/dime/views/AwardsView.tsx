@@ -125,14 +125,15 @@ const STAT_DISPLAY_LABELS: Record<string, string> = {
   "dreb/g": "DREB/G",
   "eff/g": "EFF/G",
   "ts%": "TS%",
-  "net rating": "Net rating",
-  "def rating": "Defensive rating",
-  "team win%": "Team win rate",
-  "opp ppg": "Opponent PPG",
-  "ppg jump": "PPG jump",
-  "eff/g jump": "EFF/G jump",
-  "apg jump": "APG jump",
-  "rpg jump": "RPG jump",
+  "net rating": "NET RTG",
+  "def rating": "DEF RTG",
+  "defensive rating": "DEF RTG",
+  "team win%": "WIN%",
+  "opp ppg": "OPP PPG",
+  "ppg jump": "ΔPPG",
+  "eff/g jump": "ΔEFF/G",
+  "apg jump": "ΔAPG",
+  "rpg jump": "ΔRPG",
 };
 
 function displayStatLabel(stat: string): string {
@@ -279,9 +280,9 @@ function DriverMagnitude({ z, label }: { z: number; label: string }) {
       signed
       tone="ink"
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
-      className="w-14 shrink-0"
+      className="min-w-0 flex-1"
       trackless
-      trackClassName="h-1.5 bg-line"
+      trackClassName="h-1.5 min-w-0 bg-line"
       baselineClassName="w-[2px] bg-ink-2"
     />
   );
@@ -291,9 +292,9 @@ function DriverUnit({ driver }: { driver: Driver }) {
   const label = displayStatLabel(driver.stat);
   const z = typeof driver.z === "number" && Number.isFinite(driver.z) ? driver.z : null;
   return (
-    <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
-      <span className="shrink-0 text-meta leading-none text-ink-3">{label}</span>
-      <span className="shrink-0 tabular-nums text-ui font-semibold leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
+    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+      <span className="w-[3.25rem] shrink-0 truncate text-meta leading-none text-ink-3">{label}</span>
+      <span className="w-11 shrink-0 text-right tabular-nums text-ui font-semibold leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
       {z !== null ? <DriverMagnitude z={z} label={label} /> : null}
     </span>
   );
@@ -382,7 +383,7 @@ function LadderRow({ candidate, leader, displayRank }: {
       <div className="col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center">
         <ScoreValue score={candidate.score} leader={leader} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-center gap-x-5 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:self-center lg:pt-0">
+      <div className="col-span-full row-start-2 grid grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] items-center gap-x-4 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid-cols-3 lg:self-center lg:pt-0 xl:gap-x-5">
         {drivers.map((driver) => (
           <DriverUnit key={driver.stat} driver={driver} />
         ))}
@@ -490,7 +491,7 @@ function displayWinnerSource(source: string): string {
   return label === "Basketball reference" ? "Basketball Reference" : label;
 }
 
-function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference[] }) {
+function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerReference[]; season?: string }) {
   if (!board.ok || board.candidates.length === 0) {
     return (
       <div className="rounded-card bg-surface px-5 py-8 text-center shadow-hairline">
@@ -510,7 +511,7 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
             <span />
             <span />
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
-            <span />
+            <span className="self-end text-meta font-bold text-ink-2">Drivers</span>
             <span className="flex min-w-0 items-center justify-end gap-1 self-end text-right text-meta font-bold leading-tight text-ink-2">
               Index
               <LadderInfoPopover />
@@ -537,16 +538,22 @@ function Board({ board, winners }: { board: AwardBoard; winners: WinnerReference
         </section>
       ) : null}
       {board.caveat ? <p className="px-1 text-meta leading-5 text-ink-2">{board.caveat}</p> : null}
-      {winners.length > 0 ? (
+      {winners.length > 0 || season ? (
         <section
-          aria-label="Historical award reference"
+          aria-label="Season and historical award reference"
           className="border-t border-line px-1 py-2"
         >
           <p className="min-w-0 break-words text-meta leading-5 text-ink-3">
-            <span className="font-semibold text-ink-2">Recent winners</span>
+            {season ? (
+              <span className="font-semibold text-ink-2">
+                <span className="font-bold tabular-nums">{season}</span>{" "}season
+              </span>
+            ) : null}
+            {winners.length > 0 && season ? " · " : null}
+            {winners.length > 0 ? <span className="font-semibold text-ink-2">Recent winners</span> : null}
             {groupWinnersByPlayer(winners).map((group, groupIndex) => (
               <span key={`${group.player}-${groupIndex}`}>
-                {" · "}
+                {groupIndex === 0 ? ": " : " · "}
                 <span className="text-ink-2">{group.player}</span>
                 {group.entries.map((entry, entryIndex) => (
                   <span key={entry.season}>
@@ -710,11 +717,6 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
           </div>
         ) : <span className="flex-1" />}
         {raceAction ? <div className="flex shrink-0 items-center py-0.5">{raceAction}</div> : null}
-        {data?.season ? (
-          <span className="shrink-0 whitespace-nowrap border-l border-line py-0.5 pl-3 text-meta font-normal tabular-nums leading-none text-ink-3">
-            {data.season}
-          </span>
-        ) : null}
       </div>
 
       {loading && (
@@ -762,6 +764,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
                   <Board
                     board={active}
                     winners={winnerHistory[active.award] ?? []}
+                    season={active.season ?? data?.season ?? undefined}
                   />
                 </div>
                 <AwardRaceIndex boards={boards} activeAward={active.award} />
