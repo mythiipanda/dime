@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { humanDate } from "@/lib/provenance";
 
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
@@ -11,7 +12,7 @@ export type MoveListLabels = {
   waiverBasis?: (move: ScenarioMove) => string | undefined;
 };
 
-const action = "text-meta text-ink-2 underline-offset-2 hover:underline";
+const action = "rounded-control px-1 py-0.5 text-meta font-medium text-ink-2 underline-offset-2 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink";
 
 export default function ScenarioMoveList({
   moves,
@@ -40,18 +41,18 @@ export default function ScenarioMoveList({
             <button
               aria-label="Move earlier"
               disabled={unitIndex === 0}
-              className="text-meta text-ink-3 hover:text-ink disabled:opacity-30"
+              className="grid size-6 place-items-center rounded-control text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink disabled:opacity-30"
               onClick={() => onChange?.(moveUnit(moves, unitIndex, -1))}
             >
-              ▲
+              <ChevronUp size={13} aria-hidden="true" />
             </button>
             <button
               aria-label="Move later"
               disabled={unitIndex === units.length - 1}
-              className="text-meta text-ink-3 hover:text-ink disabled:opacity-30"
+              className="grid size-6 place-items-center rounded-control text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink disabled:opacity-30"
               onClick={() => onChange?.(moveUnit(moves, unitIndex, 1))}
             >
-              ▼
+              <ChevronDown size={13} aria-hidden="true" />
             </button>
           </span>
         );
@@ -73,10 +74,10 @@ export default function ScenarioMoveList({
                       title="The moves stay, but the result may no longer represent a legal trade"
                       onClick={() => onChange?.(ungroupAt(moves, unitIndex))}
                     >
-                      split
+                      Split
                     </button>
                     <button className={action} onClick={() => onChange?.(removeUnitAt(moves, unitIndex))}>
-                      remove
+                      Remove
                     </button>
                   </span>
                 )}
@@ -93,7 +94,7 @@ export default function ScenarioMoveList({
                     className={`rounded px-1.5 py-0.5 text-meta font-bold ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
                     title={meta.evaluated_at ? `Both teams' states frozen at evaluation · ${humanDate(meta.evaluated_at)}` : "Both teams' states frozen at evaluation"}
                   >
-                    {meta.verdict ? "legal" : "illegal"} at import{meta.evaluated_at ? ` · ${humanDate(meta.evaluated_at)}` : ""}
+                    {meta.verdict ? "Legal" : "Illegal"} when imported{meta.evaluated_at ? ` · ${humanDate(meta.evaluated_at)}` : ""}
                   </span>
                 )}
               </div>
@@ -114,7 +115,7 @@ export default function ScenarioMoveList({
               <span className="flex shrink-0 items-center gap-2">
                 {reorder}
                 <button className={action} onClick={() => onChange?.(removeUnitAt(moves, unitIndex))}>
-                  remove
+                  Remove
                 </button>
               </span>
             )}
