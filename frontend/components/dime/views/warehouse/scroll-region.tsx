@@ -42,9 +42,9 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
       step={keyboardStep}
       value={Math.round(edges.scrollLeft)}
       aria-label={`${label} horizontal scroll`}
-      style={{ "--scroll-thumb-width": `${thumbWidth}px` } as React.CSSProperties}
+      style={{ "--scroll-thumb-width": `${thumbWidth}px`, minHeight: "1.5rem" } as React.CSSProperties}
       onChange={event => { if (ref.current) ref.current.scrollLeft = Number(event.target.value); }}
-      className="mb-2 block h-5 w-full cursor-pointer touch-manipulation appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-moz-range-thumb]:h-2 [&::-moz-range-thumb]:w-[var(--scroll-thumb-width)] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-ink-2 [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-line [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-line [&::-webkit-slider-thumb]:mt-[-2px] [&::-webkit-slider-thumb]:h-2 [&::-webkit-slider-thumb]:w-[var(--scroll-thumb-width)] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-ink-2"
+      className="mb-2 block h-6 w-full cursor-pointer touch-manipulation appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-moz-range-thumb]:h-2 [&::-moz-range-thumb]:w-[var(--scroll-thumb-width)] [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-ink-3 [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-line [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-line [&::-webkit-slider-thumb]:mt-[-2px] [&::-webkit-slider-thumb]:h-2 [&::-webkit-slider-thumb]:w-[var(--scroll-thumb-width)] [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-ink-3"
     /> : null}
     <div className="relative">
       <div
