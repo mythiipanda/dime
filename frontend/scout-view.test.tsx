@@ -96,7 +96,9 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(cells[0], "34.4");
     assert.match(cells[1], /28\.7$/);
     assert.equal(cells[2], "+6.2");
-    assert.ok(row.querySelector("td:last-child span")?.className.includes("text-accent-ink"), "positive on/off impact carries the positive data hue");
+    assert.equal(row.querySelector("td:last-child")?.className.includes("text-ink"), true, "signed impact numerals wear the uniform data ink rather than a hue that collides with accents or team colors");
+    assert.equal(row.querySelector("td:last-child")?.innerHTML.includes("text-accent-ink"), false, "positive numerals no longer borrow the interactive accent hue");
+    assert.equal(row.querySelector("td:last-child")?.innerHTML.includes("text-orange"), false, "negative numerals no longer borrow the opponent team hue");
     assert.equal(row.querySelector('[role="meter"]'), null, "minutes per game renders as a plain number without a redundant micro-meter");
     assert.equal(row.querySelector("img"), null, "dense rotation rows do not spend recognition space on tiny headshots");
     const longNameRow = Array.from(host.querySelectorAll("tr")).find((candidate) => candidate.textContent?.includes("Karl-Anthony Towns"));
@@ -176,7 +178,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     const factorLabel = factorMeter?.getAttribute("aria-label") ?? "";
     assert.match(factorLabel, /offense 55\.0%, defense 52\.0%/, "the factor meter exposes both values to assistive tech");
     assert.match(factorLabel, /offense stronger by 3\.0 percentage points/, "the factor meter declares the directional gap");
-    assert.match(factorMeter?.innerHTML ?? "", /bg-accent/, "positive factor gaps carry the positive data hue");
+    assert.doesNotMatch(factorMeter?.innerHTML ?? "", /bg-accent|bg-orange/, "factor gap bars wear the uniform data ink instead of a hue that collides with accents or team colors");
     assert.doesNotMatch(factorMeter?.innerHTML ?? "", /background-color/, "factor direction uses the shared sign palette rather than team color");
     assert.doesNotMatch(host.textContent!, /right of zero always favors the offense/, "the defense-offense column pairing encodes the gap direction spatially, not in prose");
     assert.doesNotMatch(host.textContent!, /Offense \+3\.0 pp/, "rows no longer repeat verdict fragments beside every bar");
