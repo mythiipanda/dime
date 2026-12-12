@@ -93,10 +93,14 @@ test("sample controls keep provenance quiet and units inside the column headers"
     assert.match(checkbox.className, /checked:bg-transparent/);
     assert.doesNotMatch(checkbox.className, /checked:bg-accent/);
     assert.equal(host.querySelectorAll('input[type="range"]').length, 0);
-    assert.equal(host.querySelectorAll("thead tr").length, 2, "shared units span their column cluster in a slim tier row");
+    assert.equal(host.querySelectorAll("thead tr").length, 2, "every unit rides in one slim tier row above the labels");
     const headerText = host.querySelector("thead")?.textContent ?? "";
     const labelRowText = host.querySelector("thead tr:last-child")?.textContent ?? "";
-    assert.match(labelRowText, /MIN\s*per game/, "an ungrouped unit stays with its own column");
+    assert.equal(labelRowText.includes("per game"), false, "units never render below their labels");
+    const earlyTierCells = [...host.querySelectorAll("thead tr:first-child th")];
+    const soloTier = earlyTierCells.find(cell => cell.textContent === "per game");
+    assert.ok(soloTier, "an ungrouped unit rides in the same scale tier above its own column");
+    assert.equal(soloTier?.getAttribute("colspan"), null, "a solo unit caps its own column only");
     assert.equal((headerText.match(/per 100/g) ?? []).length, 1, "adjacent ratings state the shared unit once");
     assert.equal((headerText.match(/%/g) ?? []).length, 1, "adjacent shooting percentages state the shared unit once");
     const tierCells = [...host.querySelectorAll<HTMLElement>("thead tr:first-child th")];
