@@ -8,7 +8,7 @@ import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { analyticalRank, defaultSortColumn, fmtDate, fmtRows, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE } from "./format";
+import { analyticalRank, defaultSortColumn, fmtDate, isIdColumn, METADATA_COLUMN_RE, PLAYER_NAME_RE, SEASON_RE, sourceLabel, splitMetricVariants, TEAM_RE } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { WarehouseTableStrip } from "./table-strip";
 import { SampleSection } from "./sample-section";
@@ -93,9 +93,7 @@ function capitalizeFirst(text: string): string {
 }
 
 function DetailMetaLine({ summary, detail, season }: { summary: WarehouseTableSummary; detail: TableDetail | null; season: string }) {
-  const scoped = Boolean(season) && !!detail;
-  const rowsItem = scoped && detail ? `${fmtRows(detail.count)} rows` : `${fmtRows(summary.row_count)} rows`;
-  const shapeItems = [tableDomainLabel(summary), rowsItem];
+  const shapeItems = [tableDomainLabel(summary)];
   const provenance = detail ? provenanceItems(detail, Boolean(season)) : [];
   const shapeText = capitalizeFirst(shapeItems.map(unbreakable).join(" · "));
   const provenanceText = provenance.map(unbreakable).join(" · ");
