@@ -28,10 +28,10 @@ function outgoingSalary(pkg: Package, roster: Assets | undefined): number {
   return total;
 }
 
-function DirectionLabel({ abbr, side, alwaysVisible = false }: { abbr: string; side: number; alwaysVisible?: boolean }) {
+function DirectionLabel({ abbr, side, className = "" }: { abbr: string; side: number; className?: string }) {
   const Arrow = side % 2 === 0 ? ArrowRight : ArrowLeft;
   return (
-    <span className={`flex shrink-0 items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-2 ${alwaysVisible ? "" : "@max-[26rem]:hidden"}`}>
+    <span className={`flex shrink-0 items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-2 @max-[26rem]:hidden ${className}`}>
       {abbr} sends
       <Arrow aria-hidden="true" className="size-3 text-ink-3" strokeWidth={2.5} />
     </span>
@@ -49,34 +49,43 @@ export function TradePackage({
   accessory,
 }: TradePackageProps) {
   const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
+  const mirrored = side % 2 === 1;
   const salary = outgoingSalary(pkg, roster);
   return (
     <div
       role="group"
       aria-label={`${abbr} outgoing package`}
       data-drop-target
-      className="@container flex min-h-9 min-w-0 flex-1 items-center gap-1 px-2 py-0.5"
+      className="@container flex min-h-10 min-w-0 flex-1 items-center gap-1 px-2 py-0.5"
     >
-      {accessory}
+      {mirrored ? null : accessory}
       <div
         data-package-well
-        className={`flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control border px-2.5 py-0.5 transition-[border-color,background-color,box-shadow] duration-150 motion-reduce:transition-none ${
+        className={`flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-control border px-2.5 py-0.5 transition-[border-color,background-color,box-shadow] duration-150 motion-reduce:transition-none ${
           active
             ? "border-accent border-dashed bg-accent-tint shadow-inset-field"
             : isEmpty
-              ? "border-transparent"
+              ? "border-material-line-strong border-dashed bg-material-inset shadow-inset-field"
               : "border-material-line bg-material-inset"
         }`}
       >
-        <DirectionLabel abbr={abbr} side={side} alwaysVisible={isEmpty} />
-        {isEmpty ? null : (
+        <DirectionLabel abbr={abbr} side={side} className={mirrored ? "order-3" : "order-1"} />
+        {isEmpty ? (
+          <span
+            className="order-2 min-w-0 flex-1 truncate text-center text-meta text-ink-2"
+            title="Drop players or picks here — or click a player to add them"
+          >
+            <span className="@max-[30rem]:hidden">Drop players or picks here — or click a player to add them</span>
+            <span className="hidden @max-[30rem]:inline">Drop or click players and picks</span>
+          </span>
+        ) : (
           <>
             <div
               role="group"
               aria-label={`${abbr} outgoing assets`}
-              className="min-w-0 flex-1"
+              className="order-2 min-w-0 flex-1"
             >
-              <div className="flex flex-wrap items-center gap-1.5 pr-1">
+              <div className={`flex flex-wrap items-center gap-1.5 ${mirrored ? "justify-end pl-1" : "pr-1"}`}>
                 {pkg.players.map((name) => (
                   <button
                     key={name}
@@ -88,11 +97,6 @@ export function TradePackage({
                   >
                     <Headshot id={playerIds[normalizePlayerName(name)]} shape="chip" />
                     <span className="min-w-0 max-w-40 truncate">{name}</span>
-                    <span className="shrink-0 tabular-nums text-ink-3">
-                      {roster?.state === "ready"
-                        ? money(roster.players.find((player) => player.name === name)?.salary ?? 0)
-                        : ""}
-                    </span>
                     ×
                   </button>
                 ))}
@@ -108,20 +112,21 @@ export function TradePackage({
                     {pickIdLabel(id)} ×
                   </button>
                 ))}
-                {salary > 0 ? (
-                  <>
-                    <span className="sr-only">Outgoing salary {money(salary)}</span>
-                    <span aria-hidden="true" className="ml-auto flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-meta leading-none text-ink-3 @max-[26rem]:hidden">
-                      <span>Outgoing salary</span>
-                      <span className="ds-data-sm text-ink-2">{money(salary)}</span>
-                    </span>
-                  </>
-                ) : null}
               </div>
             </div>
+            {salary > 0 ? (
+              <>
+                <span className="sr-only">Outgoing salary {money(salary)}</span>
+                <span aria-hidden="true" className={`flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-meta leading-none text-ink-3 @max-[26rem]:hidden ${mirrored ? "order-1" : "order-3"}`}>
+                  <span>Outgoing salary</span>
+                  <span className="ds-data-sm text-ink-2">{money(salary)}</span>
+                </span>
+              </>
+            ) : null}
           </>
         )}
       </div>
+      {mirrored ? accessory : null}
     </div>
   );
 }

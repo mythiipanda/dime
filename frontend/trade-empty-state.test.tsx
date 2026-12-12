@@ -109,13 +109,15 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("NYK sends")), [false, true], "the second package stage names its sending side");
     for (const zone of dropZones) {
       const className = zone.getAttribute("class") ?? "";
-      assert.match(className, /\bmin-h-9\b/, "the resting package target is one slim ledger row");
+      assert.match(className, /\bmin-h-10\b/, "the resting package target has deliberate drop-zone presence");
       const well = zone.querySelector("[data-package-well]");
       assert.ok(well, "the empty package lane renders inside the strip");
       const wellClass = well.getAttribute("class") ?? "";
-      assert.equal(/\bborder-dashed\b/.test(wellClass), false, "the resting empty well carries no dashed input chrome");
-      assert.equal(/\bshadow-inset-field\b/.test(wellClass), false, "the resting empty well carries no inset field shadow");
-      assert.equal(zone.textContent?.includes("Drop players or picks here"), false, "the resting composer repeats no instructional drop copy");
+      assert.match(wellClass, /\bborder-dashed\b/, "the resting empty well reads as a drop target");
+      assert.match(wellClass, /\bborder-material-line-strong\b/, "the resting empty well keeps a lower-intensity edge than the active state");
+      assert.match(wellClass, /\bshadow-inset-field\b/, "the resting empty well shares the active inset treatment");
+      assert.match(zone.textContent ?? "", /Drop players or picks here/, "the empty workspace says how assets enter it");
+      assert.match(zone.textContent ?? "", /click a player to add them/, "the empty workspace names the click path as well as dragging");
       assert.equal(well.textContent?.includes("$0"), false, "the empty well carries no zero telemetry");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
@@ -177,8 +179,21 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     const rosterRegions = [...ledger.querySelectorAll("[role='region']")].filter((el) => el.getAttribute("aria-label")?.includes("roster"));
     assert.equal(rosterRegions.length, 2, "both roster columns share the ledger viewport");
     assert.match(ledger.getAttribute("class") ?? "", /overflow-y-auto/, "the shared ledger supplies the single vertical scroll");
+    const rosterHeaders = [...host.querySelectorAll("[data-roster-header]")];
+    assert.equal(rosterHeaders.length, 2, "each roster labels its evidence columns");
+    assert.equal(rosterHeaders[0]!.firstElementChild?.textContent, "Player", "the left roster leads with its player column");
+    assert.equal(rosterHeaders[0]!.lastElementChild?.textContent, "", "the left roster reserves the selection column without a label");
+    assert.equal(rosterHeaders[1]!.firstElementChild?.textContent, "Player", "the mirrored header keeps a logical player-first accessibility order");
+    assert.match(rosterHeaders[1]!.firstElementChild?.getAttribute("class") ?? "", /\border-4\b/, "the right roster visually moves its player column to the outer edge");
+    assert.match(rosterHeaders[0]!.textContent ?? "", /ContractSalary/, "contract and annual salary columns carry visible labels");
+    assert.match(rosterHeaders[1]!.children[1]?.getAttribute("class") ?? "", /\border-3\b/, "the mirrored header visually places contract inside the player column");
+    assert.match(rosterHeaders[1]!.children[2]?.getAttribute("class") ?? "", /\border-2\b/, "the mirrored header visually places salary at the gutter");
     const rows = [...host.querySelectorAll("[data-roster-row]")];
     assert.equal(rows.length, 2, "the fixture renders one row per side");
+    assert.match(rows[0]!.firstElementChild?.textContent ?? "", /Kyrie Irving/, "the left roster keeps identity leading");
+    assert.match(rows[1]!.firstElementChild?.textContent ?? "", /Josh Hart/, "the mirrored row keeps a logical player-first accessibility order");
+    assert.match(rows[1]!.firstElementChild?.getAttribute("class") ?? "", /\border-4\b/, "the right roster visually mirrors identity to the trailing edge");
+    assert.match(rows[1]!.getAttribute("class") ?? "", /grid-cols-\[1rem_4rem_minmax\(0,1fr\)\]/, "the right roster uses the mirrored compact grid");
     for (const row of rows) {
       assert.match(row.getAttribute("class") ?? "", /\bh-11\b/, "player rows use one fixed cross-seam grid height");
       assert.equal(row.tagName, "BUTTON", "the row is a native keyboard-operable control");
