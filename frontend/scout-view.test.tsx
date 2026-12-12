@@ -128,8 +128,8 @@ test("scout rotation renders per-game points rather than season totals", async (
     for (const title of ["Rotation shape", "Top lineups", "Shot profile", "Four factors"]) {
       const heading = Array.from(host.querySelectorAll("h2")).find((candidate) => candidate.textContent === title);
       const headerRow = heading?.parentElement;
-      assert.match(headerRow?.textContent ?? "", /NYK/, `${title} carries the opponent identity in its section header`);
-      assert.ok(headerRow?.querySelector("[style*='background-color']"), `${title} carries the opponent color tick`);
+      assert.doesNotMatch(headerRow?.textContent ?? "", /NYK/, `${title} stands alone without a constant entity tag`);
+      assert.equal(headerRow?.querySelector("[style*='background-color']"), null, `${title} carries no repeated opponent color tick`);
     }
     const rotationSection = Array.from(host.querySelectorAll("section")).find((section) => section.querySelector("h2")?.textContent === "Rotation shape");
     assert.equal(rotationSection?.querySelector('[role="img"][aria-label*="share of rotation minutes by player"]'), null, "the unlabeled minute mosaic is gone");
@@ -323,8 +323,11 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     assert.match(shareMeter?.innerHTML ?? "", /background-color/, "shot frequency uses the opponent team hue as its data fill");
     const restrictedRow = Array.from(shotSection?.querySelectorAll("tr") ?? []).find((row) => row.textContent?.includes("Restricted area"));
     const midrangeRow = Array.from(shotSection?.querySelectorAll("tr") ?? []).find((row) => row.textContent?.includes("Mid-Range"));
-    assert.ok(restrictedRow?.querySelector("td:last-child span")?.className.includes("text-accent-ink"), "efficient zones carry the positive data hue");
-    assert.ok(midrangeRow?.querySelector("td:last-child span")?.className.includes("text-orange"), "inefficient zones carry the contrasting data hue");
+    assert.equal(restrictedRow?.querySelector("td:nth-last-child(2) span")?.className.includes("text-accent-ink"), false, "raw accuracy no longer wears an undecodable efficiency hue");
+    assert.equal(midrangeRow?.querySelector("td:nth-last-child(2) span")?.className.includes("text-orange"), false, "no zone accuracy collides with the opponent team hue");
+    assert.ok(restrictedRow?.textContent?.includes("1.24"), "points per shot renders as a directly comparable value");
+    assert.ok(midrangeRow?.textContent?.includes("0.68"), "two-point zone efficiency reads below the three-point zones without a key");
+    assert.ok(shotSection?.textContent?.includes("Pts/shot"), "the efficiency column declares its units in the header");
     assert.ok(shotSection?.textContent?.includes("120 FGA"), "attempt volume stays attached to efficiency as secondary metadata");
     assert.doesNotMatch(shotSection?.textContent ?? "", /NaN|undefined/, "incomplete zone rows degrade to missing-value marks");
     assert.equal(shotSection?.querySelector('[role="img"]'), null, "the detached flat composition strip is gone in favor of row-integrated share bars");
