@@ -231,11 +231,12 @@ test("streamed shot chart artifacts encode league delta direction in hue without
   assert.equal(html.includes("var(--red)"), false, html);
   assert.ok(html.includes("color-mix(in oklch, var(--accent)"), html);
   assert.ok(html.includes("color-mix(in oklch, var(--orange)"), html);
-  assert.ok(html.includes("saturation is distance from average"), html);
+  assert.ok(html.includes("above league"), html);
   assert.ok(html.includes("77/120"), html);
   assert.ok(html.includes("+5.2 pp"), html);
   assert.ok(html.includes("−6.1 pp"), html);
-  assert.ok(html.includes("FG% vs league average"), html);
+  assert.ok(html.includes("below league"), html);
+  assert.ok(html.includes("attempts"), html);
 });
 
 test("chart and shot artifacts with no data render nothing", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -253,18 +253,22 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           <ComparePlayerStrip players={players} picksFull={picks.length >= 4} onSetSeason={setSeason} onRemovePick={removePick} onAddPick={addPick} />
 
           {showVerdict && (
-            <div className="mb-4 flex flex-wrap items-end gap-x-8 gap-y-2 border-b border-line pb-4" role="group" aria-label={verdictLeader ? `${shortPlayerName(verdictLeader.name)} has the stronger season line` : "Season metrics are split"}>
+            <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line pb-3 text-meta leading-none" role="group" aria-label={verdictLeader ? `${shortPlayerName(verdictLeader.name)} has the stronger season line` : "Season metrics are split"}>
               {players.map((player, index) => (
-                <span key={player.player_id} className="flex min-w-0 items-baseline gap-2">
-                  <PlayerSlotDot index={index} className="self-center" />
-                  <span className="sr-only">{player.name}</span>
-                  <span className={`font-head text-title font-bold leading-none tabular-nums ${index === verdictLeaderIndex ? "text-ink" : "text-ink-3"}`}>{metricLeadCounts[index]}</span>
-                </span>
+                <Fragment key={player.player_id}>
+                  {index > 0 && <span aria-hidden="true" className="text-ink-3">{" · "}</span>}
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <PlayerSlotDot index={index} />
+                    <span className={`truncate ${index === verdictLeaderIndex ? "font-bold text-ink" : "text-ink-2"}`}>
+                      {shortPlayerName(player.name)} <span className="tabular-nums">{metricLeadCounts[index]}</span>
+                    </span>
+                  </span>
+                </Fragment>
               ))}
-              <span className="text-meta leading-none text-ink-3">
-                of {comparableMetricCount} {metricCountNoun(comparableMetricCount)} led{tiedMetricCount > 0 ? ` · ${tiedMetricCount} even` : ""}
+              <span className="text-ink-3">
+                of {comparableMetricCount} {metricCountNoun(comparableMetricCount)} led{tiedMetricCount > 0 ? `, ${tiedMetricCount} even` : ""}
               </span>
-            </div>
+            </p>
           )}
 
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
