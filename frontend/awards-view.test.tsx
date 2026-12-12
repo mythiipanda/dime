@@ -586,3 +586,52 @@ test("awards rotates repeated weaknesses into distinctive hidden driver evidence
     session.dom.window.close();
   }
 });
+
+test("awards elevates Floorprint while keeping the composite award index visible", async () => {
+  const payload = tiedPayload([1.42, 1.11]) as any;
+  payload.awards[0].candidates[0] = {
+    ...payload.awards[0].candidates[0],
+    minutes: 320,
+    floorprint: 2.36,
+    floorprint_offense: 1.82,
+    floorprint_defense: 0.54,
+    floorprint_box: 2.11,
+    floorprint_lineup: 3.02,
+    lineup_reliability: 0.32,
+    lineup_component_source: "onoff_proxy",
+  };
+  payload.awards[0].candidates[1] = {
+    ...payload.awards[0].candidates[1],
+    minutes: 810,
+    floorprint: -0.82,
+    floorprint_offense: 0.24,
+    floorprint_defense: -1.06,
+    floorprint_box: -0.64,
+    floorprint_lineup: -1.2,
+    lineup_reliability: 0.71,
+    lineup_component_source: "possession_rapm",
+  };
+  const session = await renderAwards(payload);
+  try {
+    const text = session.host.textContent ?? "";
+    assert.match(text, /Floorprint/, "the primary evidence column names Floorprint");
+    assert.match(text, /points per 100 possessions vs average/, "the plain-language unit is visible rather than tooltip-only");
+    assert.match(text, /\+2\.4/, "Floorprint renders signed at one decimal");
+    assert.doesNotMatch(text, /\+2\.36/, "Floorprint never carries false precision");
+    assert.match(text, /Award index \+1\.42σ/, "the distinct composite remains visible and honestly labeled");
+    assert.match(text, /Low reliability/, "a low lineup-reliability row carries a visible caveat");
+    const infoButton = session.host.querySelector<HTMLButtonElement>('button[aria-label="About the evidence bars and index"]');
+    assert.ok(infoButton, "the methodology affordance remains available");
+    await act(async () => {
+      infoButton.dispatchEvent(new session.dom.window.MouseEvent("click", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    const popoverText = session.dom.window.document.body.textContent ?? "";
+    assert.match(popoverText, /blending lineup outcomes with box-score and play-by-play evidence/, "the popover states the real Floorprint evidence blend");
+    assert.match(popoverText, /Positive values are better on offense and defense/, "the popover states the defensive sign convention");
+  } finally {
+    await act(async () => session.root.unmount());
+    globalThis.fetch = session.previousFetch;
+    session.dom.window.close();
+  }
+});

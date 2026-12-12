@@ -171,6 +171,23 @@ def _pool(season: str) -> list[dict[str, Any]]:
     season = resolve_season(season, table="silver_leaders_pts")
     season = clamp_season(season, table="silver_leaders_pts")
     source = _standings_for(str(season))
+    impact_present = "silver_player_impact" in store.tables()
+    impact_select = (
+        "i.floorprint, i.floorprint_offense, i.floorprint_defense, "
+        "i.floorprint_box, i.floorprint_lineup, i.lineup_reliability, "
+        "i.lineup_component_source"
+        if impact_present else
+        "CAST(NULL AS DOUBLE) AS floorprint, CAST(NULL AS DOUBLE) AS floorprint_offense, "
+        "CAST(NULL AS DOUBLE) AS floorprint_defense, CAST(NULL AS DOUBLE) AS floorprint_box, "
+        "CAST(NULL AS DOUBLE) AS floorprint_lineup, CAST(NULL AS DOUBLE) AS lineup_reliability, "
+        "CAST(NULL AS VARCHAR) AS lineup_component_source"
+    )
+    impact_join = (
+        "LEFT JOIN silver_player_impact i "
+        "ON CAST(i.player_id AS VARCHAR) = CAST(l.PLAYER_ID AS VARCHAR) "
+        "AND i._season = l._season"
+        if impact_present else ""
+    )
     return store._read_df(
         f"""SELECT l.PLAYER_ID AS player_id, l.PLAYER AS player, l.TEAM AS team,
         l.GP AS gp, l.MIN AS mins,
@@ -186,13 +203,15 @@ def _pool(season: str) -> list[dict[str, Any]]:
         a.NET_RATING AS net_rating, a.DEF_RATING AS def_rating,
         s.{source["wins"]} * 1.0 /
         NULLIF(s.{source["wins"]} + s.{source["losses"]}, 0) AS team_win_pct,
-        s.{source["opp_points_pg"]} AS team_opp_ppg
+        s.{source["opp_points_pg"]} AS team_opp_ppg,
+        {impact_select}
         FROM silver_leaders_pts l
         LEFT JOIN silver_advanced a
         ON CAST(a.PLAYER_ID AS VARCHAR) = CAST(l.PLAYER_ID AS VARCHAR)
         AND a._season = l._season
         LEFT JOIN {source["table"]} s
         ON s.{source["team_id"]} = l.TEAM_ID AND s._season = l._season
+        {impact_join}
         WHERE l._season = ?""",
         [season],
     )
@@ -420,4 +439,12 @@ def _candidate_row(rank: int, total: float, row: dict[str, Any], contribs: list[
     return {"rank": rank, "player": row["player"], "team": row["team"],
             "player_id": row.get("player_id"),
             "score": round(total, 2), "drivers": drivers,
-            "case_for": case_for, "case_against": case_against}
+            "case_for": case_for, "case_against": case_against,
+            "minutes": _finite(row.get("mins")),
+            "floorprint": _finite(row.get("floorprint")),
+            "floorprint_offense": _finite(row.get("floorprint_offense")),
+            "floorprint_defense": _finite(row.get("floorprint_defense")),
+            "floorprint_box": _finite(row.get("floorprint_box")),
+            "floorprint_lineup": _finite(row.get("floorprint_lineup")),
+            "lineup_reliability": _finite(row.get("lineup_reliability")),
+            "lineup_component_source": row.get("lineup_component_source")}

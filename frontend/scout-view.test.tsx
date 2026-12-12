@@ -62,8 +62,8 @@ test("scout rotation renders per-game points rather than season totals", async (
             rows: {
               tiers: {
                 core: [
-                  { PLAYER: "Jaylen Brown", PLAYER_ID: 1627759, GP: 71, MPG: 34.4, PPG: 28.7, PTS: 2037.7, DIFF: 6.2 },
-                  { PLAYER: "Karl-Anthony Towns", PLAYER_ID: 1626157, GP: 70, MPG: 30.9, PPG: 24.1, PTS: 1687.0, DIFF: -1.4 },
+                  { PLAYER: "Jaylen Brown", PLAYER_ID: 1627759, GP: 71, MPG: 34.4, PPG: 28.7, PTS: 2037.7, DIFF: 6.2, floorprint: 4.26, floorprint_offense: 3.04, floorprint_defense: 1.22, floorprint_box: 3.82, floorprint_lineup: 5.14, lineup_reliability: 0.68, lineup_component_source: "possession_rapm" },
+                  { PLAYER: "Karl-Anthony Towns", PLAYER_ID: 1626157, GP: 70, MPG: 30.9, PPG: 24.1, PTS: 1687.0, DIFF: -1.4, floorprint: -0.84, floorprint_offense: 0.42, floorprint_defense: -1.26, floorprint_box: -0.62, floorprint_lineup: -1.34, lineup_reliability: 0.32, lineup_component_source: "onoff_proxy" },
                 ],
                 bench: [
                   { PLAYER: "Payton Pritchard", PLAYER_ID: 1630202, MPG: 24.2, PPG: 12.4 },
@@ -132,6 +132,14 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.doesNotMatch(host.textContent!, /Top unit margin/, "top-unit evidence no longer owns a primary comparison column");
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
+    assert.match(host.textContent!, /Floorprint/);
+    assert.match(host.textContent!, /points per 100 possessions vs average · positive defense is good/);
+    assert.match(host.textContent!, /\+4\.3/, "Floorprint renders signed at one decimal");
+    assert.match(host.textContent!, /Off \+3\.0 · Def \+1\.2/, "the offense and defense split renders beside the total");
+    assert.match(host.textContent!, /Box component \+3\.8 · lineup component \+5\.1/, "the driver line names both blend components");
+    assert.match(host.textContent!, /Low reliability 32%/, "low lineup reliability is visible");
+    assert.match(host.textContent!, /on\/off proxy, noisier than possession RAPM/, "the current-season proxy caveat is visible");
+    assert.doesNotMatch(host.textContent!, /\+4\.26/, "Floorprint avoids false precision");
     assert.match(host.textContent!, /Recent form/);
     for (const title of ["Rotation shape", "Top lineups", "Shot profile", "Four factors"]) {
       const heading = Array.from(host.querySelectorAll("h2")).find((candidate) => candidate.textContent === title);

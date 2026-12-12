@@ -15,9 +15,10 @@ import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
 import { humanizeSourceName } from "@/lib/provenance";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
+import { ImpactEvidence, scoreSigma, ScoreValue } from "./awards-impact";
 
 type Driver = { stat: string; value: number; z: number };
-type Candidate = {
+export type Candidate = {
   rank: number;
   player: string;
   team: string;
@@ -26,6 +27,14 @@ type Candidate = {
   drivers: Driver[];
   case_for: string;
   case_against: string;
+  minutes?: number | null;
+  floorprint?: number | null;
+  floorprint_offense?: number | null;
+  floorprint_defense?: number | null;
+  floorprint_box?: number | null;
+  floorprint_lineup?: number | null;
+  lineup_reliability?: number | null;
+  lineup_component_source?: string | null;
 };
 type AwardBoard = {
   award: string;
@@ -227,10 +236,6 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   );
 }
 
-function scoreSigma(value: number): string {
-  return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}σ`;
-}
-
 function scorePresentation(candidates: Candidate[]): {
   rankFor: (candidate: Candidate) => number;
   tied: (candidate: Candidate) => boolean;
@@ -256,19 +261,8 @@ function RankNumber({ rank, tied, leader }: { rank: number; tied?: boolean; lead
   );
 }
 
-function ScoreValue({ score, leader = false }: { score: number; leader?: boolean }) {
-  return (
-    <div className="flex w-full min-w-0 flex-col items-end">
-      <span className={leader
-        ? "font-head text-[1.25rem] font-bold leading-none tracking-tight tabular-nums text-accent-ink xl:text-[1.45rem]"
-        : "text-body font-semibold leading-none tabular-nums text-ink"
-      }>{scoreSigma(score)}</span>
-    </div>
-  );
-}
-
-const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(15rem,19rem)_minmax(18.75rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,20rem)_minmax(9rem,1fr)_5.5rem]";
-const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_5.5rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_5.5rem]";
+const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(15rem,19rem)_minmax(18.75rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,20rem)_minmax(9rem,1fr)_7.75rem]";
+const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_7.75rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
   const direction = z === 0 ? "at" : z > 0 ? "above" : "below";
@@ -464,7 +458,7 @@ function MissingDriverCell({ stat, player }: { stat: string; player: string }) {
   );
 }
 
-function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseColumn, caseEdge }: {
+function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseColumn, caseEdge, floorprintMode }: {
   candidate: Candidate;
   leader?: boolean;
   displayRank?: number;
@@ -473,6 +467,7 @@ function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseCo
   grid: string;
   caseColumn: boolean;
   caseEdge: CaseEdge | null;
+  floorprintMode: boolean;
 }) {
   const driverByStat = new Map<string, Driver>();
   for (const driver of candidateDrivers(candidate)) {
@@ -481,7 +476,7 @@ function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseCo
   }
   return (
     <div
-      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-4 lg:py-6" : "border-b border-line py-3 lg:py-5"}`}
+      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-4 lg:py-6" : "border-b border-line py-3 lg:py-5"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
@@ -494,7 +489,7 @@ function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseCo
       <div className={caseColumn
         ? "col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center xl:col-start-6"
         : "col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center"}>
-        <ScoreValue score={candidate.score} leader={leader} />
+        <ImpactEvidence candidate={candidate} leader={leader} floorprintMode={floorprintMode} />
       </div>
       <div className="col-span-full row-start-2 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-center gap-x-3 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid-cols-3 lg:self-center lg:pt-0">
         {columns.map((stat) => {
@@ -597,7 +592,10 @@ function LadderInfoPopover() {
           Only each player's three strongest drivers are shown.
         </p>
         <p className="text-ink-2">
-          The index combines the drivers into one number. Candidates with exactly equal index scores share a rank, marked with a T.
+          Floorprint estimates how many points per 100 possessions a player adds relative to an average player, blending lineup outcomes with box-score and play-by-play evidence. Positive values are better on offense and defense; low-reliability rows lean more heavily on the box-score component.
+        </p>
+        <p className="text-ink-2">
+          The award index combines the drivers into one number. Candidates with exactly equal index scores share a rank, marked with a T.
         </p>
       </PopoverContent>
     </Popover>
@@ -659,6 +657,7 @@ function Board({ board }: { board: AwardBoard }) {
   const casedRows = ranked.filter((candidate) => caseEdges.has(candidate)).length;
   const caseColumn = casedRows * 2 > ranked.length;
   const grid = caseColumn ? LADDER_GRID_CASE : LADDER_GRID_PLAIN;
+  const floorprintMode = ranked.some((candidate) => typeof candidate.floorprint === "number" && Number.isFinite(candidate.floorprint));
   return (
     <div className="flex flex-col gap-3">
       {leader ? (
@@ -675,15 +674,16 @@ function Board({ board }: { board: AwardBoard }) {
             {caseColumn ? <span className="max-xl:hidden self-end text-meta font-bold text-ink-2">Case</span> : null}
             <span className="flex min-w-0 flex-col items-end self-end text-right leading-tight">
               <span className="flex items-center gap-1 text-meta font-bold text-ink-2">
-                Index
+                {floorprintMode ? "Floorprint" : "Award index"}
                 <LadderInfoPopover />
               </span>
-              <span className="whitespace-nowrap text-meta font-normal text-ink-3">vs pool average</span>
+              {floorprintMode ? null : <span className="text-meta font-normal leading-4 text-ink-3">composite vs pool average</span>}
             </span>
+            {floorprintMode ? <span className="col-span-full -mt-1 text-right text-meta font-normal leading-4 text-ink-3">points per 100 possessions vs average</span> : null}
           </div>
           <div className="flex items-center justify-end gap-1.5 px-1 py-0.5 lg:hidden">
             <span className="text-meta text-ink-3">
-              <span className="font-bold text-ink-2">Index</span> vs pool average
+              <span className="font-bold text-ink-2">{floorprintMode ? "Floorprint" : "Award index"}</span> {floorprintMode ? "points per 100 possessions vs average" : "composite vs pool average"}
             </span>
             <LadderInfoPopover />
           </div>
@@ -696,6 +696,7 @@ function Board({ board }: { board: AwardBoard }) {
             grid={grid}
             caseColumn={caseColumn}
             caseEdge={caseEdges.get(leader) ?? null}
+            floorprintMode={floorprintMode}
           />
           <section aria-label="Chase pack">
             {chase.map((candidate) => (
@@ -709,6 +710,7 @@ function Board({ board }: { board: AwardBoard }) {
                 grid={grid}
                 caseColumn={caseColumn}
                 caseEdge={caseEdges.get(candidate) ?? null}
+                floorprintMode={floorprintMode}
               />
             ))}
           </section>
