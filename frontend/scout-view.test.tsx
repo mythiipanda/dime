@@ -104,11 +104,9 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /BOS \+1\.9/, "the edge delta names the leading team and margin");
     assert.match(host.textContent!, /per 100 possessions/, "the edge units stay attached to the readout");
     assert.match(host.textContent!, /NetOffenseDefense/, "the comparison keeps net, offense, and defense on one fixed grid");
-    assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 2, "the net rating is direct-labeled on its zero-anchored bar beside the comparison table");
-    const edgeGroup = host.querySelector('[role="group"][aria-label*="Net rating comparison"]');
-    assert.ok(edgeGroup, "the edge visual is a compact labeled group rather than a symmetric league-scale axis");
-    assert.match(edgeGroup?.getAttribute("aria-label") ?? "", /BOS net rating \+5\.8/, "the group summary carries both signed ratings");
-    assert.equal(host.querySelector('[role="meter"][aria-label*="net rating"]'), null, "the paired bars stay textual through their direct labels, not meter chrome");
+    assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 1, "the net rating appears once in the comparison table instead of repeating beside redundant bars");
+    assert.equal(host.querySelector('[role="group"][aria-label*="Net rating comparison"]'), null, "the edge leads with the delta figure rather than a paired-bar group");
+    assert.equal(host.querySelector('[role="meter"][aria-label*="net rating"]'), null, "absolute net ratings no longer render as same-shaped magnitude bars");
     assert.doesNotMatch(host.textContent!, /Top unit margin/, "top-unit evidence no longer owns a primary comparison column");
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
@@ -129,6 +127,10 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /Sources/, "source access uses user-facing language");
     assert.doesNotMatch(host.textContent!, /Inspect exact sources|Warehouse reference/, "implementation language stays out of the closed source control");
     assert.doesNotMatch(host.textContent!, /silver_lineups payload failed/, "raw section noise degrades to an unavailable state instead of leaking into the surface");
+    const topLineupsHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Top lineups");
+    const topLineupsSection = topLineupsHeading?.closest("section");
+    assert.match(topLineupsSection?.textContent ?? "", /Not available/, "missing sections use concise unavailability copy");
+    assert.equal(topLineupsSection?.querySelector('[role="alert"]'), null, "routine missing evidence does not wear error urgency");
     const sourcesButton = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Sources");
     assert.ok(sourcesButton, "the edge strip owns the source action");
     await act(async () => sourcesButton.click());
@@ -269,7 +271,7 @@ test("scout compacts an empty injury report below the shot and factor evidence",
         },
         sections: {
           four_factors: { source: "silver_team_games", rows: { offense: { efg_pct: 0.55 }, defense: { efg_pct: 0.52 } } },
-          shot_profile: { source: "silver_shots", rows: [{ zone: "Restricted area", fga: 120, share: 0.4, fg_pct: 0.62 }] },
+          shot_profile: { source: "silver_shots", rows: [{ zone: "Restricted area", fga: 120, share: 0.4, fg_pct: 0.62 }, { zone: "Above the break 3" }] },
           injuries: { source: "silver_injury_entries", rows: [{ player: "Stale Guard", status: "Day-to-day", date: stale }] },
         },
       });
@@ -297,8 +299,10 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     assert.equal(shotSection?.querySelector("[style*='color-mix']"), null, "shot zones no longer use a ranked pastel color ramp");
     const shareMeter = shotSection?.querySelector('[role="meter"][aria-label="Restricted area share of attempts"]');
     assert.ok(shareMeter, "each zone row carries its own share meter with an accessible label");
+    assert.ok(shareMeter?.className.includes("h-2"), "share bars carry enough height to read as data");
     assert.doesNotMatch(shareMeter?.innerHTML ?? "", /background-color/, "shot frequency stays on a neutral fill rather than opponent team color");
     assert.ok(shotSection?.textContent?.includes("120 FGA"), "attempt volume stays attached to efficiency as secondary metadata");
+    assert.doesNotMatch(shotSection?.textContent ?? "", /NaN|undefined/, "incomplete zone rows degrade to missing-value marks");
     assert.equal(shotSection?.querySelector('[role="img"]'), null, "the detached flat composition strip is gone in favor of row-integrated share bars");
     assert.ok(text.indexOf("Shot profile") < text.indexOf("Four factors"), "shot evidence leads the right rail when injuries are empty");
     assert.ok(text.indexOf("Four factors") < text.indexOf("Injury report"), "the compact injury state yields to factor evidence");

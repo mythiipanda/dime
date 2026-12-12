@@ -41,7 +41,7 @@ function compactMatchup(matchup: string, team: string) {
 }
 
 function pct1(value: number) {
-  return `${(value * 100).toFixed(1)}%`;
+  return Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : "-";
 }
 
 function formatSigned(value: number) {
@@ -85,7 +85,7 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
   );
 }
 
-function SectionShell({ title, asOf, stale, error, children, className }: { title: string; asOf?: string; stale?: boolean; error?: string | null; children: ReactNode; className?: string }) {
+function SectionShell({ title, asOf, stale, failure, children, className }: { title: string; asOf?: string; stale?: boolean; failure?: SectionFailure | null; children: ReactNode; className?: string }) {
   return (
     <section className={cn("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2.5">
@@ -94,8 +94,8 @@ function SectionShell({ title, asOf, stale, error, children, className }: { titl
         </div>
         <FreshnessNote asOf={asOf} stale={stale} />
       </div>
-      {error ? (
-        <DataState tone="error" label={error} className="mt-5" />
+      {failure ? (
+        <DataState tone={failure.tone} label={failure.message} className="mt-5" />
       ) : (
         <div className="mt-5">{children}</div>
       )}
@@ -117,9 +117,13 @@ function userFacingSectionMessage(message: string | null | undefined) {
   return truncateAtWord(trimmed, 160);
 }
 
-function sectionError(section: Section | undefined, missing: boolean): string | null {
+type SectionFailure = { message: string; tone: "error" | "absent" };
+
+function sectionFailure(section: Section | undefined, missing: boolean): SectionFailure | null {
   if (!missing) return null;
-  return userFacingSectionMessage(section?.error) ?? userFacingSectionMessage(section?.note) ?? "not available";
+  const errorMessage = userFacingSectionMessage(section?.error);
+  if (section?.error?.trim()) return { message: errorMessage ?? "Not available", tone: "error" };
+  return { message: userFacingSectionMessage(section?.note) ?? "Not available", tone: "absent" };
 }
 
 function GamesTable({ games, team, label }: { games: FormGame[]; team: string; label: string }) {
@@ -173,58 +177,18 @@ function edgeLeader(a: PackTeam, b: PackTeam) {
   return { tied: false, delta: Math.abs(signedDelta), leader };
 }
 
-function netRating(side: PackTeam) {
-  return typeof side.net_rating === "number" ? side.net_rating : null;
-}
-
-function edgeAxisLead(a: PackTeam, b: PackTeam) {
+function EdgeDelta({ a, b }: { a: PackTeam; b: PackTeam }) {
   const edge = edgeLeader(a, b);
   if (!edge) return null;
-  if (edge.tied || !edge.leader) return { tied: true, text: "Even", abbrev: null as string | null };
-  return { tied: false, text: `${edge.leader.abbrev} ${formatSigned(edge.delta)}`, abbrev: edge.leader.abbrev };
-}
-
-function edgeBarDomain(values: number[]): DataBarDomain {
-  const low = Math.min(0, ...values);
-  const high = Math.max(0, ...values);
-  const span = Math.max(1, high - low);
-  const padding = span * 0.08;
-  return [low - padding, high + padding];
-}
-
-function EdgeBars({ a, b }: { a: PackTeam; b: PackTeam }) {
-  const values = [netRating(a), netRating(b)];
-  if (values.some((value) => value == null)) return null;
-  const domain = edgeBarDomain(values.map((value) => value ?? 0));
-  const lead = edgeAxisLead(a, b);
-  const sides = [a, b];
-  const ariaSummary = sides
-    .map((side) => `${side.abbrev} net rating ${formatSigned(netRating(side) ?? 0)} per 100 possessions`)
-    .join(", ");
+  const leader = edge.tied ? null : edge.leader;
+  const label = leader?.abbrev ? `${leader.abbrev} ${formatSigned(edge.delta)}` : leader ? formatSigned(edge.delta) : "Even";
   return (
-    <div className="flex w-full min-w-0 flex-col justify-center" role="group" aria-label={`Net rating comparison. ${ariaSummary}`}>
-      {lead ? (
-        <div className="flex items-center gap-2">
-          {lead.abbrev ? <TeamColorDot abbrev={lead.abbrev} className="size-2.5" /> : null}
-          <span className="text-ui font-bold tabular-nums text-ink">{lead.text}</span>
-          <span className="text-meta text-ink-3">per 100 possessions</span>
-        </div>
-      ) : null}
-      <div className="mt-3 grid gap-y-2.5">
-        {sides.map((side) => {
-          const value = netRating(side) ?? 0;
-          return (
-            <div key={side.abbrev} className="grid grid-cols-[3.5rem_minmax(0,1fr)_2.75rem] items-center gap-x-3">
-              <span className="flex items-center gap-1.5 whitespace-nowrap text-ui font-bold text-ink">
-                <TeamColorDot abbrev={side.abbrev} />
-                {side.abbrev}
-              </span>
-              <DataBar value={value} domain={domain} signed tone="team" team={side.abbrev} size="emphasis" labelPosition="hidden" className="w-full" />
-              <span className="text-right text-ui font-bold tabular-nums text-ink">{formatSigned(value)}</span>
-            </div>
-          );
-        })}
+    <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-2">
+        {leader?.abbrev ? <TeamColorDot abbrev={leader.abbrev} className="size-3" /> : null}
+        <span className="whitespace-nowrap font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">{label}</span>
       </div>
+      <p className="mt-2 text-meta leading-5 text-ink-3">{leader ? "per 100 possessions" : "net rating per 100 possessions"}</p>
     </div>
   );
 }
@@ -286,7 +250,7 @@ function EdgeMetadata({ a, b }: { a: PackTeam; b: PackTeam }) {
   const topUnits = [a, b].map(topUnitStats).filter((unit): unit is TopUnitStats => Boolean(unit));
   if (!hasRecord && topUnits.length === 0) return null;
   return (
-    <dl className="mt-4 max-w-[24rem] space-y-1.5 border-t border-line pt-3 text-meta leading-5 tabular-nums">
+    <dl className="max-w-[24rem] space-y-1.5 text-meta leading-5 tabular-nums">
       {hasRecord ? (
         <div className="flex gap-3">
           <dt className="w-14 shrink-0 text-ink-3">Record</dt>
@@ -510,7 +474,7 @@ function ShotProfile({ zones }: { zones: ShotZone[] }) {
                   value={Number.isFinite(zone.share) ? zone.share : null}
                   domain={shareDomain}
                   tone="ink"
-                  trackClassName="h-0.5 bg-line"
+                  trackClassName="h-2"
                   labelPosition="hidden"
                   className="w-full"
                   ariaLabel={`${zone.zone} share of attempts`}
@@ -520,7 +484,7 @@ function ShotProfile({ zones }: { zones: ShotZone[] }) {
             </td>
             <td className={tableNumeric}>
               <span className="block leading-5">{pct1(zone.fg_pct)}</span>
-              <span className="block text-meta font-normal leading-4 text-ink-3">{zone.fga.toLocaleString()} FGA</span>
+              <span className="block text-meta font-normal leading-4 text-ink-3">{Number.isFinite(zone.fga) ? `${zone.fga.toLocaleString()} FGA` : "-"}</span>
             </td>
           </tr>
         ))}
@@ -779,12 +743,14 @@ function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenan
           {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
         </div>
       </div>
-      <div className="mt-3 grid items-center gap-x-10 gap-y-5 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
-        <div className="min-w-0 self-start">
+      <div className="mt-3 grid items-start gap-x-8 gap-y-5 md:grid-cols-[minmax(0,24rem)_minmax(0,1fr)] lg:grid-cols-[minmax(0,24rem)_auto_minmax(16rem,1fr)]">
+        <div className="min-w-0">
           <EdgeComparisonTable a={a} b={b} />
+        </div>
+        <div className="min-w-0 space-y-4 lg:contents">
+          <EdgeDelta a={a} b={b} />
           <EdgeMetadata a={a} b={b} />
         </div>
-        <EdgeBars a={a} b={b} />
       </div>
     </div>
   );
@@ -837,40 +803,40 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
     return { asOf: stale || divergent ? asOf : undefined, stale };
   };
   const injuryFreshness = freshness("injuries");
-  const injuryError = sectionError(sections.injuries, sections.injuries?.rows == null);
+  const injuryFailure = sectionFailure(sections.injuries, sections.injuries?.rows == null);
   const injuriesActive = prepareInjuries(model.injuries).active.length > 0;
-  const injuryExpanded = injuryError != null || injuriesActive;
+  const injuryExpanded = injuryFailure != null || injuriesActive;
   return (
     <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
       <div className="grid items-start gap-y-12 xl:col-span-6 xl:border-r xl:border-line xl:pr-8">
-        <SectionShell title="Rotation shape" {...freshness("rotation")} error={sectionError(sections.rotation, model.rotationPlayers.length === 0)}>
+        <SectionShell title="Rotation shape" {...freshness("rotation")} failure={sectionFailure(sections.rotation, model.rotationPlayers.length === 0)}>
           <RotationTable key={shownOpponent} tiers={model.rotationTiers} />
         </SectionShell>
 
-        <SectionShell title="Top lineups" {...freshness("top_lineups")} error={sectionError(sections.top_lineups, model.lineups.length === 0)}>
+        <SectionShell title="Top lineups" {...freshness("top_lineups")} failure={sectionFailure(sections.top_lineups, model.lineups.length === 0)}>
           <LineupTable lineups={model.lineups} />
         </SectionShell>
       </div>
 
       <div className="grid items-start gap-y-12 xl:col-span-6">
         {injuryExpanded ? (
-          <SectionShell title="Injury report" {...injuryFreshness} error={injuryError}>
+          <SectionShell title="Injury report" {...injuryFreshness} failure={injuryFailure}>
             <InjuryList injuries={model.injuries} />
           </SectionShell>
         ) : null}
 
-        <SectionShell title="Shot profile" {...freshness("shot_profile")} error={sectionError(sections.shot_profile, model.zones.length === 0)}>
+        <SectionShell title="Shot profile" {...freshness("shot_profile")} failure={sectionFailure(sections.shot_profile, model.zones.length === 0)}>
           <ShotProfile zones={model.zones} />
         </SectionShell>
 
-        <SectionShell title="Four factors" {...freshness("four_factors")} error={sectionError(sections.four_factors, !model.factors)}>
+        <SectionShell title="Four factors" {...freshness("four_factors")} failure={sectionFailure(sections.four_factors, !model.factors)}>
           {model.factors ? <FactorsComparison factors={model.factors} team={shownOpponent} /> : null}
         </SectionShell>
 
         {!injuryExpanded ? <CompactInjuryStatus injuries={model.injuries} {...injuryFreshness} /> : null}
       </div>
 
-      <SectionShell className="xl:col-span-6" title="Recent form" {...freshness("recent_form")} error={sectionError(sections.recent_form, !model.form)}>
+      <SectionShell className="xl:col-span-6" title="Recent form" {...freshness("recent_form")} failure={sectionFailure(sections.recent_form, !model.form)}>
         {model.form && (
           <>
             <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -882,7 +848,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         )}
       </SectionShell>
 
-      <SectionShell className="xl:col-span-6" title="Season series" {...freshness("head_to_head")} error={sectionError(sections.head_to_head, !model.h2h)}>
+      <SectionShell className="xl:col-span-6" title="Season series" {...freshness("head_to_head")} failure={sectionFailure(sections.head_to_head, !model.h2h)}>
         {model.h2h && (
           <>
             <div className="mb-3 text-body font-bold text-ink">{shownOpponent} {model.h2h.record ?? "-"} against {shownTeam}</div>
