@@ -284,7 +284,7 @@ function RosterPlayerRow({
         ) : (
           <Plus
             aria-hidden="true"
-            className="size-3.5 shrink-0 text-ink-3 transition-colors group-hover:text-accent-ink group-focus-visible:text-accent-ink"
+            className="size-3.5 shrink-0 text-accent-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
             strokeWidth={2.5}
           />
         )}
@@ -355,6 +355,9 @@ function PickGroupChip({
   const summaries = [...new Set(members.map((member) => member.summary || pickLabel(member)))];
   const label = members.length > 1 ? `${summaries.join("; ")}` : summaries[0]!;
   const protection = compactProtection(first.protection);
+  const secondary = [protection, first.conditional ? "conditional" : ""]
+    .filter(Boolean)
+    .join(" · ");
   const foreign = Boolean(first.orig) && first.orig !== abbr;
   return (
     <button
@@ -378,12 +381,7 @@ function PickGroupChip({
     >
       <span className={`font-head text-ui font-bold tabular-nums ${first.round === 1 ? "text-ink" : "text-ink-2"}`}>{first.year}</span>
       {foreign ? <span className="font-medium text-ink-2">{first.orig}</span> : null}
-      {protection ? (
-        <span className="rounded-sm bg-line-soft px-1 leading-4 text-ink-2">{protection}</span>
-      ) : null}
-      {first.conditional ? (
-        <span className="italic text-ink-3">conditional</span>
-      ) : null}
+      {secondary ? <span className="text-ink-3">{secondary}</span> : null}
       {members.length > 1 ? (
         <span className="grid size-4 place-items-center rounded-full bg-line-soft text-meta font-semibold tabular-nums leading-none text-ink-2">
           {members.length}
