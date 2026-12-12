@@ -32,8 +32,15 @@ export function tableDomainLabel(table: TableIdentitySource) {
   return index >= 0 ? TABLE_DOMAINS[index].label : "Reference";
 }
 
+const BARE_NAME_NOUNS: Record<string, string> = {
+  advanced: "Advanced metrics",
+};
+
 export function tableDisplayName(table: TableIdentitySource) {
-  const words = stripLayerPrefix(table).split("_").filter(Boolean).map(word => word === "prev" ? "previous" : word);
+  const stripped = stripLayerPrefix(table);
+  const override = BARE_NAME_NOUNS[stripped.toLowerCase()];
+  if (override) return override;
+  const words = stripped.split("_").filter(Boolean).map(word => word === "prev" ? "previous" : word);
   if (!words.length) return table.name;
   const previous = words[words.length - 1] === "previous" ? words.pop() : null;
   const label = words.map((word, index) => {

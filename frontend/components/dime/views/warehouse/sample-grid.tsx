@@ -487,8 +487,8 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
           const pinnedChrome = pinned ? "sticky left-0 z-30 border-r border-line bg-page" : "";
           const soloHint = hintLayout.solo[columnIndex];
           if (!run && !soloHint) return <th key={column.name} className={`px-2 pb-0.5 pt-1 ${pinnedChrome}`} />;
-          if (!run) return <th key={column.name} className={`overflow-hidden whitespace-nowrap border-b border-line px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{soloHint}</th>;
-          return <th key={column.name} colSpan={run.length} className={`overflow-hidden whitespace-nowrap border-b border-line px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{run.hint}</th>;
+          if (!run) return <th key={column.name} className={`overflow-hidden whitespace-nowrap border-x border-b border-line-strong px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-medium leading-3 text-ink-2 ${pinnedChrome}`}>{soloHint}</th>;
+          return <th key={column.name} colSpan={run.length} className={`overflow-hidden whitespace-nowrap border-x border-b border-line-strong px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-medium leading-3 text-ink-2 ${pinnedChrome}`}>{run.hint}</th>;
         })}
       </tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>
@@ -510,13 +510,13 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const accessibleLabel = expansion ?? columnLabel(column);
         const rawHint = columnScaleHint(column);
         const buttonLabel = rawHint && !scaleIsInExpansion(expansion, rawHint) ? `${accessibleLabel}, ${scaleDescription(rawHint)}` : expansion ? accessibleLabel : undefined;
-        const sortControl = <button type="button" aria-label={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex w-full cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        const sortControl = <button type="button" aria-label={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex min-h-0 w-full min-w-0 cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           {labelContent}
           {!sorted ? <HoverSortHint numeric={numeric} /> : null}
         </button>;
         const priority = keyColumn === column.name;
         const groupStart = groupStarts[columnIndex];
-        const priorityChrome = `${priority ? "bg-surface" : ""}${groupStart ? " border-l border-line-strong" : ""}`;
+        const priorityChrome = `${priority ? "bg-surface" : ""}${groupStart ? " border-l border-ink-3/30 pl-4" : ""}`;
         return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b border-line-strong px-2 ${hasScaleTier ? "pb-1 pt-0.5" : "py-1"} align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : priority ? "text-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${priorityChrome} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? tooltip ? <Tooltip content={tooltip} side="bottom" align={numeric ? "end" : "start"} sideOffset={5}>{sortControl}</Tooltip> : sortControl : labelContent}
         </th>;
@@ -536,7 +536,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const titled = numeric && typeof raw === "number" ? fmtCell(displayNumber(raw, column, precision).value, displayNumber(raw, column, precision).precision) : fmtCell(raw);
         const priority = keyColumn === column.name;
         const groupStart = groupStarts[columnIndex];
-        const priorityChrome = `${priority ? "bg-surface group-hover:bg-hover-2" : ""}${groupStart ? " border-l border-line-strong" : ""}`;
+        const priorityChrome = `${priority ? "bg-surface group-hover:bg-hover-2" : ""}${groupStart ? " border-l border-ink-3/30 pl-4" : ""}`;
         return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${priorityChrome} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample)}</span>
         </td>;

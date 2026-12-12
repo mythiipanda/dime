@@ -162,9 +162,8 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
           <FilterDivider />
         </> : null}
         <Popover>
-          <PopoverTrigger asChild><Button variant="quiet" size="sm" className="group h-8 gap-1.5 bg-transparent px-2 font-normal text-ink-2 hover:bg-hover">
-            <span className="text-ink-3">Columns</span>
-            <span className="tabular-nums">{gridColumns.length} of {detail.columns.length}</span>
+          <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 bg-transparent px-2 font-normal text-ink-2 hover:bg-hover">
+            <span>Columns</span>
             <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
           </Button></PopoverTrigger>
           <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
@@ -172,7 +171,7 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
               <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
               <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-8 font-medium" />
             </div>
-            {!filtering && (hiddenColumnCount || defaultHiddenCount) ? <p className="px-1 pb-1 text-meta tabular-nums text-ink-3">{gridColumns.length} shown{hiddenColumnCount ? ` · ${hiddenColumnCount} lower priority` : ""}{defaultHiddenCount ? ` · ${defaultHiddenCount} hidden by default` : ""}</p> : null}
+            {!filtering ? <p className="px-1 pb-1 text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns{hiddenColumnCount ? ` · ${hiddenColumnCount} lower priority` : ""}{defaultHiddenCount ? ` · ${defaultHiddenCount} hidden by default` : ""}</p> : null}
             {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-1">
               {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
               {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}
