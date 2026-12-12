@@ -23,6 +23,11 @@ export function playerColumnClass(count: number) {
   return count === 2 ? "sm:grid-cols-2" : count === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4";
 }
 
+const GENERATIONAL_SUFFIXES = new Set(["jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "v"]);
+
 export function shortPlayerName(name: string) {
-  return name.trim().split(/\s+/).filter(Boolean).at(-1) ?? name;
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const last = parts.at(-1);
+  if (parts.length > 1 && last && GENERATIONAL_SUFFIXES.has(last.toLowerCase())) return `${parts.at(-2)} ${last}`;
+  return last ?? name;
 }
