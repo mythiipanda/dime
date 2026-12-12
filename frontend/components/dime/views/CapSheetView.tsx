@@ -304,6 +304,10 @@ type AskHandler = (
   context?: import("@/lib/view-context").ViewContext,
 ) => void;
 
+function terminalSentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
 function UpdateStatus({
   team,
   loading,
@@ -317,8 +321,8 @@ function UpdateStatus({
 }) {
   return (
     <div aria-live="polite" className="mt-3 text-meta">
-      {loading && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-      {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={retry}>Try again</button></span>}
+      {loading && <span role="status" className="text-ink-3">Updating to {teamDisplayName(team)}…</span>}
+      {!loading && error && <span role="alert" className="text-red">{terminalSentence(error)} The last completed cap sheet remains read-only. No sample data is shown. <button type="button" className="ml-2 font-bold underline" onClick={retry}>Try again</button></span>}
     </div>
   );
 }
@@ -352,7 +356,7 @@ function LoadError({ retry }: { retry: () => void }) {
       compact
       level={2}
       title="The cap sheet couldn't be loaded"
-      detail="Dime couldn't reach the live contract and payroll data for this team right now. Retrying reloads the same sheet."
+      detail="Live contract and payroll data are unavailable for this team right now."
       onRetry={retry}
     />
   );

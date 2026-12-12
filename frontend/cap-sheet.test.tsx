@@ -615,8 +615,8 @@ test("per-season non-standard cells disclose their exclusion without dimming", a
       "at least one non-standard season cell carries the disclosure title",
     );
     assert.ok(
-      quieted.every((cell) => (cell.textContent ?? "").includes("excl.")),
-      "non-standard cells carry the explicit exclusion tag",
+      quieted.every((cell) => (cell.textContent ?? "").includes("excluded")),
+      "non-standard cells carry the explicit exclusion word",
     );
     assert.ok(
       quieted.every((cell) => !cell.className.includes("decoration-dashed") && !cell.querySelector(".decoration-dashed")),
@@ -733,7 +733,7 @@ test("trailing seasons with no contracts or holds are clipped from the horizon",
   }
 });
 
-test("cap orientation is one integrated threshold instrument and money cells reserve the option gutter", async () => {
+test("cap orientation is one integrated threshold instrument and contract markers stay typographic", async () => {
   const mounted = await mountCapSheet();
   try {
     const group = mounted.host.querySelector('[role="group"][aria-label*="payroll compared with cap thresholds"]');
@@ -757,6 +757,10 @@ test("cap orientation is one integrated threshold instrument and money cells res
       (span) => span.getAttribute("style")?.includes("background") && span.className.includes("-inset-y-[5px]") && span.className.includes("w-[3px]"),
     );
     assert.equal(tickMarks.length, 4, "each threshold carries a legible positioned tick");
+    assert.match(tickMarks[0]?.getAttribute("style") ?? "", /var\(--ink-3\)/, "the salary-cap tick stays neutral");
+    assert.match(tickMarks[1]?.getAttribute("style") ?? "", /var\(--orange\)/, "a narrowly approached tax line carries the threatened state color");
+    assert.match(tickMarks[2]?.getAttribute("style") ?? "", /var\(--ink-3\)/, "an unthreatened first-apron tick stays neutral");
+    assert.match(tickMarks[3]?.getAttribute("style") ?? "", /var\(--ink-3\)/, "an unthreatened second-apron tick stays neutral");
     const payrollCallout = [...instrument.querySelectorAll("span")].find(
       (span) => span.textContent?.includes("2026-27 payroll"),
     );
@@ -765,6 +769,7 @@ test("cap orientation is one integrated threshold instrument and money cells res
       (span) => span.className.includes("top-[43px]") && span.className.includes("w-[3px]"),
     );
     assert.equal(needle.length, 1, "payroll carries one direct needle through the scale");
+    assert.match(needle[0]?.getAttribute("style") ?? "", /var\(--accent\)/, "the payroll needle owns the accent color");
     assert.match(text, /\$2\.4M room/, "threshold deltas render room-versus-over direction words instead of sign-alone semantics");
     assert.match(text, /tax \$200\.4M/, "threshold labels carry their explicit values at their positions");
     assert.match(text, /apron 1 \$209\.0M/, "the first apron label carries its value");
@@ -784,6 +789,8 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.match(capRow?.textContent ?? "", /\$165\.0M/, "threshold rows render unit-bearing money values, not bare positional numbers");
     const apronRow = labelCells.find((cell) => (cell.textContent ?? "").trim() === "Second apron")?.closest("tr");
     assert.ok((apronRow?.querySelectorAll("td").length ?? 0) > 2, "threshold rows span one value per season");
+    const taxRow = labelCells.find((cell) => (cell.textContent ?? "").trim() === "Luxury tax")?.closest("tr");
+    assert.match(taxRow?.querySelectorAll("td")[1]?.getAttribute("style") ?? "", /var\(--orange\)/, "footer threshold values use the same threatened-state color as the scale");
     const hueChips = [...mounted.host.querySelectorAll("td span")].filter(
       (span) => span.className.includes("rounded-full") && span.getAttribute("style")?.includes("background"),
     );
@@ -799,30 +806,28 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const optionAmount = optionCell?.querySelector(".flex-1");
     const optionGutter = optionAmount?.nextElementSibling as HTMLElement | null;
     assert.equal(optionGutter?.textContent?.trim(), "PO", "the same gutter carries the explicit option code");
-    const optionMark = optionGutter?.querySelector("span");
-    assert.ok(optionMark?.className.includes("border-control-edge"), "interactive options carry a persistent control boundary at rest");
-    assert.ok(optionMark?.className.includes("rounded-full"), "the option marker reads as a compact control rather than bare metadata");
+    const optionMark = optionGutter?.querySelector("sup");
+    assert.equal(optionMark?.tagName, "SUP", "the option mark sits in the salary type hierarchy");
+    assert.ok(!optionMark?.className.includes("border") && !optionMark?.className.includes("rounded-full"), "the option marker carries no pill or control furniture at rest");
     const strayRules = [...tatumRow.querySelectorAll("td > span[aria-hidden='true']")];
     assert.equal(strayRules.length, 0, "full-cell-width contract rules are gone from the grid texture");
     const guaranteedFigure = tatumRow.querySelectorAll("td")[1]?.querySelector(".flex-1");
     assert.equal(guaranteedFigure?.querySelector("sup"), null, "guaranteed salary carries no caveat marker");
     assert.equal(guaranteedFigure?.querySelector(".decoration-dashed"), null, "guaranteed salary carries no underline");
     const caveatedCell = tatumRow.querySelectorAll("td")[4] as HTMLElement | undefined;
-    const caveatMarker = caveatedCell?.querySelector(".flex-1 sup");
-    assert.ok(caveatMarker, "not-fully-guaranteed salary carries a single footnote marker");
-    assert.equal(caveatMarker?.textContent?.trim(), "*", "the caveat marker is one confident glyph");
-    assert.equal(caveatedCell?.querySelector(".decoration-dashed"), null, "the dashed underline channel is gone");
+    assert.equal(caveatedCell?.querySelector(".flex-1 sup"), null, "not-fully-guaranteed salary carries no footnote glyph");
+    const caveatedAmount = caveatedCell?.querySelector(".flex-1");
+    assert.ok(!caveatedAmount?.className.includes("decoration-dotted") && !caveatedAmount?.className.includes("underline"), "guarantee caveats do not open a second visual annotation channel");
     assert.ok(caveatedCell?.className.includes("text-ink"), "caveated salary stays at full ink strength");
     assert.ok(!caveatedCell?.className.includes("text-ink-3"), "annotated salary is never dimmed like disabled data");
     assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary is interrogable");
     const gridSection = mounted.host.querySelector("section[aria-labelledby='cap-grid-title']");
     assert.doesNotMatch(gridSection?.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
     const gridText = gridSection?.textContent ?? "";
-    assert.match(gridText, /PO\s+player option/, "the persistent grid legend keys the player-option code");
-    assert.match(gridText, /TO\s+team option/, "the persistent grid legend keys the team-option code");
-    assert.doesNotMatch(gridText, /select the cell to exercise or decline/, "the legend decodes marks without substituting instructions for affordance");
-    assert.match(gridText, /salary not fully guaranteed/, "the persistent legend decodes the footnote marker");
-    assert.match(gridText, /excluded from roster payroll/, "the persistent legend keys the exclusion tag");
+    assert.doesNotMatch(gridText, /PO\s+player option\s*·/, "no persistent grid legend keys the player-option code");
+    assert.doesNotMatch(gridText, /TO\s+team option\s*·/, "no persistent grid legend keys the team-option code");
+    assert.doesNotMatch(gridText, /select the cell to exercise or decline/, "no instruction copy substitutes for the hover and focus affordance");
+    assert.doesNotMatch(gridText, /not under contract$/, "no trailing key row explains conventional empty-contract markers");
     const legendTrigger = [...mounted.host.querySelectorAll("button")].find(
       (button) =>
         button.getAttribute("aria-label") ===
@@ -1147,7 +1152,8 @@ test("a failed team switch leaves the stale sheet inert instead of editable", as
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    assert.match(mounted.host.textContent ?? "", /last completed cap sheet is shown read-only/);
+    assert.match(mounted.host.textContent ?? "", /cap sheet unavailable\. The last completed cap sheet remains read-only/);
+    assert.match(mounted.host.textContent ?? "", /No sample data is shown/);
     assert.ok(mounted.host.querySelector("[inert]"), "the stale sheet is inert after the failed switch");
   } finally {
     await mounted.cleanup();
@@ -1183,7 +1189,7 @@ test("the scenario rail keeps signing behind one action until valid terms exist"
     assert.equal(mounted.host.querySelector("#cap-signing-composer"), null, "blank signing fields stay hidden before intent");
     const rail = mounted.host.querySelector("aside");
     const railText = rail?.textContent ?? "";
-    assert.ok(railText.indexOf("Over the tax") >= 0 && railText.indexOf("Over the tax") < railText.indexOf("Scenario"), "the cap-status verdict leads the rail");
+    assert.ok(railText.indexOf("Under tax and both aprons") >= 0 && railText.indexOf("Under tax and both aprons") < railText.indexOf("Scenario"), "the cap-status verdict leads the rail");
     assert.ok(railText.indexOf("Scenario") < railText.indexOf("Payroll vs tax"), "the scenario workspace precedes the secondary season ledger");
     const ledger = [...(rail?.querySelectorAll("details") ?? [])].find((entry) => entry.textContent?.includes("Payroll vs tax"));
     assert.equal(ledger, undefined, "the season ledger renders persistently rather than collapsing behind a disclosure");

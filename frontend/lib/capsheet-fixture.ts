@@ -414,7 +414,7 @@ export const capSheetFixture: CapSheetResponse = {
   ],
   dead_money_unit: "usd_dollars",
   state: {
-    over_tax: true,
+    over_tax: false,
     over_apron1: false,
     over_apron2: false,
     room_under_apron2: 23686000,

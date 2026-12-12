@@ -5,7 +5,7 @@ import { formatMoneyCompact } from "@/lib/money";
 import { restrictionStatusLabel } from "@/lib/contract-labels";
 import { DataState } from "@/components/ds/DataState";
 import type { CapSheetResponse, ScenarioResponse } from "@/lib/capsheet-fixture";
-import { payrollPartial, type YearTotals } from "./cap-payroll";
+import { payrollPartial, thresholdStateColor, type YearTotals } from "./cap-payroll";
 import {
   ThresholdPositionedLabels,
   ThresholdTickMark,
@@ -122,7 +122,7 @@ function PayrollNeedle({
       <span
         aria-hidden="true"
         className="absolute -bottom-[5px] top-[43px] z-10 w-[3px] -translate-x-1/2 rounded-full"
-        style={{ left: `${leftPercent}%`, backgroundColor: "var(--ink)" }}
+        style={{ left: `${leftPercent}%`, backgroundColor: "var(--accent)" }}
       />
     </>
   );
@@ -139,12 +139,10 @@ function ThresholdScale({
   season: string;
   className?: string;
 }) {
-  const ticks = thresholdTicks(lines).map((tick) => {
-    const hot = tick.key === "apron1" || tick.key === "apron2";
-    return hot && payroll < tick.value
-      ? { ...tick, color: "var(--ink-3)" }
-      : tick;
-  });
+  const ticks = thresholdTicks(lines).map((tick) => ({
+    ...tick,
+    color: thresholdStateColor(tick.key, tick.value, payroll),
+  }));
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
   return (
     <div className={className}>
@@ -176,9 +174,13 @@ function ThresholdScale({
         detailOf={(tick) => {
           const delta = tick.value - payroll;
           if (delta === 0) return null;
+          const stateColor = thresholdStateColor(tick.key, tick.value, payroll);
           return {
             text: deltaCopy(delta),
-            color: delta < 0 && tick.key !== "cap" ? "var(--red)" : undefined,
+            color:
+              tick.key !== "cap" && stateColor !== "var(--ink-3)"
+                ? stateColor
+                : undefined,
           };
         }}
       />

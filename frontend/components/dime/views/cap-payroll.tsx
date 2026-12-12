@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/popover";
 import { exactMoney } from "@/lib/money";
 import { deadMoneyBasisWords, type CapSheetResponse } from "@/lib/capsheet-fixture";
+import type { ThresholdKey } from "@/components/ds/ThresholdAxis";
 
 function deadMoneyHasUnknown(base: CapTotals | undefined): boolean {
   return (base?.dead_money_detail ?? []).some((row) => row.amount_unknown);
@@ -58,6 +59,20 @@ export function payrollPartial(totals: YearTotals | null | undefined): boolean {
       "incomplete_roster_charges",
     ] as ComponentKey[]
   ).some((key) => componentStatus(totals.base, key) !== "counted");
+}
+
+const THREATENED_MARGIN_RATIO = 0.05;
+
+export function thresholdStateColor(
+  key: ThresholdKey,
+  threshold: number,
+  payroll: number,
+): string {
+  if (key === "cap") return "var(--ink-3)";
+  const margin = threshold - payroll;
+  if (margin < 0) return "var(--red)";
+  if (margin <= threshold * THREATENED_MARGIN_RATIO) return "var(--orange)";
+  return "var(--ink-3)";
 }
 
 type BreakdownRow = {

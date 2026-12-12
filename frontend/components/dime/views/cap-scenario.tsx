@@ -302,7 +302,9 @@ export function ScenarioAside({
           </h2>
           {moves.length > 0 && (
             <span className="flex items-center gap-3">
-              <SyncStatus state={vm.draftSyncState} />
+              {vm.draftSyncState !== "session-only" && (
+                <SyncStatus state={vm.draftSyncState} />
+              )}
               <span className="text-meta tabular-nums text-ink-3">
                 {moves.length} move{moves.length === 1 ? "" : "s"}
               </span>
@@ -365,12 +367,11 @@ export function ScenarioAside({
         </div>
       </section>
 
-      <div aria-hidden="true" className="min-h-4 flex-1" />
       <CapProvenance
         sheet={sheet}
         seasons={seasons}
         yearTotals={yearTotals}
-        className="border-t border-line-soft pt-3 text-meta leading-4 text-ink-3"
+        className="mt-4 border-t border-line-soft pt-3 text-meta leading-4 text-ink-3"
       />
     </aside>
   );

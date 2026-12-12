@@ -15,9 +15,9 @@ import {
 } from "@/components/ui/popover";
 import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { THRESHOLD_LINES, thresholdColor } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES } from "@/components/ds/ThresholdAxis";
 import type { CapPlayer, CapSheetResponse, ScenarioMove } from "@/lib/capsheet-fixture";
-import { PayrollMathPopover, committedPartial, payrollPartial, type YearTotals } from "./cap-payroll";
+import { PayrollMathPopover, committedPartial, payrollPartial, thresholdStateColor, type YearTotals } from "./cap-payroll";
 
 const stickyPlayerCell =
   "sticky left-0 z-20 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
@@ -32,9 +32,9 @@ function ExcludedTag() {
   return (
     <span
       aria-hidden="true"
-      className="text-meta leading-3 text-ink-3"
+      className="text-[0.625rem] font-medium leading-none text-ink-3"
     >
-      excl.
+      excluded
     </span>
   );
 }
@@ -55,18 +55,18 @@ function OptionMark({
   interactive?: boolean;
 }) {
   return (
-    <span
+    <sup
       aria-hidden="true"
-      className={`flex h-5 w-full items-center justify-center rounded-full border px-1 text-meta font-semibold uppercase leading-none tracking-wide transition-colors ${
+      className={`text-[0.625rem] font-semibold uppercase leading-none tracking-[0.04em] transition-colors ${
         active
-          ? "border-accent bg-accent-tint text-accent-ink"
+          ? "text-accent-ink"
           : interactive
-            ? "border-control-edge bg-surface text-ink-2 group-hover/cell:border-accent group-hover/cell:text-accent-ink group-focus-visible/cell:border-accent group-focus-visible/cell:text-accent-ink"
-            : "border-line bg-surface text-ink-3"
+            ? "text-ink-3 group-hover/cell:text-accent-ink group-focus-visible/cell:text-accent-ink"
+            : "text-ink-3"
       }`}
     >
       {code}
-    </span>
+    </sup>
   );
 }
 
@@ -101,20 +101,12 @@ function MoneyWithOption({
     <span className="relative z-10 flex w-full items-center justify-end whitespace-nowrap leading-4">
       <span className="min-w-0 flex-1 text-right">
         {formatMoneyCompact(salary)}
-        {guaranteeCaveat ? (
-          <sup
-            aria-hidden="true"
-            className="ml-px text-[0.7em] font-bold leading-none text-ink-3"
-          >
-            *
-          </sup>
-        ) : null}
       </span>
       {guaranteeCaveat ? (
         <span className="sr-only">salary not fully guaranteed or undeclared</span>
       ) : null}
       <span
-        className={`ml-[var(--table-marker-gap)] flex h-5 shrink-0 items-center ${excluded ? "justify-end" : "w-[var(--table-marker-width)] justify-center"}`}
+        className={`ml-[var(--table-marker-gap)] flex h-5 shrink-0 items-center ${excluded ? "justify-end" : "w-[var(--table-marker-width)] justify-end"}`}
       >
         {excluded ? (
           <ExcludedTag />
@@ -471,15 +463,15 @@ function ThresholdValueCell({
 }) {
   const threshold = sheet.lines[season]?.[line];
   const totals = yearTotals(season);
-  const breached =
-    line !== "cap" &&
-    threshold != null &&
-    totals != null &&
-    totals.payroll > threshold;
+  const stateColor =
+    threshold != null && totals != null
+      ? thresholdStateColor(line, threshold, totals.payroll)
+      : "var(--ink-3)";
+  const emphasized = stateColor !== "var(--ink-3)";
   return (
     <td
-      className={`pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] ${first ? "pb-1 pt-2.5" : "py-1"} text-right align-middle leading-4 ds-data-cell ${breached ? "font-semibold" : "text-data-sm text-ink-2"}`}
-      style={breached ? { color: thresholdColor(line) } : undefined}
+      className={`pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] ${first ? "pb-1 pt-2.5" : "py-1"} text-right align-middle leading-4 ds-data-cell ${emphasized ? "font-semibold" : "text-data-sm text-ink-2"}`}
+      style={emphasized ? { color: stateColor } : undefined}
     >
       {formatMoneyCompact(threshold)}
     </td>
@@ -869,15 +861,6 @@ export function CapGrid({
           includePending={includePending}
         />
       </div>
-      <p className="mt-2 text-meta leading-4 text-ink-3">
-        <span className="font-semibold uppercase tracking-wide text-ink-2">PO</span>{" "}
-        player option ·{" "}
-        <span className="font-semibold uppercase tracking-wide text-ink-2">TO</span>{" "}
-        team option ·{" "}
-        <span aria-hidden="true" className="font-bold text-ink-2">*</span> salary
-        not fully guaranteed · excl. excluded from roster payroll · — not under
-        contract
-      </p>
       </div>
     </>
   );
