@@ -11,7 +11,6 @@ import type {
   Package,
   TpeRow,
 } from "./trade-types";
-import { money } from "./trade-utils";
 import { payrollReadout } from "./check-utils";
 import { RosterAssets } from "./RosterAssets";
 import { TradeColumnFooter } from "./TradeColumnFooter";
@@ -45,14 +44,6 @@ type TradeTeamColumnProps = {
   addPick: (side: number, id: string) => void;
   sendToCapSheet: (side: number) => void;
 };
-
-function outgoingTotal(pkg: Package, roster: Assets | undefined): number | null {
-  if (pkg.players.length === 0 || roster?.state !== "ready") return null;
-  let total = 0;
-  for (const name of pkg.players)
-    total += roster.players.find((player) => player.name === name)?.salary ?? 0;
-  return total;
-}
 
 function validationSlot(
   check: CheckState,
@@ -96,8 +87,6 @@ function TeamColumnHeader({
   abbr,
   side,
   roster,
-  total,
-  checkState,
   teamsCount,
   setTeamAt,
   removeTeam,
@@ -105,8 +94,6 @@ function TeamColumnHeader({
   abbr: string;
   side: number;
   roster: Assets | undefined;
-  total: number | null;
-  checkState: CheckState["state"];
   teamsCount: number;
   setTeamAt: (index: number, abbr: string) => void;
   removeTeam: (index: number) => void;
@@ -125,12 +112,6 @@ function TeamColumnHeader({
           <TeamSelect abbr={abbr} index={side} setTeamAt={setTeamAt} />
         </span>
         <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-          {total != null && checkState === "idle" && (
-            <span className="whitespace-nowrap text-meta tabular-nums text-ink-2">
-              out{" "}
-              <span className="font-head font-bold text-ink">{money(total)}</span>
-            </span>
-          )}
           {ready && (
             <span className="flex items-baseline gap-1 whitespace-nowrap text-meta">
               <span className="text-ink-3">Picks</span>
@@ -174,15 +155,12 @@ export function TradeTeamColumn({
 }: TradeTeamColumnProps) {
   const tradeActive = pkg.players.length > 0 || pkg.picks.length > 0;
   const active = dragOver === side;
-  const total = outgoingTotal(pkg, roster);
   return (
     <div data-team-column={abbr} className="flex h-full min-w-0 flex-1 flex-col bg-material-inset lg:min-h-0">
       <TeamColumnHeader
         abbr={abbr}
         side={side}
         roster={roster}
-        total={total}
-        checkState={check.state}
         teamsCount={teamsCount}
         setTeamAt={setTeamAt}
         removeTeam={removeTeam}

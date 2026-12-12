@@ -152,7 +152,7 @@ export function useTeamAssets(teams: string[]) {
       .catch(() =>
         setAssets((previous) => ({
           ...previous,
-          [abbr]: { state: "error", error: "Trade assets are unavailable right now. Check your connection and try again." },
+          [abbr]: { state: "error", error: "Trade assets are unavailable right now. Check your connection." },
         })),
       );
   }, []);
