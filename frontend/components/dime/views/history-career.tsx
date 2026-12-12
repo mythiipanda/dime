@@ -56,18 +56,15 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
   if (!raptorRows.length) return null;
   const raptorMean = raptorRows.reduce((sum, row) => sum + (row.raptor as number), 0) / raptorRows.length;
   const signed = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
-  const firstSeason = raptorRows[0]?.season ?? "";
-  const lastSeason = raptorRows[raptorRows.length - 1]?.season ?? "";
-  const range = firstSeason === lastSeason ? firstSeason : `${firstSeason}–${lastSeason}`;
-  const coverage = raptorRows.length === arc.length
-    ? `Covers all ${arc.length} career ${arc.length === 1 ? "season" : "seasons"}.`
-    : `Covers ${raptorRows.length} of ${arc.length} career seasons (${range}).`;
+  const firstSeason = compactSeasonLabel(raptorRows[0]?.season ?? "");
+  const lastSeason = compactSeasonLabel(raptorRows[raptorRows.length - 1]?.season ?? "");
+  const span = firstSeason === lastSeason ? firstSeason : `${firstSeason} – ${lastSeason}`;
   return (
     <dl className="min-w-0">
       <dt className="flex items-center whitespace-nowrap text-ui font-medium text-ink-2">
-        Career RAPTOR
+        {`RAPTOR mean, ${span}`}
         <InfoNote label="About career RAPTOR">
-          Mean estimated impact in points per 100 possessions vs league average (0), across seasons with RAPTOR data. {coverage}
+          Mean estimated impact in points per 100 possessions vs league average (0), across seasons with RAPTOR data.
         </InfoNote>
       </dt>
       <dd className="mt-1 font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
@@ -141,37 +138,35 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   const team = arc[arc.length - 1]?.team_abbreviation;
   return (
     <header>
-      <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-7 gap-y-3">
-          <Headshot id={headshotId} size={72} crop="square" />
-          <div className="min-w-0">
-            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
-              <span className="truncate">{career?.meta?.player ?? player}</span>
-              {team && <TeamPill team={team} />}
+      <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
+        <Headshot id={headshotId} size={72} crop="square" />
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
+            <span className="truncate">{career?.meta?.player ?? player}</span>
+            {team && <TeamPill team={team} />}
+          </p>
+          {careerFacts.length > 0 && (
+            <p className="mt-1.5 text-meta tabular-nums text-ink-3">
+              {careerFacts.map((fact, index) => (
+                <span key={fact}>
+                  {index > 0 ? <span aria-hidden="true"> · </span> : null}
+                  <span className="whitespace-nowrap">{fact}</span>
+                </span>
+              ))}
             </p>
-            {careerFacts.length > 0 && (
-              <p className="mt-1.5 text-meta tabular-nums text-ink-3">
-                {careerFacts.map((fact, index) => (
-                  <span key={fact}>
-                    {index > 0 ? <span aria-hidden="true"> · </span> : null}
-                    <span className="whitespace-nowrap">{fact}</span>
-                  </span>
-                ))}
-              </p>
-            )}
-          </div>
-          <CareerStats arc={arc} />
+          )}
         </div>
-        <div className="flex flex-wrap items-center gap-1">
-          <PlayerSwitch onPlayer={onPlayer} />
+        <CareerStats arc={arc} />
+        <div className="flex flex-wrap items-center gap-1 max-md:w-full">
           {onAsk && (
-            <Button variant="secondary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1">
+            <Button variant="primary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1">
               Analyze arc
             </Button>
           )}
           <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 text-ink-2 hover:text-ink max-md:h-11 max-md:flex-1">
             Shot chart
           </Button>
+          <PlayerSwitch onPlayer={onPlayer} />
         </div>
       </div>
     </header>

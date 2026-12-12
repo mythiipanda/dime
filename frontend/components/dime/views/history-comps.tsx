@@ -216,31 +216,39 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
   );
 }
 
+const WINDOW_START_OPTIONS = [
+  { value: "", label: `From ${SEASONS[SEASONS.length - 1]}` },
+  ...SEASONS.map((season) => ({ value: season, label: season })),
+];
+const WINDOW_END_OPTIONS = [
+  { value: "", label: "To present" },
+  ...SEASONS.map((season) => ({ value: season, label: season })),
+];
+const windowSelectClass = "h-8 w-auto min-w-0 max-w-full gap-1.5 px-2.5 text-meta font-medium text-ink-2 max-md:h-11";
+
 function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange }:
   Pick<CompsSurfaceProps, "winStart" | "winEnd" | "onWinStartChange" | "onWinEndChange">) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
-      <span className=" text-meta">Pool window{winStart || winEnd ? ` ${winStart || "…"}..${winEnd || "…"}` : ""}:</span>
-      <select
+      <span className=" text-meta">Pool window</span>
+      <Select
         value={winStart}
         data-testid="window-start"
-        aria-label="pool window start season"
-        onChange={(e) => onWinStartChange(e.target.value)}
-        className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
-      >
-        <option value="">From 1996-97</option>
-        {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
-      </select>
-      <select
+        aria-label="Pool window start season"
+        onValueChange={onWinStartChange}
+        options={WINDOW_START_OPTIONS}
+        className={windowSelectClass}
+        contentClassName="w-36 min-w-0"
+      />
+      <Select
         value={winEnd}
         data-testid="window-end"
-        aria-label="pool window end season"
-        onChange={(e) => onWinEndChange(e.target.value)}
-        className="h-8 rounded-full border border-line bg-surface px-2.5 text-meta text-ink-2"
-      >
-        <option value="">To present</option>
-        {SEASONS.map((season) => <option key={season} value={season}>{season}</option>)}
-      </select>
+        aria-label="Pool window end season"
+        onValueChange={onWinEndChange}
+        options={WINDOW_END_OPTIONS}
+        className={windowSelectClass}
+        contentClassName="w-36 min-w-0"
+      />
       {(winStart || winEnd) && (
         <button
           type="button"
