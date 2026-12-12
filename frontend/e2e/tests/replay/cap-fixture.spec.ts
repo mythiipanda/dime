@@ -70,7 +70,7 @@ test("cap fixture scenario interactions reprice and explain payroll", async ({ p
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Sign a free agent", exact: true }).click();
   await page.getByLabel("Player", { exact: true }).fill("Harness Signing");
-  await page.getByLabel("Salary (millions of dollars per year)", { exact: true }).fill("1.5");
+  await page.getByLabel("Salary ($M per year)", { exact: true }).fill("1.5");
   await page.getByRole("button", { name: "Add signing", exact: true }).click();
   await expect(page.getByText(/sign Harness Signing/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Share scenario", exact: true })).toBeVisible();

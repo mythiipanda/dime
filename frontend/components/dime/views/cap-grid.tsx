@@ -15,9 +15,10 @@ import {
 } from "@/components/ui/popover";
 import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { THRESHOLD_LINES, thresholdColor } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES } from "@/components/ds/ThresholdAxis";
 import type { CapPlayer, CapSheetResponse, ScenarioMove } from "@/lib/capsheet-fixture";
 import { PayrollMathPopover, committedPartial, payrollPartial, type YearTotals } from "./cap-payroll";
+import { thresholdPresentationState, thresholdStateColor } from "./cap-panels";
 
 const stickyPlayerCell =
   "sticky left-0 z-20 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
@@ -28,46 +29,10 @@ function contractTypeLine(tag: string | null | undefined): string | null {
   return label === "type unavailable" ? null : label;
 }
 
-function ExcludedTag() {
-  return (
-    <span
-      aria-hidden="true"
-      className="text-meta leading-3 text-ink-3"
-    >
-      excl.
-    </span>
-  );
-}
-
 function optionCode(option: string | null | undefined): string | null {
   if (option === "player") return "PO";
   if (option === "team") return "TO";
   return null;
-}
-
-function OptionMark({
-  code,
-  active = false,
-  interactive = false,
-}: {
-  code: string;
-  active?: boolean;
-  interactive?: boolean;
-}) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex h-5 w-full items-center justify-center rounded-full border px-1 text-meta font-semibold uppercase leading-none tracking-wide transition-colors ${
-        active
-          ? "border-accent bg-accent-tint text-accent-ink"
-          : interactive
-            ? "border-control-edge bg-surface text-ink-2 group-hover/cell:border-accent group-hover/cell:text-accent-ink group-focus-visible/cell:border-accent group-focus-visible/cell:text-accent-ink"
-            : "border-line bg-surface text-ink-3"
-      }`}
-    >
-      {code}
-    </span>
-  );
 }
 
 function MoneyWithOption({
@@ -87,45 +52,37 @@ function MoneyWithOption({
 }) {
   if (salary == null) {
     return (
-      <span className="relative z-10 flex w-full items-center justify-end leading-4">
+      <span className="relative z-10 flex w-full items-baseline justify-end leading-4">
         <span aria-hidden="true" className="min-w-0 flex-1 text-right text-ink-3">
           —
         </span>
-        <span className="ml-1 flex h-5 w-6 shrink-0 items-center justify-center" />
+        <span aria-hidden="true" className="ml-[var(--table-marker-gap)] w-[var(--table-marker-width)] shrink-0" />
         <span className="sr-only">not under contract</span>
       </span>
     );
   }
   const code = optionCode(option);
   return (
-    <span className="relative z-10 flex w-full items-center justify-end whitespace-nowrap leading-4">
+    <span className="relative z-10 flex w-full items-baseline justify-end whitespace-nowrap leading-4">
       <span className="min-w-0 flex-1 text-right">
         {formatMoneyCompact(salary)}
-        {guaranteeCaveat ? (
-          <sup
-            aria-hidden="true"
-            className="ml-px text-[0.7em] font-bold leading-none text-ink-3"
-          >
-            *
-          </sup>
-        ) : null}
+      </span>
+      <span
+        aria-hidden="true"
+        className={`ml-[var(--table-marker-gap)] flex w-[var(--table-marker-width)] shrink-0 items-baseline justify-start whitespace-nowrap text-[0.64em] font-bold uppercase leading-none tracking-[0.05em] transition-colors ${
+          active
+            ? "text-accent-ink"
+            : interactive
+              ? "text-ink-3 group-hover/cell:text-accent-ink group-focus-visible/cell:text-accent-ink"
+              : "text-ink-3"
+        }`}
+      >
+        {guaranteeCaveat ? <span>*</span> : null}
+        {excluded ? <span>EX</span> : code ? <span>{code}</span> : null}
       </span>
       {guaranteeCaveat ? (
         <span className="sr-only">salary not fully guaranteed or undeclared</span>
       ) : null}
-      <span
-        className={`ml-[var(--table-marker-gap)] flex h-5 shrink-0 items-center ${excluded ? "justify-end" : "w-[var(--table-marker-width)] justify-center"}`}
-      >
-        {excluded ? (
-          <ExcludedTag />
-        ) : code ? (
-          <OptionMark
-            code={code}
-            active={active}
-            interactive={interactive}
-          />
-        ) : null}
-      </span>
       {code ? <span className="sr-only">{option} option</span> : null}
       {excluded ? (
         <span className="sr-only">excluded from roster payroll</span>
@@ -152,7 +109,7 @@ function ColumnGroup({
 }) {
   return (
     <colgroup>
-      <col className="w-[224px] sm:w-[248px]" />
+      <col className="w-[170px] sm:w-[248px]" />
       {seasons.map((season) => (
         <col
           key={season}
@@ -471,15 +428,16 @@ function ThresholdValueCell({
 }) {
   const threshold = sheet.lines[season]?.[line];
   const totals = yearTotals(season);
-  const breached =
-    line !== "cap" &&
-    threshold != null &&
-    totals != null &&
-    totals.payroll > threshold;
+  const risk = thresholdPresentationState(
+    { key: line, value: threshold },
+    totals?.payroll,
+    season === sheet.season ? sheet.state : null,
+  );
+  const emphasized = risk === "breached" || risk === "threatened";
   return (
     <td
-      className={`pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] ${first ? "pb-1 pt-2.5" : "py-1"} text-right align-middle leading-4 ds-data-cell ${breached ? "font-semibold" : "text-data-sm text-ink-2"}`}
-      style={breached ? { color: thresholdColor(line) } : undefined}
+      className={`pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] ${first ? "pb-1 pt-2.5" : "py-1"} text-right align-middle leading-4 ds-data-cell text-data-sm ${emphasized ? "" : "text-ink-2"}`}
+      style={emphasized ? { color: thresholdStateColor(risk) } : undefined}
     >
       {formatMoneyCompact(threshold)}
     </td>
@@ -709,7 +667,7 @@ function ProvenanceLine({
   );
 }
 
-export function CapProvenance({
+function CapProvenance({
   sheet,
   seasons,
   yearTotals,
@@ -767,9 +725,6 @@ export function CapGrid({
     if (footer.scrollLeft !== node.scrollLeft) footer.scrollLeft = node.scrollLeft;
     const gutter = `${node.offsetWidth - node.clientWidth}px`;
     if (footer.style.paddingRight !== gutter) footer.style.paddingRight = gutter;
-    const section = node.closest("section");
-    if (section instanceof HTMLElement && section.style.getPropertyValue("--cap-grid-gutter") !== gutter)
-      section.style.setProperty("--cap-grid-gutter", gutter);
   }, []);
   const syncGridScroll = useCallback(() => {
     const node = gridScrollNode.current;
@@ -869,15 +824,12 @@ export function CapGrid({
           includePending={includePending}
         />
       </div>
-      <p className="mt-2 text-meta leading-4 text-ink-3">
-        <span className="font-semibold uppercase tracking-wide text-ink-2">PO</span>{" "}
-        player option ·{" "}
-        <span className="font-semibold uppercase tracking-wide text-ink-2">TO</span>{" "}
-        team option ·{" "}
-        <span aria-hidden="true" className="font-bold text-ink-2">*</span> salary
-        not fully guaranteed · excl. excluded from roster payroll · — not under
-        contract
-      </p>
+      <CapProvenance
+        sheet={sheet}
+        seasons={seasons}
+        yearTotals={yearTotals}
+        className="mt-2 text-meta leading-4 text-ink-3"
+      />
       </div>
     </>
   );

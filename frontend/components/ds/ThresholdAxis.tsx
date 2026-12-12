@@ -35,10 +35,6 @@ export function ThresholdTickMark({ color, leftPercent }: { color: string; leftP
   );
 }
 
-export function thresholdColor(lineKey: ThresholdKey): string {
-  return THRESHOLD_LINES.find((entry) => entry.key === lineKey)?.color ?? "var(--ink-2)";
-}
-
 type PositionedLayout = Record<string, { shift: number; row: number }>;
 
 const ROW_STEP = 15;
