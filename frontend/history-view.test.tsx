@@ -80,6 +80,8 @@ function installDomGlobals(dom: JSDOM) {
     CustomEvent: dom.window.CustomEvent,
     Event: dom.window.Event,
     matchMedia: dom.window.matchMedia,
+    getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
+    NodeFilter: dom.window.NodeFilter,
     requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(cb, 0),
     cancelAnimationFrame: (id: number) => clearTimeout(id),
     IS_REACT_ACT_ENVIRONMENT: true,
@@ -420,20 +422,16 @@ test("career hero carries compact interpretive aggregates in the header grid", a
     assert.doesNotMatch(text, /Scoring peak/, "the anchored chart callout already carries the scoring peak");
     assert.doesNotMatch(text, /Impact peak/, "the anchored chart callout already carries the impact peak");
     assert.match(text, /Career RAPTOR/, "the hero carries the career mean the impact chart does not");
-    assert.match(text, /Career FG%/, "the hero names what is being shot, exactly where the number displays");
+    assert.doesNotMatch(text, /Career FG%/, "raw unadjusted shooting is a vanity metric beside era-aware impact — the season log carries exact per-season shooting");
     assert.doesNotMatch(text, /Games played/, "the counting aggregate no longer wears monumental KPI emphasis");
     assert.doesNotMatch(text, /per 100 possessions vs league average/, "the methodology no longer wraps into a ragged second line under the hero value");
-    assert.match(text, /One-season mean \(1996-97\)/, "the career RAPTOR mean scopes itself to the seasons it actually covers");
+    assert.doesNotMatch(text, /season mean \(/, "coverage scoping lives inside the info affordance, not a ragged third line under one stat of a pair");
     const raptorLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career RAPTOR");
-    const raptorCell = raptorLabel?.parentElement;
-    assert.ok(raptorCell, "career RAPTOR renders as its own compact stat");
-    assert.ok(raptorCell.querySelector("button[aria-label='About career RAPTOR']"), "the methodology moves into a compact info affordance bound inside the RAPTOR stat");
-    assert.match(raptorCell.querySelector("dd")?.className ?? "", /text-xl/, "RAPTOR keeps the strongest but no longer monumental value scale");
-    const fgLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career FG%");
-    assert.match(fgLabel?.parentElement?.querySelector("dd")?.className ?? "", /text-xl/, "career shooting shares the RAPTOR stat's type scale — peer metrics read as one cluster");
     const stats = raptorLabel?.closest("dl");
     assert.ok(stats, "career aggregates render as a compact stat cluster");
-    assert.match(stats.className, /items-start/, "stat labels and values share one top-aligned reading rhythm");
+    assert.equal(stats.querySelectorAll("dt").length, 1, "the masthead carries one composed career aggregate — no mismatched peer widget");
+    assert.ok(stats.querySelector("button[aria-label='About career RAPTOR']"), "the methodology moves into a compact info affordance bound inside the RAPTOR stat");
+    assert.match(stats.querySelector("dd")?.className ?? "", /text-xl/, "RAPTOR keeps the strongest but no longer monumental value scale");
     assert.doesNotMatch(stats.className, /justify-between/, "the stat cluster no longer floats across empty header space");
     assert.doesNotMatch(stats.className, /border-t/, "the stat cluster drops divider chrome");
     const header = host.querySelector("header");
@@ -444,6 +442,46 @@ test("career hero carries compact interpretive aggregates in the header grid", a
     assert.ok(identityCluster?.textContent?.includes("Michael Jordan"), "career stats bond to the identity block as one continuous cluster");
     assert.match(header?.textContent ?? "", /2 seasons · 81 games · 1996-97/, "games move into the compact tenure line");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
+test("era leaderboard defaults to the player's own peak season and follows the selected season", async () => {
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload);
+  const leaderSeasons: string[] = [];
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/history/leaders")) {
+      leaderSeasons.push(new URL(url).searchParams.get("season") ?? "");
+      return Response.json({ ok: true, rows: [{ rank: 1, player_id: 893, player: "Michael Jordan", value: 28.2, z: 1.9 }], meta: { source: "warehouse:silver_hist", pool: 200, normalization: "z" } });
+    }
+    return previousFetch(input);
+  };
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    assert.ok(leaderSeasons.includes("1996-97"), `the leaderboard defaults to the player's peak season, got: ${leaderSeasons.join(",")}`);
+    const text = host.textContent ?? "";
+    assert.match(text, /League-wide context for Michael Jordan\u2019s 1996-97 season|League-wide context for Michael Jordan’s 1996-97 season/, "a one-line tie-in frames the module as part of the subject");
+    const seasonSelect = Array.from(host.querySelectorAll("select")).find((node) => node.getAttribute("aria-label") === "season");
+    assert.equal((seasonSelect as HTMLSelectElement)?.value, "1996-97", "the season control reflects the tied default");
+    const rows = Array.from(host.querySelectorAll("section div")).filter((node) => node.textContent?.includes("Michael Jordan") && node.textContent?.includes("28.2"));
+    assert.ok(rows.some((node) => node.className.includes("bg-accent-tint")), "the subject player's own row is highlighted inside the leaderboard");
+    clickSeasonRow(host, "2009-10");
+    await flush();
+    assert.ok(leaderSeasons.includes("2009-10"), "the leaderboard follows the season selected on the career surface");
+    act(() => {
+      const select = Array.from(host.querySelectorAll("select")).find((node) => node.getAttribute("aria-label") === "season") as HTMLSelectElement;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value")?.set;
+      setter?.call(select, "2010-11");
+      select.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    await flush();
+    assert.ok(leaderSeasons.includes("2010-11"), "a manual season choice wins over the tie-in");
+    assert.doesNotMatch(host.textContent ?? "", /League-wide context/, "the tie-in line disappears once the user owns the season choice");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -570,20 +608,22 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
   }
 });
 
-test("career hero controls separate the search field from quiet demoted actions", async () => {
+test("career hero keeps player switching in a compact popover beside quiet demoted actions", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView onAsk={() => {}} />));
     await flush();
-    const search = host.querySelector("#history-player-search");
-    assert.ok(search, "the player combobox renders in the hero controls");
+    assert.ok(!host.querySelector("#history-player-search"), "no persistent search field crowds the identity masthead");
+    const switcher = host.querySelector("button[aria-label='Switch player']");
+    assert.ok(switcher, "player switching collapses to a compact icon-button beside the actions");
+    assert.match((switcher as HTMLElement).className, /h-8/, "the switcher shares the control cluster's small height");
+    act(() => {
+      (switcher as HTMLElement).click();
+    });
+    await flush();
+    const search = document.querySelector("#history-player-search");
+    assert.ok(search, "the switcher opens a proper popover carrying the player combobox");
     assert.equal(search?.getAttribute("aria-label"), "Search players", "the combobox input carries its accessible name");
-    const trigger = search.closest("div.rounded-control");
-    assert.ok(trigger, "the player search renders as its own honest field");
-    assert.match((trigger as HTMLElement).className, /bg-transparent/, "search is subdued into a quiet utility field");
-    assert.match((trigger as HTMLElement).className, /shadow-none/, "search no longer carries the loudest filled/inset treatment in the header");
-    assert.match((trigger as HTMLElement).className, /h-8/, "search shares the control cluster's small height");
-    assert.ok(!search.closest("div.shadow-btn"), "the search field is not fused into a segmented button strip");
     const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
     assert.ok(analyzeArc, "analyze action renders");
     assert.notEqual((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc no longer outshouts the player identity as the surface's brightest element");

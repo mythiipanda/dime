@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Download, Info } from "lucide-react";
+import { Download, Info, UserRoundSearch } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
@@ -53,46 +53,58 @@ function InfoNote({ label, children }: { label: string; children: ReactNode }) {
 
 function CareerStats({ arc }: { arc: ArcSeason[] }) {
   const raptorRows = arc.filter((row) => row.raptor != null);
-  const raptorMean = raptorRows.length ? raptorRows.reduce((sum, row) => sum + (row.raptor as number), 0) / raptorRows.length : null;
+  if (!raptorRows.length) return null;
+  const raptorMean = raptorRows.reduce((sum, row) => sum + (row.raptor as number), 0) / raptorRows.length;
   const signed = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
-  const shootingRows = arc.filter((row) => row.fg_pct != null && row.fg_pct > 0);
-  const shootingGames = shootingRows.reduce((sum, row) => sum + (row.gp ?? 0), 0);
-  const careerFg = shootingRows.length
-    ? shootingRows.reduce((sum, row) => sum + (row.fg_pct as number) * (row.gp ?? 1), 0) / (shootingGames || shootingRows.length)
-    : null;
-  if (careerFg == null && raptorMean == null) return null;
-  let raptorNote: string | null = null;
-  if (raptorMean != null && raptorRows.length !== arc.length) {
-    const firstSeason = raptorRows[0]?.season ?? "";
-    const lastSeason = raptorRows[raptorRows.length - 1]?.season ?? "";
-    const range = firstSeason === lastSeason ? firstSeason : `${firstSeason}–${lastSeason}`;
-    raptorNote = `${raptorRows.length === 1 ? "One-season" : `${raptorRows.length}-season`} mean (${range})`;
-  }
+  const firstSeason = raptorRows[0]?.season ?? "";
+  const lastSeason = raptorRows[raptorRows.length - 1]?.season ?? "";
+  const range = firstSeason === lastSeason ? firstSeason : `${firstSeason}–${lastSeason}`;
+  const coverage = raptorRows.length === arc.length
+    ? `Covers all ${arc.length} career ${arc.length === 1 ? "season" : "seasons"}.`
+    : `Covers ${raptorRows.length} of ${arc.length} career seasons (${range}).`;
   return (
-    <dl className="flex flex-wrap items-start gap-x-7 gap-y-3">
-      {raptorMean != null && (
-        <div className="min-w-0">
-          <dt className="flex items-center whitespace-nowrap text-ui font-medium text-ink-2">
-            Career RAPTOR
-            <InfoNote label="About career RAPTOR">
-              Mean estimated impact in points per 100 possessions vs league average (0), across seasons with RAPTOR data.
-            </InfoNote>
-          </dt>
-          <dd className="mt-1 font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
-            {signed(raptorMean)}
-          </dd>
-          {raptorNote && <dd className="mt-1 whitespace-nowrap text-meta font-normal leading-snug text-ink-3">{raptorNote}</dd>}
-        </div>
-      )}
-      {careerFg != null && (
-        <div className="min-w-0">
-          <dt className="whitespace-nowrap text-ui font-medium text-ink-2">Career FG%</dt>
-          <dd className="mt-1 font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
-            {(careerFg * 100).toFixed(1)}%
-          </dd>
-        </div>
-      )}
+    <dl className="min-w-0">
+      <dt className="flex items-center whitespace-nowrap text-ui font-medium text-ink-2">
+        Career RAPTOR
+        <InfoNote label="About career RAPTOR">
+          Mean estimated impact in points per 100 possessions vs league average (0), across seasons with RAPTOR data. {coverage}
+        </InfoNote>
+      </dt>
+      <dd className="mt-1 font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
+        {signed(raptorMean)}
+      </dd>
     </dl>
+  );
+}
+
+function PlayerSwitch({ onPlayer }: { onPlayer: (name: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="quiet"
+          size="sm"
+          aria-label="Switch player"
+          title="Switch player"
+          className="h-8 w-8 px-0 text-ink-2 hover:text-ink max-md:h-11 max-md:w-11"
+        >
+          <UserRoundSearch size={15} aria-hidden="true" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
+        <PlayerSearch
+          id="history-player-search"
+          inputLabel="Search players"
+          placeholder="Search players"
+          wide
+          onPick={(picked) => {
+            setOpen(false);
+            onPlayer(picked.full_name);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -150,28 +162,16 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
           </div>
           <CareerStats arc={arc} />
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="w-[9.5rem] max-w-full max-md:w-full">
-            <PlayerSearch
-              id="history-player-search"
-              inputLabel="Search players"
-              placeholder="Search players"
-              wide
-              triggerClassName="h-8 min-w-0 rounded-control border-line bg-transparent px-3 shadow-none max-md:h-11"
-              inputClassName="h-8 max-md:h-11 placeholder:text-ink-3"
-              onPick={(picked) => onPlayer(picked.full_name)}
-            />
-          </div>
-          <div className="flex items-center gap-1 max-md:w-full">
-            {onAsk && (
-              <Button variant="secondary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1">
-                Analyze arc
-              </Button>
-            )}
-            <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 text-ink-2 hover:text-ink max-md:h-11 max-md:flex-1">
-              Shot chart
+        <div className="flex flex-wrap items-center gap-1">
+          <PlayerSwitch onPlayer={onPlayer} />
+          {onAsk && (
+            <Button variant="secondary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1">
+              Analyze arc
             </Button>
-          </div>
+          )}
+          <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 text-ink-2 hover:text-ink max-md:h-11 max-md:flex-1">
+            Shot chart
+          </Button>
         </div>
       </div>
     </header>

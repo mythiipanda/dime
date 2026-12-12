@@ -84,6 +84,23 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const pinDiffers = pin != null && (pin.player !== player || pin.season !== selectedSeason);
   const { pinZ, pinId } = usePinShape(pin, pinDiffers);
 
+  const peakSeason = (() => {
+    const rows = career?.rows ?? [];
+    let best: string | null = null;
+    let bestValue = -Infinity;
+    for (const key of ["raptor", "pts"] as const) {
+      for (const row of rows) {
+        const value = row[key];
+        if (value != null && value > bestValue) {
+          bestValue = value;
+          best = row.season;
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  })();
+
   return (
     <div className="w-full">
       <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
@@ -128,7 +145,12 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
           />
         )}
 
-        <EraLeaderboard />
+        <EraLeaderboard
+          key={player}
+          player={career?.meta?.player ?? player}
+          playerId={resolvedPlayerId ?? career?.meta?.player_id ?? null}
+          tieSeason={selectedSeason ?? peakSeason}
+        />
       </div>
     </div>
   );
