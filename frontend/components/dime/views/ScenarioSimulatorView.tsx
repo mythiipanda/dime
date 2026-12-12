@@ -196,8 +196,7 @@ function trajectoryMargin(payroll: number, line: number | null | undefined): { a
 }
 
 function trajectorySeasonStatus(season: ProjectionSeason): string {
-  if (!season.lines) return "lines not projected";
-  return season.lines_projected ? "projected lines" : "official lines";
+  return season.lines ? "" : "lines unavailable";
 }
 
 function TrajectoryMarginCell({ payroll, line }: { payroll: number; line: number | null | undefined }) {
@@ -216,8 +215,8 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
         <tr>
           <th scope="col" className="w-24 border-b border-line-strong pb-2 pr-2 text-left text-meta font-semibold text-ink-3">Season</th>
           <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">Payroll</th>
-          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">Tax</th>
-          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">Apron 1</th>
+          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">vs. tax</th>
+          <th scope="col" className="border-b border-line-strong pb-2 px-2 text-right text-meta font-semibold text-ink-3">vs. apron 1</th>
           <th scope="col" className="w-14 border-b border-line-strong pb-2 pl-2 text-right text-meta font-semibold text-ink-3">Roster</th>
         </tr>
       </thead>
@@ -225,7 +224,7 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
         {seasons.map((season, index) => <tr key={`${season.season}-${index}`}>
           <th scope="row" className="border-t border-line py-2.5 pr-2 text-left align-top">
             <span className="block whitespace-nowrap text-ui font-semibold tabular-nums text-ink">{season.season}</span>
-            <span className="mt-1 block whitespace-nowrap text-meta font-normal leading-none text-ink-3">{trajectorySeasonStatus(season)}</span>
+            {trajectorySeasonStatus(season) ? <span className="mt-1 block whitespace-nowrap text-meta font-normal leading-none text-ink-3">{trajectorySeasonStatus(season)}</span> : null}
           </th>
           <td className="border-t border-line px-2 py-2.5 text-right align-top font-head text-ui font-bold tabular-nums text-ink whitespace-nowrap">{formatMoneyCompact(season.pay_after)}</td>
           <td className="border-t border-line px-2 py-2.5 text-right align-top"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.tax} /></td>
@@ -237,11 +236,11 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
   </div>;
 }
 
-function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seasons, payrollBreakdown }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; payrollBreakdown: ReactNode }) {
+function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seasons, rosterLedger }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; rosterLedger: ReactNode }) {
   const payrollText = basePayroll != null ? formatMoneyCompact(basePayroll) : "—";
-  const trajectory = seasons.slice(0, 3);
+  const trajectory = seasons.slice(0, 4);
   return <aside className="flex min-w-0 flex-col border-t border-line-soft bg-material-inset xl:border-l xl:border-t-0" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
-    <div className="flex min-w-0 flex-1 flex-col px-5 pb-6 pt-6 sm:px-7 xl:px-6 xl:pb-7 xl:pt-7">
+    <div className="flex min-w-0 flex-1 flex-col justify-between gap-y-4 px-5 pb-6 pt-6 sm:px-7 xl:px-6 xl:pb-7 xl:pt-7">
       <section aria-label={`Starting cap position, ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-b border-line-soft pb-4">
         <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -258,14 +257,14 @@ function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seaso
         </div>
         {basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null}
       </section>
-      <section aria-label="Payroll trajectory before moves" className="border-b border-line-soft py-4">
+      <section aria-label="Payroll trajectory before moves" className="border-b border-line-soft pb-4">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h3 className="text-ui font-semibold text-ink">Payroll trajectory</h3>
-          <p className="text-meta text-ink-3">baseline before moves</p>
+          <p className="text-meta text-ink-3">baseline before moves{trajectory.some(season => season.lines && season.lines_projected) ? " · projected figures are estimates" : ""}</p>
         </div>
         {trajectory.length ? <TrajectoryPreview seasons={trajectory} /> : <p className="mt-3 text-ui text-ink-2">The baseline projection appears here when team data is available.</p>}
       </section>
-      {payrollBreakdown ? <div className="min-w-0 pt-4">{payrollBreakdown}</div> : null}
+      {rosterLedger ? <div className="min-w-0">{rosterLedger}</div> : null}
     </div>
   </aside>;
 }
@@ -537,12 +536,10 @@ export default function ScenarioSimulatorView() {
       {payrollRows}
     </QuietDetails>
   </> : null;
-  const restingPayrollBreakdown = payrollRows ? <>
-    <PayrollDistribution players={rosterPlayers} payroll={basePayroll} limit={3} />
-    <QuietDetails label="Roster ledger">
-      {payrollRows}
-    </QuietDetails>
-  </> : null;
+  const restingDistribution = payrollRows ? <PayrollDistribution players={rosterPlayers} payroll={basePayroll} limit={3} /> : null;
+  const restingLedger = payrollRows ? <QuietDetails label="Roster ledger">
+    {payrollRows}
+  </QuietDetails> : null;
   const finalStep = simulation?.steps.at(-1) ?? null;
   const finalStepSeasons = finalStep ? projectionSeasons(finalStep) : [];
   const outcomeSeason = finalStepSeasons.find(season => season.season === BASE_SEASON) ?? finalStepSeasons[0] ?? null;
@@ -621,17 +618,18 @@ export default function ScenarioSimulatorView() {
     return <div className="workspace-page flex min-h-full flex-col">
       <h1 className="sr-only">Scenario simulator</h1>
       {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
-      <section aria-labelledby="scenario-resting-title" className="grid w-full min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel xl:min-h-[calc(100dvh-8.25rem)] xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <section aria-labelledby="scenario-resting-title" className="grid w-full min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="flex min-w-0 flex-col px-5 py-7 sm:px-8 xl:px-10">
-          <div className="my-auto w-full">
+          <div className="w-full">
             <div className="mb-6 max-w-xl">
               <h2 id="scenario-resting-title" className="font-head text-title font-semibold tracking-tight text-ink">Move 1</h2>
               <p className="mt-2 text-ui leading-relaxed text-ink-2">Up to three moves in order. Legality, roster, and payroll update after each one.</p>
             </div>
             {builderFields}
+            {restingDistribution ? <div className="mt-6 border-t border-line-soft pt-5">{restingDistribution}</div> : null}
           </div>
         </div>
-        <RestingOutcomePreview team={team} basePayroll={basePayroll} baseLines={baseLines} baseRoster={baseRoster} seasons={baselineSeasons} payrollBreakdown={restingPayrollBreakdown} />
+        <RestingOutcomePreview team={team} basePayroll={basePayroll} baseLines={baseLines} baseRoster={baseRoster} seasons={baselineSeasons} rosterLedger={restingLedger} />
       </section>
     </div>;
   }
