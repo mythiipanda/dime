@@ -407,7 +407,7 @@ test("compare handoff: pinned pair writes compare picks and navigates; ask envel
 });
 
 
-test("career hero carries only the career aggregates the charts cannot say", async () => {
+test("career hero carries compact interpretive aggregates in the header grid", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
@@ -417,17 +417,24 @@ test("career hero carries only the career aggregates the charts cannot say", asy
     assert.doesNotMatch(text, /Impact peak/, "the anchored chart callout already carries the impact peak");
     assert.match(text, /Career RAPTOR/, "the hero carries the career mean the impact chart does not");
     assert.match(text, /Career FG%/, "the hero names what is being shot, exactly where the number displays");
-    assert.match(text, /Games played/, "the hero carries the career games aggregate");
+    assert.doesNotMatch(text, /Games played/, "the counting aggregate no longer wears monumental KPI emphasis");
     assert.match(text, /per 100 possessions vs league average/, "the hero glosses RAPTOR's unit and baseline at the point of display");
-    assert.match(text, /with impact data \(1996-97\)/, "the career RAPTOR mean scopes itself to the seasons it actually covers");
-    const statLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career FG%");
-    const stats = statLabel?.closest("dl");
+    assert.match(text, /One-season mean \(1996-97\)/, "the career RAPTOR mean scopes itself to the seasons it actually covers");
+    const raptorLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career RAPTOR");
+    const raptorCell = raptorLabel?.parentElement;
+    assert.ok(raptorCell, "career RAPTOR renders as its own compact stat");
+    assert.match(raptorCell.textContent ?? "", /per 100 possessions vs league average/, "the methodology note is bound inside the RAPTOR stat rather than centered beneath the strip");
+    assert.match(raptorCell.querySelector("dd")?.className ?? "", /text-xl/, "RAPTOR keeps the strongest but no longer monumental value scale");
+    const fgLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career FG%");
+    assert.match(fgLabel?.parentElement?.querySelector("dd")?.className ?? "", /text-lg/, "career shooting is secondary to impact");
+    const stats = raptorLabel?.closest("dl");
     assert.ok(stats, "career aggregates render as a compact stat cluster");
-    assert.match(stats.className, /items-end/, "every stat in the strip shares one value baseline");
-    assert.match(stats.className, /justify-between/, "the stat strip spans the hero's middle as aligned columns instead of nesting inside the identity");
+    assert.match(stats.className, /items-start/, "stat labels and values share one top-aligned reading rhythm");
+    assert.doesNotMatch(stats.className, /justify-between/, "the stat cluster no longer floats across empty header space");
     assert.doesNotMatch(stats.className, /border-t/, "the stat cluster drops divider chrome");
     const header = host.querySelector("header");
-    assert.match(header?.textContent ?? "", /2 seasons · 1996-97/, "the hero header carries the player's tenure");
+    assert.match(header?.querySelector("div")?.className ?? "", /xl:grid-cols-12/, "identity, stats and controls lock to one header grid");
+    assert.match(header?.textContent ?? "", /2 seasons · 81 games · 1996-97/, "games move into the compact tenure line");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
   } finally {
     await act(async () => root.unmount());
@@ -457,6 +464,7 @@ test("season selection is explicit in the trajectory panel and mirrored across c
     assert.equal(selectedMarker?.getAttribute("r"), "5", "the selected season point carries a stronger marker");
     assert.equal(selectedMarker?.getAttribute("stroke"), "var(--accent-ink)", "the selected marker is ringed in the accent hue");
     assert.match(picker.textContent ?? "", /1996-97/, "the picker mirrors the season chosen anywhere else on the surface");
+    assert.match(picker.parentElement?.textContent ?? "", /1996-97 selected/, "the toolbar states the selected season in words beside the marks it affects");
     const selectedToggle = Array.from(host.querySelectorAll("tr button[aria-pressed='true']")).find((node) => node.textContent === "1996-97");
     assert.ok(selectedToggle, "the season log row exposes the same pressed selection");
     assert.match((selectedToggle as HTMLElement).className, /accent-ink/, "the selected row's season reads in the accent ink, not weight alone");
@@ -530,6 +538,13 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.doesNotMatch(raptor.textContent ?? "", /League avg 0/, "raw chart-config copy is gone");
     assert.equal(scoring.querySelector("details"), null, "the scoring chart does not carry its own data disclosure");
     assert.equal(raptor.querySelector("details"), null, "the impact chart does not carry its own data disclosure");
+    const chartGrid = scoring.parentElement?.parentElement;
+    assert.match(chartGrid?.className ?? "", /lg:grid-cols-2/, "the two sparse trajectories share a denser side-by-side desktop arrangement");
+    assert.equal(raptor.parentElement?.parentElement, chartGrid, "both trajectories live in the same compact chart grid");
+    const picker = host.querySelector("button[aria-label='Select a season to compare eras']");
+    assert.equal(picker?.parentElement?.nextElementSibling, chartGrid, "comparison controls sit immediately before the visualization they affect");
+    const exportInToolbar = picker?.parentElement?.querySelector("button[aria-label='Download career trajectory as PNG']");
+    assert.ok(exportInToolbar, "export travels with the same chart-adjacent control row");
     const chartPanel = scoring.parentElement?.parentElement?.parentElement;
     const dataSummaries = Array.from(chartPanel?.querySelectorAll("summary") ?? []).filter((node) => node.textContent === "Chart data");
     assert.equal(dataSummaries.length, 1, "the chart panel consolidates exact values into one quiet disclosure");
@@ -547,16 +562,21 @@ test("career hero controls separate the search field from quiet demoted actions"
     const search = host.querySelector("#history-player-search");
     assert.ok(search, "the player combobox renders in the hero controls");
     assert.equal(search?.getAttribute("aria-label"), "Search players", "the combobox input carries its accessible name");
-    const trigger = search.closest("div.rounded-2xl");
+    const trigger = search.closest("div.rounded-control");
     assert.ok(trigger, "the player search renders as its own honest field");
-    assert.ok(!search.closest("div.rounded-control.shadow-btn"), "the search field is not fused into a segmented button strip");
+    assert.match((trigger as HTMLElement).className, /bg-transparent/, "search is subdued into a quiet utility field");
+    assert.match((trigger as HTMLElement).className, /shadow-none/, "search no longer carries the loudest filled/inset treatment in the header");
+    assert.match((trigger as HTMLElement).className, /h-8/, "search shares the control cluster's small height");
+    assert.ok(!search.closest("div.shadow-btn"), "the search field is not fused into a segmented button strip");
     const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
     assert.ok(analyzeArc, "analyze action renders");
     assert.notEqual((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc no longer outshouts the player identity as the surface's brightest element");
-    assert.equal((analyzeArc as HTMLElement).dataset.variant, "secondary", "analyze arc carries a quiet surface treatment");
+    assert.equal((analyzeArc as HTMLElement).dataset.variant, "secondary", "analyze arc is the one emphasized action in the utility cluster");
+    assert.match((analyzeArc as HTMLElement).className, /h-8/, "analyze shares the cluster height");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
     assert.ok(shotChart, "shot chart action renders");
     assert.equal((shotChart as HTMLElement).dataset.variant, "quiet", "shot chart is demoted to a quiet navigation action");
+    assert.match((shotChart as HTMLElement).className, /h-8/, "shot chart shares the cluster height");
   } finally {
     await act(async () => root.unmount());
     restore();
