@@ -86,6 +86,28 @@ const boardColumnWidths: Partial<Record<DraftSortKey, string>> = {
   usg: "w-16 pr-4",
 };
 
+const prospectBoardCss = `
+.draft-compare-control {
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-out-strong);
+}
+tr[data-prospect-row]:hover .draft-compare-control,
+.draft-compare-control:focus-within,
+.draft-compare-control[data-selected="true"] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .draft-compare-control {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draft-compare-control {
+    transition: none;
+  }
+}
+`;
+
 const leaderMetrics = new Set(["PTS", "REB", "AST", "TS_PCT"]);
 
 function leaderIndex(prospects: CompareProspect[], key: "GP" | "PTS" | "REB" | "AST" | "TS_PCT" | "USG") {
@@ -377,9 +399,6 @@ function ProspectBoardTable({
         <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
           <thead className="text-meta text-ink-3">
             <tr>
-              <EvidenceTh scope="col" className="sticky top-0 z-10 w-16 whitespace-nowrap border-b border-line bg-page px-2 py-1 font-normal">
-                Compare
-              </EvidenceTh>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
                 const label = column.key === "board_order" ? orderLabel : column.key === "position" ? "Pos · size" : column.label;
@@ -400,7 +419,7 @@ function ProspectBoardTable({
             <tbody key={section.key}>
               {section.label ? (
                 <tr>
-                  <th scope="rowgroup" colSpan={draftSortColumns.length + 1} className="border-b border-line bg-page px-3 pb-1.5 pt-3 text-left text-meta font-semibold text-ink-3">{section.label}</th>
+                  <th scope="rowgroup" colSpan={draftSortColumns.length} className="border-b border-line bg-page px-3 pb-1.5 pt-3 text-left text-meta font-semibold text-ink-3">{section.label}</th>
                 </tr>
               ) : null}
               {section.rows.map(row => {
@@ -409,11 +428,6 @@ function ProspectBoardTable({
                 const coverageReason = boardCoverageReason(row);
                 return (
                   <tr key={row.name} data-prospect-row aria-selected={checked} className={`group transition-colors duration-150 ${checked ? "bg-accent/10 hover:bg-accent/15" : "hover:bg-inset/70"}`}>
-                    <EvidenceTd className="border-b border-line-soft px-2 py-1 align-middle">
-                      <label className={`relative -my-1 flex size-11 items-center justify-center md:size-6 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
-                        <Checkbox aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => onToggleProspect(row.name)} />
-                      </label>
-                    </EvidenceTd>
                     {draftSortColumns.map(column => {
                       const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                       const statsMissing = row.stats_available === false;
@@ -430,8 +444,13 @@ function ProspectBoardTable({
                       return (
                         <EvidenceTd numeric={column.numeric} key={column.key} className={`border-b border-line-soft px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
                           {column.key === "name" ? (
-                            <span className="block leading-5">
-                              <span>{value}</span>
+                            <span className="block min-w-0 leading-5">
+                              <span className="flex items-center gap-2">
+                                <span className="min-w-0 truncate" title={row.name}>{value}</span>
+                                <label data-selected={checked ? "true" : "false"} className={`draft-compare-control relative -my-3 flex size-11 shrink-0 items-center justify-center md:-my-1 md:size-6 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                                  <Checkbox aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => onToggleProspect(row.name)} />
+                                </label>
+                              </span>
                               {coverageReason ? <span className="mt-0.5 block text-meta font-normal leading-4 text-ink-3">{coverageReason}</span> : null}
                             </span>
                           ) : column.numeric ? (
@@ -535,7 +554,7 @@ export function DraftBoardPanel({
         <p className="mt-2 max-w-[52ch] text-meta leading-5 text-ink-2">
           {coveredSeasons.length
             ? "This class has no stored board. Open a covered class to scout its prospects."
-            : error && !error.startsWith("no board rows") ? error : "No draft-board coverage is stored in the warehouse right now."}
+            : error && !error.startsWith("no board rows") ? error : "No draft-board coverage is available."}
         </p>
         {coveredSeasons.length ? (
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
@@ -550,6 +569,7 @@ export function DraftBoardPanel({
 
   return (
     <div className="space-y-2">
+      <style>{prospectBoardCss}</style>
       <CompareStatus count={selected.length} onClear={() => setSelected([])} />
 
       <div className="relative">
@@ -592,7 +612,7 @@ export function DraftBoardPanel({
         ) : compareLoading ? (
           <p role="status" className="mt-4 text-meta text-ink-3">Loading prospect comparison…</p>
         ) : compareError ? (
-          <p role="alert" className="mt-4 text-meta text-red">{compareError}. No partial zero-filled comparison is shown.</p>
+          <p role="alert" className="mt-4 text-meta text-red">{compareError}.</p>
         ) : compareProspects.length ? (
           <div className="mt-4 space-y-5">
             <CompareProductionTable prospects={compareProspects} />

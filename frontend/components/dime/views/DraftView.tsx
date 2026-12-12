@@ -138,6 +138,16 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   );
 }
 
+function gapSeverity(gap: Gap) {
+  const of = Math.max(1, gap.of);
+  const rank = Math.min(Math.max(1, gap.rank), of);
+  return rank / of;
+}
+
+function gapsBySeverity(gaps: Gap[]) {
+  return [...gaps].sort((a, b) => gapSeverity(b) - gapSeverity(a));
+}
+
 function gapBottomShare(gap: Gap) {
   const of = Math.max(1, gap.of);
   const rank = Math.min(Math.max(1, gap.rank), of);
@@ -151,13 +161,14 @@ function GapPoolLabel({ count }: { count: number }) {
 
 function FitGapLedger({ gaps }: { gaps: Gap[] }) {
   if (!gaps.length) return null;
-  const uniformOf = gaps.every(gap => gap.of === gaps[0].of) ? gaps[0].of : null;
+  const orderedGaps = gapsBySeverity(gaps);
+  const uniformOf = orderedGaps.every(gap => gap.of === orderedGaps[0].of) ? orderedGaps[0].of : null;
   return (
     <div>
       <h3 className="text-ui font-semibold leading-5 text-ink">Measured roster gaps</h3>
       {uniformOf ? <p className="mt-1 text-meta leading-4 text-ink-3"><GapPoolLabel count={uniformOf} /></p> : null}
       <div className="mt-3 border-b border-line-soft">
-        {gaps.map(gap => (
+        {orderedGaps.map(gap => (
           <div key={gap.factor} className="grid grid-cols-[minmax(0,1fr)_7.5rem] items-baseline gap-x-4 border-t border-line-soft py-3">
             <div className="min-w-0">
               <p className="text-ui font-medium leading-5 text-ink">{gap.label}</p>
@@ -201,7 +212,7 @@ type FitGroup = { gap: Gap | null; key: FitKeyStat; keyLabel: string; rows: Targ
 type FitGrouping = { groups: FitGroup[]; omitted: Target[]; keyLabels: string[] };
 
 function groupFitTargets(targets: Target[], gaps: Gap[]): FitGrouping {
-  const usable = gaps.filter(gap => GAP_KEY_STATS[gap.factor]);
+  const usable = gapsBySeverity(gaps).filter(gap => GAP_KEY_STATS[gap.factor]);
   if (!usable.length) {
     const rows = targets.filter(row => row.ppg != null).sort((a, b) => (b.ppg ?? -Infinity) - (a.ppg ?? -Infinity));
     return { groups: rows.length ? [{ gap: null, key: "ppg", keyLabel: "PPG", rows }] : [], omitted: targets.filter(row => row.ppg == null), keyLabels: ["PPG"] };
@@ -264,8 +275,12 @@ function statSpread(rows: Target[], key: FitKeyStat) {
   return Math.max(...values) - Math.min(...values);
 }
 
-function fitContextStat(rows: Target[], key: FitKeyStat) {
-  return FIT_CONTEXT_STATS[key].find(stat => statSpread(rows, stat.key) >= stat.minSpread) ?? null;
+function fitContextStats(rows: Target[], key: FitKeyStat) {
+  const stats = FIT_CONTEXT_STATS[key];
+  const discriminating = stats.filter(stat => statSpread(rows, stat.key) >= stat.minSpread);
+  if (discriminating.length) return discriminating.slice(0, 2);
+  if (rows.length !== 1) return [];
+  return stats.filter(stat => rows.some(row => fitKeyStatValue(row, stat.key) != null)).slice(0, 2);
 }
 
 function fitContextText(stat: FitContextStat, value: number | null) {
@@ -285,7 +300,6 @@ function capHoldKind(row: Target): "option" | "uncounted" | "counted" | "unknown
 function FitTargets({ teamName, targets, grouping }: { teamName: string; targets: Target[]; grouping: FitGrouping }) {
   const { groups, omitted, keyLabels } = grouping;
   const visibleGroups = groups.filter(group => group.rows.length);
-  const unaddressed = groups.filter(group => !group.rows.length && group.gap);
   const optionPending = targets.filter(row => capHoldKind(row) === "option");
   return (
     <div>
@@ -294,28 +308,30 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
         {visibleGroups.length ? (
         <div className="draft-fit-groups">
         {visibleGroups.map(group => {
-          const contextStat = fitContextStat(group.rows, group.key);
+          const contextStats = fitContextStats(group.rows, group.key);
           return (
             <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
               {visibleGroups.length > 1 ? (
                 <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
                   <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
-                  <p className="shrink-0 text-meta leading-4 text-ink-3">{group.rows.length} target{group.rows.length === 1 ? "" : "s"}</p>
+                  <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.rows.length} target{group.rows.length === 1 ? "" : "s"} · ranked by {group.keyLabel}</p>
                 </header>
               ) : null}
               <table className="draft-fit-table text-left text-ui">
                 <thead className="text-meta text-ink-3">
                   <tr>
                     <EvidenceTh className="pb-2 pr-2 font-normal">Player</EvidenceTh>
+                    <EvidenceTh className="pb-2 pr-2 font-normal">Profile</EvidenceTh>
                     <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-2 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
-                    <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-2 font-normal">Cap hold</EvidenceTh>
-                    <EvidenceTh numeric className="whitespace-nowrap pb-2 font-normal">GP</EvidenceTh>
+                    <EvidenceTh numeric className="whitespace-nowrap pb-2 font-normal">Cap hold</EvidenceTh>
                   </tr>
                 </thead>
                 <tbody>
                   {group.rows.map(row => {
                     const keyValue = fitKeyStatValue(row, group.key);
-                    const context = contextStat ? fitContextText(contextStat, fitKeyStatValue(row, contextStat.key)) : null;
+                    const contextItems = contextStats.map(stat => fitContextText(stat, fitKeyStatValue(row, stat.key))).filter((value): value is string => Boolean(value));
+                    const profileItems = [...contextItems, ...(row.gp != null ? [`${row.gp} GP`] : [])];
+                    const profile = profileItems.join(" · ");
                     const holdKind = capHoldKind(row);
                     const holdNote = holdKind === "uncounted" ? "not counted" : holdKind === "unknown" ? "status unknown" : null;
                     return (
@@ -323,17 +339,25 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                         <EvidenceTd className="truncate border-b border-line-soft py-2.5 pr-2" title={row.name}>
                           <span className="block truncate text-body font-medium leading-5 text-ink">{row.name}</span>
                           <span className="mt-0.5 block truncate text-meta text-ink-3">{row.team} · {faTypeLabel(row.fa_type)}</span>
+                          {profileItems.length ? (
+                            <span title={profile} className="draft-fit-profile-inline mt-0.5 flex-wrap gap-x-2.5 text-meta leading-4 text-ink-3">
+                              {profileItems.map(item => <span key={item} className="whitespace-nowrap">{item}</span>)}
+                            </span>
+                          ) : null}
+                        </EvidenceTd>
+                        <EvidenceTd className="border-b border-line-soft py-2.5 pr-2 align-middle text-ink-2" title={profile || undefined}>
+                          {profileItems.length ? (
+                            <span className="flex min-w-0 items-center justify-between gap-5 text-meta leading-5">
+                              {profileItems.map(item => <span key={item} className="min-w-0 truncate whitespace-nowrap">{item}</span>)}
+                            </span>
+                          ) : "-"}
                         </EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
                           <span className="block font-semibold text-ink">{formatFitStat(group.key, keyValue)}</span>
-                          {context ? <span className="mt-0.5 block whitespace-nowrap text-meta font-normal leading-4 text-ink-3">{context}</span> : null}
                         </EvidenceTd>
                         <EvidenceTd numeric className="border-b border-line-soft py-2.5 pr-2 align-middle tabular-nums">
                           <span className="block font-medium text-ink-2">{money(row.cap_hold)}</span>
                           {holdNote ? <span className="mt-0.5 block whitespace-nowrap text-meta leading-4 text-ink-3">{holdNote}</span> : null}
-                        </EvidenceTd>
-                        <EvidenceTd numeric className="whitespace-nowrap border-b border-line-soft py-2.5 align-middle tabular-nums text-ink-2">
-                          {row.gp != null ? <span className="font-medium text-ink">{row.gp}</span> : "-"}
                         </EvidenceTd>
                       </tr>
                     );
@@ -346,11 +370,42 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
         </div>
         ) : null}
       </div>
-      {unaddressed.map(group => <p key={group.gap!.factor} className="mt-3 text-meta leading-5 text-ink-3">No targets are ranked for {group.gap!.label}.</p>)}
       {optionPending.length ? <p className="mt-3 text-meta leading-5 text-ink-3">{optionPending.length === 1 ? "Cap hold depends on a pending option decision" : "Cap holds depend on pending option decisions"}: {optionPending.map(row => row.name).join(", ")}.</p> : null}
       {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? " is" : "s are"} not ranked because the key statistics are unavailable: {keyLabels.join(", ")}.</p> : null}
     </div>
   );
+}
+
+function fitPanelHeading(grouping: FitGrouping) {
+  const visible = grouping.groups.filter(group => group.rows.length);
+  if (visible.length !== 1) return { title: "Target evidence", detail: null as string | null };
+  const group = visible[0];
+  const count = `${group.rows.length} target${group.rows.length === 1 ? "" : "s"}`;
+  return {
+    title: group.gap ? `${group.gap.label} targets` : "Target pool",
+    detail: `${count} · ranked by ${group.keyLabel}`,
+  };
+}
+
+function naturalList(items: string[]) {
+  if (items.length <= 2) return items.join(" or ");
+  return `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
+}
+
+function fitLeadText(gaps: Gap[], grouping: FitGrouping | null) {
+  const ordered = gapsBySeverity(gaps);
+  if (!ordered.length) return null;
+  const rankedFactors = new Set((grouping?.groups ?? []).filter(group => group.rows.length && group.gap).map(group => group.gap!.factor));
+  const lead = ordered.find(gap => rankedFactors.has(gap.factor));
+  if (!lead) return `${ordered[0].label} is the most severe measured gap. No targets are ranked for ${naturalList(ordered.map(gap => gap.label.toLowerCase()))}.`;
+  const unaddressed = ordered.filter(gap => !rankedFactors.has(gap.factor));
+  if (!unaddressed.length) return `${lead.label} is the lead gap.`;
+  const gap = unaddressed[0];
+  const missing = naturalList(unaddressed.map(item => item.label.toLowerCase()));
+  if (gapSeverity(gap) > gapSeverity(lead)) {
+    return `${lead.label} is the lead addressable gap. ${gap.label} is worse, but no targets are ranked for ${missing}.`;
+  }
+  return `${lead.label} is the lead addressable gap. No targets are ranked for ${missing}.`;
 }
 
 function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: number; stats_matched?: number; stats_missing?: number }) {
@@ -398,17 +453,25 @@ const draftWorkspaceCss = `
   align-items: stretch;
   gap: 28px 36px;
 }
+.draft-fit-group {
+  container-type: inline-size;
+}
 .draft-fit-table {
   width: 100%;
   table-layout: fixed;
   border-collapse: collapse;
 }
-.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 44%; position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
-.draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { width: 20%; }
-.draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 25%; }
-.draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 11%; }
-@media (max-width: 520px) {
-  .draft-fit-table { min-width: 26rem; }
+.draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: 30%; position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
+.draft-fit-table th:nth-child(3), .draft-fit-table td:nth-child(3) { width: 5rem; }
+.draft-fit-table th:nth-child(4), .draft-fit-table td:nth-child(4) { width: 6.25rem; }
+.draft-fit-profile-inline { display: none; }
+@container (max-width: 34rem) {
+  .draft-fit-table th:nth-child(1), .draft-fit-table td:nth-child(1) { width: auto; }
+  .draft-fit-table th:nth-child(2), .draft-fit-table td:nth-child(2) { display: none; }
+  .draft-fit-profile-inline { display: flex; }
+}
+@container (max-width: 17.5rem) {
+  .draft-fit-table { min-width: 20rem; }
 }
 .draft-pin-action {
   opacity: 0;
@@ -526,12 +589,12 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const boardOrderSemantics = blocks?.board?.order_semantics ?? (boardIsMock ? "pick" : boardKind === "big_board" ? "rank" : undefined);
   const boardTitle = boardIsMock ? "Mock draft" : boardKind === "big_board" ? "Big board" : "Prospect board";
   const boardOrderLabel = boardOrderSemantics === "pick" ? "Pick" : boardOrderSemantics === "rank" ? "Rank" : "Order";
-  const boardPopulation = boardIsMock ? "Mock-draft population" : boardKind === "big_board" ? "Big-board population" : "Board population identity unavailable";
+  const boardPopulation = boardIsMock ? "Mock-draft population" : boardKind === "big_board" ? "Big-board population" : "Board type unavailable";
   const boardOrderMeaning = boardOrderSemantics === "pick"
     ? "order is a projected team-placement pick."
     : boardOrderSemantics === "rank"
       ? "order is a talent rank, not team placement."
-      : "order semantics are unavailable.";
+      : "the order meaning is unavailable.";
   const boardSemantics = boardKind ? `${boardPopulation} · ${boardOrderMeaning}` : `${boardPopulation}.`;
   const boardOrder = (row: DraftBoardRow) => row.board_order ?? row.pick;
   const capSeason = blocks?.cap_room?.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
@@ -559,7 +622,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     });
     setCreatingBoard(false);
     if (!created) {
-      setBoardError("The ranked board could not be saved. Try again; no local substitute was created.");
+      setBoardError("The ranked board could not be saved. Try again.");
       return;
     }
     window.location.assign(`/board?id=${encodeURIComponent(created.object_id)}`);
@@ -646,7 +709,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   };
 
   const askText = () => `Scout the ${teamName} draft and free agency: the prospect board, the 2027 free agent class against their cap room, and fit targets for their roster gaps.`;
-  const leadGap = fitGrouping?.groups.find(group => group.rows.length && group.gap)?.gap ?? fit?.gaps?.[0] ?? null;
+  const fitLead = fitLeadText(fit?.gaps ?? [], fitGrouping);
+  const fitPanel = fitGrouping ? fitPanelHeading(fitGrouping) : null;
   return (
     <div className="workspace-page workspace-page-compact draft-workspace">
       <style>{draftWorkspaceCss}</style>
@@ -703,9 +767,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <section aria-labelledby="draft-fit-headline" className="draft-section grid items-start gap-5 sm:col-span-2 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)]">
             <div className="min-w-0 rounded-3xl bg-material-panel px-5 py-6 shadow-material-panel sm:px-7 lg:px-8 lg:py-7">
               <h2 id="draft-fit-headline" className="font-head text-lg font-semibold tracking-tight text-ink">Team fit</h2>
-              {leadGap ? (
-                <p className="mt-1 text-ui leading-5 text-ink-2">
-                  {leadGap.label} is the lead gap.
+              {fitLead ? (
+                <p className="mt-1 max-w-[34rem] text-ui leading-5 text-ink-2">
+                  {fitLead}
                 </p>
               ) : null}
               <div className="mt-5">
@@ -716,12 +780,13 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             <div className="flex min-w-0 flex-col rounded-3xl bg-material-panel shadow-material-panel">
               <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
                 <div className="min-w-0">
-                  <h3 className="font-head text-lg font-semibold tracking-tight text-ink">Target evidence</h3>
+                  <h3 className="font-head text-lg font-semibold tracking-tight text-ink">{fitPanel?.title ?? "Target evidence"}</h3>
+                  {fitPanel?.detail ? <p className="mt-0.5 text-meta leading-4 text-ink-3">{fitPanel.detail}</p> : null}
                 </div>
                 {fit?.targets.length ? <span className="draft-pin-action shrink-0"><PinButton artifact={fitPin()} /></span> : null}
               </div>
               <div className="px-5 pb-5 sm:px-6">
-                {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit data." /> : null}
+                {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit coverage is available." /> : null}
                 {fit?.targets.length && fitGrouping ? <FitTargets teamName={teamName} targets={fit.targets} grouping={fitGrouping} /> : null}
               </div>
             </div>
@@ -782,7 +847,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   </tbody>
                 </table>
               </div>
-            ) : <BlockError block={blocks.free_agents} empty="No free agent rows." />}
+            ) : <BlockError block={blocks.free_agents} empty="No free-agent coverage is available." />}
           </Section>
 
           <Section title={capRoomTitle} cite={blocks.cap_room?.provenance} pin={blocks.cap_room?.ok ? roomPin() : undefined}>
@@ -813,7 +878,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
                   </tbody>
                 </table>
               </div>
-            ) : <BlockError block={blocks.cap_room} empty="No cap room rows." />}
+            ) : <BlockError block={blocks.cap_room} empty="No cap-room coverage is available." />}
           </Section>
         </div>
       )}
