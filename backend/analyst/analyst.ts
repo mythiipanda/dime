@@ -61,6 +61,11 @@ export type ProductEvent = {
         text: string;
     };
 } | {
+    type: "reasoning";
+    data: {
+        text: string;
+    };
+} | {
     type: "status";
     data: {
         text: string;
@@ -263,6 +268,8 @@ function mapExecutionEvent(event: AnalystEvent, state: RunState): ProductEvent |
         case "token":
             state.streamed = true;
             return { type: "token", data: { text: event.text } };
+        case "reasoning":
+            return { type: "reasoning", data: { text: event.text } };
         case "status":
             return { type: "status", data: { text: event.text } };
         case "failure":
