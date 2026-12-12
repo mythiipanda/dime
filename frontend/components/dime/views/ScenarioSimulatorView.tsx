@@ -110,6 +110,20 @@ function validateMoveDraft(moveType: MoveType, partner: string, team: string, ou
   return errors;
 }
 
+function draftPristine(moveType: MoveType, outgoing: string[], incoming: string[], player: string, amount: string): boolean {
+  if (moveType === "trade") return !outgoing.length && !incoming.length;
+  return !player.trim() && !amount.trim();
+}
+
+function draftSummary(moveType: MoveType, outgoing: string[], incoming: string[], player: string, amount: string, years: string, exception: string, stretch: boolean): string {
+  const money = formatMoneyCompact(Number(amount) * 1_000_000);
+  const name = player.trim();
+  if (moveType === "trade") return `${outgoing.length} sent, ${incoming.length} received`;
+  if (moveType === "waive") return `waive ${name}${stretch ? " with the stretch provision" : ""}`;
+  if (moveType === "signing") return `sign ${name} at ${money}, ${exception.replace(/_/g, " ")}`;
+  return `extend ${name} at ${money} over ${years} year${years === "1" ? "" : "s"}`;
+}
+
 function FieldLabel({ children }: { children: ReactNode }) {
   return <span className="mb-1.5 flex items-center gap-1.5 text-meta font-semibold text-ink-2">{children}</span>;
 }
@@ -434,6 +448,17 @@ export default function ScenarioSimulatorView() {
   }
 
   const canAdd = unitCount < 3;
+  const liveErrors = validateMoveDraft(moveType, partner, team, outgoing, incoming, player, amount, years, service);
+  const draftReady = !Object.keys(liveErrors).length;
+  const draftUntouched = draftPristine(moveType, outgoing, incoming, player, amount);
+  const firstGap = MOVE_FIELD_ORDER.map(field => liveErrors[field]).find(Boolean) ?? "";
+  const readinessText = !canAdd
+    ? "This simulator evaluates at most three moves in order."
+    : draftUntouched
+      ? `Move ${unitCount + 1} of up to three in the sequence.`
+      : draftReady
+        ? `Ready: ${draftSummary(moveType, outgoing, incoming, player, amount, years, exception, stretch)}`
+        : firstGap;
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
@@ -505,11 +530,8 @@ export default function ScenarioSimulatorView() {
   const shareHint = saveState === "saving" ? "Available when the draft finishes saving." : !objectId ? "Add a move before sharing." : undefined;
   const hasDraft = objectId != null || moves.length > 0;
   const sequenceActive = moves.length > 0;
-  const baselineRail = !sequenceActive && payrollRows ? <Panel title="Baseline payroll" description={`${teamDisplayName(team)} · ${BASE_SEASON}, before any moves`}>
-    <div className="space-y-3">
-      <PayrollDistribution players={rosterPlayers} payroll={basePayroll} />
-      <div>{payrollRows}</div>
-    </div>
+  const baselineRail = !sequenceActive && payrollBreakdown ? <Panel title="Baseline payroll" description={`${teamDisplayName(team)} · ${BASE_SEASON}, before any moves`}>
+    {payrollBreakdown}
   </Panel> : null;
   const formCollapsed = moves.length > 0 && !formOpen;
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
@@ -567,14 +589,15 @@ export default function ScenarioSimulatorView() {
               </div> : null}
               {player && moveType === "waive" ? <label className="flex items-center gap-2 text-meta font-bold text-ink-2"><input type="checkbox" checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label> : null}
             </>}
-            <div>
+            <div className="border-t border-line-soft pt-3.5">
               {formError && <p role="alert" className="mb-2 rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
-              <div className="flex items-start justify-between gap-3">
-                <QuietDetails className="mt-0" label={<>Evaluation date<span className="ml-1.5 font-normal text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
-                  <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value || todayInputValue())} /></label>
-                </QuietDetails>
-                {canAdd ? <Button variant="accent" size="sm" className="mt-0.5 shrink-0 font-semibold" onClick={addMove}>Add move</Button> : <span className="shrink-0 pt-1 text-meta font-semibold text-ink-3">Sequence full</span>}
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5">
+                <p className={`min-w-0 flex-1 basis-52 text-meta leading-snug ${draftReady && !draftUntouched ? "font-medium text-ink-2" : "text-ink-3"}`}>{readinessText}</p>
+                {canAdd ? <Button variant="accent" className="h-10 shrink-0 px-6 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="shrink-0 text-meta font-semibold text-ink-3">Sequence full</span>}
               </div>
+              <QuietDetails label={<>Evaluation date<span className="ml-1.5 font-normal text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
+                <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value || todayInputValue())} /></label>
+              </QuietDetails>
             </div>
           </div>
         </Panel>
