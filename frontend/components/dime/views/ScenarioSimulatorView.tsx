@@ -216,10 +216,10 @@ function trajectorySeasonStatus(season: ProjectionSeason): string {
 
 function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
   return <div className="mt-3 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Baseline payroll trajectory" tabIndex={0}>
-    <table className="w-full min-w-[34rem] table-fixed border-collapse">
+    <table className="w-full min-w-[24rem] table-fixed border-collapse">
       <thead>
         <tr>
-          <th scope="col" className="w-28 border-b border-line-strong pb-2 text-left text-meta font-semibold text-ink-3">Season</th>
+          <th scope="col" className="w-24 border-b border-line-strong pb-2 text-left text-meta font-semibold text-ink-3">Season</th>
           <th scope="col" className="border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Payroll</th>
           <th scope="col" className="border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Tax</th>
           <th scope="col" className="border-b border-line-strong pb-2 text-right text-meta font-semibold text-ink-3">Apron 1</th>
@@ -228,40 +228,25 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
       </thead>
       <tbody>
         {seasons.map((season, index) => <tr key={`${season.season}-${index}`}>
-          <th scope="row" className="border-t border-line py-2.5 text-left align-top">
+          <th scope="row" className="border-t border-line py-2 text-left align-top">
             <span className="block text-ui font-semibold tabular-nums text-ink">{season.season}</span>
             <span className="mt-0.5 block whitespace-nowrap text-meta font-normal leading-none text-ink-3">{trajectorySeasonStatus(season)}</span>
           </th>
-          <td className="border-t border-line py-2.5 text-right align-top font-head text-ui font-bold tabular-nums text-ink">{formatMoneyCompact(season.pay_after)}</td>
-          <td className="border-t border-line py-2.5 text-right align-top text-ui tabular-nums text-ink-2">{trajectoryMargin(season.pay_after, season.lines?.tax)}</td>
-          <td className="border-t border-line py-2.5 text-right align-top text-ui tabular-nums text-ink-2">{trajectoryMargin(season.pay_after, season.lines?.apron1)}</td>
-          <td className="border-t border-line py-2.5 text-right align-top text-ui tabular-nums text-ink-2">{Number.isFinite(season.roster_after) ? season.roster_after : "–"}</td>
+          <td className="border-t border-line py-2 text-right align-top font-head text-ui font-bold tabular-nums text-ink">{formatMoneyCompact(season.pay_after)}</td>
+          <td className="border-t border-line py-2 text-right align-top text-ui tabular-nums text-ink-2">{trajectoryMargin(season.pay_after, season.lines?.tax)}</td>
+          <td className="border-t border-line py-2 text-right align-top text-ui tabular-nums text-ink-2">{trajectoryMargin(season.pay_after, season.lines?.apron1)}</td>
+          <td className="border-t border-line py-2 text-right align-top text-ui tabular-nums text-ink-2">{Number.isFinite(season.roster_after) ? season.roster_after : "–"}</td>
         </tr>)}
       </tbody>
     </table>
   </div>;
 }
 
-function MoveVerdictPreview() {
-  return <ol className="mt-4 flex flex-1 list-none flex-col justify-between gap-3">
-    {["First move", "Second move", "Third move"].map((label, index) => <li key={label} className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 border-b border-line-soft pb-2 last:border-b-0 last:pb-0">
-      <span className="row-span-2 self-center font-head text-[1.45rem] font-bold leading-none tabular-nums text-ink">{index + 1}</span>
-      <span className="min-w-0 truncate text-ui font-semibold text-ink">{label}</span>
-      <span className="text-ui font-semibold text-ink-3">Not evaluated</span>
-      <span className="col-start-2 col-end-4 mt-0.5 block text-meta leading-snug text-ink-3">Validation · league baseline · cap effect</span>
-    </li>)}
-  </ol>;
-}
-
 function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seasons, payrollBreakdown }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; payrollBreakdown: ReactNode }) {
   const payrollText = basePayroll != null ? formatMoneyCompact(basePayroll) : "—";
   const trajectory = seasons.slice(0, 3);
-  return <aside className="@container flex min-h-0 min-w-0 flex-col overflow-y-auto border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="scenario-output-preview-title">
-    <div className="px-5 pb-4 pt-6 sm:px-7 lg:px-8 lg:pt-7">
-      <p className="text-meta font-semibold uppercase tracking-[0.12em] text-ink-3">Evaluation output</p>
-      <h2 id="scenario-output-preview-title" className="mt-2 font-head text-title font-semibold leading-tight tracking-tight text-ink">The cap sheet moves with every transaction.</h2>
-    </div>
-    <div className="flex min-h-0 flex-1 flex-col px-5 pb-6 sm:px-7 lg:px-8 lg:pb-7">
+  return <aside className="flex min-h-0 min-w-0 flex-col border-t border-line-soft bg-material-inset xl:border-l xl:border-t-0" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
+    <div className="flex min-h-0 flex-1 flex-col px-5 pb-6 pt-6 sm:px-7 xl:px-6 xl:pb-7 xl:pt-7">
       <section aria-label={`Starting cap position, ${teamDisplayName(team)} ${BASE_SEASON}`} className="border-b border-line-soft pb-4">
         <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -285,16 +270,7 @@ function RestingOutcomePreview({ team, basePayroll, baseLines, baseRoster, seaso
         </div>
         {trajectory.length ? <TrajectoryPreview seasons={trajectory} /> : <p className="mt-3 text-ui text-ink-2">The baseline projection appears here when team data is available.</p>}
       </section>
-      <div className="grid min-h-0 flex-1 gap-x-7 gap-y-5 pt-4 @2xl:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-        <section aria-label="Move verdict preview" className="flex min-h-0 min-w-0 flex-col">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h3 className="text-ui font-semibold text-ink">Legality, move by move</h3>
-            <p className="text-meta text-ink-3">verdicts return in order</p>
-          </div>
-          <MoveVerdictPreview />
-        </section>
-        {payrollBreakdown ? <div className="min-w-0">{payrollBreakdown}</div> : null}
-      </div>
+      {payrollBreakdown ? <div className="min-w-0 pt-4">{payrollBreakdown}</div> : null}
     </div>
   </aside>;
 }
@@ -663,19 +639,12 @@ export default function ScenarioSimulatorView() {
   if (!sequenceActive) {
     return <div className="workspace-page flex min-h-full flex-col">
       {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
-      <section aria-labelledby="scenario-resting-title" className="grid w-full min-w-0 shrink-0 overflow-hidden rounded-3xl lg:flex-1 bg-material-panel shadow-material-panel lg:min-h-[calc(100dvh-8.25rem)] lg:grid-cols-[minmax(0,46%)_minmax(0,54%)]">
-        <div className="flex min-w-0 flex-col px-5 py-7 sm:px-8 sm:py-9 lg:px-10 xl:px-12">
+      <section aria-labelledby="scenario-resting-title" className="grid w-full min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col px-5 py-6 sm:px-8 sm:py-8 lg:px-10 xl:px-12">
           <div className="my-auto w-full">
-            <div className="max-w-xl">
-              <p className="text-meta font-semibold uppercase tracking-[0.12em] text-ink-3">Scenario simulator</p>
-              <h1 id="scenario-resting-title" className="mt-3 max-w-[12ch] font-head text-[clamp(2.45rem,4vw,3.65rem)] font-bold leading-[0.98] tracking-[-0.045em] text-ink">See three moves ahead on the cap sheet.</h1>
-              <p className="mt-5 max-w-[32rem] text-body leading-relaxed text-ink-2">Build the order once. Dime returns legality, roster shape, payroll trajectory, and the cap lines each move crosses.</p>
-            </div>
-            <div className="mt-9 border-t border-line-soft pt-5">
-              <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                <h2 className="font-head text-title font-semibold tracking-tight text-ink">Build the sequence</h2>
-                <span className="text-meta font-medium text-ink-3">ordered evaluation</span>
-              </div>
+            <h1 id="scenario-resting-title" className="font-head text-title font-semibold tracking-tight text-ink">Scenario simulator</h1>
+            <p className="mt-2 max-w-[34rem] text-ui leading-relaxed text-ink-2">Add up to three moves in order. Legality, roster, and payroll update after each one.</p>
+            <div className="mt-6 border-t border-line-soft pt-5">
               {builderFields}
             </div>
           </div>
