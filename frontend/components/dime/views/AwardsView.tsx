@@ -162,18 +162,21 @@ function PlayerAvatar({ playerId, name, team, size }: { playerId?: number | null
   const url = playerHeadshotUrl(playerId);
   const color = teamColor(team);
   const px = `${size}px`;
+  const tint = color
+    ? `color-mix(in srgb, ${color} 24%, white)`
+    : "color-mix(in srgb, black 9%, white)";
   if (!url || failed) {
     const initials = avatarInitials(name);
     return (
       <span
         aria-hidden="true"
-        className="flex shrink-0 items-center justify-center rounded-full font-bold text-ink-2"
+        className="flex shrink-0 items-center justify-center rounded-full font-bold"
         style={{
           width: px,
           height: px,
           fontSize: `${Math.round(size * 0.34)}px`,
-          backgroundColor: color ? `color-mix(in srgb, ${color} 24%, transparent)` : undefined,
-          color: color ? `color-mix(in srgb, ${color} 55%, var(--ink))` : undefined,
+          backgroundColor: tint,
+          color: color ? `color-mix(in srgb, ${color} 68%, black)` : "color-mix(in srgb, black 74%, white)",
         }}
       >
         {initials}
@@ -181,16 +184,21 @@ function PlayerAvatar({ playerId, name, team, size }: { playerId?: number | null
     );
   }
   return (
-    <img
-      src={url}
-      alt=""
-      loading="lazy"
-      width={size}
-      height={size}
-      className="shrink-0 rounded-full bg-field object-cover object-top"
-      style={{ width: px, height: px }}
-      onError={() => setFailed(true)}
-    />
+    <span
+      aria-hidden="true"
+      className="isolate block shrink-0 overflow-hidden rounded-full"
+      style={{ width: px, height: px, backgroundColor: tint }}
+    >
+      <img
+        src={url}
+        alt=""
+        loading="lazy"
+        width={size}
+        height={size}
+        className="block h-full w-full object-cover object-top mix-blend-multiply"
+        onError={() => setFailed(true)}
+      />
+    </span>
   );
 }
 
@@ -214,12 +222,10 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
   if (compactIdentity) {
     return (
       <span
-        className="flex min-w-0 items-baseline gap-1.5 leading-snug"
+        className="block min-w-0 font-semibold leading-snug text-ui text-ink"
         title={`${candidate.player} · ${candidate.team}`}
       >
-        <span className="min-w-0 truncate whitespace-nowrap font-semibold leading-snug text-ui text-ink">
-          {candidate.player}
-        </span>
+        {candidate.player}
       </span>
     );
   }
@@ -262,8 +268,8 @@ function ScoreValue({ score, leader = false }: { score: number; leader?: boolean
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
       <span className={leader
-        ? "font-head text-[1.25rem] font-bold leading-none tracking-tight tabular-nums text-ink"
-        : "text-body font-bold leading-none tabular-nums text-ink"
+        ? "font-head text-[1.25rem] font-bold leading-none tracking-tight tabular-nums text-accent-ink"
+        : "text-body font-semibold leading-none tabular-nums text-ink-2"
       }>{scoreSigma(score)}</span>
     </div>
   );
@@ -370,7 +376,7 @@ function LadderRow({ candidate, leader, displayRank }: {
   const shownStats = drivers.map((driver) => driver.stat);
   return (
     <div
-      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 border-b px-1 py-3 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4 ${leader ? "border-line-strong" : "border-line"}`}
+      className={`grid grid-cols-[1.25rem_3.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 px-1 py-3 transition-colors last:border-b-0 hover:bg-surface ${LADDER_GRID} lg:gap-x-4 ${leader ? "border-b-2 border-line-strong" : "border-b border-line"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <span className={leader ? "text-meta font-bold tabular-nums text-ink" : "text-meta tabular-nums text-ink-3"}>{displayRank ?? candidate.rank}</span>
@@ -403,14 +409,14 @@ function IndexContenderRow({ candidate, leader, displayRank }: { candidate: Cand
   return (
     <div className={`grid grid-cols-[1rem_2rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
       <span className={`row-span-2 self-center text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{displayRank ?? candidate.rank}</span>
-      <div className="col-start-2 row-start-1 self-center">
+      <div className="col-start-2 row-start-1 row-span-2 self-center">
         <PlayerAvatar playerId={candidate.player_id} name={candidate.player} team={candidate.team} size={32} />
       </div>
       <div className="col-start-3 row-start-1 min-w-0 self-center">
         <PlayerTeamLine candidate={candidate} compactIdentity />
       </div>
-      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score)}</div>
-      <span className="col-start-2 col-end-4 row-start-2 mt-0.5 flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
+      <div className={`col-start-4 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-accent-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score)}</div>
+      <span className="col-start-3 col-end-5 row-start-2 mt-0.5 flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
         <TeamTag team={candidate.team} />
         {edge && edgeParts ? (
           <>
