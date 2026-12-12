@@ -55,14 +55,8 @@ export function TradeComposer({
   addPick,
   sendToCapSheet,
 }: TradeComposerProps) {
-  const resting = pkgs.every((pkg) => pkg.players.length === 0 && pkg.picks.length === 0) && check.state === "idle";
   return (
     <section aria-label="Trade transaction" className="flex min-h-0 flex-1 flex-col">
-      {resting && (
-        <div className="shrink-0 border-b border-material-line px-5 py-2 text-meta leading-snug text-ink-2">
-          Select players or picks in a roster, or drag them into a team column.
-        </div>
-      )}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {teams.map((abbr, index) => {
           const pkg = pkgs[index] ?? emptyPackage();

@@ -23,14 +23,14 @@ function EmptyPackageSlot({ abbr, active }: { abbr: string; active: boolean }) {
       role="group"
       aria-label={`${abbr} outgoing package`}
       data-drop-target
-      className={`px-1 py-2 transition-colors duration-150 ${active ? "rounded-2xl outline outline-2 -outline-offset-2 outline-accent" : ""}`}
+      className={`px-1 py-1.5 transition-colors duration-150 ${active ? "rounded-2xl outline outline-2 -outline-offset-2 outline-accent" : ""}`}
     >
       <div
         className={`flex h-7 items-center justify-center rounded-control border bg-material-inset text-meta transition-colors duration-150 ${
-          active ? "border-solid border-accent text-accent-ink" : "border-dashed border-material-line"
+          active ? "border-solid border-accent text-accent-ink" : "border-dashed border-material-line text-ink-3"
         }`}
       >
-        {active ? "Release to add" : null}
+        {active ? "Release to add" : "Drag players or picks here"}
       </div>
     </div>
   );
