@@ -196,7 +196,6 @@ function seasonCarriesData(sheet: CapSheetResponse, season: string): boolean {
     totals.dead_money,
     totals.cap_holds,
     totals.pending_option,
-    totals.incomplete_roster_charges,
   ].some((value) => (value ?? 0) !== 0);
 }
 
@@ -318,7 +317,7 @@ function UpdateStatus({
   return (
     <div aria-live="polite" className="mt-3 text-meta">
       {loading && <span role="status" className="text-ink-3">Updating to {team}…</span>}
-      {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only; no sample data is substituted. <button type="button" className="ml-2 font-bold underline" onClick={retry}>Try again</button></span>}
+      {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only. <button type="button" className="ml-2 rounded-control font-bold underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={retry}>Try again</button></span>}
     </div>
   );
 }
@@ -352,7 +351,7 @@ function LoadError({ retry }: { retry: () => void }) {
       compact
       level={2}
       title="The cap sheet couldn't be loaded"
-      detail="Dime couldn't reach the live contract and payroll data for this team right now. Retrying reloads the same sheet."
+      detail="Live contract and payroll data for this team is unavailable right now."
       onRetry={retry}
     />
   );

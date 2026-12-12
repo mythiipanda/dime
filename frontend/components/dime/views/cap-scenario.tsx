@@ -184,7 +184,7 @@ function ScenarioActions({
       <AskAction
         onAsk={onAsk}
         className="rounded-full"
-        label="Ask Dime to break down the scenario"
+        label="Ask Dime about this scenario"
         text={serializeScenario(vm, sheet, team)}
         context={scenarioContext(vm, sheet, team)}
       />
@@ -283,7 +283,9 @@ export function ScenarioWorkspace({
         </h2>
         {moves.length > 0 && (
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-            <SyncStatus state={vm.draftSyncState} />
+            {vm.draftSyncState !== "session-only" && (
+              <SyncStatus state={vm.draftSyncState} />
+            )}
             <span className="text-meta tabular-nums text-ink-3">
               {moves.length} move{moves.length === 1 ? "" : "s"}
             </span>

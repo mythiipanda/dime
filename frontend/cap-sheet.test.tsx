@@ -6,6 +6,7 @@ import { JSDOM } from "jsdom";
 import {
   capScenarioFixture,
   capSheetFixture,
+  type CapSheetResponse,
   type ScenarioMove,
   type ScenarioResponse,
 } from "./lib/capsheet-fixture";
@@ -50,6 +51,7 @@ async function mountCapSheet(
     seed?: import("./lib/workbench-navigation").CapScenarioSeed;
     handoff?: import("./lib/cap-handoff").CapHandoff;
     failTeams?: string[];
+    sheet?: CapSheetResponse;
     restoredDraft?: { season: string; moves: ScenarioMove[] };
     storedDrafts?: { objectId: string; team?: string; season: string; moves: ScenarioMove[]; latest?: boolean; getDelayMs?: number }[];
   } = {},
@@ -99,7 +101,7 @@ async function mountCapSheet(
       const team = new URL(url).searchParams.get("team") ?? "BOS";
       if (options.failTeams?.includes(team))
         return Response.json({ ok: false, error: "cap sheet unavailable" }, { status: 503 });
-      return Response.json(capSheetFixture);
+      return Response.json(options.sheet ?? capSheetFixture);
     }
     if (url.includes("/api/cap/scenario")) {
       const body = JSON.parse(String(init?.body)) as ScenarioRequest;
@@ -306,7 +308,10 @@ test("same-season option-only scenarios derive the future option season", async 
       ),
     );
     assert.match(mounted.host.textContent!, /Evaluation season 2029-30/);
-    assert.match(mounted.host.textContent!, /Projected 2029-30 payroll/, "the hero instrument atomically follows the evaluated scenario season");
+    assert.doesNotMatch(mounted.host.textContent!, /session-only|not saved yet/, "the save debounce stays out of the working surface");
+    const instrument = mounted.host.querySelector('[role="group"][aria-label*="payroll compared with cap thresholds"]');
+    assert.match(instrument?.getAttribute("aria-label") ?? "", /2029-30/, "the hero instrument atomically follows the evaluated scenario season");
+    assert.match(instrument?.textContent ?? "", /\$210\.0M/, "the scenario payroll stays attached to the needle");
     const scenarioSection = mounted.host.querySelector("section[aria-labelledby='cap-scenario-title']");
     const statusSection = mounted.host.querySelector("section[aria-label='Cap status']");
     assert.match(scenarioSection?.textContent ?? "", /Would trigger/, "scenario restrictions live in the horizontal scenario workspace");
@@ -738,6 +743,33 @@ test("trailing seasons with no contracts or holds are clipped from the horizon",
   }
 });
 
+test("trailing seasons carrying only automatic roster charges are clipped", async () => {
+  const sheet = structuredClone(capSheetFixture);
+  for (const player of sheet.players) {
+    const year = player.years.find((entry) => entry.season === "2030-31");
+    if (year) year.salary = null;
+  }
+  sheet.totals["2030-31"] = {
+    ...sheet.totals["2030-31"],
+    committed: 0,
+    roster_payroll: 0,
+    pending_option: 0,
+    dead_money: 0,
+    dead_money_detail: [],
+    cap_holds: 0,
+    incomplete_roster_charges: 1234567,
+    payroll: 1234567,
+  };
+  const mounted = await mountCapSheet(undefined, { sheet });
+  try {
+    const headerText = [...mounted.host.querySelectorAll("th")].map((th) => th.textContent ?? "").join(" ");
+    assert.match(headerText, /2029-30/, "the last season with contract data renders");
+    assert.doesNotMatch(headerText, /2030-31/, "the roster-charge-only column is clipped");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
 test("cap orientation is one integrated threshold instrument and money cells reserve a quiet marker lane", async () => {
   const mounted = await mountCapSheet();
   try {
@@ -759,17 +791,16 @@ test("cap orientation is one integrated threshold instrument and money cells res
     );
     assert.equal(bands.length, 0, "faint zone fills are removed in favor of the precise threshold ladder");
     const tickMarks = [...axis.querySelectorAll("span")].filter(
-      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("-inset-y-[5px]") && span.className.includes("w-[3px]"),
+      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("top-[7px]") && span.className.includes("w-px"),
     );
-    assert.equal(tickMarks.length, 4, "each threshold carries a legible positioned tick");
-    const payrollCallout = [...instrument.querySelectorAll("span")].find(
-      (span) => span.textContent?.includes("2026-27 payroll"),
-    );
+    assert.equal(tickMarks.length, 4, "each threshold carries a quiet positioned hairline");
+    const payrollCallout = instrument.querySelector(".ds-data-hero");
     assert.match(payrollCallout?.textContent ?? "", /\$198\.0M/, "the payroll value is called out at the needle");
+    assert.doesNotMatch(text, /2026-27 payroll/, "the needle value carries no duplicated payroll eyebrow");
     const needle = [...instrument.querySelectorAll("span")].filter(
-      (span) => span.className.includes("top-[43px]") && span.className.includes("w-[3px]"),
+      (span) => span.className.includes("top-[26px]") && span.className.includes("w-1"),
     );
-    assert.equal(needle.length, 1, "payroll carries one direct needle through the scale");
+    assert.equal(needle.length, 1, "payroll carries the tallest direct needle through the scale");
     assert.equal((needle[0] as HTMLElement).style.backgroundColor, "var(--accent)", "the payroll needle owns the accent");
     assert.equal(
       tickMarks.filter((span) => (span as HTMLElement).style.backgroundColor === "var(--accent)").length,
@@ -815,6 +846,11 @@ test("cap orientation is one integrated threshold instrument and money cells res
     const optionAmount = optionCell?.querySelector(".flex-1");
     const optionGutter = optionAmount?.nextElementSibling as HTMLElement | null;
     assert.match(optionGutter?.textContent?.trim() ?? "", /PO/, "the same gutter carries the explicit option code");
+    const brownRow = [...mounted.host.querySelectorAll("tr")].find((row) =>
+      row.textContent?.includes("Jaylen Brown"),
+    )!;
+    const brownOptionGutter = brownRow.querySelectorAll("td")[4]?.querySelector(".flex-1")?.nextElementSibling;
+    assert.equal(brownOptionGutter?.textContent?.trim(), "* PO", "guarantee and option markers render in one deterministic order");
     assert.ok(optionGutter?.className.includes("group-hover/cell:text-accent-ink"), "interactive options brighten on the cell hover affordance");
     assert.equal(optionGutter?.querySelector(".rounded-full"), null, "the option marker is typographic rather than a pill");
     assert.ok(!optionGutter?.className.includes("border-control-edge"), "the quiet marker carries no control box at rest");
@@ -835,10 +871,8 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary is interrogable");
     const gridSection = mounted.host.querySelector("section[aria-labelledby='cap-grid-title']");
     assert.doesNotMatch(gridSection?.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
-    const visibleLegend = [...(gridSection?.querySelectorAll("p") ?? [])].find(
-      (entry) => entry.textContent?.includes("player option ·"),
-    );
-    assert.equal(visibleLegend, undefined, "the grid no longer ships a persistent glyph legend");
+    assert.doesNotMatch(gridSection?.textContent ?? "", /—/, "empty season cells render without floating dashes");
+    assert.match(gridSection?.textContent ?? "", /\* not fully guaranteed · PO player option · TO team option · EX excluded · amber within \$10M of the line/, "the glyph and color legend renders beside provenance");
     const legendTrigger = [...mounted.host.querySelectorAll("button")].find(
       (button) =>
         button.getAttribute("aria-label") ===
@@ -947,7 +981,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     assert.match(apronLabel?.textContent ?? "", /apron 2 \$200\.0M/, "the label carries name and value beneath its tick");
     assert.doesNotMatch(apronLabel?.textContent ?? "", /\$10\.7M over/, "the scale leaves exact deltas to the margin ledger");
     const breachedTicks = [...dom.window.document.querySelectorAll<HTMLElement>('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].filter(
-      (span) => span.className.includes("-inset-y-[5px]") && span.style.backgroundColor === "var(--red)",
+      (span) => span.className.includes("top-[7px]") && span.style.backgroundColor === "var(--red)",
     );
     assert.ok(breachedTicks.length > 0, "breached threshold ticks carry the shared breach hue");
   } finally {
@@ -989,12 +1023,18 @@ test("cap status owns the resting margin ledger", async () => {
     await flush();
     const text = dom.window.document.body.textContent ?? "";
     assert.match(text, /Under tax and both aprons/);
-    assert.match(text, /Tax\$2\.4M room/, "the resting state quantifies tax room");
-    assert.match(text, /First apron\$11\.0M room/);
-    assert.match(text, /Second apron\$23\.7M room/);
-    const taxValue = [...dom.window.document.querySelectorAll<HTMLElement>("span")].find(
-      (span) => span.textContent?.trim() === "$2.4M room",
+    const roomHeader = [...dom.window.document.querySelectorAll("span")].find(
+      (span) => span.textContent?.trim() === "Room",
     );
+    assert.ok(roomHeader, "room is hoisted into the status-list column header");
+    const taxValue = [...dom.window.document.querySelectorAll<HTMLElement>("span")].find(
+      (span) => span.firstChild?.textContent?.trim() === "$2.4M",
+    );
+    assert.ok(taxValue, "the resting state quantifies tax room");
+    assert.equal(taxValue?.firstChild?.textContent?.trim(), "$2.4M", "the visible value drops the repeated room suffix");
+    assert.equal(taxValue?.textContent, "$2.4M room", "assistive text keeps the hoisted room unit");
+    assert.match(text, /First apron\$11\.0M/);
+    assert.match(text, /Second apron\$23\.7M/);
     assert.equal(taxValue?.style.color, "var(--orange)", "razor-thin tax room carries the threatened-state hue");
   } finally {
     await act(async () => root.unmount());

@@ -21,7 +21,7 @@ export type ApronState = {
 
 function deltaCopy(delta: number): string {
   const amount = formatMoneyCompact(Math.abs(delta));
-  return delta < 0 ? `${amount} over` : `${amount} room`;
+  return delta < 0 ? `${amount} over` : amount;
 }
 
 function payrollAdditionParts(
@@ -83,11 +83,9 @@ export function thresholdStateColor(state: ThresholdMarginState): string {
 function PayrollNeedle({
   leftPercent,
   payroll,
-  season,
 }: {
   leftPercent: number;
   payroll: number;
-  season: string;
 }) {
   const labelRef = useRef<HTMLSpanElement>(null);
   const [shift, setShift] = useState(0);
@@ -126,14 +124,13 @@ function PayrollNeedle({
           transform: `translateX(calc(-50% + ${shift}px))`,
         }}
       >
-        <span className="text-meta leading-4 text-ink-3">{season} payroll</span>
         <span className="ds-data-hero text-ink">
           {formatMoneyCompact(payroll)}
         </span>
       </span>
       <span
         aria-hidden="true"
-        className="absolute -bottom-[5px] top-[43px] z-10 w-[3px] -translate-x-1/2 rounded-full"
+        className="absolute -bottom-[4px] top-[26px] z-10 w-1 -translate-x-1/2 rounded-full"
         style={{ left: `${leftPercent}%`, backgroundColor: "var(--accent)" }}
       />
     </>
@@ -166,13 +163,11 @@ export function thresholdPresentationState(
 function ThresholdScale({
   payroll,
   lines,
-  season,
   state,
   className,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
-  season: string;
   state: ApronState | null | undefined;
   className?: string;
 }) {
@@ -185,7 +180,7 @@ function ThresholdScale({
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
   return (
     <div className={className}>
-      <div className="relative pt-12">
+      <div className="relative pt-9">
         <span
           aria-hidden="true"
           className="relative z-0 block h-5 border-b-2 border-line-strong"
@@ -195,13 +190,13 @@ function ThresholdScale({
               key={tick.key}
               color={tick.color}
               leftPercent={positionOf(tick.value)}
+              hairline
             />
           ))}
         </span>
         <PayrollNeedle
           leftPercent={payrollPosition}
           payroll={payroll}
-          season={lines.projected ? `Projected ${season}` : season}
         />
       </div>
       <ThresholdPositionedLabels
@@ -250,7 +245,6 @@ export function CapOrientation({
           <ThresholdScale
             payroll={totals.payroll}
             lines={lines}
-            season={cur}
             state={state}
             className="min-w-0"
           />
@@ -326,6 +320,9 @@ function ApronDetailRows({
               style={riskColor ? { color: riskColor } : undefined}
             >
               {detail}
+              {margin != null && margin > 0 && marginAgrees ? (
+                <span className="sr-only"> room</span>
+              ) : null}
             </span>
           </div>
         );
@@ -398,12 +395,15 @@ export function CapStatusPanel({
       ) : (
         <div className="space-y-2">
           {verdict && (
-            <h2 className={`font-head text-lg font-bold leading-6 tracking-tight ${anyOver ? "text-red" : "text-ink"}`}>
-              {verdict}
-              {scenario && !anyOver && restrictions.length === 0
-                ? " · no restrictions active"
-                : ""}
-            </h2>
+            <div className="flex items-baseline justify-between gap-3 border-b border-line pb-1">
+              <h2 className={`min-w-0 font-head text-lg font-bold leading-6 tracking-tight ${anyOver ? "text-red" : "text-ink"}`}>
+                {verdict}
+                {scenario && !anyOver && restrictions.length === 0
+                  ? " · no restrictions active"
+                  : ""}
+              </h2>
+              <span className="shrink-0 text-meta leading-4 text-ink-3">Room</span>
+            </div>
           )}
           <ApronDetailRows state={state} lines={lines} payroll={payroll} />
         </div>
