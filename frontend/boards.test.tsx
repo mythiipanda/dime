@@ -76,12 +76,12 @@ test("empty libraries use one board creation gallery", async () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
     assert.doesNotMatch(m.host.textContent!, /Start from a template, or create a custom board/);
     assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
-    assert.equal(button(m.host, "Create custom board").dataset.variant, "primary");
-    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "secondary");
+    assert.equal(button(m.host, "Create custom board").dataset.variant, "secondary", "custom creation is the quiet expert escape hatch, not the main path");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "primary");
     const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
-    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "secondary"), "per-card actions wear a boxed chrome as the clear card action while exactly one primary fill anchors the view");
-    assert.equal([...m.host.querySelectorAll<HTMLButtonElement>("button")].filter(el => el.dataset.variant === "primary").length, 1, "the creation chooser is the only primary action on the surface");
+    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "primary"), "each curated card carries the primary commitment; the custom-board chooser stays secondary");
+    assert.equal([...m.host.querySelectorAll<HTMLButtonElement>("button")].filter(el => el.dataset.variant === "primary").length, 4, "the only saturated actions on the surface are the four curated templates");
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));
@@ -107,7 +107,8 @@ test("empty libraries use one board creation gallery", async () => {
     assert.doesNotMatch(m.host.textContent!, /Preview: top/);
     const stephenName = [...m.host.querySelectorAll("article span")].find(el => el.textContent === "Stephen Curry");
     assert.ok(stephenName);
-    assert.ok(!stephenName.className.includes("truncate"), "player names render in full instead of truncating");
+    assert.ok(stephenName.className.includes("truncate"), "player names truncate to one line so preview rows keep even heights, matching the main board");
+    assert.equal(stephenName.getAttribute("title"), "Stephen Curry", "the full name stays available on hover");
     const previewDot = stephenName.closest("article")?.querySelector('span[style*="box-shadow"]');
     assert.ok(previewDot);
     assert.ok(previewDot.className.includes("size-2"));
@@ -123,7 +124,8 @@ test("empty libraries use one board creation gallery", async () => {
     const previewHeadshot = scoringCard.querySelector("img")!;
     assert.ok(previewHeadshot.parentElement?.style.background.includes("color-mix"));
     assert.ok(previewHeadshot.className.includes("scale-125"), "headshots use one face-forward crop treatment");
-    const visiblePointsLabels = [...scoringCard.querySelectorAll("th")].filter(el => el.textContent === "Points");
+    const visiblePointsLabels = [...scoringCard.querySelectorAll("th")].filter(el => el.textContent === "Points per game");
+    assert.ok(visiblePointsLabels.length > 0, "per-game counting stats declare their per-game basis in the header");
     assert.equal(visiblePointsLabels.length, 1);
     const valueCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
     const visiblePieLabels = [...valueCard.querySelectorAll("th")].filter(el => el.textContent === "PIE");
@@ -133,7 +135,7 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(previewRegion.className.includes("overflow-x-auto"));
     const previewTable = previewRegion.querySelector("table")!;
     assert.ok(previewTable.className.includes("table-fixed"));
-    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["11rem", "", "", ""], "the player column is capped so the slack distributes evenly across the numeric columns");
+    assert.deepEqual([...previewTable.querySelectorAll("col")].map(col => col.style.width), ["12rem", "", "", ""], "the player column is capped so the slack distributes evenly across the numeric columns");
     assert.equal(previewTable.querySelectorAll("tbody tr").length, 3);
     assert.ok([...previewTable.querySelectorAll("thead th")].slice(1).every(el => el.className.includes("align-bottom")), "metric headers bottom-align so a wrapped long label stays composed with single-line labels");
     assert.ok([...previewTable.querySelectorAll("tbody tr")].every(el => !el.className.includes("hover:")), "preview rows are static samples with no false interactive affordance");
@@ -144,7 +146,7 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(rimHeaders.every(el => !el.querySelector("svg")), "direction cues are aria-only rather than noise in the cramped header");
     assert.ok(valueCard.className.includes("min-w-0"));
     const valueHeaders = [...valueCard.querySelectorAll("thead th")].map(el => el.textContent);
-    assert.deepEqual(valueHeaders.slice(1), ["PIE/$M", "PIE", "2026–27 salary"], "the value card leads with the per-dollar ranking basis so the emphasis column agrees with the row order");
+    assert.deepEqual(valueHeaders.slice(1), ["PIE per $1M", "PIE", "2026–27 salary"], "the value card leads with the per-dollar ranking basis so the emphasis column agrees with the row order");
     const emphasisCell = valueCard.querySelector("tbody td:nth-child(2)")!;
     assert.match(emphasisCell.textContent!, /^\d+\.\d{2}$/, "the emphasis value is the per-dollar index, not raw PIE");
     const numericCells = [...valueCard.querySelectorAll("tbody td")].filter(el => el.className.includes("tabular-nums"));
@@ -157,7 +159,8 @@ test("empty libraries use one board creation gallery", async () => {
     assert.match(m.dom.window.document.body.textContent!, /TS%[\s\S]*ts_pct definition/);
     assert.match(m.dom.window.document.body.textContent!, /2026–27 salary[\s\S]*3P%|3P%[\s\S]*2026–27 salary/, "the popover carries the full column list");
     await click(valueTemplateCard.querySelector<HTMLButtonElement>('[aria-label="Metric definitions for the Value contracts board"]')!);
-    assert.match(m.dom.window.document.body.textContent!, /Ranked by PIE relative to 2026–27 salary\./, "the ranking method lives in the metric-definitions popover");
+    assert.match(m.dom.window.document.body.textContent!, /PIE divided by 2026–27 salary in millions of dollars/, "the value-index formula lives in the metric-definitions popover");
+    assert.match(m.dom.window.document.body.textContent!, /production per dollar/, "the value-index definition explains what the number means");
     assert.ok(m.host.textContent!.includes("$16.9M"));
     assert.doesNotMatch(m.host.textContent!, /outplay their salaries|outrun what they cost|without wasting possessions|underpriced relative to salary/);
     assert.doesNotMatch(m.host.textContent!, /Saved boards|0 workspaces|No comparison workspaces yet|No saved boards yet/);
