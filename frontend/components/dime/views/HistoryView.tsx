@@ -85,44 +85,46 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const { pinZ, pinId } = usePinShape(pin, pinDiffers);
 
   return (
-    <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
-      <CareerSection
-        player={player}
-        career={career}
-        careerLoading={careerLoading}
-        careerError={careerError}
-        resolvedPlayerId={resolvedPlayerId}
-        selectedSeason={selectedSeason}
-        onSelectSeason={setSelectedSeason}
-        onAsk={onAsk}
-        onPlayer={setPlayer}
-      />
-
-      {selectedSeason && (
-        <EraCompsSection
+    <div className="w-full">
+      <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
+        <CareerSection
           player={player}
-          season={selectedSeason}
-          comps={comps}
-          compsLoading={compsLoading}
-          compsError={compsError}
-          pin={pin}
-          pinDiffers={pinDiffers}
-          pinZ={pinZ}
-          pinId={pinId}
-          selectedComp={selectedComp}
-          onSelectComp={setSelectedComp}
-          onPinChange={setPin}
-          walkTo={walkTo}
+          career={career}
+          careerLoading={careerLoading}
+          careerError={careerError}
+          resolvedPlayerId={resolvedPlayerId}
+          selectedSeason={selectedSeason}
           onSelectSeason={setSelectedSeason}
-          winStart={winStart}
-          winEnd={winEnd}
-          onWinStartChange={setWinStart}
-          onWinEndChange={setWinEnd}
           onAsk={onAsk}
+          onPlayer={setPlayer}
         />
-      )}
 
-      <EraLeaderboard />
+        {selectedSeason && (
+          <EraCompsSection
+            player={player}
+            season={selectedSeason}
+            comps={comps}
+            compsLoading={compsLoading}
+            compsError={compsError}
+            pin={pin}
+            pinDiffers={pinDiffers}
+            pinZ={pinZ}
+            pinId={pinId}
+            selectedComp={selectedComp}
+            onSelectComp={setSelectedComp}
+            onPinChange={setPin}
+            walkTo={walkTo}
+            onSelectSeason={setSelectedSeason}
+            winStart={winStart}
+            winEnd={winEnd}
+            onWinStartChange={setWinStart}
+            onWinEndChange={setWinEnd}
+            onAsk={onAsk}
+          />
+        )}
+
+        <EraLeaderboard />
+      </div>
     </div>
   );
 }
