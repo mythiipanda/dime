@@ -259,13 +259,13 @@ function ScoreValue({ score, leader = false }: { score: number; leader?: boolean
     <div className="flex w-full min-w-0 flex-col items-end">
       <span className={leader
         ? "font-head text-[1.45rem] font-bold leading-none tracking-tight tabular-nums text-accent-ink"
-        : "text-body font-semibold leading-none tabular-nums text-ink-2"
+        : "text-body font-semibold leading-none tabular-nums text-ink"
       }>{scoreSigma(score)}</span>
     </div>
   );
 }
 
-const LADDER_GRID = "lg:grid-cols-[1.75rem_3.5rem_minmax(9rem,13rem)_minmax(0,1fr)_4.5rem]";
+const LADDER_GRID = "lg:grid-cols-[1.75rem_3.5rem_minmax(10rem,1fr)_minmax(12rem,26rem)_4.5rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
   const direction = z >= 0 ? "above" : "below";
@@ -278,9 +278,9 @@ function DriverMagnitude({ z, label }: { z: number; label: string }) {
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
       className="min-w-0 flex-1"
       trackless
-      trackClassName="h-2 min-w-0 bg-line"
+      trackClassName="h-1.5 min-w-0 overflow-visible"
       barClassName={z >= 0 ? "bg-accent" : "bg-orange"}
-      baselineClassName="w-[2px] bg-ink"
+      baselineClassName="-inset-y-[2px] w-px bg-ink"
     />
   );
 }
@@ -561,11 +561,8 @@ function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerR
               <LadderInfoPopover />
             </span>
           </div>
-          <div className="flex items-baseline justify-between gap-3 border-b border-line px-1 py-1">
-            <p className="min-w-0 text-meta leading-4 text-ink-3">
-              Bars: z-score vs pool average<span aria-hidden="true"> · </span><span className="whitespace-nowrap">— outside the three strongest drivers</span>
-            </p>
-            <span className="lg:hidden"><LadderInfoPopover /></span>
+          <div className="flex justify-end px-1 py-0.5 lg:hidden">
+            <LadderInfoPopover />
           </div>
           <LadderRow
             candidate={leader}
@@ -595,22 +592,25 @@ function Board({ board, winners, season }: { board: AwardBoard; winners: WinnerR
           className="border-t border-line px-1 py-2"
         >
           {winners.length > 0 ? (
-            <div className="flex flex-col gap-1">
-              <span className="text-meta leading-5 text-ink-3">Recent winners</span>
-              <div className="flex flex-wrap gap-x-5 gap-y-0.5">
-                {winners.map((winner) => (
-                  <div
-                    key={`${winner.season}-${winner.player}`}
-                    className="flex min-w-0 max-w-full items-baseline gap-x-2 whitespace-nowrap text-meta leading-6"
-                  >
-                    <span className="shrink-0 tabular-nums text-ink-3">{winner.season}</span>
-                    <span className="min-w-0 truncate font-semibold text-ink-2">{winner.player}</span>
-                    {winner.share !== null ? (
-                      <span className="shrink-0 tabular-nums text-ink-2">{(winner.share * 100).toFixed(1)}% share</span>
-                    ) : null}
-                  </div>
-                ))}
+            <div className="flex max-w-md flex-col">
+              <div className="grid grid-cols-[3.75rem_minmax(0,1fr)_3.75rem] items-baseline text-meta leading-5">
+                <span className="col-span-2 text-ink-3">Recent winners</span>
+                <span className="text-right text-ink-3">Share</span>
               </div>
+              {winners.map((winner) => (
+                <div
+                  key={`${winner.season}-${winner.player}`}
+                  className="grid grid-cols-[3.75rem_minmax(0,1fr)_3.75rem] items-baseline text-meta leading-6"
+                >
+                  <span className="tabular-nums text-ink-3">{winner.season}</span>
+                  <span className="min-w-0 truncate pr-2 font-semibold text-ink-2" title={winner.player}>{winner.player}</span>
+                  {winner.share !== null ? (
+                    <span className="text-right tabular-nums text-ink-2">{(winner.share * 100).toFixed(1)}%</span>
+                  ) : (
+                    <span className="text-right text-ink-3">—</span>
+                  )}
+                </div>
+              ))}
             </div>
           ) : null}
           <p className="mt-1.5 min-w-0 text-meta leading-5 text-ink-3">
