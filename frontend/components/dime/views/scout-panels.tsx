@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Clock } from "lucide-react";
 import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
@@ -80,8 +80,8 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
   const date = asOf ? compactDate(asOf) : null;
   if (!date) return null;
   return (
-    <span className={cx("inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-meta font-normal leading-5 tabular-nums", stale ? "text-orange" : "text-ink-3")}>
-      {stale ? <span className="size-1.5 shrink-0 rounded-full bg-orange" aria-hidden="true" /> : null}
+    <span className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-meta font-normal leading-5 tabular-nums text-ink-3">
+      {stale ? <Clock className="size-3 shrink-0" aria-hidden="true" /> : null}
       {stale ? `Older data · ${date}` : `Data as of ${date}`}
     </span>
   );
@@ -197,35 +197,17 @@ function edgeLeader(a: PackTeam, b: PackTeam) {
   return { tied: false, delta: Math.abs(signedDelta), leader };
 }
 
-function EdgeEndpoint({ side }: { side: PackTeam }) {
-  const offDef = [
-    typeof side.off_rating === "number" ? `${side.off_rating.toFixed(1)} off` : null,
-    typeof side.def_rating === "number" ? `${side.def_rating.toFixed(1)} def` : null,
-  ].filter((part): part is string => Boolean(part));
+function EdgeLegend({ side, align }: { side: PackTeam; align: "left" | "right" }) {
   return (
-    <div className="min-w-0">
-      <span className="flex items-center gap-1.5 text-ui font-bold text-ink">
+    <div className={cx("min-w-0", align === "right" && "text-right")}>
+      <span className={cx("flex items-center gap-1.5 text-ui font-bold text-ink", align === "right" && "flex-row-reverse")}>
         <TeamColorDot abbrev={side.abbrev} />
         {side.abbrev}
       </span>
-      <div className="mt-1.5 whitespace-nowrap font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
+      <div className="mt-1 whitespace-nowrap font-head text-xl font-bold leading-none tracking-tight tabular-nums text-ink">
         {typeof side.net_rating === "number" ? formatSigned(side.net_rating) : "-"}
         {side.net_rank != null ? <span className="ml-1.5 align-baseline text-meta font-normal tracking-normal text-ink-3">#{side.net_rank}</span> : null}
       </div>
-      <div className="mt-2.5">
-        <span className="block text-meta font-bold leading-none text-ink-3">Record</span>
-        <span className="mt-1 block text-ui font-bold leading-5 tabular-nums text-ink">{side.record ?? "-"}</span>
-      </div>
-      {offDef.length > 0 ? (
-        <p className="mt-2 text-meta tabular-nums leading-4 text-ink-3">
-          {offDef.map((part, index) => (
-            <span key={part} className="inline-block whitespace-nowrap">
-              {index > 0 ? <span aria-hidden="true">{" · "}</span> : null}
-              {part}
-            </span>
-          ))}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -236,12 +218,63 @@ function EdgeDeltaFigure({ a, b }: { a: PackTeam; b: PackTeam }) {
   const leader = edge.tied ? null : edge.leader;
   const label = leader?.abbrev ? `${leader.abbrev} ${formatSigned(edge.delta)}` : leader ? formatSigned(edge.delta) : "Even";
   return (
-    <div className="min-w-0">
-      <div className="flex items-center gap-2">
+    <div className="min-w-0 shrink-0 px-2 text-center">
+      <div className="flex items-center justify-center gap-2">
         {leader?.abbrev ? <TeamColorDot abbrev={leader.abbrev} className="size-3" /> : null}
-        <span className="whitespace-nowrap font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink sm:text-title">{label}</span>
+        <span className="whitespace-nowrap font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink">{label}</span>
       </div>
-      <p className="mt-2 text-meta leading-4 text-ink-3">net-rating edge per 100 possessions</p>
+      <p className="mx-auto mt-1.5 text-meta leading-4 text-ink-3">
+        <span className="block whitespace-nowrap">net-rating edge</span>
+        <span className="block whitespace-nowrap">per 100 possessions</span>
+      </p>
+    </div>
+  );
+}
+
+function edgeScaleDomain(a: PackTeam, b: PackTeam): DataBarDomain {
+  const low = Math.min(0, a.net_rating ?? 0, b.net_rating ?? 0);
+  const high = Math.max(0, a.net_rating ?? 0, b.net_rating ?? 0);
+  const pad = Math.max(0.5, (high - low) * 0.08);
+  return [low - pad, high + pad];
+}
+
+function EdgeComparisonScale({ a, b }: { a: PackTeam; b: PackTeam }) {
+  if (typeof a.net_rating !== "number" || typeof b.net_rating !== "number") return null;
+  const domain = edgeScaleDomain(a, b);
+  const span = domain[1] - domain[0];
+  const position = (value: number) => ((value - domain[0]) / span) * 100;
+  const posA = position(a.net_rating);
+  const posB = position(b.net_rating);
+  const zero = position(0);
+  const left = Math.min(posA, posB);
+  const width = Math.abs(posA - posB);
+  const colorA = teamColor(a.abbrev);
+  const colorB = teamColor(b.abbrev);
+  const label = `Net rating comparison: ${a.abbrev} ${formatSigned(a.net_rating)} and ${b.abbrev} ${formatSigned(b.net_rating)} per 100 possessions on one shared scale anchored at zero`;
+  return (
+    <div className="mt-4">
+      <div role="img" aria-label={label} className="relative h-3.5">
+        <span aria-hidden="true" className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line-strong" />
+        <span aria-hidden="true" className="absolute top-0 h-full w-px -translate-x-1/2 bg-line-strong" style={{ left: `${zero}%` }} />
+        {width > 0 ? (
+          <span
+            aria-hidden="true"
+            className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-ink-3"
+            style={{ left: `${left}%`, width: `${width}%` }}
+          />
+        ) : null}
+        {[{ pos: posA, color: colorA, key: "a" }, { pos: posB, color: colorB, key: "b" }].map((dot) => (
+          <span
+            key={dot.key}
+            aria-hidden="true"
+            className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
+            style={{ left: `${dot.pos}%`, backgroundColor: dot.color ?? "var(--ink)" }}
+          />
+        ))}
+      </div>
+      <div aria-hidden="true" className="relative mt-0.5 h-3 text-meta leading-3 text-ink-3">
+        <span className="absolute -translate-x-1/2 tabular-nums" style={{ left: `${zero}%` }}>0</span>
+      </div>
     </div>
   );
 }
@@ -256,33 +289,25 @@ function topUnitStats(side: PackTeam): TopUnitStats | null {
   return { abbrev: side.abbrev, per48: (plusMinus / minutes) * 48, minutes };
 }
 
-function EdgeTopUnits({ a, b }: { a: PackTeam; b: PackTeam }) {
-  const topUnits = [a, b].map(topUnitStats).filter((unit): unit is TopUnitStats => Boolean(unit));
-  if (topUnits.length === 0) return null;
+function EdgeSupportingMeta({ side, align }: { side: PackTeam; align: "left" | "right" }) {
+  const context = [
+    side.record ?? null,
+    typeof side.off_rating === "number" ? `${side.off_rating.toFixed(1)} off` : null,
+    typeof side.def_rating === "number" ? `${side.def_rating.toFixed(1)} def` : null,
+  ].filter((part): part is string => Boolean(part));
+  const unit = topUnitStats(side);
+  if (context.length === 0 && !unit) return null;
   return (
-    <div className="min-w-0">
-      <h3 className="text-meta font-bold leading-none text-ink-3">Top unit per 48</h3>
-      <div className="mt-2.5 space-y-2">
-        {topUnits.map((unit) => (
-          <div key={unit.abbrev} className="flex min-w-0 items-baseline justify-between gap-3">
-            <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap text-ui font-bold text-ink">
-              <TeamColorDot abbrev={unit.abbrev} />
-              {unit.abbrev}
-            </span>
-            <span className="flex shrink-0 items-baseline gap-2 whitespace-nowrap tabular-nums">
-              <span className="text-ui font-bold text-ink">{formatSigned(unit.per48)}</span>
-              <span className="text-meta text-ink-3">{unit.minutes} min</span>
-            </span>
-          </div>
-        ))}
-      </div>
+    <div className={cx("min-w-0 text-meta tabular-nums leading-4 text-ink-3", align === "right" && "sm:text-right")}>
+      {context.length > 0 ? <span className="block">{context.join(" · ")}</span> : null}
+      {unit ? <span className="mt-0.5 block">top unit {formatSigned(unit.per48)} per 48 ({unit.minutes} min)</span> : null}
     </div>
   );
 }
 
 const ROTATION_CORE_ROWS = 9;
 
-function RotationRow({ player }: { player: RotationPlayer }) {
+function RotationRow({ player, mpgDomain, diffDomain }: { player: RotationPlayer; mpgDomain: DataBarDomain; diffDomain: DataBarDomain }) {
   const name = String(player.PLAYER ?? "?");
   const mpg = rotationNumber(player.MPG);
   const pts = rotationNumber(player.PPG);
@@ -290,9 +315,41 @@ function RotationRow({ player }: { player: RotationPlayer }) {
   return (
     <tr>
       <th scope="row" className={cx(tableCell, "min-w-0 break-words font-normal leading-5 text-ink")}>{name}</th>
-      <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
+      <td className={tableNumeric}>
+        <span className="grid grid-cols-[minmax(1rem,1fr)_4.5ch] items-center gap-2">
+          {mpg == null ? <span aria-hidden="true" /> : (
+            <DataBar
+              value={mpg}
+              domain={mpgDomain}
+              tone="ink"
+              trackClassName="h-1.5 bg-line"
+              labelPosition="hidden"
+              className="w-full"
+              ariaLabel={`Minutes per game, ${mpg.toFixed(1)}`}
+            />
+          )}
+          <span className="text-right">{mpg == null ? "-" : mpg.toFixed(1)}</span>
+        </span>
+      </td>
       <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>{pts == null ? "-" : pts.toFixed(1)}</td>
-      <td className={tableNumeric}>{diff == null ? "-" : formatSigned(diff)}</td>
+      <td className={tableNumeric}>
+        <span className="grid grid-cols-[minmax(1rem,1fr)_5ch] items-center gap-2">
+          {diff == null ? <span aria-hidden="true" /> : (
+            <DataBar
+              value={diff}
+              domain={diffDomain}
+              signed
+              tone="ink"
+              trackClassName="h-1.5 bg-line"
+              baselineClassName="w-[2px] -translate-x-1/2"
+              labelPosition="hidden"
+              className="w-full"
+              ariaLabel={`On/off per 100 possessions, ${formatSigned(diff)}`}
+            />
+          )}
+          <span className="text-right">{diff == null ? "-" : formatSigned(diff)}</span>
+        </span>
+      </td>
     </tr>
   );
 }
@@ -330,15 +387,24 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
   const hiddenCount = all.length - visible.length;
   const collapsible = hiddenCount > 0 || expanded;
   const rowKey = (player: RotationPlayer, index: number) => `${String(player.PLAYER ?? "?")}-${index}`;
+  const mpgValues = all.map((player) => rotationNumber(player.MPG)).filter((value): value is number => value != null);
+  const mpgCeiling = Math.max(10, Math.ceil((Math.max(...mpgValues, 0) * 1.05) / 5) * 5);
+  const mpgDomain: DataBarDomain = [0, mpgCeiling];
+  const diffMaxAbs = all.reduce((largest, player) => {
+    const diff = rotationNumber(player.DIFF);
+    return diff == null ? largest : Math.max(largest, Math.abs(diff));
+  }, 0);
+  const diffLimit = Math.max(5, Math.ceil((diffMaxAbs * 1.1) / 5) * 5);
+  const diffDomain: DataBarDomain = [-diffLimit, diffLimit];
 
   return (
     <div className="min-w-0">
-      <DataTable label={`${all.length} player rotation rows`} className="min-w-[19rem] table-fixed">
+      <DataTable label={`${all.length} player rotation rows`} className="min-w-80 table-fixed">
         <colgroup>
           <col />
-          <col className="w-14" />
-          <col className="w-12 sm:w-14" />
-          <col className="w-14 sm:w-16" />
+          <col className="w-[4.75rem] sm:w-28" />
+          <col className="w-10 sm:w-12" />
+          <col className="w-[4.75rem] sm:w-28" />
         </colgroup>
         <thead>
           <tr>
@@ -353,13 +419,13 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
         </thead>
         <tbody>
           {(tiered ? core : visible).map((player, index) => (
-            <RotationRow key={rowKey(player, index)} player={player} />
+            <RotationRow key={rowKey(player, index)} player={player} mpgDomain={mpgDomain} diffDomain={diffDomain} />
           ))}
           {grouped.map((group) => (
             <Fragment key={group.label}>
               <TierLabelRow label={group.label} />
               {group.players.map((player, index) => (
-                <RotationRow key={`${group.label}-${rowKey(player, index)}`} player={player} />
+                <RotationRow key={`${group.label}-${rowKey(player, index)}`} player={player} mpgDomain={mpgDomain} diffDomain={diffDomain} />
               ))}
             </Fragment>
           ))}
@@ -788,11 +854,17 @@ function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenan
         <h2 className="text-ui font-bold text-ink">Net edge</h2>
         {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
       </div>
-      <div className="mt-4 grid items-start gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-4">
-        <EdgeDeltaFigure a={a} b={b} />
-        <EdgeEndpoint side={a} />
-        <EdgeEndpoint side={b} />
-        <EdgeTopUnits a={a} b={b} />
+      <div className="mt-4 max-w-3xl">
+        <div className="flex items-center justify-between gap-x-4">
+          <EdgeLegend side={a} align="left" />
+          <EdgeDeltaFigure a={a} b={b} />
+          <EdgeLegend side={b} align="right" />
+        </div>
+        <EdgeComparisonScale a={a} b={b} />
+        <div className="mt-2 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
+          <EdgeSupportingMeta side={a} align="left" />
+          <EdgeSupportingMeta side={b} align="right" />
+        </div>
       </div>
     </div>
   );
