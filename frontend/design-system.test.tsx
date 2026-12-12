@@ -351,13 +351,14 @@ test("history trajectories outrank their chrome and references", () => {
   const shared = readFileSync(new URL("./components/dime/views/history-shared.tsx", import.meta.url), "utf8");
   assert.ok(chart.includes("strokeWidth={smoothed ? 1.4 : 2.25}"), "primary trajectories carry the strongest line weight");
   assert.ok(!career.includes('name: "RAPTOR impact", tone: "muted"'), "the impact trajectory is not muted beneath its references");
-  assert.match(career, /variant="secondary" size="sm" onClick=\{analyzeArc\}/, "analyze arc shares the header's one quiet secondary treatment rather than stealing the subject's hierarchy");
-  assert.ok(!career.includes('variant="primary" size="sm" onClick={analyzeArc}'), "no saturated primary pill sits at the reading surface's visual terminus");
+  assert.match(career, /variant="primary" size="sm" onClick=\{analyzeArc\}/, "analyze arc — the surface's primary generative action — carries the header cluster's one primary emphasis");
+  assert.equal((career.match(/variant="primary"/g) ?? []).length, 1, "exactly one control in the career surface spends the primary color budget");
   assert.match(career, /variant="secondary" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "shot chart shares the one consistent secondary treatment");
   const comps = readFileSync(new URL("./components/dime/views/history-comps.tsx", import.meta.url), "utf8");
   assert.ok(comps.includes('aria-label="Select a season to compare eras"'), "the season picker lives inside the era-comps section it controls");
   assert.ok(!career.includes('aria-label="Select a season to compare eras"'), "the trajectory panel carries no picker whose consequence materializes off-screen");
-  assert.ok(career.includes('href="#era-comps"'), "a season selection in the trajectory panel anchors to the era-comps section it spawns");
+  assert.ok(!career.includes('href="#era-comps"'), "the trajectory panel title row carries no jump link — the era-comps section below already owns the season picker");
+  assert.ok(!career.includes("Select a season for era comparisons"), "no helper copy narrates the selection interaction in the panel header");
   assert.ok(!career.includes("TeamDot"), "season-log team cells render as plain repeated values — no status-looking decoration in every row");
   assert.ok(career.includes('aria-label="Download career trajectory as PNG"'), "export remains available as a quiet action scoped to the trajectory panel heading");
   assert.ok(!career.includes("rowSpan") && !career.includes("teamSpans"), "repeated teams repeat as muted values in every row — no rowspan compression reads as missing data");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Download, Info, UserRoundSearch } from "lucide-react";
+import { Download, Info } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
@@ -63,7 +63,6 @@ function PlayerSwitch({ onPlayer }: { onPlayer: (name: string) => void }) {
           title="Switch player"
           className="h-8 max-md:h-11 max-md:flex-1 max-md:px-2"
         >
-          <UserRoundSearch size={14} aria-hidden="true" />
           Switch
         </Button>
       </PopoverTrigger>
@@ -136,7 +135,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full">
           {onAsk && (
-            <Button variant="secondary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1 max-md:px-2">
+            <Button variant="primary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1 max-md:px-2">
               Analyze arc
             </Button>
           )}
@@ -269,18 +268,9 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <h3 className="font-head text-lg font-bold tracking-tight text-ink">Career trajectory</h3>
-        <div className="flex items-center gap-2">
-          {selectedSeason ? (
-            <a href="#era-comps" aria-live="polite" className="text-meta tabular-nums text-accent underline-offset-2 hover:underline">
-              {selectedSeason} era comparisons
-            </a>
-          ) : (
-            <span className="text-meta text-ink-3">Select a season for era comparisons</span>
-          )}
-          <Button variant="quiet" size="sm" onClick={exportTrajectory} aria-label="Download career trajectory as PNG" title="Download PNG" className="h-8 w-8 px-0 text-ink-3 hover:text-ink max-md:h-11 max-md:w-11">
-            <Download size={14} aria-hidden="true" />
-          </Button>
-        </div>
+        <Button variant="quiet" size="sm" onClick={exportTrajectory} aria-label="Download career trajectory as PNG" title="Download PNG" className="h-8 w-8 px-0 max-md:h-11 max-md:w-11">
+          <Download size={14} aria-hidden="true" />
+        </Button>
       </div>
       <div ref={chartsRef} className={`mt-3 grid gap-x-8 gap-y-5 ${raptorRows.length ? "lg:grid-cols-2" : "lg:max-w-[42rem]"}`}>
         <div className={CHART_LEGIBILITY}>
