@@ -419,12 +419,15 @@ test("career hero carries only the career aggregates the charts cannot say", asy
     assert.match(text, /Career FG%/, "the hero names what is being shot, exactly where the number displays");
     assert.match(text, /Games played/, "the hero carries the career games aggregate");
     assert.match(text, /per 100 possessions vs league average/, "the hero glosses RAPTOR's unit and baseline at the point of display");
+    assert.match(text, /with impact data \(1996-97\)/, "the career RAPTOR mean scopes itself to the seasons it actually covers");
     const statLabel = Array.from(host.querySelectorAll("dt")).find((node) => node.textContent === "Career FG%");
     const stats = statLabel?.closest("dl");
     assert.ok(stats, "career aggregates render as a compact stat cluster");
-    assert.match(stats.className, /inline-flex/, "the stat cluster sizes to its content instead of stretching into a ruler");
-    assert.doesNotMatch(stats.className, /grid|border-t/, "the stat cluster drops equal-width tracks and divider chrome");
-    assert.match(stats.parentElement?.textContent ?? "", /2 seasons · 1996-97/, "the stat cluster sits with the player's tenure");
+    assert.match(stats.className, /items-end/, "every stat in the strip shares one value baseline");
+    assert.match(stats.className, /justify-between/, "the stat strip spans the hero's middle as aligned columns instead of nesting inside the identity");
+    assert.doesNotMatch(stats.className, /border-t/, "the stat cluster drops divider chrome");
+    const header = host.querySelector("header");
+    assert.match(header?.textContent ?? "", /2 seasons · 1996-97/, "the hero header carries the player's tenure");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
   } finally {
     await act(async () => root.unmount());

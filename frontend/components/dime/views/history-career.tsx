@@ -38,8 +38,8 @@ function TeamPill({ team }: { team: string }) {
 }
 
 function CareerStats({ arc }: { arc: ArcSeason[] }) {
-  const raptorValues = arc.map((row) => row.raptor).filter((v): v is number => v != null);
-  const raptorMean = raptorValues.length ? raptorValues.reduce((sum, v) => sum + v, 0) / raptorValues.length : null;
+  const raptorRows = arc.filter((row) => row.raptor != null);
+  const raptorMean = raptorRows.length ? raptorRows.reduce((sum, row) => sum + (row.raptor as number), 0) / raptorRows.length : null;
   const signed = (value: number) => `${value > 0 ? "+" : ""}${value.toFixed(1)}`;
   const shootingRows = arc.filter((row) => row.fg_pct != null && row.fg_pct > 0);
   const shootingGames = shootingRows.reduce((sum, row) => sum + (row.gp ?? 0), 0);
@@ -47,23 +47,36 @@ function CareerStats({ arc }: { arc: ArcSeason[] }) {
     ? shootingRows.reduce((sum, row) => sum + (row.fg_pct as number) * (row.gp ?? 1), 0) / (shootingGames || shootingRows.length)
     : null;
   const totalGames = arc.reduce((sum, row) => sum + (row.gp ?? 0), 0);
-  const cells: { label: string; value: string; detail?: string }[] = [];
+  const cells: { label: string; value: string }[] = [];
   if (careerFg != null) cells.push({ label: "Career FG%", value: `${(careerFg * 100).toFixed(1)}%` });
-  if (raptorMean != null) cells.push({ label: "Career RAPTOR", value: signed(raptorMean), detail: "per 100 possessions vs league average" });
+  if (raptorMean != null) cells.push({ label: "Career RAPTOR", value: signed(raptorMean) });
   if (totalGames > 0) cells.push({ label: "Games played", value: totalGames.toLocaleString("en-US") });
   if (!cells.length) return null;
+  let raptorNote: string | null = null;
+  if (raptorMean != null) {
+    const firstSeason = raptorRows[0]?.season ?? "";
+    const lastSeason = raptorRows[raptorRows.length - 1]?.season ?? "";
+    const range = firstSeason === lastSeason ? firstSeason : `${firstSeason}–${lastSeason}`;
+    raptorNote = raptorRows.length === arc.length
+      ? "RAPTOR is measured per 100 possessions vs league average"
+      : `RAPTOR mean of the ${raptorRows.length === 1 ? "season" : `${raptorRows.length} seasons`} with impact data (${range}) · per 100 possessions vs league average`;
+  }
   return (
-    <dl className="mt-4 inline-flex max-w-full flex-wrap items-end gap-x-8 gap-y-3">
-      {cells.map((cell) => (
-        <div key={cell.label} className="min-w-0">
-          <dt className="text-ui font-medium text-ink-2">{cell.label}</dt>
-          <dd className="mt-1.5 font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink">
-            {cell.value}
-          </dd>
-          {cell.detail && <p className="mt-1 max-w-44 text-meta leading-snug text-ink-3">{cell.detail}</p>}
-        </div>
-      ))}
-    </dl>
+    <div className="min-w-0 flex-1 basis-72 max-md:basis-full">
+      <div className="mx-auto max-w-2xl">
+        <dl className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2 max-md:justify-start">
+          {cells.map((cell) => (
+            <div key={cell.label} className="min-w-0">
+              <dt className="whitespace-nowrap text-ui font-medium text-ink-2">{cell.label}</dt>
+              <dd className="mt-1.5 font-head text-2xl font-bold leading-none tracking-tight tabular-nums text-ink">
+                {cell.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {raptorNote && <p className="mt-2 text-center text-meta leading-snug text-ink-3 max-md:text-left">{raptorNote}</p>}
+      </div>
+    </div>
   );
 }
 
@@ -94,10 +107,10 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   const team = arc[arc.length - 1]?.team_abbreviation;
   return (
     <header>
-      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
-        <div className="flex min-w-0 flex-1 basis-72 items-start gap-4">
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+        <div className="flex min-w-0 items-center gap-4">
           <Headshot id={headshotId} size={72} crop="square" />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
               <span className="truncate">{career?.meta?.player ?? player}</span>
               {team && <TeamPill team={team} />}
@@ -107,10 +120,10 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
                 {arc.length} seasons · {tenure}
               </p>
             )}
-            <CareerStats arc={arc} />
           </div>
         </div>
-        <div className="flex max-w-full flex-col items-end gap-2.5 max-md:w-full max-md:items-stretch">
+        <CareerStats arc={arc} />
+        <div className="ml-auto flex max-w-full flex-col items-end gap-2.5 max-md:w-full max-md:items-stretch">
           <div className="w-56 max-w-full max-md:w-full">
             <PlayerSearch
               id="history-player-search"
