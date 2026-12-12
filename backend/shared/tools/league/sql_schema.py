@@ -309,6 +309,71 @@ def _column_semantics(table: str, name: str) -> tuple[str, str]:
             "pct",
             "usage rate in percentage points on a 0-100 scale, not a 0-1 fraction",
         )
+    if table_key == "silver_player_impact":
+        impact_units = {
+            "FLOORPRINT": (
+                "points_per_100_vs_average",
+                "floorprint impact: points added per 100 possessions versus an "
+                "average player, blending lineup outcomes with box-score evidence; "
+                "a player-season without a row is unavailable, never zero",
+            ),
+            "FLOORPRINT_OFFENSE": (
+                "points_per_100_vs_average",
+                "offensive floorprint component in points per 100 possessions "
+                "versus an average player",
+            ),
+            "FLOORPRINT_DEFENSE": (
+                "points_per_100_vs_average",
+                "defensive floorprint component in points per 100 possessions "
+                "versus an average player; positive defense is good",
+            ),
+            "FLOORPRINT_BOX": (
+                "points_per_100_vs_average",
+                "box-score evidence component of floorprint in points per 100 "
+                "possessions versus an average player",
+            ),
+            "FLOORPRINT_BOX_OFFENSE": (
+                "points_per_100_vs_average",
+                "offensive box-score evidence component of floorprint in points "
+                "per 100 possessions versus an average player",
+            ),
+            "FLOORPRINT_BOX_DEFENSE": (
+                "points_per_100_vs_average",
+                "defensive box-score evidence component of floorprint in points "
+                "per 100 possessions versus an average player; positive defense is good",
+            ),
+            "PRIOR_FLOORPRINT": (
+                "points_per_100_vs_average",
+                "prior-season floorprint the current estimate regresses toward at "
+                "low reliability, in points per 100 possessions versus an average player",
+            ),
+            "BOX_RELIABILITY": (
+                "fraction_0_1",
+                "0-1 shrinkage reliability of the box-score component; low values "
+                "regress toward the prior",
+            ),
+            "MINUTES_RELIABILITY": (
+                "fraction_0_1",
+                "0-1 sample-size reliability from minutes; low values mean small-sample context",
+            ),
+            "FLOORPRINT_LINEUP": (
+                "points_per_100_vs_average",
+                "lineup-outcome component of floorprint in points per 100 "
+                "possessions versus an average player",
+            ),
+            "LINEUP_RELIABILITY": (
+                "fraction_0_1",
+                "0-1 shrinkage reliability of the lineup component; low reliability "
+                "or few minutes regresses toward the prior, so caveat small samples "
+                "instead of treating the estimate as settled",
+            ),
+            "MINUTES": (
+                "total_minutes",
+                "total minutes played across the season; the floorprint sample-size context",
+            ),
+        }
+        if upper in impact_units:
+            return impact_units[upper]
     if table_key == "silver_hist_player_seasons":
         totals_units = {
             "PTS_TOTAL": (

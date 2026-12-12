@@ -12,6 +12,17 @@ export const playerCardFixture: PlayerCardArtifactPayload = {
     { column: "missed", label: "Missed games", value: 0, unit: "games" },
     { column: "impact", label: "Impact", value: null },
   ],
+  sections: [
+    { label: "Floorprint impact", sourceRef: "design-impact-fixture", sourceRow: 0,
+      metrics: [
+        { column: "floorprint", label: "Floorprint", value: 4.23, unit: "points_per_100_vs_average" },
+        { column: "floorprint_offense", label: "Offense", value: 3.14, unit: "points_per_100_vs_average" },
+        { column: "floorprint_defense", label: "Defense", value: 1.09, unit: "points_per_100_vs_average" },
+        { column: "lineup_reliability", label: "Lineup reliability", value: 0.62, unit: "fraction_0_1" },
+      ],
+      fields: [{ column: "lineup_component_source", label: "Lineup input", value: "possession_rapm" }],
+      provenance: { origin: "warehouse", capability: "Design fixture · no live query", season: "Illustrative season", liveSources: [] } },
+  ],
 };
 
 export const tradeVerdictFixture: TradeVerdictArtifactPayload = { kind: "trade_verdict", title: "Illustrative trade verdict", legal: false, sourceRef: "design-verdict-fixture",
