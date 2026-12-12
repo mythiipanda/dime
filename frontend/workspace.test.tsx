@@ -853,6 +853,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.ok(retainedFigure, "the retained-holds outcome survives in the band");
     assert.match(retainedFigure!.className, /text-2xl/, "the retained-holds bottom line is the display-scale anchor figure");
     assert.match(retainedFigure!.className, /text-red/);
+    assert.doesNotMatch(retainedFigure!.closest("div")?.className ?? "", /ml-auto/, "the bottom line stays inside the equation flow instead of separating spatially");
     const equationText = capBand.textContent!;
     assert.ok(equationText.indexOf("Projected room before holds") < equationText.indexOf("Active free-agent holds"), "the holds adjustment continues below the first result");
     assert.ok(equationText.indexOf("Active free-agent holds") < equationText.indexOf("Room after current holds"), "the bottom line follows the holds adjustment");
@@ -888,10 +889,10 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(ppgHeader?.className ?? "", /\bw-36\b/);
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.match(fitRegion.className, /\bw-full\b/);
-    assert.match(fitRegion.querySelector("table")?.className ?? "", /\bw-full\b/);
+    assert.doesNotMatch(fitRegion.querySelector("table")?.className ?? "", /\bw-full\b/, "the fit table sizes to its evidence instead of stretching across the section");
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bdraft-fit-table\b/);
-    assert.match(host.textContent!, /\.draft-fit-table \{\s*table-layout: fixed/);
-    assert.doesNotMatch(fitRegion.querySelector(".draft-fit-groups > div")?.className ?? "", /\bw-fit\b/, "the fit group uses its grid column instead of abandoning the section width");
+    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: max-content/);
+    assert.match(host.textContent!, /\.draft-fit-groups \{\s*display: flex;\s*flex-wrap: wrap/, "populated groups pack side by side before wrapping");
     const shootingNotice = [...host.querySelectorAll("p")].find(element => element.textContent?.includes("No free-agent targets address this gap.") && element.textContent?.includes("Shooting"));
     assert.ok(shootingNotice, "the unrepresented shooting gap renders as a compact full-width note");
     assert.ok(shootingNotice!.closest(".draft-fit-scroll"), "the empty shooting group sits with the fit groups under the fit heading");
@@ -908,7 +909,8 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.equal(fitCells?.[0]?.getAttribute("title"), "Trae Young");
     assert.match(fitCells?.[0]?.textContent ?? "", /ATL · /);
     assert.match(fitCells?.[1]?.textContent ?? "", /11\.2/);
-    assert.match(fitCells?.[1]?.textContent ?? "", /25\.4 PPG · 35\.4% 3P/);
+    assert.doesNotMatch(fitCells?.[1]?.textContent ?? "", /25\.4 PPG|35\.4% 3P/, "the evidence cell carries only the keyed metric");
+    assert.match(fitCells?.[0]?.textContent ?? "", /25\.4 PPG · 35\.4% 3P/, "supporting stats ride the player metadata line");
     assert.equal(fitCells?.[2]?.textContent, "$46.0M");
     assert.match(fitCells?.[3]?.textContent ?? "", /\$59\.8M/);
     assert.equal(fitCells?.[3]?.textContent, "$59.8M", "a standard active hold carries no repetitive status subline");
