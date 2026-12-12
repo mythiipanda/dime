@@ -714,17 +714,19 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     const scaleRegion = host.querySelector("[role='img'][aria-label*='luxury tax']")!;
     assert.ok(scaleRegion, "scale is present with an accessible summary");
     assert.equal(scaleRegion.querySelector("svg"), null, "scale does not need leader-line machinery");
-    const marginEmphasis = [...scaleRegion.querySelectorAll("span")].find(element => element.style.width.endsWith("%") && element.style.backgroundColor)!;
-    assert.ok(marginEmphasis, "the nearest cap margin carries an explicit colored interval");
-    assert.ok(Number.parseFloat(marginEmphasis.style.left) > 10, "the margin interval is anchored at the nearest threshold rather than zero");
-    assert.ok(Number.parseFloat(marginEmphasis.style.width) < 15, "the margin interval encodes only the remaining distance rather than reading as progress");
     assert.doesNotMatch(scaleRegion.textContent!, /\$190\.0M/, "the axis does not repeat the payroll hero value");
-    const tickPositions = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[3px]")).map(element => Number.parseFloat(element.style.left));
-    assert.equal(tickPositions.length, 4, "every cap-system landmark remains on the track");
-    assert.ok(tickPositions.length && [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[3px]")).every(element => element.className.includes("-inset-y-")), "threshold ticks carry real height beyond the track instead of near-invisible hairlines");
+    const tickElements = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[2px]") && element.className.includes("opacity-75"));
+    const tickPositions = tickElements.map(element => Number.parseFloat(element.style.left));
+    assert.equal(tickPositions.length, 4, "every cap-system landmark remains on the scale");
+    assert.ok(tickElements.every(element => element.className.includes("top-[calc(50%+2px)]") && element.className.includes("h-[5px]")), "threshold ticks demote to short subdued marks below the track instead of dominant pills");
     assert.ok(Math.min(...tickPositions) < 10, "the salary cap anchors the left end of the scale");
     assert.ok(Math.max(...tickPositions) > 90, "the second apron anchors the right end of the scale");
-    assert.ok(scaleRegion.querySelector(".size-\\[9px\\]"), "payroll uses a compact round handle that cannot crowd adjacent threshold ticks");
+    const needle = scaleRegion.querySelector("[data-payroll-needle]")!;
+    assert.ok(needle, "payroll carries one dominant needle marker");
+    assert.ok(needle.className.includes("inset-y-0"), "the payroll needle spans the full scale height as the dominant element");
+    assert.ok(needle.className.includes("w-[3px]"), "the payroll needle is wider than any threshold tick");
+    assert.equal(scaleRegion.querySelector(".size-\\[9px\\]"), null, "the payroll marker no longer mimics a draggable slider thumb");
+    assert.equal([...scaleRegion.querySelectorAll("span")].filter(element => element.style.width.endsWith("%") && element.style.backgroundColor).length, 0, "no filled range band mimics slider progress");
     assert.match(baselineStrip.textContent!, /Tax \$187\.0M/, "the stable threshold legend states the tax line exactly");
     const marginCaption = baselineStrip.querySelector("[data-payroll-margin]")!;
     assert.equal(marginCaption.textContent, "$3.0M over the tax", "the margin caption names its referent inline so sighted readers get the full fact");
@@ -736,8 +738,7 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     for (const item of legendItems) {
       assert.ok(item.querySelector("span"), "each legend item carries its threshold color chip so the row maps back to the track ticks");
     }
-    const tickElements = [...scaleRegion.querySelectorAll("span")].filter(element => element.className.includes("w-[3px]"));
-    assert.equal(tickElements.length, 4, "the colored ticks stay on the track so the legend colors resolve to positions");
+    assert.equal(tickElements.length, 4, "the colored ticks stay on the scale so the legend colors resolve to positions");
     const trajectoryHeaders = [...trajectoryRegion.querySelectorAll("thead th")].map(cell => cell.textContent ?? "");
     assert.ok(trajectoryHeaders.includes("vs. tax"), "the tax column header names the margin the cells carry");
     assert.ok(trajectoryHeaders.includes("vs. apron 1"), "the apron column header names the margin the cells carry");

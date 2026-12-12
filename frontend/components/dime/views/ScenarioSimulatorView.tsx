@@ -157,7 +157,7 @@ function ExchangeControl({ onSwap }: { onSwap: () => void }) {
 }
 
 function LaneTeamSelect({ value, label, onValueChange, excluded, id, invalid = false, describedBy }: { value: string; label: string; onValueChange: (value: string) => void; excluded?: string; id?: string; invalid?: boolean; describedBy?: string }) {
-  return <Select aria-label={label} id={id} value={value} onValueChange={onValueChange} options={NBA_TEAM_ABBRS.filter(code => code !== excluded).map(teamOption)} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-8 w-fit max-w-full min-w-0 gap-1.5 rounded-control border-transparent bg-transparent px-1.5 py-0 text-ui font-semibold text-ink shadow-none hover:border-transparent hover:bg-hover" contentClassName="w-64" />;
+  return <Select aria-label={label} id={id} value={value} onValueChange={onValueChange} options={NBA_TEAM_ABBRS.filter(code => code !== excluded).map(teamOption)} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-8 w-fit max-w-full min-w-0 gap-1.5 rounded-control border-line bg-inset px-2 py-0 text-ui font-semibold text-ink shadow-none hover:bg-hover" contentClassName="w-64" />;
 }
 
 function ScenarioFact({ label, value, detail, tone = "text-ink" }: { label: string; value: ReactNode; detail?: string; tone?: string }) {
@@ -208,10 +208,6 @@ function trajectoryMargin(payroll: number, line: number | null | undefined): { a
   return { amount: formatMoneyCompact(Math.abs(margin)), direction: margin < 0 ? "over" : margin > 0 ? "below" : "even" };
 }
 
-function trajectorySeasonStatus(season: ProjectionSeason): string {
-  return season.lines ? "" : "lines unavailable";
-}
-
 function TrajectoryMarginCell({ payroll, line }: { payroll: number; line: number | null | undefined }) {
   const margin = trajectoryMargin(payroll, line);
   if (!margin) return <span className="text-ink-3">–</span>;
@@ -237,7 +233,6 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
         {seasons.map((season, index) => <tr key={`${season.season}-${index}`}>
           <th scope="row" className="border-t border-line py-2.5 pr-2 text-left align-top">
             <span className="block whitespace-nowrap text-ui font-semibold tabular-nums text-ink">{season.season}</span>
-            {trajectorySeasonStatus(season) ? <span className="mt-1 block whitespace-nowrap text-meta font-normal leading-none text-ink-3">{trajectorySeasonStatus(season)}</span> : null}
           </th>
           <td className="border-t border-line px-1 py-2.5 text-right align-top ds-data-cell font-semibold text-ink whitespace-nowrap sm:px-2">{formatMoneyCompact(season.pay_after)}</td>
           <td className="border-t border-line px-1 py-2.5 text-right align-top sm:px-2"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.tax} /></td>
@@ -271,7 +266,7 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
       {trajectory.length ? <section aria-label="Payroll trajectory before moves" className={`min-w-0 ${rosterLedger ? "" : "lg:col-span-2"}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h3 className="text-ui font-semibold text-ink">Following seasons</h3>
-          <p className="text-meta text-ink-3">baseline before moves{trajectory.some(season => season.lines && season.lines_projected) ? " · projected figures are estimates" : ""}</p>
+          <p className="text-meta text-ink-3">baseline before moves{trajectory.some(season => season.lines && season.lines_projected) ? " · projected figures are estimates" : ""}{trajectory.some(season => !season.lines) ? " · some seasons lack cap lines" : ""}</p>
         </div>
         <TrajectoryPreview seasons={trajectory} />
       </section> : null}
