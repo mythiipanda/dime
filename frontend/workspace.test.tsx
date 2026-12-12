@@ -601,12 +601,12 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(bars.length, 8, "each team lane carries its own bar");
   assert.ok(bars[0].getAttribute("style")?.includes("hsl(145"), "the first bar uses the first team's hue");
   assert.ok(bars[1].getAttribute("style")?.includes("hsl(350"), "the opposed bar uses the second team's hue");
-  assert.equal(bars.every(node => node.className.includes("h-[5px]")), true, "bars stay thin data strokes inside quiet lanes");
+  assert.equal(bars.every(node => node.className.includes("h-[7px]")), true, "bars read as dense data strokes with rounded ends inside the lanes");
   const negativeBar = bars[2] as HTMLElement;
   assert.equal(parseFloat(negativeBar.style.left) < 50, true, "a negative edge extends left of the zero axis");
   assert.equal(document.querySelectorAll('[role="listitem"] [class*="shadow-hairline"]').length, 0, "the heavy capsule track is gone");
   assert.equal(document.querySelectorAll('[role="listitem"] div[class*="h-8"]').length, 0, "no shared capsule lane remains");
-  assert.equal(document.querySelectorAll('[role="listitem"] span[class*="w-px"]').length, 8, "each lane carries a zero-axis rule rather than a capsule");
+  assert.equal(document.querySelectorAll('[role="listitem"] span[class*="w-[2px]"]').length, 8, "each lane carries a strengthened zero-axis spine rather than a capsule");
   assert.equal(document.querySelectorAll('[role="listitem"] [class*="border-l"]').length, 0, "the comparison drops spreadsheet vertical rules");
   assert.equal([...document.querySelectorAll('[role="listitem"] p')].filter(node => node.className.includes("mt-1")).length, 0, "raw-rate captions no longer add a third line to every row");
   assert.doesNotMatch(document.querySelector("section")!.textContent ?? "", /Upper bar|lower bar|right of center favors|edge pp · right favors attack/, "no detached scale or instruction-manual legend remains");
@@ -731,8 +731,8 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     assert.doesNotMatch(text, /Did the season evidence hold\?/);
     assert.doesNotMatch(text, /BOS won by 14\./, "the scoreboard is not restated as generated prose");
     assert.doesNotMatch(text, /beat its \+3\.0 season edge by 11/, "per-100 season ratings are never subtracted from a single-game margin");
-    assert.match(text, /Season net-rating edge: BOS \+3\.0 per 100/, "the season expectation keeps its per-100 unit explicit");
-    assert.match(text, /Final margin: BOS by 14/, "the game result sits beside the expectation without derived arithmetic");
+    assert.match(text, /Season net-rating edgeBOS \+3\.0per 100 possessions/, "the season expectation lives in the verdict band with its per-100 unit explicit");
+    assert.doesNotMatch(text, /Final margin/, "the tautological margin restatement is removed from the masthead");
     assert.doesNotMatch(text, /Season net edge|Margin vs season edge/, "derived expectation arithmetic no longer occupies the evidence band");
     assert.doesNotMatch(text, /Same direction|Opposite direction/, "no vacuous direction verdict occupies the summary band");
     const verdictBand = [...host.querySelectorAll("dl")].find(node => node.textContent?.includes("Largest quarter edge"));
