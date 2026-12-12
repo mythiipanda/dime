@@ -316,6 +316,29 @@ function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
   return "upcoming";
 }
 
+function pointDeltaText(value: number): string {
+  return Math.abs(value).toFixed(1).replace(/\.0$/, "");
+}
+
+function finalEdgeVerdict(game: MatchupGame): string | null {
+  if (game.away_score == null || game.home_score == null || game.away.net_rating == null || game.home.net_rating == null) return null;
+  const seasonDiff = game.away.net_rating - game.home.net_rating;
+  if (Math.abs(seasonDiff) < 0.05) return null;
+  const finalDiff = game.away_score - game.home_score;
+  const seasonSide = seasonDiff > 0 ? 1 : -1;
+  const finalSide = Math.abs(finalDiff) < 0.05 ? 0 : finalDiff > 0 ? 1 : -1;
+  const edgeTeam = seasonSide > 0 ? game.away.abbr : game.home.abbr;
+  const edge = `+${Math.abs(seasonDiff).toFixed(1)}`;
+  if (!finalSide) return `${edgeTeam}'s ${edge} season edge was erased`;
+  const winner = finalSide > 0 ? game.away.abbr : game.home.abbr;
+  if (seasonSide !== finalSide) return `${winner} overturned ${edgeTeam}'s ${edge} season edge`;
+  const delta = Math.abs(finalDiff) - Math.abs(seasonDiff);
+  if (Math.abs(delta) < 0.05) return `${winner} matched its ${edge} season edge`;
+  return delta > 0
+    ? `${winner} beat its ${edge} season edge by ${pointDeltaText(delta)}`
+    : `${winner} fell ${pointDeltaText(delta)} short of its ${edge} season edge`;
+}
+
 function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; activeId: string; onSelect: (id: string) => void }) {
   if (games.length <= 1) return null;
   return (
@@ -391,6 +414,7 @@ function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" |
 function MatchupMasthead({ game }: { game: MatchupGame }) {
   const colors = surfaceTeamColorPair(game.away.abbr, game.home.abbr);
   const hasScore = game.away_score != null && game.home_score != null;
+  const edgeVerdict = slateState(game) === "final" ? finalEdgeVerdict(game) : null;
   return (
     <div className="w-full" role="group" aria-label={`${game.away.name} at ${game.home.name}`}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-8">
@@ -406,6 +430,7 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
               <span className="mt-1 whitespace-nowrap text-meta tabular-nums leading-snug text-ink-3">
                 {game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"> · {game.network}</span> : null}
               </span>
+              {edgeVerdict ? <span className="mt-1 max-w-44 text-balance text-meta leading-tight text-ink-2 sm:max-w-64">{edgeVerdict}</span> : null}
             </>
           ) : (
             <>
