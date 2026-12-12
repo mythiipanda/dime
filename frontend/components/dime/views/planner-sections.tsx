@@ -120,7 +120,7 @@ export function ExtensionPanel({ target, onAdd, onCancel }: { target: string; on
           <span className="mb-1 block text-meta font-semibold text-ink-2">Years</span>
           <TextField value={extendYears} onChange={(event) => setExtendYears(event.target.value)} inputMode="numeric" className="w-full" />
         </label>
-        <Button variant={canAdd ? "accent" : "secondary"} onClick={submit} disabled={!canAdd} className="h-[var(--control-md)]">
+        <Button variant="accent" onClick={submit} disabled={!canAdd} className="h-[var(--control-md)]">
           Add extension
         </Button>
         <Button variant="quiet" onClick={onCancel} className="h-[var(--control-md)]">

@@ -141,6 +141,15 @@ cue. Semantic tokens, never raw values. Source of truth:
 | `green`/`orange`/`red` + tints | Status only, real hues: success green, warning amber, failure rose — never aliases of the accent or each other |
 
 - Filled emphasis goes through accent tokens, never a raw `bg-black` or hex.
+- Saturated accent is reserved for in-content emphasis and the single primary
+  action of a view region. Chrome (navigation, sidebars, persistent shell)
+  never spends the color budget: active navigation is a quiet neutral fill
+  with a small accent indicator, not a chromatic block.
+- Exactly one primary-fill action per view region. Repeated actions in cards,
+  rows, and galleries (template pickers, per-row verbs) render at quiet or
+  ghost weight by default, with emphasis arriving on hover and focus.
+- An unavailable primary stays chromatic: accent-tinted at reduced emphasis,
+  never a dead neutral grey. The same holds for success and destructive fills.
 - `line` separates regions; `control-edge` identifies a field against its
   surface at 3:1 contrast. A low-contrast divider is never the only indication
   that an input exists.

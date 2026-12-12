@@ -68,7 +68,7 @@ function SigningForm({
         <Button
           type="submit"
           size="sm"
-          variant={vm.canAddSigning ? "accent" : "secondary"}
+          variant="accent"
           disabled={!vm.canAddSigning}
           className="justify-self-start whitespace-nowrap"
         >
