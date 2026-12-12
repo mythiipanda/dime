@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Copy, Download, Info, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
@@ -155,14 +155,19 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full table-fixed border-collapse" style={{ minWidth: `${11 + columns.length * 7}rem` }}>
+    <table className="w-full table-fixed border-collapse" style={{ minWidth: `${9 + columns.length * 4.5}rem` }}>
       <colgroup>
-        <col style={{ width: "11rem" }} />
+        <col />
+        {columns.map(({ metric }) => <col key={metric.id} style={{ width: "4.5rem" }} />)}
       </colgroup>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => <th key={metric.id} scope="col" className="whitespace-nowrap pb-2 pl-2 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{metric.label}</th>)}
+          {columns.map(({ metric }) => {
+            const split = metric.label.lastIndexOf(" ");
+            const direction = metric.higher_is_better ? <ArrowUp size={10} strokeWidth={2.5} aria-hidden="true" className="mb-0.5 ml-0.5 inline-block shrink-0 align-middle" /> : <ArrowDown size={10} strokeWidth={2.5} aria-hidden="true" className="mb-0.5 ml-0.5 inline-block shrink-0 align-middle" />;
+            return <th key={metric.id} scope="col" aria-label={`${metric.label}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="pb-2 pl-2 align-bottom text-right text-meta font-medium leading-4 text-ink-3">{split > 0 ? <>{metric.label.slice(0, split)} <span className="whitespace-nowrap">{metric.label.slice(split + 1)}{direction}</span></> : <span className="whitespace-nowrap">{metric.label}{direction}</span>}</th>;
+          })}
         </tr>
       </thead>
       <tbody>
@@ -206,20 +211,18 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       <p className="mt-1 text-ui leading-snug text-ink-2">{template.summary}</p>
     </div>
     {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
-    <div className="mt-4 border-t border-line-soft pt-3">
-      {previewRows && previewRows.length > 0 ? <p className="text-meta leading-4 text-ink-3">{previewCaption(template, previewRows.length)}{rankNote ? ` · ${rankNote}` : ""}</p> : null}
-      <div className="mt-2 flex flex-wrap items-center justify-end gap-1">
-        {columnsReady ? <Popover>
-          <PopoverTrigger asChild><Button size="sm" variant="quiet" className="text-ink-3 [&[data-state=open]_svg]:rotate-180" aria-label={`Metric definitions for the ${template.title} board`}>Metric definitions<ChevronDown size={12} className="transition-transform duration-150" /></Button></PopoverTrigger>
-          <PopoverContent align="end" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
-            {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
-              <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
-              {metric?.definition ? <p className="mt-0.5 text-meta leading-relaxed text-ink-3">{metric.definition}</p> : null}
-            </div>)}
-          </PopoverContent>
-        </Popover> : null}
-        <Button size="sm" variant="secondary" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
-      </div>
+    <div className="mt-4 flex flex-wrap items-center justify-end gap-x-2 gap-y-2 border-t border-line-soft pt-3">
+      {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 basis-48 text-meta leading-4 text-ink-3">{previewCaption(template, previewRows.length)}{rankNote ? ` · ${rankNote}` : ""}</p> : null}
+      {columnsReady ? <Popover>
+        <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3" aria-label={`Metric definitions for the ${template.title} board`}><Info size={14} /></Button></PopoverTrigger>
+        <PopoverContent align="end" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
+          {columnList.map(({ id, metric }) => <div key={id} className="min-w-0">
+            <p className="text-ui font-medium text-ink">{metric?.label || id}</p>
+            {metric?.definition ? <p className="mt-0.5 text-meta leading-relaxed text-ink-3">{metric.definition}</p> : null}
+          </div>)}
+        </PopoverContent>
+      </Popover> : null}
+      <Button size="sm" variant="primary" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </div>
   </article>;
 }
