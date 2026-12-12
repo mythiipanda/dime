@@ -197,6 +197,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
       startedAt,
       text: "",
       thinking: [],
+      reasoning: "",
       tools: [],
       artifacts: [],
       suggestions: [],

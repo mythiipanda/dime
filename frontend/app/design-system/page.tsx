@@ -19,6 +19,7 @@ import { StreamArtifacts } from "@/components/site/harness/ArtifactsView";
 import { generativeFixtures } from "@/lib/generative-fixture";
 import { surfaceTeamColor } from "@/lib/team-colors";
 import { ToolChips } from "@/components/ds/ToolChips";
+import { ReasoningTrace } from "@/components/ds/ReasoningTrace";
 import { MessageAction, MessageActions } from "@/components/ds/MessageActions";
 import { PromptBar } from "@/components/ds/PromptBar";
 
@@ -181,6 +182,8 @@ export default function DesignSystemPage() {
             { key: "ds-5", name: "sql_exec", label: "Queried warehouse", status: "ok", rows: 12, ms: 88 },
             { key: "ds-6", name: "web_search", label: "Searched the web", status: "fail", error: "Fixture failure state" },
           ]} /></Panel>
+          <Panel title="The reasoning, while it streams" description="Thinking tokens flow in muted, secondary to the answer. Illustrative trace."><ReasoningTrace streaming text={"The user is asking about cap space. First I check the team payroll ledger, then the exceptions available. The ledger rows are back — the room depends on whether the team keeps its own free agents, so I am comparing both paths before composing the answer."} /></Panel>
+          <Panel title="The reasoning, once it settles" description="The trace collapses to one factual line and expands on demand. Illustrative trace."><ReasoningTrace streaming={false} durationMs={14000} text={"The user is asking about cap space. First I check the team payroll ledger, then the exceptions available. The ledger rows are back — the room depends on whether the team keeps its own free agents, so I am comparing both paths before composing the answer."} /></Panel>
           <Panel title="Turn actions" description="Secondary verbs reveal on hover or focus, never as permanent chrome. Hover or tab into the example."><div className="assistant-turn mb-0"><p className="text-meta leading-relaxed text-ink-2">An illustrative answer paragraph stands in for a finished turn.</p><div className="mt-2 flex justify-end"><MessageActions><MessageAction label="Retry this answer" onClick={() => {}}><RotateCcw width={13} height={13} aria-hidden="true" /></MessageAction><MessageAction label="Copy answer" onClick={() => {}}><Copy width={13} height={13} aria-hidden="true" /></MessageAction></MessageActions></div></div></Panel>
         </div>
       </section>
