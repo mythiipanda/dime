@@ -23,10 +23,14 @@ export function queuedRestorePieces(item: QueuedItem): { attachments: ComposerAt
   return { attachments, stagedContext };
 }
 
-export function QueuedTurnRow({ children, onCancel }: { children: ReactNode; onCancel: () => void }) {
-  return <div aria-label="Queued message sends when the current answer finishes">
+export function QueuedTurnRow({ children, onCancel, paused = false, onSendNow }: { children: ReactNode; onCancel: () => void; paused?: boolean; onSendNow?: () => void }) {
+  return <div aria-label={paused ? "Queued message paused — send it explicitly or cancel" : "Queued message sends when the current answer finishes"}>
     {children}
-    <div className="composer-edit queued-edit"><span>Queued — sends when the current answer finishes</span><button type="button" aria-label="Cancel queued message" className="queued-cancel" onClick={onCancel}>Cancel</button></div>
+    <div className="composer-edit queued-edit">
+      <span>{paused ? "Paused — the answer did not finish, so nothing sent automatically" : "Queued — sends when the current answer finishes"}</span>
+      {paused && onSendNow ? <button type="button" aria-label="Send queued message now" className="queued-cancel queued-send-now" onClick={onSendNow}>Send now</button> : null}
+      <button type="button" aria-label="Cancel queued message" className="queued-cancel" onClick={onCancel}>Cancel</button>
+    </div>
   </div>;
 }
 

@@ -392,3 +392,74 @@ test("neither Queue nor Stop appears while thread history loads — Send activat
     session.restore();
   }
 });
+
+test("stop keeps the queued message paused — no automatic send, explicit Send now delivers once", async () => {
+  const thread = "thread-stop-stick";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(session.posted.length, 1, "first message streams");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "queued follow-up"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "message queued");
+    assert.equal(session.posted.length, 1, "queueing fires nothing");
+
+    const stopButton = session.host.querySelector('[aria-label="Stop response"]') as HTMLButtonElement;
+    assert.ok(stopButton, "stop available while streaming");
+    await act(async () => stopButton.click());
+    await flush(150);
+    assert.equal(session.posted.length, 1, "stop does not trigger the queued send");
+    assert.ok(session.host.querySelector('[aria-label="Send queued message now"]'), "paused queue exposes Send now");
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "paused queue keeps Cancel");
+    assert.ok((session.host.textContent ?? "").includes("Paused"), "paused copy visible");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "newer draft typed after stop"));
+    await flush();
+    const sendNow = session.host.querySelector('[aria-label="Send queued message now"]') as HTMLButtonElement;
+    await act(async () => sendNow.click());
+    await flush(150);
+    assert.equal(session.posted.length, 2, "explicit Send now delivers exactly once");
+    assert.equal((session.posted[1].body as { q?: string }).q, "queued follow-up", "the queued text is what sends");
+    assert.equal(ta(session.host).value, "newer draft typed after stop", "newer typing preserved through the explicit send");
+    assert.ok(!session.host.querySelector('[aria-label="Send queued message now"]'), "paused row cleared after sending");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.restore();
+  }
+});
+
+test("cancel on a paused queue restores the text into an empty composer", async () => {
+  const thread = "thread-stop-cancel";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "paused cancel me"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    const stopButton = session.host.querySelector('[aria-label="Stop response"]') as HTMLButtonElement;
+    await act(async () => stopButton.click());
+    await flush(150);
+    assert.equal(session.posted.length, 1, "nothing auto-sent after stop");
+    const cancel = session.host.querySelector('[aria-label="Cancel queued message"]') as HTMLButtonElement;
+    await act(async () => cancel.click());
+    await flush();
+    assert.equal(ta(session.host).value, "paused cancel me", "cancel restores the paused text into the empty composer");
+    assert.ok(!session.host.querySelector('[aria-label="Send queued message now"]'), "paused row cleared after cancel");
+    assert.equal(session.posted.length, 1, "cancel sends nothing");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.restore();
+  }
+});
