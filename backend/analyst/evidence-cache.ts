@@ -207,7 +207,7 @@ function hashTreeFiles(root: string, hash: ReturnType<typeof createHash>, base: 
 
 let implementationFingerprintValue: string | undefined;
 
-function evidenceImplementationFingerprint(): string {
+export function evidenceImplementationFingerprint(): string {
     if (implementationFingerprintValue)
         return implementationFingerprintValue;
     const hash = createHash("sha256");
@@ -267,7 +267,7 @@ export function evidenceCacheKey(revision: string, tool: string, canonicalArgs: 
     return evidenceCacheKeyWithImplementation(revision, tool, canonicalArgs, evidenceImplementationFingerprint());
 }
 
-function scanSql(sql: string): { canonical: string; executable: string } {
+export function scanSql(sql: string): { canonical: string; executable: string } {
     const canonical: string[] = [];
     const executable: string[] = [];
     let pendingWhitespace = false;
@@ -377,7 +377,7 @@ const VOLATILE_FUNCTION_NAMES = [
     "write_log"
 ];
 
-function sqlVolatileFunctions(sql: string): string[] {
+export function sqlVolatileFunctions(sql: string): string[] {
     const executable = scanSql(sql).executable.toLowerCase();
     const found = new Set<string>();
     for (const token of VOLATILE_ZERO_ARG_TOKENS) {
