@@ -62,7 +62,7 @@ function hasTopLevelClause(executable: string, pattern: RegExp): boolean {
 function hasNestedClause(executable: string, pattern: RegExp): boolean {
     const depths = clauseDepths(executable);
     for (const match of executable.toLowerCase().matchAll(pattern))
-        if (match.index !== undefined && depths[match.index] > 0)
+        if (match.index !== undefined && (depths[match.index] ?? 0) > 0)
             return true;
     return false;
 }
@@ -113,7 +113,8 @@ function normalizedOrderKey(term: string, columns: string[]): string | undefined
     value = value.replace(/\s+nulls\s+(?:first|last)\s*$/i, "");
     if (/^\d+$/.test(value)) {
         const index = Number(value) - 1;
-        return index >= 0 && index < columns.length ? columns[index].toLowerCase() : undefined;
+        const column = index >= 0 && index < columns.length ? columns[index] : undefined;
+        return column?.toLowerCase();
     }
     return undefined;
 }
