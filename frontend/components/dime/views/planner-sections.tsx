@@ -19,6 +19,8 @@ type GridRow = {
   cells: ({ salary: number; option?: string | null } | null)[];
 };
 
+const QUIET_ROW_ACTION = "opacity-80 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 motion-reduce:transition-none";
+
 function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose?: () => void }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const [signName, setSignName] = useState("");
@@ -243,7 +245,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
                   <span className="min-w-0 truncate">{row.player}</span>
                   {row.context && <span className="ml-2 shrink-0 text-meta font-normal tabular-nums text-ink-3">{row.context}</span>}
                   {editing && (
-                    <span className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page pointer-events-none ds-row-action group-hover:pointer-events-auto group-hover:bg-surface-2 group-focus-within:pointer-events-auto has-[[data-state=open]]:pointer-events-auto any-pointer-coarse:pointer-events-auto motion-reduce:transition-none [&_button]:text-ink-3">
+                    <span className={`absolute right-0 top-1/2 flex -translate-y-1/2 items-center rounded bg-page group-hover:bg-surface-2 [&_button]:text-ink-3 ${QUIET_ROW_ACTION}`}>
                       <OverflowMenu label={`Actions for ${row.player}`}>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player })}>Waive</OverflowMenuItem>
                         <OverflowMenuItem onSelect={() => onAddMove({ kind: "waive", player: row.player, stretch: true })}>Stretch waive</OverflowMenuItem>
@@ -361,17 +363,15 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, seasons, onCh
           {moves.length === 0 && headroom != null && (
             <p className="text-ui leading-5">
               <span className="ds-data-sm font-semibold text-ink">{headroom.amount}</span>{" "}
-              <span className="text-ink-2">{headroom.label}</span>
+              <span className="text-ink-2">{headroom.label}</span>{" "}
+              <span className="whitespace-nowrap text-meta text-ink-3">{seasons.find((block) => block.lines != null)?.season} baseline</span>
             </p>
           )}
           <div className={moves.length === 0 && headroom != null ? "mt-2.5" : ""}>
-            <Button ref={signingTriggerRef} size="sm" variant="accent" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
+            <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
               Sign a free agent
             </Button>
           </div>
-          {moves.length === 0 && !signingOpen && (
-            <p className="mt-2.5 text-meta leading-5 text-ink-3">Waive, extend, or decline an option from a player row in the ledger.</p>
-          )}
           {signingOpen && <SigningForm onAdd={addMove} onClose={closeSigningForm} />}
         </div>
       )}
@@ -411,10 +411,19 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, seasons, onCh
 
 const EXCEPTION_ORDER = ["ntmle", "tmle", "bae", "room_exception"] as const;
 
+type ExceptionEntry = NonNullable<ProjectionSeason["exceptions"]>[number];
+
 function exceptionRowLabel(name: string): string {
   if (name === "ntmle") return "Non-taxpayer MLE";
   if (name === "tmle") return "Taxpayer MLE";
   if (name === "bae") return "Bi-annual";
+  return "Room exception";
+}
+
+function exceptionMatrixLabel(name: string): string {
+  if (name === "ntmle") return "NT MLE";
+  if (name === "tmle") return "T MLE";
+  if (name === "bae") return "BAE";
   return "Room";
 }
 
@@ -422,60 +431,75 @@ function formatExceptionMillions(value: number): string {
   return `$${(Math.abs(value) / 1_000_000).toFixed(1)}M`;
 }
 
-function exceptionCellStatus(row: { hard_caps: boolean; exceeds: unknown; unavailable: boolean }): { color: string; label: string } | null {
-  if (row.exceeds != null) return { color: "var(--red)", label: "exceeds the exception" };
-  if (row.unavailable) return { color: "var(--red)", label: "unavailable over the apron" };
-  if (row.hard_caps) return { color: "var(--orange)", label: "hard-caps the team" };
+function exceptionCellStatus(row: ExceptionEntry): { color: string; label: string; shortLabel: string } | null {
+  if (row.exceeds != null) return { color: "var(--red)", label: "exceeds the exception", shortLabel: "over" };
+  if (row.unavailable) return { color: "var(--red)", label: "unavailable over the apron", shortLabel: "closed" };
+  if (row.hard_caps) return { color: "var(--orange)", label: "hard-caps the team", shortLabel: "hard cap" };
   return null;
+}
+
+function exceptionCellDescription(row: ExceptionEntry): string {
+  const status = exceptionCellStatus(row);
+  const used = row.used > 0 ? `, ${formatExceptionMillions(row.used)} used` : "";
+  return `${formatExceptionMillions(row.remaining)} available of ${formatExceptionMillions(row.amount)}${used}${status ? `, ${status.label}` : ""}`;
+}
+
+function exceptionCellAccessNote(row: ExceptionEntry): string {
+  const status = exceptionCellStatus(row);
+  const used = row.used > 0 ? `, ${formatExceptionMillions(row.used)} used` : "";
+  return `of ${formatExceptionMillions(row.amount)}${used}${status ? `, ${status.label}` : ""}`;
 }
 
 export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
   const visible = seasons.filter((block) => (block.exceptions ?? []).length > 0);
   if (visible.length === 0) return null;
-  const groups = visible
-    .map((block) => ({
-      block,
-      entries: EXCEPTION_ORDER.map((name) => (block.exceptions ?? []).find((entry) => entry.exception === name)).filter((entry) => entry != null),
-    }))
-    .filter((group) => group.entries.length > 0);
-  if (groups.length === 0) return null;
+  const mechanisms = EXCEPTION_ORDER.filter((name) => visible.some((block) => (block.exceptions ?? []).some((entry) => entry.exception === name)));
+  if (mechanisms.length === 0) return null;
   return (
     <section aria-labelledby="planner-exceptions-title" className="mt-6 max-w-full border-t border-line-soft pt-4">
       <h3 id="planner-exceptions-title" className="text-ui font-semibold text-ink">Exceptions</h3>
-      <div className="mt-2 flex flex-col gap-3">
-        {groups.map(({ block, entries }) => {
-          const anyStatus = entries.some((row) => exceptionCellStatus(row) != null);
-          return (
-          <div key={block.season} role="group" aria-label={`Exceptions in ${block.season}`}>
-            <div className="text-meta font-semibold leading-4 text-ink-2">{block.season}</div>
-            <ul className="mt-0.5">
-              {entries.map((row) => {
+      <table className="mt-2 w-full table-fixed border-collapse text-meta" aria-label="Available exception amounts by season and mechanism">
+        <colgroup>
+          <col className="w-[4.35rem]" />
+          {mechanisms.map((name) => <col key={name} />)}
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" className="pb-1.5 pr-2 text-left font-semibold leading-4 text-ink-3">Season</th>
+            {mechanisms.map((name) => (
+              <th key={name} scope="col" title={exceptionRowLabel(name)} className="pb-1.5 pl-1.5 text-right font-semibold leading-4 text-ink-3">
+                <span aria-hidden="true">{exceptionMatrixLabel(name)}</span>
+                <span className="sr-only">{exceptionRowLabel(name)}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {visible.map((block) => (
+            <tr key={block.season} className="border-t border-line/70">
+              <th scope="row" className="py-1.5 pr-2 text-left font-medium leading-4 text-ink-2">{block.season}</th>
+              {mechanisms.map((name) => {
+                const row = (block.exceptions ?? []).find((entry) => entry.exception === name);
+                if (!row) return <td key={name} className="py-1.5 pl-1.5 text-right leading-4 text-ink-3">—</td>;
                 const status = exceptionCellStatus(row);
                 return (
-                  <li key={row.exception} title={status?.label} className={`relative flex items-baseline justify-between gap-3 py-1 ${anyStatus ? "pl-3" : ""}`}>
-                    {status && <span aria-hidden="true" className="absolute left-0 top-1/2 h-3.5 w-[2px] -translate-y-1/2 rounded-full" style={{ backgroundColor: status.color }} />}
-                    <span className="min-w-0 text-ui font-medium text-ink">{exceptionRowLabel(row.exception)}</span>
-                    <span className={`ds-data-sm whitespace-nowrap text-right tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>
-                      {row.used > 0 ? (
-                        <>
-                          {formatExceptionMillions(row.remaining)}
-                          <span className="sr-only"> remaining of </span>
-                          <span aria-hidden="true" className="text-ink-3"> / </span>
-                          {formatExceptionMillions(row.amount)}
-                        </>
-                      ) : (
-                        formatExceptionMillions(row.amount)
-                      )}
-                      {status && <span className="sr-only">, {status.label}</span>}
+                  <td key={name} title={exceptionCellDescription(row)} className="py-1.5 pl-1.5 text-right align-top leading-4">
+                    <span className={`ds-data-sm whitespace-nowrap tabular-nums ${row.unavailable ? "text-ink-3" : "text-ink"}`}>
+                      {formatExceptionMillions(row.remaining)}
+                      <span className="sr-only"> {exceptionCellAccessNote(row)}</span>
                     </span>
-                  </li>
+                    {status && (
+                      <span className="mt-0.5 block whitespace-nowrap text-meta font-semibold leading-3" style={{ color: status.color }}>
+                        {status.shortLabel}
+                      </span>
+                    )}
+                  </td>
                 );
               })}
-            </ul>
-          </div>
-          );
-        })}
-      </div>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
@@ -560,7 +584,8 @@ function capHoldAmountLabel(run: CapHoldRun): string {
 }
 
 function capHoldSeasonLabel(seasons: string[]): string {
-  return seasons.length > 1 ? `${seasons[0]} through ${seasons[seasons.length - 1]}` : seasons[0];
+  if (seasons.length === 1) return seasons[0];
+  return `${seasons[0].slice(0, 4)}–${seasons[seasons.length - 1].slice(5)}`;
 }
 
 function capHoldTotalsNote(blocks: ProjectionSeason[]): string | null {
@@ -592,11 +617,13 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
             <div key={row.player} className="group border-t border-line/70 py-2.5 first:border-t-0">
               <div className="flex min-w-0 items-start gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className="break-words text-ui font-medium text-ink">{row.player}</p>
-                  {row.faTypes.length > 0 && <p className="mt-0.5 break-words text-meta text-ink-3">{row.faTypes.join(" · ")}</p>}
+                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-ui font-medium text-ink">
+                    <span className="min-w-0 break-words">{row.player}</span>
+                    {row.faTypes.length > 0 && <span className="text-meta font-normal text-ink-3">{row.faTypes.join(" · ")}</span>}
+                  </p>
                 </div>
                 {renounceable.length > 0 && (
-                  <span className="shrink-0 pointer-events-none ds-row-action group-hover:pointer-events-auto group-focus-within:pointer-events-auto has-[[data-state=open]]:pointer-events-auto any-pointer-coarse:pointer-events-auto motion-reduce:transition-none">
+                  <span className={`shrink-0 ${QUIET_ROW_ACTION}`}>
                     <OverflowMenu label={`Renounce cap holds for ${row.player}`}>
                       {renounceable.map((entry) => (
                         <OverflowMenuItem
@@ -610,12 +637,12 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                   </span>
                 )}
               </div>
-              <div className="mt-1 space-y-0.5">
+              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
                 {runs.map((run) => (
-                  <div key={`${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="flex items-baseline justify-between gap-3">
-                    <span className="whitespace-nowrap text-meta text-ink-3">{capHoldSeasonLabel(run.seasons)}</span>
-                    <span className="ds-data-sm whitespace-nowrap text-right tabular-nums text-ink-2">{capHoldAmountLabel(run)}</span>
-                  </div>
+                  <span key={`${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                    <span className="text-meta text-ink-3">{capHoldSeasonLabel(run.seasons)}</span>
+                    <span className="ds-data-sm tabular-nums text-ink-2">{capHoldAmountLabel(run)}</span>
+                  </span>
                 ))}
               </div>
             </div>
@@ -624,15 +651,15 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
       </div>
       <div className="mt-2 border-t border-line-strong pt-2">
         <div className="text-meta font-semibold leading-4 text-ink-2">Total</div>
-        <div className="mt-0.5">
+        <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
           {capHoldRuns(
             withHolds.map((block) => (block.cap_holds != null ? { amount: block.cap_holds, fa_type: "" } : null)),
             withHolds,
           ).map((run) => (
-            <div key={`total-${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="flex items-baseline justify-between gap-3 py-1">
-              <span className="whitespace-nowrap text-ui font-medium text-ink">{capHoldSeasonLabel(run.seasons)}</span>
-              <span className="ds-data-sm whitespace-nowrap text-right font-semibold tabular-nums text-ink">{capHoldAmountLabel(run)}</span>
-            </div>
+            <span key={`total-${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="inline-flex items-baseline gap-1.5 whitespace-nowrap py-1">
+              <span className="text-ui font-medium text-ink">{capHoldSeasonLabel(run.seasons)}</span>
+              <span className="ds-data-sm font-semibold tabular-nums text-ink">{capHoldAmountLabel(run)}</span>
+            </span>
           ))}
         </div>
         {capHoldTotalsNote(withHolds) && <p className="mt-1.5 text-meta text-ink-3">{capHoldTotalsNote(withHolds)}</p>}

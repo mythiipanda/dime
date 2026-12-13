@@ -45,7 +45,7 @@ export function ThresholdTickMark({
   );
 }
 
-type PositionedLayout = Record<string, { shift: number; row: number; hidden?: boolean }>;
+type PositionedLayout = Record<string, { shift: number; row: number; hidden?: boolean; labelWidth?: number }>;
 
 const ROW_STEP = 15;
 const ROW_GAP = 8;
@@ -54,7 +54,7 @@ function sameLayout(a: PositionedLayout, b: PositionedLayout): boolean {
   const aKeys = Object.keys(a);
   const bKeys = Object.keys(b);
   if (aKeys.length !== bKeys.length) return false;
-  return aKeys.every((key) => a[key].shift === b[key]?.shift && a[key].row === b[key]?.row && Boolean(a[key].hidden) === Boolean(b[key]?.hidden));
+  return aKeys.every((key) => a[key].shift === b[key]?.shift && a[key].row === b[key]?.row && Boolean(a[key].hidden) === Boolean(b[key]?.hidden) && a[key].labelWidth === b[key]?.labelWidth);
 }
 
 type LabelItem = { key: string; width: number; center: number; clamped: number };
@@ -85,7 +85,7 @@ function resolveDropLayout(items: LabelItem[], width: number, next: PositionedLa
     }
     if (end <= width + 0.5 || pool.length === 1) {
       for (const item of pool) {
-        next[item.key] = { shift: (centers.get(item.key) ?? item.center) - item.center, row: 0 };
+        next[item.key] = { shift: (centers.get(item.key) ?? item.center) - item.center, row: 0, labelWidth: item.width };
       }
       for (const key of hiddenKeys) next[key] = { shift: 0, row: 0, hidden: true };
       break;
@@ -121,7 +121,7 @@ function resolveStaggerLayout(items: LabelItem[], width: number, next: Positione
       }
     }
     for (const item of rowLabels) {
-      next[item.key] = { shift: (centers.get(item.key) ?? item.center) - item.center, row };
+      next[item.key] = { shift: (centers.get(item.key) ?? item.center) - item.center, row, labelWidth: item.width };
     }
   });
 }
@@ -143,7 +143,7 @@ function resolveRowsLayout(items: LabelItem[], width: number, next: PositionedLa
       break;
     }
     rowEnds[row] = resolved + item.width / 2;
-    next[item.key] = { shift: resolved - item.center, row };
+    next[item.key] = { shift: resolved - item.center, row, labelWidth: item.width };
   }
 }
 
@@ -159,6 +159,8 @@ export function ThresholdPositionedLabels({
   quiet = false,
   spacious = false,
   overflow = "rows",
+  showNames = true,
+  showLeaders = false,
 }: {
   ticks: readonly ThresholdTick[];
   positionOf: (value: number) => number;
@@ -169,6 +171,8 @@ export function ThresholdPositionedLabels({
   quiet?: boolean;
   spacious?: boolean;
   overflow?: "rows" | "drop" | "stagger";
+  showNames?: boolean;
+  showLeaders?: boolean;
 }) {
   const containerRef = useRef<HTMLSpanElement>(null);
   const labelRefs = useRef(new Map<string, HTMLSpanElement>());
@@ -203,7 +207,7 @@ export function ThresholdPositionedLabels({
     observer?.observe(container);
     for (const label of labelRefs.current.values()) observer?.observe(label);
     return () => observer?.disconnect();
-  }, [ordered, positionOf, spacious, overflow]);
+  }, [ordered, positionOf, spacious, overflow, showNames]);
 
   if (ordered.length === 0) return null;
   const visibleEntries = Object.values(layout).filter((entry) => !entry.hidden);
@@ -212,6 +216,29 @@ export function ThresholdPositionedLabels({
   const step = (detailOf ? ROW_STEP + 13 : ROW_STEP) + (spacious ? 6 : 0);
   return (
     <span ref={containerRef} className={cn("relative block select-none", className)} style={{ height: allHidden ? 0 : `${rows * step + step + 5}px` }} title={title}>
+      {showLeaders && ordered.map((tick) => {
+        const entry = layout[tick.key] ?? { shift: 0, row: 0 };
+        if (entry.hidden || entry.row === 0) return null;
+        const edgeDistance = Math.max(0, Math.abs(entry.shift) - (entry.labelWidth ?? 0) / 2 + 2);
+        const endX = edgeDistance === 0 ? 0 : Math.sign(entry.shift) * edgeDistance;
+        const endY = entry.row * step + 2;
+        const length = Math.hypot(endX, endY);
+        const angle = Math.atan2(endY, endX) * 180 / Math.PI;
+        return (
+          <span
+            key={`${tick.key}-leader`}
+            aria-hidden="true"
+            className="absolute h-px origin-left"
+            style={{
+              left: `${positionOf(tick.value)}%`,
+              top: "1px",
+              width: `${length}px`,
+              transform: `rotate(${angle}deg)`,
+              backgroundColor: `color-mix(in srgb, ${tick.color} 38%, transparent)`,
+            }}
+          />
+        );
+      })}
       {ordered.map((tick) => {
         const entry = layout[tick.key] ?? { shift: 0, row: 0 };
         const detail = detailOf?.(tick) ?? null;
@@ -229,9 +256,13 @@ export function ThresholdPositionedLabels({
               transform: `translateX(calc(-50% + ${entry.shift}px))`,
             }}
           >
-            <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-              <span className="font-semibold" style={{ color: tick.color }}>{tick.name}</span> <span className={quiet ? "text-ink-3" : "text-ink-2"}>{format(tick.value)}</span>
-            </span>
+            {showNames ? (
+              <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                <span className="font-semibold" style={{ color: tick.color }}>{tick.name}</span> <span className={quiet ? "text-ink-3" : "text-ink-2"}>{format(tick.value)}</span>
+              </span>
+            ) : (
+              <span className="whitespace-nowrap font-semibold" style={{ color: tick.color }}>{format(tick.value)}</span>
+            )}
             {detail && (
               <span
                 className={detail.color ? "text-meta" : "text-meta text-ink-3"}

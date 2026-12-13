@@ -6,7 +6,7 @@ import { formatMoneyCompact } from "@/lib/money";
 import { exactnessNote } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES, ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks } from "@/components/ds/ThresholdAxis";
 
 export const BASE_SEASON = "2026-27";
 
@@ -55,8 +55,8 @@ function PayrollEndpointMark({ leftPercent, color }: { leftPercent: number; colo
   return (
     <span
       aria-hidden="true"
-      className="absolute top-[8px] size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
-      style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: "0 0 0 1.5px var(--page)" }}
+      className="absolute top-[8px] size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2"
+      style={{ left: `${leftPercent}%`, borderColor: color, backgroundColor: "var(--page)", boxShadow: "0 0 0 1px var(--page)" }}
     />
   );
 }
@@ -148,12 +148,12 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
       >
         <NumberLineBaseline />
         <PayrollMagnitudeTrack leftPercent={payPos} color={endpointColor} />
+        <PayrollEndpointMark leftPercent={payPos} color={endpointColor} />
         {ticks.map((tick) => (
           <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} hairline />
         ))}
-        <PayrollEndpointMark leftPercent={payPos} color={endpointColor} />
       </span>
-      <ThresholdPositionedLabels className="mt-0.5" ticks={ticks} positionOf={pos} format={formatMillionsCompact} quiet />
+      <ThresholdPositionedLabels className="mt-0.5" ticks={ticks} positionOf={pos} format={formatMillionsCompact} quiet showNames={false} showLeaders />
     </div>
   );
 }
@@ -183,7 +183,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
 
 function SeasonIdentityLine({ season }: { season: string }) {
   return (
-    <span className="flex min-w-0 flex-col justify-center">
+    <span className="flex min-w-0 flex-col justify-start">
       <span className="whitespace-nowrap text-ui font-bold leading-5 text-ink">{season}</span>
     </span>
   );
@@ -262,7 +262,16 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
   const provenance = hasProjected ? "projected figures are estimates" : null;
   return (
     <section aria-labelledby="multi-season-payroll-title">
-      <h2 id="multi-season-payroll-title" className="font-head text-xl font-semibold tracking-tight text-ink">Multi-season payroll</h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 id="multi-season-payroll-title" className="font-head text-xl font-semibold tracking-tight text-ink">Multi-season payroll</h2>
+        {covered.length > 0 && (
+          <div aria-label="Threshold color key" className="flex flex-wrap gap-x-3 gap-y-1 text-meta leading-4">
+            {THRESHOLD_LINES.map((line) => (
+              <span key={line.key} className="whitespace-nowrap font-semibold" style={{ color: line.color }}>{line.name}</span>
+            ))}
+          </div>
+        )}
+      </div>
       <div className="mt-1 flex min-w-0 flex-col">
         {covered.map((block, index) => (
           <SeasonSummary key={block.season} block={block} domain={domain} separator={index > 0} />
