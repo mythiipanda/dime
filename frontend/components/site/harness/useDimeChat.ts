@@ -260,7 +260,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           setLive((cur) => (cur && cur.id === id ? { ...cur, ...snap } : cur)),
         onDone: (snap) => {
           if (liveId.current !== id) return;
-          runOutcome.current = "done";
+          runOutcome.current = snap.failed || snap.halted ? "error" : "done";
           setLive((cur) => (cur && cur.id === id ? null : cur));
           snap.durationMs = Date.now() - startedAt;
           appendMessage(tabId, assistantMessageFromSnapshot(snap, "", snap.halted === true));

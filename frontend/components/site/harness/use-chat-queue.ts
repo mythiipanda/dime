@@ -31,6 +31,7 @@ export function useChatQueue({ live, runOutcome, tabId, onSubmit, appendMessage,
       return;
     }
     runOutcome.current = null;
+    if (pending.paused) return;
     drainPending(pending);
   }, [live, pending]);
   const cancelPending = (): QueuedMessage | null => {
@@ -41,11 +42,7 @@ export function useChatQueue({ live, runOutcome, tabId, onSubmit, appendMessage,
   };
   const sendPendingNow = () => {
     const item = pending;
-    if (!item) return;
-    if (live) {
-      setPending(cur => (cur ? { ...cur, paused: false } : cur));
-      return;
-    }
+    if (!item || live) return;
     runOutcome.current = null;
     drainPending(item);
   };

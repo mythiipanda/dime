@@ -9,7 +9,7 @@ let sharedStorage: Storage | null = null;
 
 type Gate = { release: () => void; opened: boolean };
 
-async function boot(thread: string, opts?: { holdHistory?: boolean }) {
+async function boot(thread: string, opts?: { holdHistory?: boolean; firstStreamEvents?: string }) {
   const dom = new JSDOM("<div id='root'></div>", { url: `http://localhost/?tab=chat&thread=${thread}` });
   if (!sharedStorage) sharedStorage = dom.window.localStorage;
   Object.defineProperty(dom.window, "localStorage", { value: sharedStorage, configurable: true });
@@ -57,7 +57,7 @@ async function boot(thread: string, opts?: { holdHistory?: boolean }) {
           gate.release = () => {
             if (gate.opened) return;
             gate.opened = true;
-            controller.enqueue(encoder.encode(`event: final_answer\ndata: ${JSON.stringify({ text: "first answer" })}\n\nevent: graph_end\ndata: {}\n\n`));
+            controller.enqueue(encoder.encode(opts?.firstStreamEvents ?? `event: final_answer\ndata: ${JSON.stringify({ text: "first answer" })}\n\nevent: graph_end\ndata: {}\n\n`));
             controller.close();
           };
         },
@@ -461,5 +461,173 @@ test("cancel on a paused queue restores the text into an empty composer", async 
   } finally {
     sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
     session.restore();
+  }
+});
+
+test("a failed run reaching graph_end does not drain the queue — Send now delivers comparison metadata and csv", async () => {
+  const thread = "thread-failure-pause";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const failureEvents = `event: failure\ndata: ${JSON.stringify({ kind: "execution_failure", message: "The analysis failed." })}\n\nevent: graph_end\ndata: {}\n\n`;
+  const session = await boot(thread, { firstStreamEvents: failureEvents });
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(session.posted.length, 1, "first message streams");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "queued after failure"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "message queued");
+
+    await act(async () => session.gates[0].release());
+    await flush(200);
+    assert.equal(session.posted.length, 1, "a failed run does not trigger the queued send");
+    assert.ok(session.host.querySelector('[aria-label="Send queued message now"]'), "paused queue exposes Send now after failure");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.restore();
+  }
+});
+
+test("a retry success does not drain the paused message — only explicit Send now ever sends it", async () => {
+  const thread = "thread-pause-sticky";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "paused forever unless explicit"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    const stopButton = session.host.querySelector('[aria-label="Stop response"]') as HTMLButtonElement;
+    await act(async () => stopButton.click());
+    await flush(150);
+    assert.equal(session.posted.length, 1, "stop pauses the queue");
+    assert.ok(session.host.querySelector('[aria-label="Send queued message now"]'), "paused row visible");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "unrelated retry question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(session.posted.length, 2, "the unrelated retry sends");
+    await flush(200);
+    assert.equal(session.posted.length, 2, "retry completion does not drain the paused message");
+    assert.ok(session.host.querySelector('[aria-label="Send queued message now"]'), "still paused after the unrelated success");
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "cancel still available");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.restore();
+  }
+});
+
+test("hook level: explicit Send now posts comparison metadata and csv user_files together", async () => {
+  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=chat&thread=hook-payload" });
+  if (!sharedStorage) sharedStorage = dom.window.localStorage;
+  Object.defineProperty(dom.window, "localStorage", { value: sharedStorage, configurable: true });
+  const proto = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
+  if (!proto.attachEvent) {
+    proto.attachEvent = () => {};
+    proto.detachEvent = () => {};
+  }
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    SVGElement: dom.window.SVGElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    localStorage: sharedStorage,
+    sessionStorage: dom.window.sessionStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const previousFetch = globalThis.fetch;
+  const posted: { url: string; body?: Record<string, unknown> }[] = [];
+  const gates: (() => void)[] = [];
+  let callIndex = -1;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes("/api/v2/chat/stream") && init?.method === "POST") {
+      callIndex += 1;
+      const mine = callIndex;
+      try {
+        posted.push({ url, ...(typeof init.body === "string" ? { body: JSON.parse(init.body as string) as Record<string, unknown> } : {}) });
+      } catch {
+        posted.push({ url });
+      }
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          if (mine > 0) {
+            controller.enqueue(encoder.encode(`event: final_answer\ndata: ${JSON.stringify({ text: "queued answer" })}\n\nevent: graph_end\ndata: {}\n\n`));
+            controller.close();
+            return;
+          }
+          gates.push(() => {
+            controller.enqueue(encoder.encode(`event: failure\ndata: ${JSON.stringify({ kind: "execution_failure", message: "boom" })}\n\nevent: graph_end\ndata: {}\n\n`));
+            controller.close();
+          });
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    }
+    if (url.includes("/models")) return Response.json({ ok: true, models: [{ id: "test:model", label: "Test model", available: true }], providers: ["test"] });
+    if (url.includes("/threads") || url.includes("/runs")) return Response.json({ ok: true, runs: [], threads: [] });
+    return Response.json({ ok: true });
+  };
+  try {
+    const { useDimeChat } = await import("./components/site/harness/useDimeChat");
+    let chat: ReturnType<typeof useDimeChat> | null = null;
+    function Harness() {
+      chat = useDimeChat({ thread: "hook-payload", skipHistory: true });
+      return null;
+    }
+    const host = dom.window.document.getElementById("root")!;
+    const root = createRoot(host);
+    await act(async () => root.render(<Harness />));
+    await flush();
+    assert.ok(chat, "hook mounted");
+    const api = () => chat as unknown as ReturnType<typeof useDimeChat>;
+
+    let accepted = false;
+    await act(async () => { accepted = api().submit("first question"); });
+    assert.ok(accepted, "first send accepted");
+    await flush();
+    assert.equal(posted.length, 1, "first stream started");
+
+    const comparisonContext = {
+      kind: "comparison",
+      summary: "Nikola Jokic vs Joel Embiid",
+      entities: {
+        players: ["Nikola Jokic", "Joel Embiid"],
+        user_files: [{ name: "rotations.csv", content: "player,minutes,points\nalpha,12,8\nbeta,9,5" }],
+      },
+    };
+    await act(async () => { accepted = api().submit("compare them on the csv minutes", comparisonContext); });
+    assert.ok(accepted, "queue accepted while streaming");
+    assert.ok(api().pending, "message queued");
+
+    await act(async () => gates[0]());
+    await flush(200);
+    assert.equal(posted.length, 1, "the failed run does not drain the queue");
+    assert.ok(api().pending?.paused, "queue paused after failure");
+
+    await act(async () => api().sendPendingNow());
+    await flush(150);
+    assert.equal(posted.length, 2, "explicit send fires exactly once");
+    const body = posted[1].body as { q?: string; context?: { kind?: string; entities?: { players?: string[]; user_files?: { name?: string; content?: string }[] } } };
+    assert.equal(body.q, "compare them on the csv minutes", "queued text intact");
+    assert.equal(body.context?.kind, "comparison", "comparison metadata intact");
+    assert.deepEqual(body.context?.entities?.players, ["Nikola Jokic", "Joel Embiid"], "comparison players intact");
+    assert.equal(body.context?.entities?.user_files?.[0]?.name, "rotations.csv", "csv name intact");
+    assert.ok(body.context?.entities?.user_files?.[0]?.content?.includes("alpha,12,8"), "csv content intact");
+    assert.ok(!api().pending, "queue cleared after explicit send");
+    await act(async () => root.unmount());
+  } finally {
+    globalThis.fetch = previousFetch;
   }
 });
