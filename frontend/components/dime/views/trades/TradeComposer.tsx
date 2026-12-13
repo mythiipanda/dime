@@ -135,12 +135,15 @@ function PlayerLedgerRegion({
         className="min-h-0 min-w-full flex-1 overflow-y-auto overscroll-contain bg-material-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
         data-player-ledger-scroll
       >
-        <div className="flex min-w-full items-stretch gap-3">
+        <div className="flex min-w-full items-stretch">
           {teams.map((abbr, index) => {
             const view = rosterViews[index] ?? defaultRosterView;
             return (
               <Fragment key={`${index}-${abbr}`}>
-                <div className="@container min-w-[20rem] flex-1 border-x border-material-line bg-material-inset" {...dropHandlers(index)}>
+                {index > 0 && (
+                  <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
+                )}
+                <div className="@container min-w-[20rem] flex-1 bg-material-inset" {...dropHandlers(index)}>
                   <TeamPlayerRows
                     side={index}
                     abbr={abbr}
@@ -159,12 +162,15 @@ function PlayerLedgerRegion({
             );
           })}
         </div>
-        <div data-payroll-footer className="sticky bottom-0 z-10 flex min-w-full items-stretch gap-3 bg-material-canvas">
+        <div data-payroll-footer className="sticky bottom-0 z-10 flex min-w-full items-stretch bg-material-canvas">
           {teams.map((abbr, index) => {
             const view = rosterViews[index] ?? defaultRosterView;
             return (
               <Fragment key={`payroll-${index}-${abbr}`}>
-                <div className="@container min-w-[20rem] flex-1 border-x border-b border-material-line bg-material-inset">
+                {index > 0 && (
+                  <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
+                )}
+                <div className="@container min-w-[20rem] flex-1 border-b border-material-line bg-material-inset">
                   <TeamPayrollFooter
                     side={index}
                     roster={assets[abbr]}

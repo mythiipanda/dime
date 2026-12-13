@@ -28,16 +28,6 @@ function outgoingSalary(pkg: Package, roster: Assets | undefined): number {
   return total;
 }
 
-function DirectionLabel({ abbr, side, className = "" }: { abbr: string; side: number; className?: string }) {
-  const Arrow = side % 2 === 0 ? ArrowRight : ArrowLeft;
-  return (
-    <span className={`flex shrink-0 items-center gap-1 whitespace-nowrap text-meta font-medium text-ink-2 @max-[26rem]:hidden ${className}`}>
-      {abbr} sends
-      <Arrow aria-hidden="true" className="size-3 text-ink-3" strokeWidth={2.5} />
-    </span>
-  );
-}
-
 export function TradePackage({
   side,
   pkg,
@@ -51,25 +41,40 @@ export function TradePackage({
   const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
   const mirrored = side % 2 === 1;
   const salary = outgoingSalary(pkg, roster);
+  const Arrow = mirrored ? ArrowLeft : ArrowRight;
+  const flow = (
+    <span
+      className={`flex shrink-0 items-center gap-1 whitespace-nowrap text-meta leading-none text-ink-3 @max-[26rem]:hidden ${mirrored ? "order-1" : "order-3"}`}
+    >
+      {salary > 0 ? (
+        <>
+          <span className="sr-only">Outgoing salary {money(salary)}</span>
+          <span aria-hidden="true" className="ds-data-sm font-semibold text-ink">{money(salary)}</span>
+        </>
+      ) : null}
+      <Arrow aria-hidden="true" className="size-3 text-ink-3" strokeWidth={2.5} />
+    </span>
+  );
   return (
     <div
       role="group"
       aria-label={`${abbr} outgoing package`}
       data-drop-target
-      className="@container flex min-h-10 min-w-0 flex-1 items-center gap-1 px-2 py-1"
+      className="@container flex min-h-10 min-w-0 flex-1 items-center px-2 py-1"
     >
-      {mirrored ? null : accessory}
       <div
         data-package-well
-        className={`flex min-h-12 min-w-0 flex-1 items-center gap-2 self-stretch rounded-control border px-3 py-1.5 transition-[border-color,background-color,box-shadow] duration-150 motion-reduce:transition-none ${
+        className={`flex min-h-12 min-w-0 flex-1 items-center gap-2 self-stretch rounded-control border px-2 py-1.5 transition-[border-color,background-color,box-shadow] duration-150 motion-reduce:transition-none ${
           active
             ? "border-accent border-dashed bg-accent-tint shadow-inset-field"
             : isEmpty
-              ? "border-material-line-strong border-dashed bg-material-inset shadow-inset-field"
+              ? "border-material-line bg-material-inset"
               : "border-material-line-strong bg-material-raised"
         }`}
       >
-        <DirectionLabel abbr={abbr} side={side} className={mirrored ? "order-3" : "order-1"} />
+        <span className={`flex shrink-0 items-center ${mirrored ? "order-3" : "order-1"}`}>
+          {accessory}
+        </span>
         {isEmpty ? (
           <span className="order-2 min-w-0 flex-1 truncate text-center text-ui text-ink-3">
             Drop players or picks here
@@ -110,13 +115,8 @@ export function TradePackage({
             </div>
           </div>
         )}
-        <span className="sr-only">Outgoing salary {money(salary)}</span>
-        <span aria-hidden="true" className={`flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-meta leading-none text-ink-3 @max-[26rem]:hidden ${mirrored ? "order-1" : "order-3"}`}>
-          <span>Outgoing</span>
-          <span className={`ds-data-sm ${isEmpty ? "text-ink-3" : "font-semibold text-ink"}`}>{money(salary)}</span>
-        </span>
+        {flow}
       </div>
-      {mirrored ? accessory : null}
     </div>
   );
 }
