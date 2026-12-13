@@ -10,6 +10,7 @@ import { QuietDetails } from "@/components/ds/QuietDetails";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { useContainerWidth } from "@/lib/hooks/use-container-width";
+import { formatHistogramAdaptive, histogramEstimateDecimalPlaces } from "@/lib/histogram-format";
 
 export type ChartSeries = ChartSeriesPayload;
 
@@ -494,11 +495,6 @@ function formatHistogramEdge(value: number): string {
   return clean.toLocaleString("en-US", { maximumSignificantDigits: 12 });
 }
 
-function formatHistogramApprox(value: number): string {
-  const clean = Object.is(value, -0) ? 0 : value;
-  return clean.toLocaleString("en-US", { maximumFractionDigits: 2 });
-}
-
 function histogramBinLabel(bin: HistogramBinPayload): string {
   return `${formatHistogramEdge(bin.start)}–${formatHistogramEdge(bin.end)}`;
 }
@@ -530,32 +526,45 @@ function weightedHistogramQuantile(bins: HistogramBinPayload[], quantile: number
   return bins[bins.length - 1].end;
 }
 
+function joinHistogramLabels(labels: string[]): string {
+  if (labels.length <= 2) return labels.join(" and ");
+  return `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
+}
+
 export function summarizeHistogram(inputBins: HistogramBinPayload[]): string {
   const bins = [...inputBins].sort((a, b) => a.start - b.start || a.end - b.end);
   const populated = bins.filter(bin => typeof bin.count === "number" && bin.count > 0);
   if (!populated.length) return "No populated bins are available.";
   const total = bins.reduce((sum, bin) => sum + (typeof bin.count === "number" ? bin.count : 0), 0);
-  const weightedMean = populated.reduce((sum, bin) => sum + ((bin.start + bin.end) / 2) * (bin.count ?? 0), 0) / total;
+  const midpoint = (bin: HistogramBinPayload) => (bin.start + bin.end) / 2;
+  const weightedMean = populated.reduce((sum, bin) => sum + midpoint(bin) * (bin.count ?? 0), 0) / total;
   const median = weightedHistogramQuantile(bins, 0.5);
   const q1 = weightedHistogramQuantile(bins, 0.25);
   const q3 = weightedHistogramQuantile(bins, 0.75);
-  const modal = populated.reduce((largest, bin) => (bin.count ?? 0) > (largest.count ?? 0) ? bin : largest, populated[0]);
+  const highestCount = Math.max(...populated.map(bin => bin.count ?? 0));
+  const modalBins = populated.filter(bin => bin.count === highestCount);
   const iqr = q1 !== null && q3 !== null ? q3 - q1 : 0;
-  const skewShift = median === null ? 0 : weightedMean - median;
-  const shape = iqr > 0 && skewShift > iqr * 0.12 ? "right-skewed" : iqr > 0 && skewShift < -iqr * 0.12 ? "left-skewed" : "roughly symmetric";
+  const variance = populated.reduce((sum, bin) => sum + ((midpoint(bin) - weightedMean) ** 2) * (bin.count ?? 0), 0) / total;
+  const thirdMoment = populated.reduce((sum, bin) => sum + ((midpoint(bin) - weightedMean) ** 3) * (bin.count ?? 0), 0) / total;
+  const momentSkew = variance > 0 ? thirdMoment / (variance ** 1.5) : 0;
+  const quantileSkew = q1 !== null && q3 !== null && median !== null && iqr > 0 ? (q3 + q1 - 2 * median) / iqr : 0;
+  const missing = bins.filter(bin => bin.count === null).length;
+  const skewEvidence = missing === 0 && populated.length >= 3 && Math.abs(momentSkew) >= 0.25 && Math.abs(quantileSkew) >= 0.15 && Math.sign(momentSkew) === Math.sign(quantileSkew);
+  const shape = skewEvidence ? momentSkew > 0 ? "right-skewed" : "left-skewed" : null;
   const lowFence = q1 !== null ? q1 - 1.5 * iqr : null;
   const highFence = q3 !== null ? q3 + 1.5 * iqr : null;
   const outlierBins = lowFence === null || highFence === null ? [] : populated.filter(bin => bin.end < lowFence || bin.start > highFence);
-  const missing = bins.filter(bin => bin.count === null).length;
-  const pieces = [
-    `Distribution is ${shape}`,
-    `the highest-frequency bin is ${histogramBinLabel(modal)} with ${histogramCountText(modal.count)}`,
-  ];
-  if (q1 !== null && q3 !== null) pieces.push(`the middle half of available observations falls roughly from ${formatHistogramApprox(q1)} to ${formatHistogramApprox(q3)}`);
+  const places = histogramEstimateDecimalPlaces(bins);
+  const peakText = modalBins.length === 1
+    ? `the highest-frequency bin is ${histogramBinLabel(modalBins[0])} with ${histogramCountText(modalBins[0].count)}`
+    : `the highest-frequency bins are ${joinHistogramLabels(modalBins.map(histogramBinLabel))}, tied with ${histogramCountText(highestCount)} each`;
+  const pieces = shape ? [`Distribution is ${shape}`, peakText] : [peakText];
+  if (q1 !== null && q3 !== null) pieces.push(`the middle half of available observations falls roughly from ${formatHistogramAdaptive(q1, places)} to ${formatHistogramAdaptive(q3, places)}`);
   pieces.push(`populated bins span ${formatHistogramEdge(populated[0].start)} to ${formatHistogramEdge(populated[populated.length - 1].end)}`);
   pieces.push(outlierBins.length ? `${outlierBins.length} populated tail bin${outlierBins.length === 1 ? "" : "s"} ${outlierBins.length === 1 ? "falls" : "fall"} outside the typical range` : "no populated tail bins stand outside the typical range");
   if (missing) pieces.push(`${missing} bin${missing === 1 ? "" : "s"} ${missing === 1 ? "is" : "are"} missing and shown as ${missing === 1 ? "a gap" : "gaps"}, not zero`);
-  return `${pieces.join("; ")}.`;
+  const text = pieces.join("; ");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
 }
 
 function histogramAxis(maxCount: number): { upper: number; ticks: number[] } {

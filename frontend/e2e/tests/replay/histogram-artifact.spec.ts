@@ -20,7 +20,7 @@ for (const entry of matrix) {
     await expect(card).toBeVisible();
     const chart = card.locator("svg[role='listbox']").first();
     await expect(chart).toBeVisible();
-    await expect(chart).toHaveAttribute("aria-label", /Distribution is/);
+    await expect(chart).toHaveAttribute("aria-label", /highest-frequency bin/);
     await expect(chart).toHaveAttribute("aria-label", /missing and shown as a gap, not zero/);
     await expect(chart).toHaveAttribute("aria-orientation", "horizontal");
     await expect(card.locator("line[stroke-dasharray='3 3']")).toHaveCount(1);
