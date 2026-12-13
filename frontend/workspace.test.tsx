@@ -1208,9 +1208,9 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(host.textContent!, /@container \(min-width: 62rem\)/, "the equation no longer surrenders width to a rail column");
     assert.ok(fitHero!.contains(fitScroll), "the target evidence shares the fit section with the cap equation");
     assert.ok(capBand.compareDocumentPosition(fitScroll) & 4, "the cap equation stays under the gap ledger before target evidence");
-    assert.match(host.textContent!, /Counted as exercised/);
+    assert.match(host.textContent!, /Pending options · counted as exercised/, "the exercised default rides inline with the options term");
     assert.doesNotMatch(host.textContent!, /\$ millions/, "every equation row carries compact currency instead of a bare-millions header");
-    assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
+    assert.match(host.textContent!, /up to \$12\.0M in relief is offset by recalculated roster charges/, "the declined-option contingency survives as a footnote");
     assert.doesNotMatch(capBand.parentElement?.innerHTML ?? "", /uppercase/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
     assert.match(host.textContent!, /Ball security358thof 36013\.9 TOV%/, "the rank is the primary evidence and the raw measurement follows as secondary context");
@@ -1250,7 +1250,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.match(fitRegion.className, /\bw-full\b/);
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bdraft-fit-table\b/);
-    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: fit-content/, "the fit table hugs its column grid instead of stretching dead space between related fields");
+    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: 100%/, "the fit table spans its panel so no purposeless channel opens beside the evidence");
     assert.match(host.textContent!, /table-layout: auto/, "the auto layout sizes numeric and type columns close to their content");
     assert.doesNotMatch(host.textContent!, /th\.draft-fit-player \{ width: 100%/, "the player column no longer swallows the table's spare width as one empty channel");
     assert.doesNotMatch(host.textContent!, /th\.draft-fit-player \{ width: 15rem/, "the player column is flexible rather than a fixed channel that starves evidence");
@@ -1304,9 +1304,9 @@ test("Draft fit lead selects by measured severity and keeps the coverage caveat 
     },
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
-    assert.equal(host.querySelector("#draft-fit-headline")?.textContent, "Offense is the deepest gap with viable targets");
+    assert.equal(host.querySelector("#draft-fit-headline")?.textContent, "Offense is the deepest addressable gap");
     assert.doesNotMatch(host.textContent!, /ranks deeper.*but has no viable targets/, "the deeper-gap caveat lives only on the shooting ledger row instead of repeating under the headline");
-    assert.match(host.textContent!, /Top target: Trae Young · 25\.4 PPG/, "the headline detail reinvests in the next decision with the best-proven target");
+    assert.match(host.textContent!, /Top qualified target: Trae Young · 25\.4 PPG/, "the headline detail reinvests in the next decision with the best-proven target");
     const caveat = [...host.querySelectorAll("p")].find(element => element.textContent === "No viable targets");
     assert.match(caveat?.closest("div.border-t")?.textContent ?? "", /^Shooting/, "the viability caveat is attached to the shooting gap row");
     const ledger = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!.parentElement!.parentElement!;
@@ -1369,8 +1369,9 @@ test("Draft fit groups small-sample targets below a labeled divider with dimmed 
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.doesNotMatch(fitRegion.textContent!, /lack a 20-game sample|production figures are unproven/, "the sample caveat is encoded in the rows instead of a detached footnote");
-    const divider = [...fitRegion.querySelectorAll("th")].find(cell => cell.textContent === "Small-sample watchlist · 2 targets · under 20 games");
+    const divider = [...fitRegion.querySelectorAll("th")].find(cell => cell.textContent?.includes("Small-sample watchlist"));
     assert.ok(divider, "insufficient samples are grouped under an inline label");
+    assert.match(divider.textContent ?? "", /Small-sample watchlist · 2 targets · under 20 games · not comparable to the rows above/, "the watchlist carries explicit non-comparability framing");
     const rows = [...fitRegion.querySelectorAll("tbody tr")];
     const provenIndex = rows.findIndex(row => row.textContent?.includes("Proven Wing"));
     const dividerIndex = rows.findIndex(row => row.textContent?.includes("Small-sample watchlist"));
