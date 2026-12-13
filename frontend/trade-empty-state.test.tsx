@@ -112,8 +112,8 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
       const well = zone.querySelector("[data-package-well]");
       assert.ok(well, "the empty package lane renders inside the strip");
       const wellClass = well.getAttribute("class") ?? "";
-      assert.equal(wellClass.includes("border-dashed"), false, "dashed emphasis is reserved for the drag-over state");
-      assert.match(wellClass, /\bborder-material-line\b/, "the resting empty well keeps a quiet solid edge");
+      assert.match(wellClass, /\bborder-dashed\b/, "the resting empty well keeps the drop-target contour visible before the first drag");
+      assert.match(wellClass, /\bborder-material-line-strong\b/, "the resting empty well keeps a quiet dashed edge");
       assert.equal(zone.textContent?.includes("Drop players or picks here"), false, "empty wells do not repeat one imperative placeholder");
       assert.equal(zone.textContent?.includes("click a player"), false, "the concise well leaves the click path to the row affordance");
       assert.equal(/Outgoing\s*\$0/.test(well.textContent ?? ""), false, "an empty ticket never performs zero salary telemetry");
@@ -125,11 +125,10 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.equal(composerText.includes("Available players"), false, "roster filtering does not consume a separate toolbar band");
     assert.equal(host.querySelectorAll("[data-team-header] button[title='Filter and sort players']").length, 0, "team headers stay clear of roster filtering controls");
     assert.equal(host.querySelectorAll("[data-roster-header] button[title='Filter and sort players']").length, 2, "each roster header carries the compressed roster control at its outer edge");
-    assert.match(dropZones[0]!.textContent ?? "", /Dallas sends/, "the left empty well names its sending side");
-    assert.match(dropZones[1]!.textContent ?? "", /New York sends/, "the right empty well names its sending side");
     for (const zone of dropZones) {
+      assert.match(zone.textContent ?? "", /Drag players or picks here to build the package/, "each empty well states its interaction plainly");
       const well = zone.querySelector("[data-package-well]")!;
-      assert.equal(well.querySelector("svg"), null, "an empty package carries no directional flow glyph");
+      assert.ok(well.querySelector("svg"), "an empty package keeps its outgoing flow direction visible");
     }
     const firstWell = dropZones[0]!.querySelector("[data-package-well]");
     const firstStrip = host.querySelector("[data-draft-picks]")!;
