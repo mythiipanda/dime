@@ -19,12 +19,11 @@ export function BottomCta() {
           <div className="editorial-backdrop-bronze rounded-2xl px-6 py-10 sm:px-8 sm:py-12">
             <div className="relative z-10 grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-6">
               <div className="lg:col-span-6">
-                <h2 className="font-serif text-4xl font-normal leading-[1.06] tracking-[-0.025em] text-ink sm:text-[48px]">
+                <h2 className="font-display text-3xl font-bold leading-[1.06] tracking-[-0.025em] text-ink sm:text-[38px]">
                   Run Dime on your machine
                 </h2>
                 <p className="mt-4 text-base leading-relaxed text-ink-2">
-                  MIT-licensed NBA analyst. Bring your model key and run the
-                  analysis locally. The beta warehouse requires an invite token.
+                  Open Ask to inspect the Boston example without a model key. For new questions, connect a model. The beta warehouse requires an invite token.
                 </p>
                 <a href={`${REPO_URL}#quickstart`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-base text-ink underline decoration-ink-3 underline-offset-4 hover:decoration-ink">Setup instructions →</a>
               </div>
@@ -39,7 +38,7 @@ export function BottomCta() {
                   icon={<Copy className="h-3.5 w-3.5" />}
                   successText="Copied"
                   errorText="Copy failed — retry"
-                  className="h-11 rounded-full border border-line-strong bg-canvas px-4 font-mono text-xs text-ink"
+                  className="h-11 rounded-full border border-line-strong bg-canvas px-4 text-sm text-ink"
                 >
                   <span className="min-[360px]:hidden">Copy clone command</span>
                   <span className="hidden min-[360px]:inline"><span className="text-ink-3">$</span> {CLONE_CMD}</span>
@@ -63,7 +62,7 @@ export function BottomCta() {
       <footer className="border-t border-line py-10">
         <div className="mx-auto flex max-w-[1180px] flex-col items-start justify-between gap-6 px-5 sm:flex-row sm:items-center sm:px-8">
           <div className="flex items-center gap-2.5 text-[13px] text-ink-2">
-            <span className="font-serif text-xl text-ink">dime</span>
+            <span className="font-display text-xl font-bold text-ink">dime</span>
             <span className="text-ink-3">·</span>
             <span>MIT License</span>
           </div>
@@ -72,16 +71,16 @@ export function BottomCta() {
             className="grid grid-cols-2 items-center gap-x-6 gap-y-1 text-[13px] text-ink-2 sm:flex sm:flex-wrap [&_a]:min-w-11"
           >
             <a
-              href="#capabilities"
+              href="#example"
               className="inline-flex min-h-[44px] items-center transition-colors hover:text-ink"
             >
-              Capabilities
+              Example
             </a>
             <a
               href="#agent"
               className="inline-flex min-h-[44px] items-center transition-colors hover:text-ink"
             >
-              Agent
+              Tools
             </a>
             <a
               href="#quickstart"

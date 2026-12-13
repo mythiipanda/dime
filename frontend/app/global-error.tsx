@@ -1,8 +1,7 @@
 "use client";
 
 import "@fontsource-variable/plus-jakarta-sans";
-import "@fontsource-variable/inter";
-import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/ibm-plex-sans";
 import "./globals.css";
 import "./dime.css";
 import "./system.css";

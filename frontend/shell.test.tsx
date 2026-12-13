@@ -11,7 +11,7 @@ import { DimeShell } from "./components/shell/DimeShell";
 import { AssistantTurn, PiAnswer } from "./components/shell/ChatView";
 import { PromptBar } from "./components/ds/PromptBar";
 import { EvidenceAction } from "./components/ds/CitationChip";
-import { parseShellTab, shellNavigation, shellUrl, validThread } from "./lib/shell-navigation";
+import { parseShellTab, shellNavigation, shellUrl, tabFromUrl, validThread } from "./lib/shell-navigation";
 import { citationDetails } from "./lib/citation-details";
 import { DimeStream, streamDimeChat } from "./lib/dime-stream";
 import { scoutingEvents } from "./lib/replay-fixture";
@@ -19,11 +19,13 @@ import { getClientId, getThreads } from "./lib/api";
 import { LibraryView } from "./components/shell/WorkspaceViews";
 import { SidebarNav } from "./components/ds/SidebarNav";
 
-test("navigation exposes only this port's destinations, with tools split into families", () => {
-  assert.deepEqual(shellNavigation.map(item => item.label), ["Home", "Ask", "Workflows", "Boards", "Notebooks", "Library", "Data", "Compare", "History", "Matchups", "Scout", "Awards", "Trades", "Draft", "Cap", "League cap", "Planner", "Scenarios"]);
-  assert.ok(shellNavigation.slice(7, 12).every(item => "group" in item && item.group === "Analyze"));
-  assert.ok(shellNavigation.slice(12).every(item => "group" in item && item.group === "Cap & roster"));
-  for (const item of shellNavigation) assert.equal(parseShellTab(item.id), item.id);
+test("Ask, Tools and Library keep every path and query destination reachable", () => {
+  assert.deepEqual(shellNavigation.filter(item => !("group" in item)).map(item => item.label), ["Ask", "Library"]);
+  assert.deepEqual(shellNavigation.filter(item => "group" in item).map(item => item.label), ["Compare", "Scout", "Trades", "Cap", "League cap", "Planner", "Scenarios", "Draft", "Matchups", "History", "Awards", "Workflows", "Boards", "Notebooks", "Data", "Home"]);
+  for (const item of shellNavigation) {
+    assert.equal(parseShellTab(item.id), item.id);
+    assert.equal(tabFromUrl(shellUrl("http://localhost/?tab=chat", item.id, "saved")), item.id);
+  }
   for (const invalid of [null, "explore", "lineups", "props", "invalid"]) assert.equal(parseShellTab(invalid), "chat");
   assert.equal(validThread("thread_01-abc"), true);
   for (const invalid of [null, "", "../foo", "a".repeat(81)]) assert.equal(validThread(invalid), false);
@@ -84,7 +86,7 @@ test("the expanded rail keeps tool families quiet at rest and anchors workspace 
     assert.match(host.textContent!, /Local workspace/);
     assert.ok(host.querySelector('[aria-label="Switch to dark theme"]'));
     assert.ok(host.querySelector('[aria-label="Collapse sidebar"]'));
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Search")!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Search"]')!.click());
     assert.equal(palette, 1);
     await act(async () => host.querySelector<HTMLButtonElement>(".sidebar-family-toggle")!.click());
     assert.ok(host.querySelector(".sidebar-tool-list"));
@@ -362,8 +364,9 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     await act(async () => root.render(<DimeShell />));
     assert.match(host.textContent!, /Nets create this summer/); assert.match(host.textContent!, /Real saved research/);
     assert.doesNotMatch(host.textContent!, /Trades/);
-    await clickFamily("Cap & roster"); assert.match(host.textContent!, /Trades/);
-    await clickFamily("Cap & roster"); assert.doesNotMatch(host.textContent!, /Trades/);
+    await clickFamily("Tools"); assert.match(host.textContent!, /Trades/);
+    await clickFamily("Tools"); assert.doesNotMatch(host.textContent!, /Trades/);
+    await clickFamily("Tools");
     await click("Workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
     await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
     await click("Open navigation"); assert.ok(host.querySelector(".is-mobile-open"));

@@ -17,7 +17,11 @@ for (const url of urls) {
   const relative = decodeURIComponent(url.slice(prefix.length + 1).split("?")[0]);
   await access(resolve(output, relative));
 }
-assert.match(html, /Six of the top ten play in the East/);
-assert.match(html, /2026–27 · top ten scorers/);
+assert.match(html, /How far is Boston from the luxury tax/);
+for (const amount of ["$190.9M", "$200.4M", "$9.5M", "$1.7M"]) {
+  assert.ok(html.includes(amount), "Missing Boston payroll figure: " + amount);
+}
+assert.match(html, /Jayson Tatum/);
+assert.match(html, /Jordan Walsh/);
 assert.match(html, /beta warehouse requires an invite token/);
 console.log("Static export verified:", urls.length, "asset references under", prefix || "/");

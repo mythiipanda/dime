@@ -124,17 +124,19 @@ test("history loading re-engages when the first-run allowance clears", async () 
   }
 });
 
-test("blocked composer and prompts communicate why when no model can submit", async () => {
+test("blocked composer offers a verifiable example without a model", async () => {
   sharedStorage?.removeItem("dime.chat-draft:thread-offline");
   const session = await boot("thread-offline", { modelAvailable: false });
   try {
     await act(async () => session.root.render(<session.ChatView thread="thread-offline" replay={null} onRunDone={() => {}} />));
     await flush(80);
     assert.match(session.host.textContent!, /until a model provider is connected/);
-    const suggestion = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Nets create this summer"));
-    assert.ok(suggestion, "suggested prompt renders");
-    assert.equal((suggestion as HTMLButtonElement).disabled, true, "prompt is visibly disabled while no provider is connected");
-    assert.equal(suggestion.getAttribute("title"), "Connect a model provider to use example questions");
+    assert.equal(session.host.querySelector(".chat-prompt-list"), null);
+    const example = session.host.querySelector('[aria-label="Boston payroll example"]');
+    assert.match(example?.textContent ?? "", /\$9\.5M below/);
+    assert.match(example?.textContent ?? "", /\$1\.7M/);
+    assert.equal(example?.querySelectorAll("tbody tr").length, 14);
+    assert.equal(example?.querySelector("a")?.getAttribute("href"), "/cap?team=BOS");
     const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement | null;
     assert.ok(textarea, "composer renders");
     assert.equal(textarea.disabled, true, "composer input is visibly disabled while blocked");

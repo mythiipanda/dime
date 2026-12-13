@@ -113,7 +113,7 @@ export function WorkspacesShowcase() {
                     />
                   )}
                   <span
-                    className={`block font-serif text-[25px] font-normal leading-tight tracking-[-0.015em] transition-colors sm:text-[27px] ${
+                    className={`block font-display text-[25px] font-bold leading-tight tracking-[-0.015em] transition-colors sm:text-[27px] ${
                       isActive
                         ? "text-ink"
                         : "text-ink-2 group-hover:text-ink"

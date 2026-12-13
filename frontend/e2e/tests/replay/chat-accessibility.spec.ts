@@ -62,9 +62,9 @@ test("desktop sidebar preserves populated chat search while grouped destinations
   await openStubbed(page, "/?tab=chat", 4);
   await expect(page.getByRole("textbox", { name: "Search chats" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Trades" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Cap & roster", exact: true }).click();
+  await page.getByRole("button", { name: "Tools", exact: true }).click();
   await expect(page.getByRole("button", { name: "Trades" })).toBeVisible();
-  await page.getByRole("button", { name: "Cap & roster", exact: true }).click();
+  await page.getByRole("button", { name: "Tools", exact: true }).click();
   const layout = await page.evaluate(() => {
     const aside = document.querySelector(".dime-sidebar");
     const nav = document.querySelector('nav[aria-label="Main navigation"]');
@@ -153,4 +153,16 @@ test("dark theme renders dark computed surfaces with light foreground text", asy
   expect(colorLightness(colors.background)).toBeLessThan(25);
   expect(colorLightness(colors.surface)).toBeLessThan(35);
   expect(colorLightness(colors.foreground)).toBeGreaterThan(80);
+});
+
+test("next view follows the path even without a tab parameter", async ({ page }) => {
+  await installBackendStub(page);
+  await page.route("**/api/cap/league**", route => route.fulfill({ json: { ok: false, error: "Unavailable" } }));
+  await page.goto("/cap?team=BOS&fixture=cap");
+  await expect(page.getByText("Jayson Tatum")).toBeVisible();
+  await page.keyboard.press("Control+Alt+ArrowRight");
+  await expect(page).toHaveURL(/tab=league/);
+  await page.keyboard.press("Control+Alt+ArrowLeft");
+  await expect(page).toHaveURL(/\/cap\?/);
+  await expect(page.getByText("Jayson Tatum")).toBeVisible();
 });

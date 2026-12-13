@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "frontend/lib/boston-tax.ts"
       - ".github/workflows/deploy-landing-pages.yml"
   workflow_dispatch:
 

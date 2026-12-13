@@ -1,7 +1,10 @@
+import { fileURLToPath } from "node:url";
+
 const basePath = process.env.BASE_PATH || "";
 
 const nextConfig = {
   output: "export",
+  turbopack: { root: fileURLToPath(new URL("../", import.meta.url)) },
   trailingSlash: true,
   basePath,
   env: {

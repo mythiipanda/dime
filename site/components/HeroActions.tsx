@@ -27,6 +27,7 @@ export function HeroActions() {
         >
           Run locally
         </ButtonLink>
+        <p className="w-full text-sm text-ink-2">Local queries need a warehouse invite. The example below is open.</p>
       </div>
     </MotionConfig>
   );

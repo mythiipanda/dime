@@ -7,11 +7,11 @@ import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
 
-export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; prepare?: () => void }
+export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string }
 export interface SidebarRecent { id: string; label: string; updated?: string }
 export interface SidebarUtility { id: string; label: string; icon: ReactNode; onSelect: () => void }
 
-const RAIL_FONT = (weight: number) => `${weight} 12px "Inter Variable", "Inter", sans-serif`;
+const RAIL_FONT = (weight: number) => `${weight} 13px "IBM Plex Sans Variable", sans-serif`;
 const ROW_HORIZONTAL_PADDING = 20;
 const ROW_GAP = 10;
 const WIDTH_SAFETY = 4;
@@ -66,19 +66,9 @@ function useRowWidth() {
 function SidebarDestination({ item, active, collapsed, onNavigate }: { item: SidebarItem; active: boolean; collapsed: boolean; onNavigate: (id: string) => void }) {
   const body = <>{item.icon}<span className="sidebar-copy">{item.label}</span></>;
   const control = item.href
-    ? <a className="sidebar-row" href={item.href} aria-label={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} onPointerEnter={item.prepare} onFocus={item.prepare}>{body}</a>
-    : <button type="button" className="sidebar-row" aria-label={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} onPointerEnter={item.prepare} onFocus={item.prepare} onClick={() => onNavigate(item.id)}>{body}</button>;
+    ? <a className="sidebar-row" href={item.href} aria-label={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined}>{body}</a>
+    : <button type="button" className="sidebar-row" aria-label={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} onClick={() => onNavigate(item.id)}>{body}</button>;
   return collapsed ? <Tooltip side="right" align="center" sideOffset={10} content={item.label}>{control}</Tooltip> : control;
-}
-
-function SidebarCreateAction({ collapsed, onNewChat }: { collapsed: boolean; onNewChat: () => void }) {
-  const control = <button type="button" className="sidebar-row sidebar-create-row" aria-label={collapsed ? "New chat" : undefined} onClick={onNewChat}><Pencil width={17} height={17} strokeWidth={1.5} /><span className="sidebar-copy">New chat</span></button>;
-  return collapsed ? <Tooltip side="right" align="center" sideOffset={10} content="New chat">{control}</Tooltip> : control;
-}
-
-function SidebarCommandAction({ collapsed, onCommand }: { collapsed: boolean; onCommand: () => void }) {
-  const control = <button type="button" className="sidebar-row sidebar-command-row" aria-label={collapsed ? "Search" : undefined} onClick={onCommand}><Search width={17} height={17} strokeWidth={1.5} /><span className="sidebar-copy">Search</span></button>;
-  return collapsed ? <Tooltip side="right" align="center" sideOffset={10} content="Search">{control}</Tooltip> : control;
 }
 
 function SidebarDockButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
@@ -120,7 +110,8 @@ function SidebarToolFamily({ family, activeNav, open, onToggle, onNavigate }: { 
   const id = familyId(family.title);
   return <div className="sidebar-tool-family">
     <button type="button" className="sidebar-row sidebar-family-toggle" aria-expanded={open} aria-controls={visibleItems.length > 0 ? id : undefined} data-active={activeItem != null || undefined} onClick={onToggle}>
-      <span className="sidebar-family-label">{family.title}</span>
+      <LayoutGrid size={17} strokeWidth={1.5} aria-hidden="true" />
+      <span className="sidebar-family-label flex-1">{family.title}</span>
       <ChevronDown className="sidebar-tools-caret" width={14} height={14} />
     </button>
     {visibleItems.length > 0 && <div id={id} className="sidebar-tool-list" data-active-only={!open && activeItem != null ? true : undefined}>
@@ -202,10 +193,10 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
     <div className="sidebar-brand-row">
       <div className="flex min-w-0 items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
-    </div>
-    <div className="sidebar-primary-actions">
-      <SidebarCreateAction collapsed={collapsed} onNewChat={onNewChat} />
-      {onCommand && <SidebarCommandAction collapsed={collapsed} onCommand={onCommand} />}
+      <div className="flex">
+        {onCommand && <SidebarDockButton label="Search" onClick={onCommand}><Search size={16} /></SidebarDockButton>}
+        <SidebarDockButton label="New chat" onClick={onNewChat}><Pencil size={16} /></SidebarDockButton>
+      </div>
     </div>
     <nav style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="sidebar-nav-scroll" aria-label="Main navigation">
       <div className="flex flex-col gap-1">
@@ -219,8 +210,9 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
             </PopoverContent>
           </Popover>
         </> : <>
-          {primaryItems.map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={false} onNavigate={onNavigate} />)}
+          {primaryItems.filter(item => item.id !== "briefs").map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={false} onNavigate={onNavigate} />)}
           {families.map((family) => <SidebarToolFamily key={family.title} family={family} activeNav={activeNav} open={familyOpen(family)} onToggle={() => setFamilyOverrides(current => ({ ...current, [family.title]: !familyOpen(family) }))} onNavigate={onNavigate} />)}
+          {primaryItems.filter(item => item.id === "briefs").map(item => <SidebarDestination key={item.id} item={item} active={activeNav === item.id} collapsed={false} onNavigate={onNavigate} />)}
         </>}
       </div>
     </nav>

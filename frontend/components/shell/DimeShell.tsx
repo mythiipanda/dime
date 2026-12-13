@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import { Award, BookOpen, ClipboardList, Columns3, Database, Home, Menu, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale, ListOrdered } from "lucide-react";
 import { SidebarNav } from "../ds/SidebarNav";
 import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalette";
 import { ShellContent } from "./ShellContent";
 import { ThreadShareControl } from "./ThreadShareControl";
 import { getThreads, type ThreadInfo } from "../../lib/api";
-import { parseShellTab, shellNavigation, shellUrl, tabFromPath, validThread, type ShellTab } from "../../lib/shell-navigation";
+import { parseShellTab, shellNavigation, shellUrl, tabFromPath, tabFromUrl, validThread, type ShellTab } from "../../lib/shell-navigation";
 import { WORKBENCH_EVENT, type CapScenarioSeed, type TradeConstructionSeed, type WorkbenchSeed } from "../../lib/workbench-navigation";
 import { consumeTradeSeed } from "../../lib/fork-landing";
 import { replayName } from "../../lib/replay";
@@ -17,36 +16,9 @@ import { createWorkflowDraft, saveWorkflowDraft } from "../../lib/workflow-draft
 export { parseShellTab, shellNavigation } from "../../lib/shell-navigation";
 const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, league: Scale, planner: CalendarRange, scenarios: ListOrdered, history: History, awards: Award };
 
-
-
-
 const dataSurfaceTabs = new Set<ShellTab>(["data", "boards", "trades", "compare", "draft", "cap", "league", "planner", "scenarios", "history", "matchups", "scout", "awards"]);
 
-const viewLoaders: Partial<Record<ShellTab, () => Promise<unknown>>> = {
-  today: () => import("./WorkspaceViews"),
-  briefs: () => import("./WorkspaceViews"),
-  data: () => import("./WorkspaceViews"),
-  workflows: () => import("../WorkflowsPanel"),
-  boards: () => import("../BoardsPanel"),
-  notebooks: () => import("../NotebooksPanel"),
-  trades: () => import("../dime/views/TradesView"),
-  compare: () => import("../dime/views/CompareView"),
-  draft: () => import("../dime/views/DraftView"),
-  matchups: () => import("../dime/views/MatchupsView"),
-  scout: () => import("../dime/views/ScoutView"),
-  cap: () => import("../dime/views/CapSheetView"),
-  league: () => import("../dime/views/LeagueCapView"),
-  planner: () => import("../dime/views/PlannerView"),
-  scenarios: () => import("../dime/views/ScenarioSimulatorView"),
-  history: () => import("../dime/views/HistoryView"),
-  awards: () => import("../dime/views/AwardsView"),
-};
-
-function prefetchView(tab: ShellTab) {
-  void viewLoaders[tab]?.().catch(() => undefined);
-}
-
-const navigation = shellNavigation.map(item => { const Icon = icons[item.id]; return { ...item, icon: <Icon size={17} strokeWidth={1.5} />, prepare: () => prefetchView(item.id) }; });
+const navigation = shellNavigation.map(item => { const Icon = icons[item.id]; return { ...item, icon: <Icon size={17} strokeWidth={1.5} /> }; });
 
 export function DimeShell() {
   const [tab, setTab] = useState<ShellTab>("chat");
@@ -71,7 +43,7 @@ export function DimeShell() {
     const read = () => {
       const url = new URL(window.location.href);
       const pathTab = tabFromPath(url.pathname);
-      const nextTab = pathTab ?? parseShellTab(url.searchParams.get("tab"));
+      const nextTab = tabFromUrl(url);
       const candidate = url.searchParams.get("thread");
       const hasThread = validThread(candidate);
       const selected = hasThread ? candidate : crypto.randomUUID();
@@ -103,7 +75,7 @@ export function DimeShell() {
       }
       if ((event.metaKey || event.ctrlKey) && event.altKey && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
         event.preventDefault();
-        const current = shellNavigation.findIndex(item => item.id === parseShellTab(new URL(window.location.href).searchParams.get("tab")));
+        const current = shellNavigation.findIndex(item => item.id === tabFromUrl(new URL(window.location.href)));
         const step = event.key === "ArrowRight" ? 1 : -1;
         const next = shellNavigation[(current + step + shellNavigation.length) % shellNavigation.length];
         navigateRef.current(next.id);
@@ -147,22 +119,6 @@ export function DimeShell() {
     window.addEventListener("dime:boards", update); window.addEventListener("storage", update);
     return () => { active = false; window.removeEventListener("dime:boards", update); window.removeEventListener("storage", update); };
   }, [tab]);
-  useEffect(() => {
-    let cancelled = false;
-    let index = 0;
-    const pump = () => {
-      if (cancelled || index >= shellNavigation.length) return;
-      prefetchView(shellNavigation[index].id);
-      index += 1;
-      if (index < shellNavigation.length) {
-        if ("requestIdleCallback" in window) window.requestIdleCallback(pump, { timeout: 1400 });
-        else globalThis.setTimeout(pump, 180);
-      }
-    };
-    if ("requestIdleCallback" in window) window.requestIdleCallback(pump, { timeout: 1400 });
-    else globalThis.setTimeout(pump, 500);
-    return () => { cancelled = true; };
-  }, []);
   navigateRef.current = (nextTab: ShellTab) => navigate(nextTab);
   const navigate = (nextTab: ShellTab, nextThread = thread) => {
     setTab(nextTab); setThread(nextThread); setReplay(null);
@@ -238,9 +194,8 @@ export function DimeShell() {
   const label = shellNavigation.find(item => item.id === tab)?.label;
   const viewKey = `${tab}:${locationKey}`;
   const openEntity = (kind: "player" | "team", hit: { id: number; name: string; abbreviation?: string }) => {
-    const url = new URL(window.location.href);
+    const url = shellUrl(window.location.href, kind === "player" ? "history" : "cap", thread);
     if (kind === "player") {
-      url.searchParams.set("tab", "history");
       url.searchParams.set("player", hit.name);
       url.searchParams.delete("season");
       url.searchParams.delete("pin_player");
@@ -248,13 +203,7 @@ export function DimeShell() {
       url.searchParams.delete("window");
       url.searchParams.delete("team");
     } else {
-      url.searchParams.set("tab", "cap");
       url.searchParams.set("team", hit.abbreviation || hit.name);
-      url.searchParams.delete("player");
-      url.searchParams.delete("season");
-      url.searchParams.delete("pin_player");
-      url.searchParams.delete("pin_season");
-      url.searchParams.delete("window");
     }
     window.history.pushState({}, "", url);
     window.dispatchEvent(new PopStateEvent("popstate"));

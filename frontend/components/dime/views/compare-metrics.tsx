@@ -133,27 +133,27 @@ function PairedMetricBars({
   );
 }
 
-export type MetricDef = { key: keyof SeasonLine; label: string; group: string; primary?: boolean; fmt: (v: number) => string; direction?: "higher" | "lower" };
+export type MetricDef = { key: keyof SeasonLine; label: string; definition: string; group: string; primary?: boolean; fmt: (v: number) => string; direction?: "higher" | "lower" };
 
 export const METRICS: MetricDef[] = [
-  { key: "ppg", label: "PTS", group: "Volume", primary: true, fmt: v => v.toFixed(1) },
-  { key: "rpg", label: "REB", group: "Volume", fmt: v => v.toFixed(1) },
-  { key: "apg", label: "AST", group: "Volume", fmt: v => v.toFixed(1) },
-  { key: "spg", label: "STL", group: "Volume", fmt: v => v.toFixed(1) },
-  { key: "bpg", label: "BLK", group: "Volume", fmt: v => v.toFixed(1) },
-  { key: "usg_pct", label: "USG%", group: "Volume", fmt: pct },
-  { key: "ts_pct", label: "TS%", group: "Shooting", primary: true, fmt: pct },
-  { key: "fg_pct", label: "FG%", group: "Shooting", fmt: pct },
-  { key: "fg3_pct", label: "3P%", group: "Shooting", fmt: pct },
-  { key: "ft_pct", label: "FT%", group: "Shooting", fmt: pct },
-  { key: "gp", label: "GP", group: "Availability", fmt: v => String(v) },
-  { key: "mpg", label: "MPG", group: "Availability", fmt: v => v.toFixed(1) },
-  { key: "floorprint", label: "Floorprint", group: "Impact", primary: true, fmt: v => formatSignedNumber(v, 1) },
-  { key: "floorprint_offense", label: "Floorprint offense", group: "Impact", fmt: v => formatSignedNumber(v, 1) },
-  { key: "floorprint_defense", label: "Floorprint defense", group: "Impact", fmt: v => formatSignedNumber(v, 1) },
-  { key: "net_rating", label: "Net", group: "Impact", fmt: v => formatSignedNumber(v, 1) },
-  { key: "off_rating", label: "ORtg", group: "Impact", fmt: v => v.toFixed(1) },
-  { key: "def_rating", label: "DRtg", group: "Impact", fmt: v => v.toFixed(1), direction: "lower" },
+  { key: "ppg", label: "PTS", definition: "Points per game.", group: "Volume", primary: true, fmt: v => v.toFixed(1) },
+  { key: "rpg", label: "REB", definition: "Rebounds per game.", group: "Volume", fmt: v => v.toFixed(1) },
+  { key: "apg", label: "AST", definition: "Assists per game.", group: "Volume", fmt: v => v.toFixed(1) },
+  { key: "spg", label: "STL", definition: "Steals per game.", group: "Volume", fmt: v => v.toFixed(1) },
+  { key: "bpg", label: "BLK", definition: "Blocks per game.", group: "Volume", fmt: v => v.toFixed(1) },
+  { key: "usg_pct", label: "USG%", definition: "Estimated share of team plays a player finishes with a shot, free throws or a turnover while on the floor.", group: "Volume", fmt: pct },
+  { key: "ts_pct", label: "TS%", definition: "True shooting percentage measures scoring efficiency across twos, threes and free throws.", group: "Shooting", primary: true, fmt: pct },
+  { key: "fg_pct", label: "FG%", definition: "Field goals made divided by field goals attempted.", group: "Shooting", fmt: pct },
+  { key: "fg3_pct", label: "3P%", definition: "Three-pointers made divided by three-pointers attempted.", group: "Shooting", fmt: pct },
+  { key: "ft_pct", label: "FT%", definition: "Free throws made divided by free throws attempted.", group: "Shooting", fmt: pct },
+  { key: "gp", label: "GP", definition: "Games played.", group: "Availability", fmt: v => String(v) },
+  { key: "mpg", label: "MPG", definition: "Minutes per game.", group: "Availability", fmt: v => v.toFixed(1) },
+  { key: "floorprint", label: "Floorprint", definition: "Estimated net impact per 100 possessions from box scores and lineup results.", group: "Impact", primary: true, fmt: v => formatSignedNumber(v, 1) },
+  { key: "floorprint_offense", label: "Floorprint offense", definition: "Estimated points added on offense per 100 possessions.", group: "Impact", fmt: v => formatSignedNumber(v, 1) },
+  { key: "floorprint_defense", label: "Floorprint defense", definition: "Estimated points prevented on defense per 100 possessions.", group: "Impact", fmt: v => formatSignedNumber(v, 1) },
+  { key: "net_rating", label: "Net", definition: "Offensive rating minus defensive rating, in points per 100 possessions.", group: "Impact", fmt: v => formatSignedNumber(v, 1) },
+  { key: "off_rating", label: "ORtg", definition: "Points scored per 100 possessions.", group: "Impact", fmt: v => v.toFixed(1) },
+  { key: "def_rating", label: "DRtg", definition: "Points allowed per 100 possessions. Lower is better.", group: "Impact", fmt: v => v.toFixed(1), direction: "lower" },
 ];
 
 export function formatSeasonMetric(player: ComparePlayer | undefined, metric: { key: keyof SeasonLine; fmt: (v: number) => string }) {

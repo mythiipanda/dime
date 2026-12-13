@@ -22,7 +22,20 @@ export type ComparePlayer = {
 export type CompareData = { ok: boolean; season: string; players: ComparePlayer[]; error?: string };
 
 type ExamplePlayer = { id: number; name: string; team: string };
-export type ExampleMatchup = { key: string; names: string[]; players: ExamplePlayer[] };
+export type ExampleMatchup = { key: string; players: ExamplePlayer[] };
 
 export type Pick = { id: number; name: string; season: string };
 export type ResolvePlayer = { id: number; full_name: string; is_active?: boolean };
+
+export function comparisonPicks(value: string | null): Pick[] {
+  const entries = value?.split(",") ?? [];
+  if (entries.length < 2 || entries.length > 4) return [];
+  const picks: Pick[] = [];
+  for (const entry of entries) {
+    const match = /^([1-9]\d{0,8}):(\d{4}-\d{2})$/.exec(entry);
+    if (!match || (Number(match[2].slice(0, 4)) + 1) % 100 !== Number(match[2].slice(-2))) return [];
+    if (picks.some(pick => pick.id === Number(match[1]))) return [];
+    picks.push({ id: Number(match[1]), name: `Player ${match[1]}`, season: match[2] });
+  }
+  return picks;
+}
