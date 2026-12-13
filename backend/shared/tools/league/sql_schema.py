@@ -3,7 +3,6 @@ import threading as _threading
 import time as _time
 from typing import Any
 
-from .._core import warehouse_identity_meta
 from ..season_semantics import annotate_schema
 from ._helpers import _pkg, _warehouse_tables
 
@@ -907,8 +906,8 @@ async def rerun_sql(sql: str) -> dict[str, Any]:
     try:
         names, rows = pkg._execute_with_timeout(con, sql, RERUN_TIMEOUT_S)
     except Exception as exc:
-        return {"tool": "rerun_sql", "ok": False, "error": str(exc)[:160],
-                "sql": sql}
+        return {"tool": "rerun_sql", "ok": False, "sql": sql,
+                **_sql_execution_fields(exc)}
     finally:
         con.close()
     duplicate = _duplicate_output_name(names)

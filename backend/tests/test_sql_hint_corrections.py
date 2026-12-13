@@ -169,6 +169,49 @@ def test_single_invalid_column_does_not_preach_batch_rewrite():
     assert "fix_all_at_once" not in hint
 
 
+def test_close_column_matches_do_not_prefer_single_letter_prefix_noise(monkeypatch):
+    monkeypatch.setattr(sql_hints, "_warehouse_columns", lambda: {
+        "silver_team_ratings": {"W": "numeric"},
+        "silver_standings": {"WINS": "numeric"},
+    })
+    res = _fail('Binder Error: Referenced column "winz" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure("select winz from silver_standings", res)
+    assert hint["tables_with_column"] == ["silver_standings.WINS"]
+
+
+def test_table_qualified_close_matches_keep_exact_catalog_case():
+    sql = "select s.player_nme from silver_salaries s"
+    res = _fail('Binder Error: Referenced column "player_nme" not found in FROM clause!')
+    hint = sql_hints.schema_hint_for_sql_failure(sql, res)
+    entry = hint["unresolved_columns"][0]
+    assert entry["not_in_table"] == "silver_salaries"
+    assert entry["close_matches"] == ["PLAYER_NAME"]
+
+
+def test_table_candidates_ignore_shared_silver_prefix_noise(monkeypatch):
+    monkeypatch.setattr(sql_hints, "_warehouse_columns", lambda: {
+        "silver_player_dimension": {"player_name": "text"},
+        "silver_player_gamelogs": {"player_id": "text"},
+        "silver_standings": {"TEAM": "text"},
+        "silver_advanced": {"PLAYER_NAME": "text"},
+    })
+    res = _fail('Catalog Error: Table with name "silver_player_dimensio" does not exist!')
+    hint = sql_hints.schema_hint_for_sql_failure("select * from silver_player_dimensio", res)
+    assert hint["similar_tables"] == ["silver_player_dimension"]
+
+
+def test_genuinely_unknown_table_gets_no_noisy_catalog_dump(monkeypatch):
+    monkeypatch.setattr(sql_hints, "_warehouse_columns", lambda: {
+        "silver_player_dimension": {"player_name": "text"},
+        "silver_standings": {"TEAM": "text"},
+    })
+    res = _fail('Catalog Error: Table with name "zzzqqq" does not exist!')
+    hint = sql_hints.schema_hint_for_sql_failure("select * from zzzqqq", res)
+    assert hint["unknown_tables"] == ["zzzqqq"]
+    assert hint["similar_tables"] == []
+    assert "declared_tables" not in hint
+
+
 def _ok():
     return {"tool": "sql_exec", "ok": True, "rows": [{"a": 1}], "row_count": 1}
 

@@ -1,4 +1,3 @@
-import difflib as _difflib
 import os as _os
 import re as _re
 from typing import Any
@@ -16,6 +15,7 @@ from .league import (
     rerun_sql,
 )
 from .season_semantics import annotate_result, annotate_schema, decode_season_value, table_has_declared_season_columns
+from .sql_error_hints import ranked_name_matches, strip_duckdb_name_guesses
 from .scope_evidence import scope_evidence_meta
 from .gdr_schema import schema_identity_meta
 
@@ -66,11 +66,11 @@ def _binder_hint(query: str, error: str) -> str:
     if missing:
         name = missing.group(1).split(".")[-1]
         candidates = [c for t in referenced for c in columns.get(t, {})]
-        close = _difflib.get_close_matches(
-            name, candidates, n=3, cutoff=0.5)
+        close = ranked_name_matches(name, candidates, limit=3)
         hint = f"Column '{name}' was not found."
         if close:
-            hint += f" Did you mean: {', '.join(close)}?"
+            exact_names = [f"{referenced[0]}.{column}" if len(referenced) == 1 else column for column in close]
+            hint += f" Did you mean: {', '.join(exact_names)}?"
         hints.append(hint)
     if func:
         hints.append(
@@ -81,13 +81,13 @@ def _binder_hint(query: str, error: str) -> str:
         hints.append(
             "Rewrite against the exact column names of "
             + ", ".join(str(t) for t in referenced[:3])
-            + " — table_schema (shown on the first failure per table) carries them with "
-            "types; use warehouse_schema for units and notes.")
+            + "; use warehouse_schema for units and notes.")
+    else:
+        hints.append(generic)
     for t in referenced:
         note = _TABLE_GUIDANCE.get(str(t).lower())
         if note:
             hints.append(note)
-    hints.append(generic)
     return " ".join(hints)
 
 
@@ -122,10 +122,14 @@ def _refusal_hint(query: str, error: str) -> str:
                     "declared table set; call warehouse_schema for the exact "
                     "table and column names instead.")
         names = _re.findall(r"[A-Za-z_][\w.]*", error.partition(":")[2]) if ":" in error else []
+        try:
+            _present, catalog = _get_warehouse_schema()
+        except Exception:
+            catalog = {}
+        declared = [table for table in TABLES if table in catalog]
         mapped = []
         for name in names[:6]:
-            close = _difflib.get_close_matches(
-                name.rsplit(".", 1)[-1], list(TABLES), n=2, cutoff=0.5)
+            close = ranked_name_matches(name.rsplit(".", 1)[-1], declared, limit=2)
             if close:
                 mapped.append(f"{name} -> {', '.join(close)}")
         if mapped:
@@ -238,7 +242,12 @@ def _introspection_result(query: str) -> dict[str, Any] | None:
     table = m.group(1)
     rows = _schema_rows_for(table)
     if rows is None:
-        close = _difflib.get_close_matches(table.lower(), [t.lower() for t in TABLES], n=3, cutoff=0.5)
+        try:
+            _present, catalog = _get_warehouse_schema()
+        except Exception:
+            catalog = {}
+        declared = [name for name in TABLES if name in catalog]
+        close = ranked_name_matches(table, declared, limit=3)
         hint = ("Closest declared tables: " + ", ".join(close) + ". "
                 if close else "") + "warehouse_schema lists every declared table with columns, units and season notes."
         return _failure(query, f"unknown or unavailable table for introspection: {table}", hint)
@@ -488,7 +497,7 @@ def _error_suggestions(query: str, error: str) -> list[str]:
     declared_tables = [name for name in TABLES if name in columns]
     table_match = _TABLE_ERROR_RE.search(error)
     if table_match:
-        return _difflib.get_close_matches(table_match.group(1), declared_tables, n=3, cutoff=0.55)
+        return ranked_name_matches(table_match.group(1), declared_tables, limit=3)
     column_match = _COLUMN_ERROR_RE.search(error)
     if not column_match:
         return []
@@ -496,7 +505,7 @@ def _error_suggestions(query: str, error: str) -> list[str]:
     mentioned = [name for name in declared_tables if _re.search(rf"\b{_re.escape(name)}\b", query, _re.I)]
     scope = mentioned or declared_tables
     names = sorted({column for name in scope for column in columns.get(name, {})})
-    matches = _difflib.get_close_matches(token, names, n=3, cutoff=0.55)
+    matches = ranked_name_matches(token, names, limit=3)
     if len(mentioned) == 1 and mentioned[0] in columns:
         return [f"{mentioned[0]}.{name}" for name in matches]
     return matches
@@ -785,18 +794,18 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         hint = _refusal_hint(query, err)
         if hint == _GENERIC_HINT:
             hint = _binder_hint(query, err)
-        matches = _error_suggestions(query, err)
+        matches = [match for match in _error_suggestions(query, err) if match not in hint]
         if matches:
             hint += " Closest declared matches: " + ", ".join(matches) + "."
         failed = _failure(
             query,
-            f"{out.get('error', 'query failed')}; sql: {query[:500]}",
+            f"{strip_duckdb_name_guesses(err) or 'query failed'}; sql: {query[:500]}",
             hint,
         )
         schema = _mentioned_table_schema(query)
         if schema:
             failed["table_schema"] = schema
-            failed["recovery_hint"] = (failed.get("recovery_hint") or "") + " table_schema below carries every column of the mentioned tables with types — correct the query against it directly; do not probe with further queries."
+            failed["recovery_hint"] = (failed.get("recovery_hint") or "") + " table_schema below carries exact columns and types — correct the query directly; do not probe with further queries."
         return failed
     rows = out.get("rows") or []
     if not rows and _os.environ.get("DIME_STRICT_NONEMPTY_SQL") == "1":
