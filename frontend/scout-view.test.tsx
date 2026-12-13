@@ -122,9 +122,9 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.doesNotMatch(host.textContent!, /2037\.7/);
     assert.match(host.textContent!, /Net edge/, "the comparison leads with the derived net edge");
     assert.match(host.textContent!, /BOS \+1\.9/, "the edge delta names the leading team and margin");
-    assert.match(host.textContent!, /per 100 possessions/, "the edge units stay attached to the readout");
     const netEdgeSection = Array.from(host.querySelectorAll("section")).find((section) => section.textContent?.includes("Net edge"));
     assert.ok(netEdgeSection, "the net edge band renders");
+    assert.match(netEdgeSection?.textContent ?? "", /BOS \+1\.9 per 100/, "the edge takeaway is an explicit labeled stat with its units");
     assert.match(netEdgeSection?.textContent ?? "", /−20\+7/, "the shared scale declares fitted endpoints and an explicit zero");
     assert.match(netEdgeSection?.textContent ?? "", /zero is league average/, "zero carries league-average meaning");
     assert.ok(netEdgeSection?.querySelector('[role="img"][aria-label*="Net rating comparison"]'), "endpoint ratings sit on one accessible shared scale");
@@ -141,20 +141,30 @@ test("scout rotation renders per-game points rather than season totals", async (
     const impactHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Player impact");
     assert.ok(impactHeading, "player impact owns a plain-language section header beside the other sections");
     assert.equal(impactHeading?.closest("section")?.querySelector("h2")?.textContent, "Player impact", "player impact is its own section rather than a footnote inside Rotation shape");
-    assert.match(host.textContent!, /Floorprint blends box-score and lineup evidence into net point impact per 100 possessions versus an average player/, "the impact metric is defined in plain language");
-    assert.match(host.textContent!, /positive defense helps/, "the defense sign convention stays explicit");
+    assert.match(host.textContent!, /Net point impact per 100 possessions versus an average player/, "the impact section leads with one short factual subtitle");
+    assert.doesNotMatch(host.textContent!, /Floorprint blends box-score/, "the full methodology no longer sits inline ahead of the player rows");
     assert.match(host.textContent!, /\+4\.3/, "player impact renders signed at one decimal");
     assert.match(host.textContent!, /Offense \+3\.0/, "the offense component carries a full label");
     assert.match(host.textContent!, /Defense \+1\.2/, "the defense component carries a full label");
     assert.match(host.textContent!, /Blend: box score \+3\.8 · lineup impact \+5\.1/, "the blend inputs use expanded labels");
     assert.match(host.textContent!, /Low lineup reliability 32%/, "low lineup reliability is visible");
-    assert.match(host.textContent!, /Reliability rises with lineup possessions/, "reliability explains its possession-evidence driver");
     assert.match(host.textContent!, /current-season on\/off results instead of detailed possession data/, "the lineup-input caveat uses plain language");
     assert.match(host.textContent!, /Shared scale −5 to \+5/, "the decomposition declares one shared signed scale");
     const impactMeter = host.querySelector('[role="img"][aria-label*="impact decomposition"]');
     assert.ok(impactMeter, "each impact row carries a decomposition visual");
     assert.match(impactMeter?.getAttribute("aria-label") ?? "", /offense \+3\.0, defense \+1\.2, total \+4\.3/, "the decomposition exposes both parts and the total to assistive tech");
     assert.doesNotMatch(host.textContent!, /\+4\.26/, "Floorprint avoids false precision");
+    const methodButton = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.includes("Method"));
+    assert.ok(methodButton, "the impact methodology is available on demand");
+    await act(async () => methodButton.click());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const methodPanel = dom.window.document.querySelector('[aria-label="How Floorprint is measured"]');
+    assert.match(methodPanel?.textContent ?? "", /Floorprint blends box-score and lineup evidence into net point impact per 100 possessions versus an average player/, "the impact metric is defined in plain language");
+    assert.match(methodPanel?.textContent ?? "", /positive defense helps/, "the defense sign convention stays explicit");
+    assert.match(methodPanel?.textContent ?? "", /Reliability rises with lineup possessions/, "reliability explains its possession-evidence driver");
+    await act(async () => methodButton.click());
     assert.match(host.textContent!, /Recent form/);
     for (const title of ["Rotation shape", "Top lineups", "Shot profile", "Four factors"]) {
       const heading = Array.from(host.querySelectorAll("h2")).find((candidate) => candidate.textContent === title);
