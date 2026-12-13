@@ -50,9 +50,6 @@ export default function HomePage() {
               <h2 className="font-serif text-[34px] font-normal leading-[1.08] tracking-[-0.02em] text-ink sm:text-[46px]">
                 Trades and team payroll
               </h2>
-              <p className="mt-4 text-base leading-relaxed text-ink-2">
-                Check whether a trade works under the CBA and see what it costs next season.
-              </p>
             </div>
 
             <div className="mt-12 grid gap-6 lg:grid-cols-2">
@@ -62,8 +59,7 @@ export default function HomePage() {
                     CBA &amp; trade engine
                   </h3>
                   <p className="mt-3 max-w-md text-base leading-relaxed text-ink-2">
-                    Check salary matching and apron limits across multi-team
-                    trades. In this example, New York must send out another $1.8M.
+                    New York needs to send out another $1.8M to match salaries.
                   </p>
                 </div>
                 <div className="product-window relative mt-8 aspect-[16/10] w-full overflow-hidden rounded-t-xl border-b-0 bg-inset">
@@ -92,8 +88,7 @@ export default function HomePage() {
                     Cap &amp; roster intelligence
                   </h3>
                   <p className="mt-3 max-w-md text-base leading-relaxed text-ink-2">
-                    Audit six years of payroll, options, and tax exposure across
-                    all 30 teams. Dallas example shown; future seasons are projections.
+                    Dallas has $47.2M below the first apron. Later seasons are projections.
                   </p>
                 </div>
                 <div className="product-window relative mt-8 aspect-[16/10] w-full overflow-hidden rounded-t-xl border-b-0 bg-inset">

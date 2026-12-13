@@ -27,7 +27,6 @@ export function HeroActions() {
         >
           Run locally
         </ButtonLink>
-        <p className="w-full text-sm text-ink-2">Local analysis requires a warehouse invite.</p>
       </div>
     </MotionConfig>
   );

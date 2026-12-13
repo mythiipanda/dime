@@ -79,7 +79,7 @@ test("the expanded rail keeps tool families quiet at rest and anchors workspace 
       { id: "planner", label: "Planner", group: "Cap & roster", icon: <span /> },
       { id: "cap", label: "Cap", group: "Cap & roster", icon: <span /> },
     ]} activeNav="chat" recents={[]} utilities={[{ id: "theme", label: "Switch to dark theme", icon: <span />, onSelect: () => { theme += 1; } }]} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} onCommand={() => { palette += 1; }} />));
-    assert.equal(host.querySelector('[aria-current="page"]')?.textContent, "Ask");
+    assert.equal(host.querySelector('[aria-current="page"]')?.textContent, "New chat");
     assert.equal(host.querySelector(".sidebar-tool-list"), null, "inactive tool families stay closed at rest");
     assert.equal(host.querySelectorAll(".sidebar-family-toggle").length, 1);
     assert.match(host.textContent!, /Cap & roster/);
@@ -157,8 +157,9 @@ test("planner owns its title instead of repeating the shell tab label", async ()
     await act(async () => root.render(<DimeShell />));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
     assert.equal(host.querySelector(".dime-top-tab"), null, "the shell does not repeat Planner above the planner-owned title");
-    assert.ok(host.querySelector(".dime-sidebar.is-collapsed"), "a data surface without recents keeps the rail collapsed so the workspace keeps its room");
-    assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.getAttribute("aria-label"), "Planner", "the collapsed rail still exposes the active planner destination");
+    assert.equal(host.querySelector(".dime-sidebar.is-collapsed"), null);
+    assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.textContent, "Planner");
+    assert.match(host.querySelector(".dime-sidebar")!.textContent!, /New chat/);
     assert.match(host.textContent ?? "", /Cap planner/);
   } finally {
     await act(async () => root.unmount());
@@ -363,11 +364,11 @@ test("shell reads URL/history, real threads, library, theme and sends the select
   try {
     await act(async () => root.render(<DimeShell />));
     assert.match(host.textContent!, /Nets create this summer/); assert.match(host.textContent!, /Real saved research/);
-    assert.doesNotMatch(host.textContent!, /Trades/);
-    await clickFamily("Tools"); assert.match(host.textContent!, /Trades/);
-    await clickFamily("Tools"); assert.doesNotMatch(host.textContent!, /Trades/);
-    await clickFamily("Tools");
+    assert.deepEqual([...host.querySelectorAll(".sidebar-shortcuts button")].map(button => button.textContent), ["Compare", "Scout", "Trades", "Cap"]);
+    assert.doesNotMatch(host.textContent!, /Workflows/);
+    await clickFamily("More tools");
     await click("Workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
+    assert.match(host.querySelector(".sidebar-recents")!.textContent!, /Real saved research/);
     await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
     await click("Open navigation"); assert.ok(host.querySelector(".is-mobile-open"));
     await click("Close navigation"); assert.equal(host.querySelector(".is-mobile-open"), null);

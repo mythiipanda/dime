@@ -59,12 +59,15 @@ test("keyboard focus renders a visible computed focus ring", async ({ page }) =>
 test("desktop sidebar preserves populated chat search while grouped destinations fit the primary nav", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
-  await openStubbed(page, "/?tab=chat", 4);
+  await openStubbed(page, "/?tab=chat", 20);
   await expect(page.getByRole("textbox", { name: "Search chats" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Trades" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Trades" })).toBeVisible();
-  await page.getByRole("button", { name: "Tools", exact: true }).click();
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  await expect(nav.getByRole("button", { name: "Trades", exact: true })).toBeInViewport();
+  const more = nav.getByRole("button", { name: "More tools" });
+  await more.click();
+  await expect(nav.getByRole("button", { name: "Workflows" })).toBeVisible();
+  await more.click();
+  await expect(nav.getByRole("button", { name: "Workflows" })).toHaveCount(0);
   const layout = await page.evaluate(() => {
     const aside = document.querySelector(".dime-sidebar");
     const nav = document.querySelector('nav[aria-label="Main navigation"]');
@@ -82,7 +85,7 @@ test("desktop sidebar preserves populated chat search while grouped destinations
   expect(layout.searchTop).toBeGreaterThanOrEqual(0);
   expect(layout.searchBottom).toBeLessThanOrEqual(layout.viewportHeight);
   expect(layout.asideOverflowY).toBe("hidden");
-  expect(Number.parseFloat(layout.chatMaxHeight)).toBeLessThanOrEqual(224);
+  expect(Number.parseFloat(layout.chatMaxHeight)).toBeGreaterThan(300);
   expect(layout.navExtraHeight).toBe(0);
 });
 

@@ -1,9 +1,9 @@
 export const shellNavigation = [
   { id: "chat", label: "Ask" },
-  { id: "compare", label: "Compare", group: "Tools" },
-  { id: "scout", label: "Scout", group: "Tools" },
-  { id: "trades", label: "Trades", group: "Tools" },
-  { id: "cap", label: "Cap", group: "Tools" },
+  { id: "compare", label: "Compare", group: "Tools", shortcut: true },
+  { id: "scout", label: "Scout", group: "Tools", shortcut: true },
+  { id: "trades", label: "Trades", group: "Tools", shortcut: true },
+  { id: "cap", label: "Cap", group: "Tools", shortcut: true },
   { id: "league", label: "League cap", group: "Tools" },
   { id: "planner", label: "Planner", group: "Tools" },
   { id: "scenarios", label: "Scenarios", group: "Tools" },
