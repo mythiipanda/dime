@@ -25,6 +25,54 @@ for (const entry of matrix) {
   });
 }
 
+test("cap grid pins money rhythm and interactive typography", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installTheme(page, "dark");
+  await installBackendStub(page);
+  await page.goto("/?tab=cap&fixture=cap");
+  await expect(page.getByText("Jayson Tatum")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const measurement = await page.evaluate(() => {
+    const row = [...document.querySelectorAll("tbody tr")].find((entry) =>
+      entry.textContent?.includes("Jayson Tatum"),
+    );
+    const cells = [...(row?.querySelectorAll("td") ?? [])].slice(1, 6);
+    const leafMoney = (cell: Element) =>
+      [...cell.querySelectorAll("span")].find(
+        (span) => span.children.length === 0 && /^\$\d/.test(span.textContent?.trim() ?? ""),
+      );
+    const money = cells.map((cell) => {
+      const value = leafMoney(cell);
+      const box = value?.getBoundingClientRect();
+      const style = value ? getComputedStyle(value) : null;
+      return {
+        top: box?.top ?? 0,
+        fontWeight: style?.fontWeight,
+        color: style?.color,
+        fontSize: style?.fontSize,
+        lineHeight: style?.lineHeight,
+        interactive: !!cell.querySelector("button"),
+      };
+    });
+    const rows = [...document.querySelectorAll('[aria-label="Cap sheet season grid"] tbody tr')].map(
+      (entry) => entry.getBoundingClientRect().height,
+    );
+    return {
+      money,
+      rowSpread: Math.max(...rows) - Math.min(...rows),
+      moneySpread: Math.max(...money.map((entry) => entry.top)) - Math.min(...money.map((entry) => entry.top)),
+    };
+  });
+  expect(measurement.moneySpread).toBeLessThanOrEqual(0.5);
+  expect(measurement.rowSpread).toBeLessThanOrEqual(1.5);
+  const interactive = measurement.money.find((entry) => entry.interactive);
+  const staticMoney = measurement.money.find((entry) => !entry.interactive);
+  expect(interactive?.fontWeight).toBe(staticMoney?.fontWeight);
+  expect(interactive?.color).toBe(staticMoney?.color);
+  expect(interactive?.fontSize).toBe(staticMoney?.fontSize);
+  expect(interactive?.lineHeight).toBe(staticMoney?.lineHeight);
+});
+
 for (const width of [390, 1440]) {
   test(`team switcher contains a long team name at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });

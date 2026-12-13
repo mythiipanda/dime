@@ -263,16 +263,12 @@ function ThresholdScale({
   lines,
   state,
   headlineKey,
-  payrollLabel,
-  estimated,
   className,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
   state: ApronState | null | undefined;
   headlineKey?: string | null;
-  payrollLabel: string;
-  estimated: boolean;
   className?: string;
 }) {
   const ticks = thresholdTicks(lines).map((tick) => ({
@@ -295,12 +291,11 @@ function ThresholdScale({
       ? null
       : margin === 0
         ? "At the line"
-        : `${estimated ? "Estimated " : ""}${formatMoneyCompact(Math.abs(margin))} ${marginDirection}`;
+        : `${formatMoneyCompact(Math.abs(margin))} ${marginDirection}`;
   return (
     <div className={className}>
-      <div className="relative mt-4">
-        <PositionedTag percent={payrollPosition} text={payrollLabel} />
-        <span aria-hidden="true" className="relative z-0 mt-1 block h-6">
+      <div className="relative mt-3">
+        <span aria-hidden="true" className="relative z-0 block h-6">
           <span className="absolute inset-x-0 top-1/2 h-[9px] -translate-y-1/2 overflow-hidden bg-field">
             <ZoneBands ticks={ticks} positionOf={positionOf} />
           </span>
@@ -354,7 +349,6 @@ function orientationLead(
   state: ApronState | null | undefined,
   lines: CapSheetResponse["lines"][string] | undefined,
   payroll: number,
-  partial: boolean,
 ): OrientationLead | null {
   if (!state) return null;
   let verdict: string;
@@ -377,11 +371,10 @@ function orientationLead(
   let note: string | null = null;
   if (typeof line === "number" && Number.isFinite(line - payroll)) {
     const delta = line - payroll;
-    const basis = partial ? "payroll floor" : "payroll estimate";
     if (over && delta > 0) {
-      note = `Exact apron team salary is over the line. The ${basis} is below it.`;
+      note = "Exact apron team salary is over the line. The estimate is below it.";
     } else if (!over && delta < 0) {
-      note = `Exact apron team salary is under the line. The ${basis} is above it.`;
+      note = "Exact apron team salary is under the line. The estimate is above it.";
     }
   }
   return { verdict, bindingKey, over, note };
@@ -419,7 +412,7 @@ export function CapOrientation({
       ? "Payroll floor"
       : "Payroll estimate";
   const lead = totals
-    ? orientationLead(state, lines, totals.payroll, partial)
+    ? orientationLead(state, lines, totals.payroll)
     : null;
   const partialTitle = partial
     ? "Incomplete or unknown salary components make this total a floor, not exact apron team salary"
@@ -446,7 +439,6 @@ export function CapOrientation({
                 title={partialTitle}
               >
                 {payrollLabel} {formatMoneyCompact(totals.payroll)} · {cur}
-                {partial ? " · salary inputs incomplete" : ""}
               </p>
               {lead.note && (
                 <p className="mt-1 max-w-prose text-pretty text-meta leading-4 text-ink-3">
@@ -461,7 +453,6 @@ export function CapOrientation({
               </span>
               <span className="text-meta leading-4 text-ink-3" title={partialTitle}>
                 {payrollLabel} · {cur}
-                {partial ? " · salary inputs incomplete" : ""}
               </span>
             </div>
           )}
@@ -471,8 +462,6 @@ export function CapOrientation({
               lines={lines}
               state={state}
               headlineKey={lead?.bindingKey}
-              payrollLabel={payrollLabel}
-              estimated={!exactApronSalary}
               className="min-w-0"
             />
           ) : (
