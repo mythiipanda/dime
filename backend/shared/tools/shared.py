@@ -252,6 +252,45 @@ def _table_hint(con, code, error_text=""):
     return col_hint, hint
 
 
+def _name_error_recovery(msg, ns, persist):
+    match = re.search(r"name '([^']+)' is not defined", msg or "")
+    if not match:
+        return ""
+    missing = match.group(1)[:80]
+    preloaded = {"__builtins__", "con", "pl", "np", "math", "statistics", "out"}
+    defined = sorted(
+        k for k in ns
+        if isinstance(k, str) and not k.startswith("_") and k not in preloaded
+    )
+    close = ""
+    try:
+        import difflib
+        matches = difflib.get_close_matches(missing, defined, n=2, cutoff=0.75)
+        if matches:
+            close = " Did you mean " + " or ".join(f"'{m}'" for m in matches) + " — defined in this namespace?"
+    except Exception:
+        close = ""
+    if persist:
+        visible = ", ".join(name[:40] for name in defined[:25]) or "nothing yet"
+        if len(defined) > 25:
+            visible += f" (+{len(defined) - 25} more)"
+        base = (f"'{missing}' was never assigned in this thread's namespace "
+                f"(currently holding: {visible}). Names survive across run_python "
+                "calls only while the same worker lives — if an earlier call was "
+                "meant to assign it, that call either failed before the assignment "
+                "or the worker restarted and dropped the namespace. Recompute it "
+                "in this call or reload it from a workspace file; do not resubmit "
+                "the same code unchanged.")
+    else:
+        base = (f"'{missing}' was never assigned in this call: every run_python "
+                "call starts in a fresh namespace, so no variable from an earlier "
+                "call exists here. Build the whole pipeline inside this one call — "
+                "pull rows with con.execute first, then shape them in Python in the "
+                "same call — or persist bulky intermediates as workspace files and "
+                "reload them. Do not resubmit the same code unchanged.")
+    return (base + close)[:600]
+
+
 def _exc_lineno(exc):
     lineno = getattr(exc, "lineno", None)
     if lineno is not None:
@@ -402,6 +441,13 @@ def _run_one(code):
                         "call, so keep intermediate results in Python "
                         "variables within the call or write them to files "
                         "under the workspace dir.")
+        elif isinstance(exc, NameError):
+            try:
+                name_hint = _name_error_recovery(msg, ns, _ns_persist)
+            except Exception:
+                name_hint = ""
+            if name_hint:
+                recovery = name_hint
         elif ("Cannot open database" in msg or "duckdb" in msg.lower()) and re.search(r"\\bduckdb\\.connect\\s*\\(", code):
             recovery = ("Do not open warehouse files by guessed path — the "
                         "warehouse is reachable only through the preloaded "
