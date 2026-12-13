@@ -149,7 +149,7 @@ export function analyticalColumnGroup(name: string): WarehouseColumnGroup {
 }
 
 export function analyticalColumnGroupRank(name: string): number {
-  return { context: 0, rating: 1, shooting: 2, production: 3, other: 4 }[analyticalColumnGroup(name)];
+  return { rating: 0, shooting: 1, production: 2, context: 3, other: 4 }[analyticalColumnGroup(name)];
 }
 
 const COUNTING_COLUMN_RE = /^(gp|g|games|games_played|w|l|wins|losses|min|mpg|minutes|minutes_per_game)$/i;
