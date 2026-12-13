@@ -5,6 +5,10 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from shared import store
+import shared.tools.league as league_pkg
+from shared.tools.league.leaderboards import get_lineup_leaders
+
 
 LU_COLS = ('GROUP_SET VARCHAR, GROUP_ID VARCHAR, GROUP_NAME VARCHAR, TEAM_ID BIGINT, '
            'TEAM_ABBREVIATION VARCHAR, GP BIGINT, W BIGINT, L BIGINT, W_PCT DOUBLE, '
@@ -26,6 +30,46 @@ def row(base_or_adv, gid, minv, net, season, measure):
             net + 8 if base_or_adv == "adv" else None,
             net if base_or_adv == "adv" else None,
             101.2 if base_or_adv == "adv" else None, measure, season)
+
+
+def use_scratch_rows(monkeypatch, tmp_path, rows):
+    dbpath = tmp_path / "lineups.duckdb"
+    con = duckdb.connect(str(dbpath))
+    try:
+        con.execute(f"CREATE TABLE silver_lineups ({LU_COLS})")
+        con.executemany(
+            "INSERT INTO silver_lineups VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            rows)
+    finally:
+        con.close()
+    monkeypatch.setattr(store, "DB_PATH", dbpath)
+    monkeypatch.setattr(store, "LOCK_PATH", tmp_path / ".write.lock")
+    monkeypatch.setattr(league_pkg, "season_static", lambda season: False)
+
+
+def test_tool_reads_merged_null_measure_shape(monkeypatch, tmp_path):
+    r = list(row("base", "-1-2-3-4-5-", 120.0, None, "2026-27", None))
+    r[11], r[12], r[13], r[14] = 118.0, 105.0, 13.0, 101.2
+    use_scratch_rows(monkeypatch, tmp_path, [tuple(r)])
+    res = get_lineup_leaders.invoke(
+        {"season": "2026-27", "min_minutes": 100, "limit": 5})
+    assert res["ok"], res.get("error")
+    assert len(res["rows"]) == 1
+    assert res["rows"][0]["MIN"] == 120.0
+    assert res["rows"][0]["NET_RATING"] == 13.0
+
+
+def test_tool_still_joins_split_measure_shape(monkeypatch, tmp_path):
+    gid = "-1-2-3-4-5-"
+    rows = [row("base", gid, 120.0, None, "2026-27", "base"),
+            row("adv", gid, 120.0, 13.0, "2026-27", "advanced")]
+    use_scratch_rows(monkeypatch, tmp_path, rows)
+    res = get_lineup_leaders.invoke(
+        {"season": "2026-27", "min_minutes": 100, "limit": 5})
+    assert res["ok"], res.get("error")
+    assert len(res["rows"]) == 1
+    assert res["rows"][0]["MIN"] == 120.0
+    assert res["rows"][0]["NET_RATING"] == 13.0
 
 
 SQL_TEMPLATE = """

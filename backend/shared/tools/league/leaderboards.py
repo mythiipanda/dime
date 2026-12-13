@@ -1,10 +1,12 @@
 from datetime import date as _date, datetime, timedelta as _td, timezone
+import math
 import re as _re
 from typing import Any
 import unicodedata as _ud
 
 from langchain_core.tools import tool
 
+from .._core import league_games_played_baseline
 from ._helpers import _pkg, _warehouse_tables
 
 
@@ -78,44 +80,45 @@ def get_rookie_leaders(stat: str = "ppg", min_value: float = 0,
 
 
 _LINEUP_SORT = {
-    "net": ("a.NET_RATING", True),
-    "best": ("a.NET_RATING", True),
-    "best_net": ("a.NET_RATING", True),
-    "worst": ("a.NET_RATING", False),
-    "worst_net": ("a.NET_RATING", False),
-    "minutes": ("b.MIN", True),
-    "most_minutes": ("b.MIN", True),
-    "defense": ("a.DEF_RATING", False),
-    "defensive": ("a.DEF_RATING", False),
-    "best_defense": ("a.DEF_RATING", False),
-    "best_defensive": ("a.DEF_RATING", False),
-    "def": ("a.DEF_RATING", False),
-    "def_rating": ("a.DEF_RATING", False),
-    "best_def_rating": ("a.DEF_RATING", False),
-    "worst_defense": ("a.DEF_RATING", True),
-    "worst_def_rating": ("a.DEF_RATING", True),
-    "offense": ("a.OFF_RATING", True),
-    "offensive": ("a.OFF_RATING", True),
-    "best_offense": ("a.OFF_RATING", True),
-    "best_offensive": ("a.OFF_RATING", True),
-    "off": ("a.OFF_RATING", True),
-    "off_rating": ("a.OFF_RATING", True),
-    "best_off_rating": ("a.OFF_RATING", True),
-    "worst_offense": ("a.OFF_RATING", False),
-    "worst_off_rating": ("a.OFF_RATING", False),
-    "pace": ("a.PACE", True),
-    "fastest": ("a.PACE", True),
-    "slowest": ("a.PACE", False),
+    "net": ("NET_RATING", True),
+    "best": ("NET_RATING", True),
+    "best_net": ("NET_RATING", True),
+    "worst": ("NET_RATING", False),
+    "worst_net": ("NET_RATING", False),
+    "minutes": ("MIN", True),
+    "most_minutes": ("MIN", True),
+    "defense": ("DEF_RATING", False),
+    "defensive": ("DEF_RATING", False),
+    "best_defense": ("DEF_RATING", False),
+    "best_defensive": ("DEF_RATING", False),
+    "def": ("DEF_RATING", False),
+    "def_rating": ("DEF_RATING", False),
+    "best_def_rating": ("DEF_RATING", False),
+    "worst_defense": ("DEF_RATING", True),
+    "worst_def_rating": ("DEF_RATING", True),
+    "offense": ("OFF_RATING", True),
+    "offensive": ("OFF_RATING", True),
+    "best_offense": ("OFF_RATING", True),
+    "best_offensive": ("OFF_RATING", True),
+    "off": ("OFF_RATING", True),
+    "off_rating": ("OFF_RATING", True),
+    "best_off_rating": ("OFF_RATING", True),
+    "worst_offense": ("OFF_RATING", False),
+    "worst_off_rating": ("OFF_RATING", False),
+    "pace": ("PACE", True),
+    "fastest": ("PACE", True),
+    "slowest": ("PACE", False),
 }
 
 
-@tool(description="League-wide five-man lineup leaderboard.\n\nOFF_RATING, DEF_RATING, NET_RATING and PACE are the official\nper-100-possessions ratings joined from the lineup table's advanced\nmeasure; MIN, GP and PLUS_MINUS are raw totals from its base measure.\nsort picks the ranking axis: 'net' best net rating first (default),\n'worst' worst net rating first, 'minutes' most minutes first — use\n'worst' for bottom/worst-offender asks and 'minutes' for most-used\nunit rankings.\nA minimum-minutes floor (default 100) is ALWAYS applied and\nstated: a +3 in 4 minutes is a junk slice and never tops the\nboard (F50).\nPLAYOFF asks: pass playoffs=true AND season set to the season the\nplayoffs concluded — the 2025 playoffs are season '2024-25', the\n2024 playoffs are '2023-24'. Playoff units log far fewer minutes,\nso lower min_minutes to the asked floor (playoff boards typically\nuse 25-60). Without playoffs=true you get regular-season lineups\neven when the ask says playoffs.\nFor a player on-versus-off split (not units) use get_on_off or\nget_on_off_leaders.")
+@tool(description="League-wide five-man lineup leaderboard.\n\nOFF_RATING, DEF_RATING, NET_RATING and PACE are official\nper-100-possessions ratings; MIN, GP and PLUS_MINUS are raw totals.\nsort picks the ranking axis: 'net' best net rating first (default),\n'worst' worst net rating first, 'minutes' most minutes first — use\n'worst' for bottom/worst-offender asks and 'minutes' for most-used\nunit rankings.\nA minimum-minutes floor (default 100) is ALWAYS applied and\nstated: a +3 in 4 minutes is a junk slice and never tops the\nboard (F50). For an in-progress regular season the floor is scaled\nby team games played, never below 25 minutes; meta states the\nrequested and effective floors.\nPLAYOFF asks: pass playoffs=true AND season set to the season the\nplayoffs concluded — the 2025 playoffs are season '2024-25', the\n2024 playoffs are '2023-24'. Playoff units log far fewer minutes,\nso lower min_minutes to the asked floor (playoff boards typically\nuse 25-60). Without playoffs=true you get regular-season lineups\neven when the ask says playoffs.\nFor a player on-versus-off split (not units) use get_on_off or\nget_on_off_leaders.")
 def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
                        season: str | None = None, playoffs: bool = False,
                        sort: str = "net") -> dict[str, Any]:
     pkg = _pkg()
     season = pkg.resolve_season(season)
-    min_minutes = max(25, min(float(min_minutes), 5000))
+    requested_minutes = max(25, min(float(min_minutes), 5000))
+    effective_minutes = requested_minutes
     sort_key = str(sort or "net").lower()
     if sort_key not in _LINEUP_SORT:
         return {"tool": "get_lineup_leaders", "ok": False,
@@ -126,53 +129,82 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
                           "returned rather than a silent default")}
     sort_col, sort_desc = _LINEUP_SORT[sort_key]
     order = f"{sort_col} {'DESC' if sort_desc else 'ASC'} NULLS LAST"
-
-    sql = f"""
-        SELECT b.TEAM_ABBREVIATION, b.GROUP_NAME, b.GP,
-               ROUND(b.MIN, 1) AS MIN, b.PLUS_MINUS,
-               COALESCE(b.OFF_RATING, a.OFF_RATING) AS OFF_RATING,
-               COALESCE(b.DEF_RATING, a.DEF_RATING) AS DEF_RATING,
-               COALESCE(b.NET_RATING, a.NET_RATING) AS NET_RATING,
-               COALESCE(b.PACE, a.PACE) AS PACE
-        FROM silver_lineups b
-        LEFT JOIN silver_lineups a
-          ON a.GROUP_ID = b.GROUP_ID AND a._season = b._season
-         AND a.MEASURE = 'advanced'
-        WHERE b._season = ? AND b.MEASURE = 'base' AND b.MIN >= ?
+    current_sql = f"""
+        WITH merged AS (
+            SELECT GROUP_ID, TEAM_ABBREVIATION, GROUP_NAME,
+                   MAX(GP) AS GP, MAX(MIN) AS MIN,
+                   MAX(PLUS_MINUS) AS PLUS_MINUS,
+                   MAX(OFF_RATING) AS OFF_RATING,
+                   MAX(DEF_RATING) AS DEF_RATING,
+                   MAX(NET_RATING) AS NET_RATING,
+                   MAX(PACE) AS PACE
+            FROM silver_lineups
+            WHERE _season = ?
+            GROUP BY GROUP_ID, TEAM_ABBREVIATION, GROUP_NAME
+        )
+        SELECT TEAM_ABBREVIATION, GROUP_NAME, GP,
+               ROUND(MIN, 1) AS MIN, PLUS_MINUS,
+               OFF_RATING, DEF_RATING, NET_RATING, PACE
+        FROM merged
+        WHERE MIN >= ?
         ORDER BY {order}
         LIMIT ?
     """
+    hist_sql = f"""
+        SELECT b.team_abbreviation AS TEAM_ABBREVIATION,
+               b.group_name AS GROUP_NAME, b.gp AS GP,
+               ROUND(b.min, 1) AS MIN, b.plus_minus AS PLUS_MINUS,
+               a.off_rating AS OFF_RATING,
+               a.def_rating AS DEF_RATING,
+               a.net_rating AS NET_RATING,
+               a.pace AS PACE
+        FROM silver_hist_lineups b
+        JOIN silver_hist_lineups a
+          ON a.group_id = b.group_id AND a._season = b._season
+         AND a.season_type = b.season_type
+         AND a.per_mode = b.per_mode
+         AND a.measure_type = 'advanced'
+        WHERE b._season = ? AND b.min >= ?
+          AND b.season_type = ?
+          AND b.measure_type = 'base' AND b.per_mode = 'totals'
+        ORDER BY {order}
+        LIMIT ?
+    """
+
+    def current_rows(con, floor):
+        return con.execute(
+            current_sql, [season, float(floor), int(limit) * 2]
+        ).fetch_arrow_table().to_pylist()
+
+    def historical_rows(con, floor):
+        return con.execute(
+            hist_sql,
+            [season, float(floor), 'playoffs' if playoffs else 'regular-season',
+             int(limit) * 2],
+        ).fetch_arrow_table().to_pylist()
+
+    games_played = None
+    in_progress = not playoffs and not pkg.season_static(season)
+    if in_progress:
+        baseline = league_games_played_baseline(season)
+        if baseline:
+            games_played = min(82, int(baseline))
+            scaled = math.ceil(requested_minutes * games_played / 82.0)
+            effective_minutes = max(
+                25.0, min(requested_minutes, float(scaled)))
     try:
         con = pkg.store.connect(read_only=True)
         try:
-            raw = con.execute(
-                sql, [season, float(min_minutes), int(limit) * 2]
-            ).fetch_arrow_table().to_pylist()
+            raw = []
             hist = False
-            if not raw or playoffs:
-                raw = con.execute(
-                    f"""
-                    SELECT b.team_abbreviation AS TEAM_ABBREVIATION,
-                           b.group_name AS GROUP_NAME, b.gp AS GP,
-                           ROUND(b.min, 1) AS MIN, b.plus_minus AS PLUS_MINUS,
-                           a.off_rating AS OFF_RATING,
-                           a.def_rating AS DEF_RATING,
-                           a.net_rating AS NET_RATING,
-                           a.pace AS PACE
-                    FROM silver_hist_lineups b
-                    JOIN silver_hist_lineups a
-                      ON a.group_id = b.group_id AND a._season = b._season
-                     AND a.season_type = b.season_type
-                     AND a.per_mode = b.per_mode
-                     AND a.measure_type = 'advanced'
-                    WHERE b._season = ? AND b.min >= ?
-                      AND b.season_type = ?
-                      AND b.measure_type = 'base' AND b.per_mode = 'totals'
-                    ORDER BY {order}
-                    LIMIT ?
-                    """,
-                    [season, float(min_minutes), 'playoffs' if playoffs else 'regular-season', int(limit) * 2],
-                ).fetch_arrow_table().to_pylist()
+            prefer_hist = playoffs or pkg.season_static(season)
+            if prefer_hist:
+                raw = historical_rows(con, effective_minutes)
+                hist = bool(raw)
+            if not raw:
+                raw = current_rows(con, effective_minutes)
+            if not raw and not prefer_hist:
+                raw = historical_rows(con, effective_minutes)
                 hist = bool(raw)
         finally:
             con.close()
@@ -195,21 +227,29 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
                     "per-100-possessions ratings; MIN, GP, PLUS_MINUS are "
                     "raw totals"),
         "sort": f"{sort if str(sort or '').lower() in _LINEUP_SORT else 'net'}",
-        "floor": f"MIN >= {int(min_minutes)} (stated volume floor; "
+        "floor": f"MIN >= {effective_minutes:g} (stated volume floor; "
                  "small-sample units are excluded, F50)"}
+    if in_progress and games_played:
+        meta["season_in_progress"] = True
+        meta["league_games_played_baseline"] = games_played
+    if effective_minutes != requested_minutes:
+        meta["requested_floor"] = f"MIN >= {requested_minutes:g}"
+        meta["floor_scaling"] = (
+            f"in-progress season: floor scaled by {games_played}/82 "
+            "team games played")
     if hist:
         meta["coverage"] = "historical_lineups"
     if not rows:
         hint = ""
         if playoffs:
-            hint = (f" For playoff asks season must be the season the "
-                    f"playoffs concluded: the 2025 playoffs are season "
-                    f"'2024-25' — retry with season='2024-25' if you "
-                    f"passed a different season.")
+            hint = (" For playoff asks season must be the season the "
+                    "playoffs concluded: the 2025 playoffs are season "
+                    "'2024-25' — retry with season='2024-25' if you "
+                    "passed a different season.")
         return {"tool": "get_lineup_leaders", "ok": False,
                 "error": (f"No lineup data on file for {season} at "
-                          f"that minutes floor; lineups cover 2009-10 "
-                          f"through the current season. Try a lower "
+                          f"MIN >= {effective_minutes:g}; lineups cover "
+                          f"2009-10 through the current season. Try a lower "
                           f"minutes floor for short seasons." + hint)}
     return {"tool": "get_lineup_leaders", "ok": True, "rows": rows,
             "meta": meta}
