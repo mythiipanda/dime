@@ -153,3 +153,49 @@ con.execute(query).fetchall()
     assert "Columns of silver_target" in hint
     assert "silver_target.PLAYER" in hint
     assert hint.index("Columns of silver_target") < hint.index("Columns of silver_alpha")
+
+def test_run_python_nameerror_fresh_namespace_hint():
+    res = run_python.invoke({"code": "df = players_df[players_df['x'] > 1]"})
+    assert res["ok"] is False
+    assert res["error_type"] == "NameError"
+    hint = res["recovery_hint"]
+    assert "'players_df' was never assigned" in hint
+    assert "fresh namespace" in hint
+    assert "warehouse_schema" not in hint
+    assert "Do not resubmit the same code unchanged" in hint
+
+def test_run_python_nameerror_close_match_suggestion():
+    res = run_python.invoke({"code": "player_df = 1\nout = players_df + 1"})
+    assert res["ok"] is False
+    assert res["error_type"] == "NameError"
+    assert "Did you mean 'player_df'" in res["recovery_hint"]
+
+def test_run_python_nameerror_store_load_hint_still_wins():
+    res = run_python.invoke({"code": "store(1)"})
+    assert res["ok"] is False
+    assert res["error_type"] == "NameError"
+    assert "codemode" in res["recovery_hint"]
+    assert "fresh namespace" not in res["recovery_hint"]
+
+def test_run_python_nameerror_custom_message_falls_back_generic():
+    res = run_python.invoke({"code": "raise NameError('custom oddball')"})
+    assert res["ok"] is False
+    assert res["error_type"] == "NameError"
+    assert "warehouse_schema" in res["recovery_hint"]
+
+def test_run_python_nameerror_persist_mode_lists_namespace(monkeypatch):
+    monkeypatch.setenv("DIME_PY_PERSIST_NS", "1")
+    res = run_python.invoke({"code": "alpha = 1\nbeta_frame = 2\nout = gamma + 1"})
+    assert res["ok"] is False
+    assert res["error_type"] == "NameError"
+    hint = res["recovery_hint"]
+    assert "this thread's namespace" in hint
+    assert "alpha" in hint and "beta_frame" in hint
+    assert "worker restarted" in hint
+
+def test_run_python_nameerror_hint_bounded_with_many_names():
+    assignments = "\n".join(f"var_{i} = {i}" for i in range(60))
+    res = run_python.invoke({"code": assignments + "\nout = missing_thing + 1"})
+    assert res["ok"] is False
+    assert res["error_type"] == "NameError"
+    assert len(res["recovery_hint"]) <= 600
