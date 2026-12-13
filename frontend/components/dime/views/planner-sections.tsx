@@ -295,16 +295,16 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
 
 export type ShareState = { phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" };
 
-function baselineHeadroom(seasons: ProjectionSeason[]): string | null {
+function baselineHeadroom(seasons: ProjectionSeason[]): { amount: string; label: string } | null {
   const first = seasons.find((block) => block.lines != null);
   if (!first?.lines) return null;
   const pay = first.pay_after;
   const { cap, tax, apron1, apron2 } = first.lines;
-  if (pay < cap) return `${formatMoneyCompact(cap - pay)} in cap room`;
-  if (pay < tax) return `${formatMoneyCompact(tax - pay)} below the luxury tax`;
-  if (pay < apron1) return `${formatMoneyCompact(apron1 - pay)} below the first apron`;
-  if (pay < apron2) return `${formatMoneyCompact(apron2 - pay)} below the second apron`;
-  if (pay > apron2) return `${formatMoneyCompact(pay - apron2)} over the second apron`;
+  if (pay < cap) return { amount: formatMoneyCompact(cap - pay), label: "in cap room" };
+  if (pay < tax) return { amount: formatMoneyCompact(tax - pay), label: "below the luxury tax" };
+  if (pay < apron1) return { amount: formatMoneyCompact(apron1 - pay), label: "below the first apron" };
+  if (pay < apron2) return { amount: formatMoneyCompact(apron2 - pay), label: "below the second apron" };
+  if (pay > apron2) return { amount: formatMoneyCompact(pay - apron2), label: "over the second apron" };
   return null;
 }
 
@@ -355,13 +355,26 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, seasons, onCh
           <h3 id="planner-scenario-title" className="text-ui font-semibold text-ink">Scenario</h3>
           {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
         </div>
-        {editing && (
-          <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
-            Sign a free agent
-          </Button>
-        )}
       </div>
-      {headroom != null && <p className="mt-2 text-meta leading-5 text-ink-3">{headroom} before the first move.</p>}
+      {editing && (
+        <div className="mt-2.5 rounded-control bg-surface px-3.5 py-3 shadow-hairline">
+          {moves.length === 0 && headroom != null && (
+            <p className="text-ui leading-5">
+              <span className="ds-data-sm font-semibold text-ink">{headroom.amount}</span>{" "}
+              <span className="text-ink-2">{headroom.label}</span>
+            </p>
+          )}
+          <div className={moves.length === 0 && headroom != null ? "mt-2.5" : ""}>
+            <Button ref={signingTriggerRef} size="sm" variant="accent" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
+              Sign a free agent
+            </Button>
+          </div>
+          {moves.length === 0 && !signingOpen && (
+            <p className="mt-2.5 text-meta leading-5 text-ink-3">Waive, extend, or decline an option from a player row in the ledger.</p>
+          )}
+          {signingOpen && <SigningForm onAdd={addMove} onClose={closeSigningForm} />}
+        </div>
+      )}
       {moves.length > 0 && (
         <div className="mt-2 space-y-1.5">
           <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
@@ -374,7 +387,6 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, seasons, onCh
           </Button>
         </div>
       )}
-      {editing && signingOpen && <SigningForm onAdd={addMove} onClose={closeSigningForm} />}
       {moves.length > 0 && share.phase === "minted" && (
         <div className="mt-3">
           <MintedLink
@@ -431,17 +443,19 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
     <section aria-labelledby="planner-exceptions-title" className="mt-6 max-w-full border-t border-line-soft pt-4">
       <h3 id="planner-exceptions-title" className="text-ui font-semibold text-ink">Exceptions</h3>
       <div className="mt-2 flex flex-col gap-3">
-        {groups.map(({ block, entries }) => (
+        {groups.map(({ block, entries }) => {
+          const anyStatus = entries.some((row) => exceptionCellStatus(row) != null);
+          return (
           <div key={block.season} role="group" aria-label={`Exceptions in ${block.season}`}>
             <div className="text-meta font-semibold leading-4 text-ink-2">{block.season}</div>
             <ul className="mt-0.5">
               {entries.map((row) => {
                 const status = exceptionCellStatus(row);
                 return (
-                  <li key={row.exception} title={status?.label} className="relative flex items-baseline justify-between gap-3 py-1 pl-3">
+                  <li key={row.exception} title={status?.label} className={`relative flex items-baseline justify-between gap-3 py-1 ${anyStatus ? "pl-3" : ""}`}>
                     {status && <span aria-hidden="true" className="absolute left-0 top-1/2 h-3.5 w-[2px] -translate-y-1/2 rounded-full" style={{ backgroundColor: status.color }} />}
                     <span className="min-w-0 text-ui font-medium text-ink">{exceptionRowLabel(row.exception)}</span>
-                    <span className={`ds-data-sm whitespace-nowrap tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>
+                    <span className={`ds-data-sm whitespace-nowrap text-right tabular-nums ${row.used > 0 ? "text-ink" : "text-ink-2"}`}>
                       {row.used > 0 ? (
                         <>
                           {formatExceptionMillions(row.remaining)}
@@ -459,7 +473,8 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
               })}
             </ul>
           </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );
@@ -595,32 +610,32 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                   </span>
                 )}
               </div>
-              <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+              <div className="mt-1 space-y-0.5">
                 {runs.map((run) => (
-                  <span key={`${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="inline-flex max-w-full items-baseline gap-1.5 whitespace-nowrap text-meta">
-                    <span className="ds-data-sm font-semibold text-ink">{capHoldAmountLabel(run)}</span>
-                    <span className="text-ink-3">{capHoldSeasonLabel(run.seasons)}</span>
-                  </span>
+                  <div key={`${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="flex items-baseline justify-between gap-3">
+                    <span className="whitespace-nowrap text-meta text-ink-3">{capHoldSeasonLabel(run.seasons)}</span>
+                    <span className="ds-data-sm whitespace-nowrap text-right tabular-nums text-ink-2">{capHoldAmountLabel(run)}</span>
+                  </div>
                 ))}
               </div>
             </div>
           );
         })}
       </div>
-      <div className="mt-1 border-t border-line-strong pt-2.5">
-        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-          <span className="text-meta text-ink-3">Total</span>
+      <div className="mt-2 border-t border-line-strong pt-2">
+        <div className="text-meta font-semibold leading-4 text-ink-2">Total</div>
+        <div className="mt-0.5">
           {capHoldRuns(
             withHolds.map((block) => (block.cap_holds != null ? { amount: block.cap_holds, fa_type: "" } : null)),
             withHolds,
           ).map((run) => (
-            <span key={`total-${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="inline-flex max-w-full items-baseline gap-1.5 whitespace-nowrap text-meta">
-              <span className="ds-data-sm font-semibold text-ink">{capHoldAmountLabel(run)}</span>
-              <span className="text-ink-3">{capHoldSeasonLabel(run.seasons)}</span>
-            </span>
+            <div key={`total-${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="flex items-baseline justify-between gap-3 py-1">
+              <span className="whitespace-nowrap text-ui font-medium text-ink">{capHoldSeasonLabel(run.seasons)}</span>
+              <span className="ds-data-sm whitespace-nowrap text-right font-semibold tabular-nums text-ink">{capHoldAmountLabel(run)}</span>
+            </div>
           ))}
         </div>
-        {capHoldTotalsNote(withHolds) && <p className="mt-2 text-meta text-ink-3">{capHoldTotalsNote(withHolds)}</p>}
+        {capHoldTotalsNote(withHolds) && <p className="mt-1.5 text-meta text-ink-3">{capHoldTotalsNote(withHolds)}</p>}
       </div>
     </div>
   );
