@@ -34,7 +34,7 @@ export function ImpactEvidence({ candidate, leader = false, floorprintMode }: { 
         ? "font-head text-[1.25rem] font-bold leading-none tracking-tight tabular-nums text-accent-ink xl:text-[1.45rem]"
         : "text-body font-semibold leading-none tabular-nums text-ink"
       }>{hasValue ? formatSignedNumber(value, 1) : "—"}</span>
-      <span className="whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">Award index {scoreSigma(candidate.score)}</span>
+      <span className="whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">{scoreSigma(candidate.score)}</span>
       {caveat ? <span className="whitespace-nowrap text-meta leading-none text-orange">{caveat}</span> : null}
     </div>
   );
