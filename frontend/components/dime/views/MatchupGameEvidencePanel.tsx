@@ -335,19 +335,24 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
   );
 }
 
-function useGameEvidence(game: GameInput) {
+export function useGameEvidence(game: GameInput | null) {
   const [evidence, setEvidence] = useState<MatchupGameEvidence | null>(null);
-  const [loading, setLoading] = useState(true);
-  const evidenceInput = useMemo(() => ({
+  const [loading, setLoading] = useState(!!game);
+  const evidenceInput = useMemo(() => (game ? {
     id: game.id,
     date: game.date,
     away: { abbr: game.away.abbr },
     home: { abbr: game.home.abbr },
     awayScore: game.away_score ?? null,
     homeScore: game.home_score ?? null,
-  }), [game.id, game.date, game.away.abbr, game.home.abbr, game.away_score, game.home_score]);
+  } : null), [game?.id, game?.date, game?.away.abbr, game?.home.abbr, game?.away_score, game?.home_score]);
 
   useEffect(() => {
+    if (!evidenceInput) {
+      setEvidence(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setEvidence(null);
@@ -364,17 +369,17 @@ function useGameEvidence(game: GameInput) {
   return { evidence, loading };
 }
 
-function evidencePresent(evidence: MatchupGameEvidence | null) {
+export function evidencePresent(evidence: MatchupGameEvidence | null) {
   return !!evidence && (evidence.teamLines.length > 0 || evidence.quarters.length > 0 || evidence.players.length > 0);
 }
 
-export function FinalEvidenceAvailability({ game }: { game: GameInput }) {
-  const { evidence, loading } = useGameEvidence(game);
-  if (loading || evidencePresent(evidence)) return null;
+export function FinalDetailMissing() {
   return (
-    <span className="inline-flex max-w-full items-center whitespace-nowrap rounded-full border border-line px-1.5 py-px text-meta leading-4 text-ink-3">
-      Box score unavailable
-    </span>
+    <DataState
+      tone="absent"
+      label="Final-game detail is unavailable."
+      detail="The box score did not come back for this game. Season evidence is shown instead."
+    />
   );
 }
 
@@ -390,8 +395,7 @@ function seasonEdgeFact(game: GameInput): DecidingFact | null {
   };
 }
 
-export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
-  const { evidence, loading } = useGameEvidence(game);
+export function MatchupGameEvidencePanel({ game, evidence, loading }: { game: GameInput; evidence: MatchupGameEvidence | null; loading: boolean }) {
   const gameFacts = evidence ? decidingFacts(evidence, game.away.abbr, game.home.abbr) : [];
   const seasonFact = seasonEdgeFact(game);
   const facts = seasonFact ? [seasonFact, ...gameFacts] : gameFacts;
