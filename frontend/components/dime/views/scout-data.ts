@@ -25,6 +25,19 @@ type FormRows = { last10_record?: string; games?: FormGame[]; avg_pts?: number; 
 type H2HRows = { record?: string; games?: FormGame[] };
 type RotationRows = { tiers?: { core?: RotationPlayer[]; bench?: RotationPlayer[]; fringe?: RotationPlayer[] } };
 
+function validLineupRow(row: LineupRow | undefined): row is LineupRow {
+  return Boolean(row) && typeof row?.group === "string" && row.group.trim().length > 0 && Number.isFinite(row.min) && Number.isFinite(row.plus_minus);
+}
+
+function validFormGame(game: FormGame | undefined): game is FormGame {
+  return Boolean(game) && typeof game?.matchup === "string";
+}
+
+function validGames<T extends { games?: FormGame[] } | undefined>(rows: T): T {
+  if (!rows) return rows;
+  return { ...rows, games: (rows.games ?? []).filter(validFormGame) };
+}
+
 export function readScoutModel(data: Dossier) {
   const sections = data.sections ?? {};
   const rotation = sections.rotation?.rows as RotationRows | undefined;
@@ -32,10 +45,10 @@ export function readScoutModel(data: Dossier) {
   return {
     data,
     sections,
-    form: sections.recent_form?.rows as FormRows | undefined,
+    form: validGames(sections.recent_form?.rows as FormRows | undefined),
     factors: sections.four_factors?.rows as FactorRows | undefined,
-    zones: (sections.shot_profile?.rows as ShotZone[] | undefined) ?? [],
-    lineups: (sections.top_lineups?.rows as LineupRow[] | undefined) ?? [],
+    zones: ((sections.shot_profile?.rows as ShotZone[] | undefined) ?? []).filter((zone) => zone && typeof zone.zone === "string"),
+    lineups: ((sections.top_lineups?.rows as LineupRow[] | undefined) ?? []).filter(validLineupRow),
     rotationPlayers: [...(tiers?.core ?? []), ...(tiers?.bench ?? []), ...(tiers?.fringe ?? [])],
     rotationTiers: {
       core: tiers?.core ?? [],
@@ -43,7 +56,7 @@ export function readScoutModel(data: Dossier) {
       fringe: tiers?.fringe ?? [],
     },
     injuries: (sections.injuries?.rows as Record<string, unknown>[] | undefined) ?? [],
-    h2h: sections.head_to_head?.rows as H2HRows | undefined,
+    h2h: validGames(sections.head_to_head?.rows as H2HRows | undefined),
   };
 }
 
