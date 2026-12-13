@@ -208,7 +208,7 @@ export function createProductServer(options: {
     route("GET", /^\/api\/threads$/, async ({ res, url }) => json(res, await data.call("product_threads", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), query: (url.searchParams.get("query") ?? "").slice(0, 120) })));
     route("PATCH", /^\/api\/threads\/([^/]+)$/, async ({ req, res, params }) => {
         const input = parseBody(threadRename, await body(req));
-        const result = await data.call("product_rename_thread", { thread: params[0].slice(0, 80), owner: input.client.trim().slice(0, 80), title: input.title });
+        const result = await data.call("product_rename_thread", { thread: (params[0] ?? "").slice(0, 80), owner: input.client.trim().slice(0, 80), title: input.title });
         json(res, result, result.ok === false ? (typeof result.status === "number" ? result.status : 422) : 200);
     });
     route("GET", /^\/api\/threads\/([^/]+)\/runs$/, async ({ res, url, params }) => json(res, await data.call("product_runs", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), thread: params[0] })));
