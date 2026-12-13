@@ -115,3 +115,43 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(probe.count(), "cancelled queue never sends").toBe(1);
   });
 }
+
+for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
+  test(`queue button taps once without stopping the stream ${entry.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    const probe = await gateFirstStream(page);
+    await page.goto(`/?tab=chat&thread=queue-button-${entry.name}`);
+    const composer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(composer).toBeVisible({ timeout: 15_000 });
+
+    await expect(page.getByRole("button", { name: "Queue message" }), "no queue button while idle").toHaveCount(0);
+    await composer.click();
+    await composer.pressSequentially("first question while idle", { delay: 5 });
+    await composer.press("Enter");
+    await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
+    await expect(page.getByRole("button", { name: "Queue message" }), "no queue button with an empty composer").toHaveCount(0);
+
+    await composer.pressSequentially("tapped queue message", { delay: 5 });
+    const queueButton = page.getByRole("button", { name: "Queue message" });
+    await expect(queueButton, "queue button appears while streaming with text").toBeVisible();
+    await expect(queueButton).toBeEnabled();
+    await evidenceShot(page, testInfo, "queue-button-offered");
+    await queueButton.click();
+    await expect(page.getByRole("button", { name: "Cancel queued message" }), "tap queued exactly once").toBeVisible();
+    await expect(composer).toHaveValue("");
+    expect(probe.count(), "tapping queue fires no outgoing request").toBe(1);
+
+    await composer.pressSequentially("second draft while full", { delay: 5 });
+    await expect(queueButton, "queue button disables while the queue is full").toBeDisabled();
+    await queueButton.click({ force: true });
+    await expect(composer, "disabled tap drops nothing").toHaveValue("second draft while full");
+    await evidenceShot(page, testInfo, "queue-button-full");
+
+    probe.releaseFirst();
+    await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(2);
+    expect((probe.bodies()[1] as { q?: string }).q, "the tapped message drains").toBe("tapped queue message");
+    await expect(composer, "the newer draft survives").toHaveValue("second draft while full");
+  });
+}
