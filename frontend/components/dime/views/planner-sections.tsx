@@ -297,20 +297,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
 
 export type ShareState = { phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" };
 
-function baselineHeadroom(seasons: ProjectionSeason[]): { amount: string; label: string } | null {
-  const first = seasons.find((block) => block.lines != null);
-  if (!first?.lines) return null;
-  const pay = first.pay_after;
-  const { cap, tax, apron1, apron2 } = first.lines;
-  if (pay < cap) return { amount: formatMoneyCompact(cap - pay), label: "in cap room" };
-  if (pay < tax) return { amount: formatMoneyCompact(tax - pay), label: "below the luxury tax" };
-  if (pay < apron1) return { amount: formatMoneyCompact(apron1 - pay), label: "below the first apron" };
-  if (pay < apron2) return { amount: formatMoneyCompact(apron2 - pay), label: "below the second apron" };
-  if (pay > apron2) return { amount: formatMoneyCompact(pay - apron2), label: "over the second apron" };
-  return null;
-}
-
-export function ScenarioMovesPanel({ moves, groups, editing, team, seasons, onChange, share, setShare }: { moves: ScenarioMove[]; groups: MoveGroupsMap; editing: boolean; team: string; seasons: ProjectionSeason[]; onChange: (next: ScenarioMove[]) => void; share: ShareState; setShare: (next: ShareState | ((current: ShareState) => ShareState)) => void }) {
+export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, share, setShare }: { moves: ScenarioMove[]; groups: MoveGroupsMap; editing: boolean; team: string; onChange: (next: ScenarioMove[]) => void; share: ShareState; setShare: (next: ShareState | ((current: ShareState) => ShareState)) => void }) {
   const [signingOpen, setSigningOpen] = useState(false);
   const signingTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -348,7 +335,6 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, seasons, onCh
   }
 
   const shareChanged = share.phase === "minted" && JSON.stringify(moves) !== JSON.stringify(share.moves);
-  const headroom = moves.length === 0 ? baselineHeadroom(seasons) : null;
 
   return (
     <section aria-labelledby="planner-scenario-title" className="min-w-0">
@@ -359,19 +345,10 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, seasons, onCh
         </div>
       </div>
       {editing && (
-        <div className="mt-2.5 rounded-control bg-surface px-3.5 py-3 shadow-hairline">
-          {moves.length === 0 && headroom != null && (
-            <p className="text-ui leading-5">
-              <span className="ds-data-sm font-semibold text-ink">{headroom.amount}</span>{" "}
-              <span className="text-ink-2">{headroom.label}</span>{" "}
-              <span className="whitespace-nowrap text-meta text-ink-3">{seasons.find((block) => block.lines != null)?.season} baseline</span>
-            </p>
-          )}
-          <div className={moves.length === 0 && headroom != null ? "mt-2.5" : ""}>
-            <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
-              Sign a free agent
-            </Button>
-          </div>
+        <div className="mt-2.5">
+          <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
+            Sign a free agent
+          </Button>
           {signingOpen && <SigningForm onAdd={addMove} onClose={closeSigningForm} />}
         </div>
       )}
@@ -545,40 +522,21 @@ function capHoldRows(withHolds: ProjectionSeason[]): { player: string; faTypes: 
     });
 }
 
-type CapHoldRun = { amount: number | null; seasons: string[] };
-
-function consecutiveSeasons(first: string, second: string): boolean {
-  return Number(second.slice(0, 4)) === Number(first.slice(0, 4)) + 1;
+function CapHoldAmount({ cell }: { cell: CapHoldCell }) {
+  if (!cell) return <>—</>;
+  if (cell.amount == null) {
+    return (
+      <>
+        <span aria-hidden="true">†</span>
+        <span className="sr-only">amount unknown</span>
+      </>
+    );
+  }
+  return <>{formatMoneyCompact(cell.amount)}</>;
 }
 
-function capHoldRuns(cells: CapHoldCell[], seasons: ProjectionSeason[]): CapHoldRun[] {
-  const runs: CapHoldRun[] = [];
-  let current: CapHoldRun | null = null;
-  cells.forEach((cell, index) => {
-    if (!cell) {
-      current = null;
-      return;
-    }
-    const season = seasons[index].season;
-    const lastSeason = current?.seasons[current.seasons.length - 1];
-    if (current && current.amount === cell.amount && lastSeason != null && consecutiveSeasons(lastSeason, season)) {
-      current.seasons.push(season);
-      return;
-    }
-    current = { amount: cell.amount, seasons: [season] };
-    runs.push(current);
-  });
-  return runs;
-}
-
-function capHoldAmountLabel(run: CapHoldRun): string {
-  const amount = run.amount != null ? formatMoneyCompact(run.amount) : "unpriced";
-  return run.seasons.length > 1 && run.amount != null ? `${amount} per year` : amount;
-}
-
-function capHoldSeasonLabel(seasons: string[]): string {
-  if (seasons.length === 1) return seasons[0];
-  return `${seasons[0].slice(0, 4)}–${seasons[seasons.length - 1].slice(5)}`;
+function capHoldTotalLabel(amount: number | null | undefined): string {
+  return amount != null ? formatMoneyCompact(amount) : "—";
 }
 
 function capHoldTotalsNote(blocks: ProjectionSeason[]): string | null {
@@ -596,68 +554,83 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
   const withHolds = seasons.filter((block) => (block.cap_hold_details ?? []).length > 0);
   if (withHolds.length === 0) return null;
   const rows = capHoldRows(withHolds);
+  const compactSeasons = withHolds.length > 2;
+  const hasUnknownAmount = rows.some((row) => row.cells.some((cell) => cell != null && cell.amount == null));
+  const totalsNote = capHoldTotalsNote(withHolds);
   return (
-    <div role="group" aria-label="Cap holds by season" className="mt-6 max-w-full border-t border-line-soft pt-4">
-      <h3 className="text-ui font-semibold text-ink">Cap holds</h3>
-      <div className="mt-1">
-        {rows.map((row) => {
-          const entries = row.cells
-            .map((cell, index) => ({ cell, season: withHolds[index].season }))
-            .filter((entry): entry is { cell: NonNullable<CapHoldCell>; season: string } => entry.cell != null);
-          const runs = capHoldRuns(row.cells, withHolds);
-          const renounceable = entries.filter((entry) => entry.cell.amount != null);
-          return (
-            <div key={row.player} className="group border-t border-line/70 py-2.5 first:border-t-0">
-              <div className="flex min-w-0 items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-ui font-medium text-ink">
-                    <span className="min-w-0 break-words">{row.player}</span>
-                    {row.faTypes.length > 0 && <span className="text-meta font-normal text-ink-3">{row.faTypes.join(" · ")}</span>}
-                  </p>
-                </div>
-                {renounceable.length > 0 && (
-                  <span className={`shrink-0 ${QUIET_ROW_ACTION}`}>
-                    <OverflowMenu label={`Renounce cap holds for ${row.player}`} size="icon">
-                      {renounceable.map((entry) => (
-                        <OverflowMenuItem
-                          key={entry.season}
-                          onSelect={() => onAddMove({ kind: "renounce", player: row.player, season: entry.season })}
-                        >
-                          Renounce in {entry.season}
-                        </OverflowMenuItem>
-                      ))}
-                    </OverflowMenu>
+    <section aria-labelledby="planner-capholds-title" className="mt-6 max-w-full border-t border-line-soft pt-4">
+      <h3 id="planner-capholds-title" className="text-ui font-semibold text-ink">Cap holds</h3>
+      <table className="mt-2 w-full table-fixed border-collapse text-meta" aria-label="Cap hold amounts by player and season">
+        <colgroup>
+          <col className={withHolds.length > 3 ? "w-[4.5rem]" : "w-[5.5rem]"} />
+          {withHolds.map((block) => <col key={block.season} />)}
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" className="pb-1.5 pr-2 text-left font-semibold leading-4 text-ink-3">
+              <span className="sr-only">Player</span>
+            </th>
+            {withHolds.map((block) => (
+              <th key={block.season} scope="col" aria-label={block.season} className="pb-1.5 pl-1.5 text-right font-semibold leading-4 text-ink-3">
+                <span aria-hidden="true">{compactSeasons ? compactSeasonLabel(block.season) : block.season}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => {
+            const renounceable = row.cells
+              .map((cell, index) => ({ cell, season: withHolds[index].season }))
+              .filter((entry): entry is { cell: NonNullable<CapHoldCell>; season: string } => entry.cell?.amount != null);
+            return (
+              <tr key={row.player} className="group border-t border-line/70 transition-colors hover:bg-surface-2/40 motion-reduce:transition-none">
+                <th scope="row" className="py-1.5 pr-2 text-left align-top font-medium leading-4 text-ink-2">
+                  <span className="relative block min-w-0">
+                    <span className="block min-w-0 break-words text-ink">{row.player}</span>
+                    {row.faTypes.length > 0 && <span className="mt-0.5 block min-w-0 break-words font-normal leading-3 text-ink-3">{row.faTypes.join(" · ")}</span>}
+                    {renounceable.length > 0 && (
+                      <span className={`absolute -right-2 top-0 ${QUIET_ROW_ACTION}`}>
+                        <OverflowMenu label={`Renounce cap holds for ${row.player}`} size="icon">
+                          {renounceable.map((entry) => (
+                            <OverflowMenuItem
+                              key={entry.season}
+                              onSelect={() => onAddMove({ kind: "renounce", player: row.player, season: entry.season })}
+                            >
+                              Renounce in {entry.season}
+                            </OverflowMenuItem>
+                          ))}
+                        </OverflowMenu>
+                      </span>
+                    )}
                   </span>
-                )}
-              </div>
-              <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
-                {runs.map((run) => (
-                  <span key={`${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
-                    <span className="text-meta text-ink-3">{capHoldSeasonLabel(run.seasons)}</span>
-                    <span className="ds-data-sm tabular-nums text-ink-2">{capHoldAmountLabel(run)}</span>
-                  </span>
+                </th>
+                {row.cells.map((cell, index) => (
+                  <td key={withHolds[index].season} className={`py-1.5 pl-1.5 text-right align-top leading-4 ${cell ? "text-ink" : "text-ink-3"}`}>
+                    <span className="whitespace-nowrap font-medium tabular-nums"><CapHoldAmount cell={cell} /></span>
+                  </td>
                 ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-2 border-t border-line-strong pt-2">
-        <div className="text-meta font-semibold leading-4 text-ink-2">Total</div>
-        <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
-          {capHoldRuns(
-            withHolds.map((block) => (block.cap_holds != null ? { amount: block.cap_holds, fa_type: "" } : null)),
-            withHolds,
-          ).map((run) => (
-            <span key={`total-${run.seasons[0]}-${run.seasons[run.seasons.length - 1]}`} className="inline-flex items-baseline gap-1.5 whitespace-nowrap py-1">
-              <span className="text-ui font-medium text-ink">{capHoldSeasonLabel(run.seasons)}</span>
-              <span className="ds-data-sm font-semibold tabular-nums text-ink">{capHoldAmountLabel(run)}</span>
-            </span>
-          ))}
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr className="border-t border-line-strong">
+            <th scope="row" className="py-1.5 pr-2 text-left align-top font-semibold leading-4 text-ink-2">Total</th>
+            {withHolds.map((block) => (
+              <td key={block.season} className="py-1.5 pl-1.5 text-right align-top font-semibold leading-4 text-ink">
+                <span className="whitespace-nowrap tabular-nums">{capHoldTotalLabel(block.cap_holds)}</span>
+              </td>
+            ))}
+          </tr>
+        </tfoot>
+      </table>
+      {(hasUnknownAmount || totalsNote) && (
+        <div className="mt-1.5 space-y-1 text-meta text-ink-3">
+          {hasUnknownAmount && <p>† amount unknown</p>}
+          {totalsNote && <p>{totalsNote}</p>}
         </div>
-        {capHoldTotalsNote(withHolds) && <p className="mt-1.5 text-meta text-ink-3">{capHoldTotalsNote(withHolds)}</p>}
-      </div>
-    </div>
+      )}
+    </section>
   );
 }
 
