@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, Check, ChevronsUpDown, Paperclip, Plus, Square } from "lucide-react";
+import { ArrowUp, ListPlus, Check, ChevronsUpDown, Paperclip, Plus, Square } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,7 @@ export type PromptBarProps = {
   onChange: (value: string) => void;
   onSend: (text: string) => void;
   onStop: () => void;
+  queueFull?: boolean;
   busy: boolean;
   models: ModelOption[];
   model: string | null;
@@ -110,7 +111,7 @@ function useAttachmentInput(
   return { paste, dragOver, drop, dropActive, setDropActive, addFiles };
 }
 
-export function PromptBar({ value, onChange, onSend, onStop, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
+export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
   const reduceMotion = useReducedMotion() ?? false;
   const operatorDetails = process.env.NODE_ENV === "development";
   const autoSelected = model === AUTO_MODEL_ID;
@@ -411,6 +412,18 @@ export function PromptBar({ value, onChange, onSend, onStop, busy, models, model
               ) : null}
             </PopoverContent>
             </Popover>
+          {busy && value.trim().length > 0 ? (
+            <button
+              type="button"
+              className="composer-queue"
+              disabled={queueFull}
+              aria-label="Queue message"
+              title={queueFull ? "A message is already queued" : "Queue message — sends when the current answer finishes"}
+              onClick={() => onSend(value)}
+            >
+              <ListPlus aria-hidden="true" className="size-4" />
+            </button>
+          ) : null}
           <div className="composer-send-cluster" title={busy ? undefined : disabledReason}>
             <span className="relative flex">
               <button

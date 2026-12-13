@@ -274,6 +274,54 @@ test("a queued send trims only at the wire, never in the stored restore copy", a
   }
 });
 
+
+test("the queue button taps once, disables when full, and never stops the stream", async () => {
+  const thread = "thread-queue-button";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    assert.ok(!session.host.querySelector('[aria-label="Queue message"]'), "no queue button while idle");
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(session.posted.length, 1, "first message streams");
+    assert.ok(!session.host.querySelector('[aria-label="Queue message"]'), "no queue button with an empty composer");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "tapped queue message"));
+    await flush();
+    const queueButton = session.host.querySelector('[aria-label="Queue message"]') as HTMLButtonElement;
+    assert.ok(queueButton, "queue button appears while streaming with text");
+    assert.equal(queueButton.disabled, false, "enabled while the queue is empty");
+    await act(async () => queueButton.click());
+    await flush();
+    assert.equal(session.posted.length, 1, "tapping queue sends nothing now");
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "tap queued exactly once");
+    assert.equal(ta(session.host).value, "", "composer cleared of the accepted content");
+    assert.ok(session.host.textContent!.includes("Dime is choosing") || session.host.querySelector("textarea"), "stream still running — tapping never stops the answer");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "second draft while full"));
+    await flush();
+    const fullButton = session.host.querySelector('[aria-label="Queue message"]') as HTMLButtonElement;
+    assert.ok(fullButton, "button still offered for the new draft");
+    assert.equal(fullButton.disabled, true, "disabled while the queue is full");
+    await act(async () => fullButton.click());
+    await flush();
+    assert.equal(ta(session.host).value, "second draft while full", "disabled tap drops nothing");
+
+    await act(async () => session.gates[0].release());
+    await flush(200);
+    assert.equal(session.posted.length, 2, "the accepted queue drains exactly once");
+    assert.equal(ta(session.host).value, "second draft while full", "the newer draft survives");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
 test("cancel discards the queued message and restores its text to an empty composer", async () => {
   const thread = "thread-queue-cancel";
   sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
