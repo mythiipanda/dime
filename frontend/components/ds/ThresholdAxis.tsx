@@ -29,16 +29,20 @@ export function ThresholdTickMark({
   color,
   leftPercent,
   hairline = false,
+  short = false,
 }: {
   color: string;
   leftPercent: number;
   hairline?: boolean;
+  short?: boolean;
 }) {
   return (
     <span
       aria-hidden="true"
       className={hairline
-        ? "absolute bottom-[-3px] top-[7px] w-px -translate-x-1/2 rounded-full opacity-80"
+        ? short
+          ? "absolute top-1/2 h-[10px] w-px -translate-x-1/2 -translate-y-1/2 rounded-full opacity-90"
+          : "absolute bottom-[-3px] top-[7px] w-px -translate-x-1/2 rounded-full opacity-80"
         : "absolute -inset-y-[5px] w-[3px] -translate-x-1/2 rounded-full"}
       style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: hairline ? undefined : "0 0 0 1px var(--surface)" }}
     />

@@ -663,8 +663,8 @@ test("unknown dead-money obligations read as disclosed unknowns, never as absent
     );
     assert.match(
       mounted.host.textContent ?? "",
-      /Payroll floor \$198\.0M/,
-      "the orientation measure carries the floor qualifier once",
+      /Payroll floor · 2026-27/,
+      "the orientation basis and season stay attached to the hero payroll figure",
     );
     assert.doesNotMatch(
       mounted.host.textContent ?? "",
@@ -796,23 +796,34 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     const instrument = group;
     const text = instrument.textContent ?? "";
     assert.equal(text.includes("Committed salary"), false, "an identical committed figure is suppressed");
-    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 1, "the payroll figure renders once in the instrument");
+    assert.equal((text.match(/\$198\.0M/g) ?? []).length, 2, "the hero payroll figure and its scale needle carry the same value");
     assert.ok(instrument.querySelector("dl") === null && instrument.querySelector("dt") === null, "the segmented stat-card strip is gone");
     const scale = [...instrument.querySelectorAll("span")].find(
-      (span) => span.className.includes("relative") && span.className.includes("h-6"),
+      (span) => span.className.includes("relative") && span.className.includes("h-8"),
     );
     assert.ok(scale, "the threshold meter renders as a filled scale");
     const bands = [...scale.querySelectorAll("span")].filter(
       (span) => span.getAttribute("style")?.includes("color-mix") && span.className.includes("inset-y-0"),
     );
     assert.equal(bands.length, 4, "tonal zone bands fill the regions between and beyond the threshold ticks");
-    assert.ok(
-      bands.every((span) => span.getAttribute("style")?.includes("var(--ink)")),
-      "zone bands use a neutral stepped ramp rather than a state-colored wash",
+    assert.equal(
+      bands.filter((span) => span.getAttribute("style")?.includes("var(--ink)")).length,
+      1,
+      "the pre-tax zone stays neutral",
     );
-    const payrollCallout = instrument.querySelector(".text-title");
-    assert.equal(payrollCallout?.textContent ?? "", "Over the tax", "the exact verdict leads without an estimate-derived margin");
-    assert.match(text, /Payroll floor \$198\.0M · 2026-27/, "the supporting measure binds the floor qualifier to the payroll figure");
+    assert.equal(
+      bands.filter((span) => span.getAttribute("style")?.includes("var(--orange)")).length,
+      2,
+      "tax and first-apron zones carry escalating warning hues",
+    );
+    assert.equal(
+      bands.filter((span) => span.getAttribute("style")?.includes("var(--red)")).length,
+      1,
+      "the second-apron zone carries the breach hue",
+    );
+    const payrollCallouts = [...instrument.querySelectorAll(".text-title")].map((node) => node.textContent ?? "");
+    assert.deepEqual(payrollCallouts, ["$198.0M", "Over the tax"], "the payroll figure and exact verdict pair at display scale");
+    assert.match(text, /Payroll floor · 2026-27/, "the supporting measure binds the floor qualifier to the season");
     assert.doesNotMatch(text, /salary inputs incomplete/, "the orientation subtitle does not restate the input caveat");
     assert.match(text, /Exact apron team salary is over the line\. The estimate is below it\./, "the reconciliation note names the exact-salary basis without restating the measured gap");
     assert.match(text, /\$2\.4M room/, "the payroll-to-tax gap renders at the measured interval");
@@ -820,13 +831,13 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     assert.equal((text.match(/\$2\.4M/g) ?? []).length, 1, "the measured gap renders once");
     assert.doesNotMatch(text, /\$11\.0M room|\$23\.7M room/, "non-binding apron margins no longer compete with the binding gap");
     const needle = [...instrument.querySelectorAll("span")].filter(
-      (span) => span.className.includes("inset-y-0") && span.className.includes("w-[5px]"),
+      (span) => span.className.includes("inset-y-0") && span.className.includes("w-[7px]"),
     );
     assert.equal(needle.length, 1, "payroll carries one filled measure through the scale");
     assert.equal((needle[0] as HTMLElement).style.backgroundColor, "var(--accent)", "the payroll measure owns the accent");
     assert.equal((text.match(/Payroll floor/g) ?? []).length, 1, "the payroll basis appears once in the instrument");
     const tickMarks = [...scale.querySelectorAll("span")].filter(
-      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("top-[7px]") && span.className.includes("w-px"),
+      (span) => span.getAttribute("style")?.includes("background") && span.className.includes("h-[10px]") && span.className.includes("w-px"),
     );
     assert.equal(tickMarks.length, 4, "each threshold carries a positioned hairline");
     assert.equal(
@@ -854,7 +865,13 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     const tatumRow = [...mounted.host.querySelectorAll("tr")].find((row) =>
       row.textContent?.includes("Jayson Tatum"),
     )!;
-    assert.equal(tatumRow.querySelectorAll("td")[1]?.textContent?.trim(), "$54.1M", "unannotated money cells carry no reserved suffix lane");
+    const quietCell = tatumRow.querySelectorAll("td")[1];
+    assert.equal(quietCell?.textContent?.trim(), "$54.1M", "unannotated money keeps its exact value while reserving the annotation line");
+    assert.equal(
+      [...(quietCell?.querySelectorAll("span") ?? [])].filter((span) => span.className.includes("h-3")).length,
+      1,
+      "unannotated money reserves the same status line as option cells",
+    );
     const optionCell = tatumRow.querySelectorAll("td")[3];
     assert.match(optionCell?.textContent ?? "", /player option/, "option state is legible in words at the cell");
     assert.doesNotMatch(optionCell?.textContent ?? "", /PO/, "the microscopic option code is gone");
@@ -1084,7 +1101,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     ));
     await flush();
     const text = dom.window.document.body.textContent ?? "";
-    assert.equal(dom.window.document.querySelector(".text-title")?.textContent ?? "", "Over the second apron", "the strictest breach leads the instrument at display scale");
+    assert.deepEqual([...dom.window.document.querySelectorAll(".text-title")].map((node) => node.textContent ?? ""), ["$210.7M", "Over the second apron"], "the payroll figure and strictest breach pair at display scale");
     assert.match(text, /\$10\.7M over/, "the strictest breached interval renders at the scale");
     assert.doesNotMatch(text, /Estimated \$10\.7M over/, "the interval inherits the estimate framing instead of repeating it");
     const apronName = [...dom.window.document.querySelectorAll('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].find(
@@ -1095,7 +1112,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     assert.match(apronLabel?.textContent ?? "", /Second apron \$200\.0M/, "the label carries name and value beneath its tick");
     assert.doesNotMatch(apronLabel?.textContent ?? "", /\$10\.7M over/, "the binding margin lives at the measured interval, not duplicated at its tick");
     const breachedTicks = [...dom.window.document.querySelectorAll<HTMLElement>('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].filter(
-      (span) => span.className.includes("top-[7px]") && span.style.backgroundColor === "var(--red)",
+      (span) => span.className.includes("h-[10px]") && span.style.backgroundColor === "var(--red)",
     );
     assert.ok(breachedTicks.length > 0, "breached threshold ticks carry the shared breach hue");
   } finally {
@@ -1104,7 +1121,7 @@ test("cap orientation promotes the strictest breached constraint", async () => {
   }
 });
 
-test("cap orientation leads with the exact verdict and measures estimated room once", async () => {
+test("cap orientation pairs payroll with the exact verdict and measures estimated room once", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
   Object.assign(globalThis, {
     window: dom.window,
@@ -1138,13 +1155,13 @@ test("cap orientation leads with the exact verdict and measures estimated room o
     ));
     await flush();
     const text = dom.window.document.body.textContent ?? "";
-    const hero = dom.window.document.querySelector(".text-title");
-    assert.equal(hero?.textContent ?? "", "Under tax", "the exact verdict leads without an estimate-derived margin");
+    const hero = [...dom.window.document.querySelectorAll(".text-title")].map((node) => node.textContent ?? "");
+    assert.deepEqual(hero, ["$198.0M", "Under tax"], "the payroll figure and exact verdict pair at display scale");
     assert.equal((text.match(/\$2\.4M/g) ?? []).length, 1, "the binding margin renders once at the measured interval");
     assert.match(text, /\$2\.4M room/, "the measured room renders at the interval");
     assert.doesNotMatch(text, /Estimated \$2\.4M room/, "the measured room inherits the estimate framing instead of repeating it");
     assert.doesNotMatch(text, /\$11\.0M room|\$23\.7M room/, "non-binding apron margins stay out of the scale");
-    assert.match(text, /Payroll floor \$198\.0M · 2026-27/, "the payroll figure and floor qualifier bind to the supporting measure");
+    assert.match(text, /Payroll floor · 2026-27/, "the floor qualifier and season bind to the supporting measure");
     assert.doesNotMatch(text, /salary inputs incomplete/, "the supporting measure does not restate the input caveat");
     assert.equal((text.match(/Payroll floor/g) ?? []).length, 1, "the payroll basis appears once in the instrument");
   } finally {
