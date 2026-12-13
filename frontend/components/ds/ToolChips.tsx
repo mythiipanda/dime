@@ -95,6 +95,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
   const active = tools.find(tool => tool.status === "running");
   const activeArgs = active ? chromeArgumentLines(active)[0] : undefined;
   const duration = !busy && durationMs !== undefined ? formatDurationMs(durationMs) : null;
+  const hasFailures = tools.some(tool => tool.status === "fail" && !tool.guard);
   const summary = active
     ? `Querying ${active.label ?? active.name}${activeArgs ? `, ${activeArgs}` : ""}`
     : busy
@@ -103,14 +104,15 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
   return (
     <section className="tool-chips" aria-label="Data lookup activity">
       <ToolResult
+        key={hasFailures ? "failures" : "lookups"}
         tool={null}
         title={summary}
-        status={busy ? "running" : "success"}
+        status={busy ? "running" : hasFailures ? "error" : "success"}
         meta={elapsed !== null ? <span aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span> : duration ? <span aria-label={`${duration} elapsed`}>{duration}</span> : undefined}
-        defaultOpen={busy}
-        collapseOnComplete
+        defaultOpen={hasFailures}
+        collapseOnComplete={!hasFailures}
         maxHeight={180}
-        statusVisible={busy}
+        statusVisible={false}
         contentClassName="p-1"
       >
         {tools.length === 0 && thinking.length === 0 ? (

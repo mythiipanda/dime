@@ -50,3 +50,73 @@ test("tool chrome hides SQL payloads and internal error detail while keeping hum
     host.remove();
   }
 });
+
+function chipTrigger(host: HTMLElement): HTMLButtonElement | null {
+  return host.querySelector("[aria-expanded]") as HTMLButtonElement | null;
+}
+
+test("busy with no lookup yet renders one Working line, collapsed, without a Running status or placeholder card", async () => {
+  const { host, root } = await renderChips([], true);
+  try {
+    const trigger = chipTrigger(host);
+    assert.ok(trigger, "the progress line renders");
+    assert.match(trigger.textContent ?? "", /Working/);
+    assert.doesNotMatch(trigger.textContent ?? "", /Running/, "no duplicate Running status on the line");
+    assert.equal(trigger.getAttribute("aria-expanded"), "false", "details collapsed — the placeholder card is gone");
+    const placeholder = host.querySelector(".tool-chips-empty");
+    if (placeholder) {
+      const disclosure = placeholder.closest("[aria-hidden]");
+      assert.equal(disclosure?.getAttribute("aria-hidden"), "true", "placeholder card visually hidden behind the collapsed line");
+    }
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("busy with an active lookup names the lookup on the line and expands for details on tap", async () => {
+  const tools: ToolState[] = [
+    { key: "run-1", name: "sql_exec", label: "Querying warehouse", status: "running", args: ["season=2026-27"] },
+  ];
+  const { host, root } = await renderChips(tools, true);
+  try {
+    const trigger = chipTrigger(host)!;
+    assert.match(trigger.textContent ?? "", /Querying warehouse/);
+    assert.equal(trigger.getAttribute("aria-expanded"), "false");
+    await act(async () => trigger.click());
+    assert.equal(chipTrigger(host)!.getAttribute("aria-expanded"), "true", "tap expands for details");
+    assert.match(host.textContent ?? "", /season=2026-27/, "expanded details list the lookup");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("success collapses the line while failures stay visible", async () => {
+  const okTools: ToolState[] = [
+    { key: "run-1", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 12, ms: 340 },
+  ];
+  const ok = await renderChips(okTools, false);
+  try {
+    const trigger = chipTrigger(ok.host)!;
+    assert.match(trigger.textContent ?? "", /Made 1 data lookup/);
+    assert.equal(trigger.getAttribute("aria-expanded"), "false", "collapsed on success");
+  } finally {
+    await act(async () => ok.root.unmount());
+    ok.host.remove();
+  }
+  const failTools: ToolState[] = [
+    { key: "run-1", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 12, ms: 340 },
+    { key: "run-2", name: "standings", label: "Pulled standings", status: "fail", rows: 0 },
+  ];
+  const fail = await renderChips(failTools, false);
+  try {
+    const trigger = chipTrigger(fail.host)!;
+    assert.equal(trigger.getAttribute("aria-expanded"), "true", "failures keep the details visible");
+    assert.match(fail.host.textContent ?? "", /Pulled standings/);
+    assert.match(fail.host.textContent ?? "", /Failed/);
+  } finally {
+    await act(async () => fail.root.unmount());
+    fail.host.remove();
+  }
+});
