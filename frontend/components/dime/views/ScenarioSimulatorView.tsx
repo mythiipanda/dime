@@ -14,7 +14,7 @@ import { Tooltip } from "@/components/motion/tooltip";
 import PlayerSearch from "@/components/dime/PlayerSearch";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
-import { pinShare, shareLink, fetchOwnedObject, readTokenFor } from "@/lib/objects-client";
+import { pinShare, shareLink, fetchOwnedObject, readTokenFor, listObjectsDetailed, type ObjectMetadata } from "@/lib/objects-client";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { fetchProjection, type ProjectionSeason } from "@/lib/planner";
@@ -138,8 +138,8 @@ function TradeLane({ direction, directionFirst = false, teamSelect, laneLabel, n
 }) {
   const populated = names.length > 0;
   const searchControl = <PlayerSearch key={searchKey} id={searchId} wide placeholder={placeholder} triggerClassName={invalid ? "border-red!" : undefined} inputClassName={scenarioSearchInputClass} onPick={onPick} />;
-  return <div role="group" aria-label={laneLabel} className="min-w-0 rounded-xl border border-line-soft bg-surface p-3 shadow-hairline">
-    <div className="flex min-w-0 items-center gap-3 border-b border-line-soft pb-2.5">
+  return <div role="group" aria-label={laneLabel} className={`min-w-0 ${directionFirst ? "sm:border-l sm:border-line-soft sm:pl-6" : ""}`}>
+    <div className="flex min-w-0 items-center gap-3">
       {directionFirst ? <span className="w-12 shrink-0 text-meta font-semibold text-ink-3">{direction}</span> : null}
       <div className="min-w-0 flex-1">{teamSelect}</div>
       {!directionFirst ? <span className="w-12 shrink-0 text-right text-meta font-semibold text-ink-3">{direction}</span> : null}
@@ -259,7 +259,7 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
           <TeamDot team={team} />
           <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
         </div>
-        <div className="mt-1 text-meta font-medium leading-snug text-ink-3">{BASE_SEASON} starting payroll{baseRoster != null ? ` · ${baseRoster} player${baseRoster === 1 ? "" : "s"}` : ""}</div>
+        {baselineStatus !== "unavailable" ? <div className="mt-1 text-meta font-medium leading-snug text-ink-3">{BASE_SEASON} starting payroll{baseRoster != null ? ` · ${baseRoster} player${baseRoster === 1 ? "" : "s"}` : ""}</div> : null}
         {basePayroll != null && !baseLines ? <div className="mt-1 text-ui font-semibold tabular-nums text-ink">{payrollText}</div> : null}
       </section>
       {basePayroll != null && baseLines ? <div className="min-w-0 flex-1"><PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /></div> : null}
@@ -286,6 +286,43 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
       </div>
     </QuietDetails> : null}
   </aside>;
+}
+
+function parseScenarioTitle(title: string): { abbr: string; season: string } | null {
+  const match = /^([A-Z]{3}) multi-move scenario \u00b7 (\d{4}-\d{2})$/.exec(title.trim());
+  if (!match || !(NBA_TEAM_ABBRS as readonly string[]).includes(match[1])) return null;
+  return { abbr: match[1], season: match[2] };
+}
+
+function scenarioUpdatedLabel(updatedAt: string): string {
+  const date = new Date(updatedAt);
+  if (!Number.isFinite(date.getTime())) return "";
+  const sameYear = date.getFullYear() === new Date().getFullYear();
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(date);
+}
+
+function RecentScenarioRow({ object }: { object: ObjectMetadata }) {
+  const parsed = parseScenarioTitle(object.title ?? "");
+  const updated = scenarioUpdatedLabel(object.updated_at ?? "");
+  return <li>
+    <a href={`/?tab=scenarios&object=${encodeURIComponent(object.object_id)}`} className="group flex min-w-0 items-center gap-x-2.5 px-1 py-2.5 outline-none">
+      {parsed ? <TeamDot team={parsed.abbr} /> : null}
+      <span className="min-w-0 flex-1 truncate text-ui font-medium text-ink underline-offset-4 group-hover:underline group-focus-visible:underline">
+        {parsed ? `${teamDisplayName(parsed.abbr)} \u00b7 ${parsed.season}` : object.title}
+      </span>
+      {updated ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{updated}</span> : null}
+    </a>
+  </li>;
+}
+
+function RecentScenarioRail({ objects }: { objects: ObjectMetadata[] }) {
+  if (!objects.length) return null;
+  return <section aria-label="Your scenarios" className="mt-8">
+    <h2 className="px-1 text-meta font-semibold text-ink-3">Your scenarios</h2>
+    <ul className="mt-1.5 divide-y divide-line-soft border-y border-line-soft">
+      {objects.map(object => <RecentScenarioRow key={object.object_id} object={object} />)}
+    </ul>
+  </section>;
 }
 
 function SaveStatus({ state, hasObject }: { state: SaveState; hasObject: boolean }) {
@@ -336,6 +373,7 @@ export default function ScenarioSimulatorView() {
   const [baseline, setBaseline] = useState<ProjectionSeason | null>(null);
   const [baselineSeasons, setBaselineSeasons] = useState<ProjectionSeason[]>([]);
   const [baselineStatus, setBaselineStatus] = useState<"loading" | "ready" | "unavailable">("loading");
+  const [recentScenarios, setRecentScenarios] = useState<ObjectMetadata[]>([]);
   const simulationSeq = useRef(0);
   const saveSeq = useRef(0);
   const unitCount = useMemo(() => scenarioUnitCount(moves), [moves]);
@@ -436,6 +474,16 @@ export default function ScenarioSimulatorView() {
     }, 350);
     return () => window.clearTimeout(timer);
   }, [hydrated, team, moves, groups, evaluationDate]);
+
+  useEffect(() => {
+    if (!hydrated || moves.length) return;
+    let cancelled = false;
+    void listObjectsDetailed("cap_scenario", { limit: 8 }).then(({ objects }) => {
+      if (cancelled) return;
+      setRecentScenarios(objects.filter(object => !object.archived).slice(0, 5));
+    });
+    return () => { cancelled = true; };
+  }, [hydrated, moves.length]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -662,6 +710,9 @@ export default function ScenarioSimulatorView() {
         </div>
         <RestingBaselineStrip team={team} basePayroll={basePayroll} baseLines={baseLines} baseRoster={baseRoster} seasons={baselineSeasons} baselineStatus={baselineStatus} distribution={restingDistribution} rosterLedger={restingLedger} />
       </section>
+      <div className="mx-auto w-full max-w-[72rem]">
+        <RecentScenarioRail objects={recentScenarios} />
+      </div>
     </div>;
   }
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
