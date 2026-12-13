@@ -242,8 +242,8 @@ function RankNumber({ rank, tied, leader }: { rank: number; tied?: boolean; lead
   );
 }
 
-const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(15rem,19rem)_minmax(19rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(19rem,20rem)_minmax(9rem,13rem)_7.75rem]";
-const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(19rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(19rem,1fr)_7.75rem]";
+const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(15rem,19rem)_minmax(19rem,1fr)_9rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(19rem,20rem)_minmax(9rem,13rem)_9rem]";
+const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(19rem,1fr)_9rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(19rem,1fr)_9rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
   const direction = z === 0 ? "at" : z > 0 ? "above" : "below";
@@ -505,16 +505,18 @@ function AwardRaceIndex({ groups }: { groups: { board: AwardBoard; leader: Candi
   if (groups.length === 0) return null;
   return (
     <section aria-label="Other award races">
-      <div className="flex items-baseline justify-between gap-3 px-1 pb-2 xl:px-0">
+      <div className="flex items-baseline justify-between gap-3 px-1 pb-2">
         <h2 className="text-ui font-semibold leading-5 text-ink">Other award leaders</h2>
         <p className="shrink-0 text-meta leading-4 text-ink-3">Index vs field average</p>
       </div>
-      <div className="border-t border-line-strong">
+      <div className="grid grid-cols-2 gap-x-4 border-t border-line-strong lg:grid-cols-4">
         {groups.map(({ board, leader }) => (
-          <div key={board.award} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-line px-2 py-2.5">
-            <span className="min-w-0 text-meta leading-4 text-ink-3">{AWARD_LABELS[board.award] ?? board.award}</span>
-            <span className="self-start text-right text-ui tabular-nums leading-tight text-ink-2">{scoreSigma(leader.score)}</span>
-            <span className="col-span-2 mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <div key={board.award} className="min-w-0 border-b border-line px-1 py-2.5">
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="min-w-0 truncate text-meta leading-4 text-ink-3">{AWARD_LABELS[board.award] ?? board.award}</span>
+              <span className="shrink-0 text-right text-ui tabular-nums leading-tight text-ink-2">{scoreSigma(leader.score)}</span>
+            </span>
+            <span className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <span className="min-w-0 whitespace-normal font-medium leading-snug text-ui text-ink [overflow-wrap:anywhere]" title={`${leader.player} · ${leader.team}`}>{leader.player}</span>
               <TeamTag team={leader.team} />
             </span>
@@ -585,11 +587,15 @@ function Board({ board }: { board: AwardBoard }) {
                 <LadderInfoPopover />
               </span>
               <span className="text-meta font-normal leading-4 text-ink-3">vs field average</span>
+              <span className="whitespace-nowrap text-meta font-normal leading-4 text-ink-3">+1σ strong · +2σ dominant</span>
             </span>
           </div>
           <div className="flex items-center justify-end gap-1.5 px-1 py-0.5 lg:hidden">
-            <span className="text-meta text-ink-3">
-              <span className="font-bold text-ink-2">Award index</span> vs field average
+            <span className="flex flex-col items-end text-right text-meta leading-4 text-ink-3">
+              <span>
+                <span className="font-bold text-ink-2">Award index</span> vs field average
+              </span>
+              <span className="whitespace-nowrap">+1σ strong · +2σ dominant</span>
             </span>
             <LadderInfoPopover />
           </div>
@@ -754,29 +760,19 @@ function AwardsLoading() {
   );
 }
 
-function AwardsResult({ active, activeWinners, otherRaces, useContextRail }: {
+function AwardsResult({ active, activeWinners, otherRaces }: {
   active: AwardBoard;
   activeWinners: WinnerReference[];
   otherRaces: { board: AwardBoard; leader: Candidate }[];
-  useContextRail: boolean;
 }) {
   return (
     <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
-      <div key={active.award} className="@container flex min-h-full flex-col">
-        <div className={useContextRail
-          ? "min-w-0 @min-[81rem]:grid @min-[81rem]:grid-cols-[minmax(0,62rem)_18rem] @min-[81rem]:items-start @min-[81rem]:justify-center @min-[81rem]:gap-x-4"
-          : "mx-auto w-full max-w-[62rem]"
-        }>
-          <div className="flex min-w-0 flex-col gap-3">
-            <Board board={active} />
-            {activeWinners.length > 0 ? (
-              <WinnerHistory winners={activeWinners} />
-            ) : null}
-          </div>
-          {useContextRail ? (
-            <aside aria-label="Award context" className="mt-6 flex min-w-0 flex-col gap-6 @min-[81rem]:mt-0 @min-[81rem]:border-l @min-[81rem]:border-line @min-[81rem]:pl-4">
-              <AwardRaceIndex groups={otherRaces} />
-            </aside>
+      <div key={active.award} className="mx-auto flex min-h-full w-full max-w-[62rem] flex-col">
+        <div className="flex min-w-0 flex-col gap-6">
+          <Board board={active} />
+          <AwardRaceIndex groups={otherRaces} />
+          {activeWinners.length > 0 ? (
+            <WinnerHistory winners={activeWinners} />
           ) : null}
         </div>
       </div>
@@ -834,7 +830,6 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
   const active = boards.find((b) => b.award === tab) ?? boards.find((b) => b.ok) ?? boards[0];
   const activeWinners = active ? winnerHistory[active.award] ?? [] : [];
   const otherRaces = active ? raceIndexGroups(boards, active.award) : [];
-  const useContextRail = otherRaces.length > 0;
   const raceAction = active && onAsk ? (
     <AskAction
       onAsk={onAsk}
@@ -891,7 +886,6 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
           active={active}
           activeWinners={activeWinners}
           otherRaces={otherRaces}
-          useContextRail={useContextRail}
         />
       ) : null}
     </div>
