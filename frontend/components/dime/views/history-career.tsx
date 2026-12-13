@@ -109,18 +109,13 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   }
   if (peak) {
     const noun = peak.metric === "raptor" ? "RAPTOR" : "scoring";
-    if (peak.tiedSeasons.length > 1) {
-      const shown = peak.tiedSeasons.slice(0, 2).map(compactSeasonLabel).join(" · ");
-      const overflow = peak.tiedSeasons.length > 2 ? ` +${peak.tiedSeasons.length - 2}` : "";
-      heroStats.push({ value: `${shown}${overflow}`, label: `peak ${noun} seasons` });
-    } else {
-      heroStats.push({ value: peak.season, label: `peak ${noun} season` });
-    }
+    const tied = peak.tiedSeasons.length > 1;
+    heroStats.push({ value: peak.season, label: `peak ${noun} season${tied ? " · tied" : ""}` });
   }
   const displayName = career?.meta?.player ?? player;
   return (
     <header>
-      <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
+      <div className="flex flex-wrap items-start gap-x-7 gap-y-4">
         <Headshot id={headshotId} name={displayName} size={72} crop="square" team={team} eager />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
@@ -152,13 +147,13 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             </div>
           )}
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1 max-md:ml-0">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0">
           {onAsk && (
             <Button variant="quiet" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11">
               Ask about this arc
             </Button>
           )}
-          <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 gap-1.5 max-md:h-11">
+          <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 gap-1.5 max-md:h-11">
             Shot chart
             <ArrowRight size={13} aria-hidden="true" />
           </Button>
@@ -357,14 +352,12 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               marks={[{ value: 0, label: "League average" }]}
               annotations={raptorAnnotations}
             />
+            {raptorEndsEarly && lastRaptorRow && (
+              <p className="mt-1.5 text-meta text-ink-3">Discontinued after {lastRaptorRow.season}</p>
+            )}
           </div>
         )}
       </div>
-      {raptorEndsEarly && lastRaptorRow && (
-        <p className="mt-3 text-meta text-ink-3">
-          RAPTOR discontinued after {lastRaptorRow.season}. Later seasons have no impact data.
-        </p>
-      )}
     </>
   );
 }

@@ -712,7 +712,7 @@ test("career hero keeps chrome quiet — switching lives in the identity cluster
     assert.equal((askArc as HTMLElement).dataset.variant, "quiet", "the ask affordance is demoted below the data it serves");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.trim().startsWith("Shot chart"));
     assert.ok(shotChart, "shot chart action renders");
-    assert.equal((shotChart as HTMLElement).dataset.variant, "quiet", "shot chart navigation shares the quiet treatment");
+    assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "the only navigational exit wears a stronger treatment than the quiet ask affordance");
     assert.ok((shotChart as HTMLElement).querySelector("svg"), "the navigation control carries a wayfinding glyph so it reads as leaving the surface");
     assert.ok(!(askArc as HTMLElement).querySelector("svg"), "the ask affordance stays text-only — it goes nowhere");
   } finally {
@@ -794,8 +794,8 @@ test("a rounded peak tie is disclosed once and anchored independent of selection
     assert.match(peakCss, /fill: var\(--surface\)/, "peak markers encode data in quiet ink, not the selection accent");
     assert.doesNotMatch(peakCss, /accent-ink/, "data extrema never wear the user-selection accent");
     const headerText = host.querySelector("header")?.textContent ?? "";
-    assert.match(headerText, /19-20 · 21-22\s*peak RAPTOR seasons/, "the hero discloses the same displayed-value tie the chart admits");
-    assert.doesNotMatch(headerText, /peak RAPTOR season\b(?!s)/, "no single season is crowned while the chart discloses a tie");
+    assert.match(headerText, /2021-22\s*peak RAPTOR season · tied/, "the hero crowns one decode-free season and qualifies the tie the chart annotates");
+    assert.doesNotMatch(headerText, /19-20 · 21-22/, "disjoint seasons never glue into a range look-alike in the hero slot");
     const peakText = Array.from(raptor.querySelectorAll("svg text")).find((node) => (node.textContent ?? "").includes("Peak RAPTOR 5.5"));
     const anchorBefore = Number(peakText?.getAttribute("x"));
     clickSeasonRow(host, "2018-19");
