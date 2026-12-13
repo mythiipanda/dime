@@ -1,5 +1,5 @@
 import type { Page } from "playwright/test";
-import { evidenceShot, expect, installTheme, settle, test } from "../../support/harness";
+import { evidenceShot, expect, installBackendStub, installTheme, settle, test } from "../../support/harness";
 
 async function installBackend(page: Page): Promise<void> {
   await page.route("**/api/**", async route => {
@@ -20,14 +20,14 @@ async function gateFirstStream(page: Page): Promise<{ release: () => void }> {
     await route.fulfill({
       status: 200,
       contentType: "text/event-stream",
-      body: `event: tool_call\ndata: ${JSON.stringify({ name: "sql_exec", event_id: "r:1" })}\n\nevent: tool_result\ndata: ${JSON.stringify({ name: "sql_exec", event_id: "r:1", status: "ok", rows: 8, ms: 310 })}\n\nevent: final_answer\ndata: ${JSON.stringify({ text: "replay answer" })}\n\nevent: graph_end\ndata: {}\n\n`,
+      body: `event: final_answer\ndata: ${JSON.stringify({ text: "replay answer" })}\n\nevent: graph_end\ndata: {}\n\n`,
     });
   });
   return { release: () => state.release() };
 }
 
 for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
-  test(`one progress line while streaming, collapsed on success, composer unmoved ${entry.name}`, async ({ page }, testInfo) => {
+  test(`plain Working line while choosing, settled expanded lookup, automatic collapse ${entry.name}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
     await installBackend(page);
@@ -40,36 +40,56 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await composer.pressSequentially("how is the league scoring", { delay: 5 });
     await composer.press("Enter");
 
-    const line = page.locator(".tool-chips [aria-expanded]").first();
-    await expect(line, "one progress line renders while streaming").toBeVisible({ timeout: 10_000 });
-    await expect(line).toContainText("Working");
-    await expect(line, "no duplicate Running status on the line").not.toContainText("Running");
-    await expect(line, "details collapsed — no placeholder card").toHaveAttribute("aria-expanded", "false");
-    const placeholderBox = await page.locator(".tool-chips-empty").evaluate(el => {
-      const disclosure = el.closest("[aria-hidden]");
-      const rect = disclosure?.getBoundingClientRect();
-      return { ariaHidden: disclosure?.getAttribute("aria-hidden"), height: rect?.height ?? -1 };
-    });
-    expect(placeholderBox.ariaHidden, "placeholder card disclosure is aria-hidden").toBe("true");
-    expect(placeholderBox.height, "placeholder card clips to zero height").toBe(0);
-    const count = await page.locator(".tool-chips [aria-expanded]").count();
-    expect(count, "exactly one progress line").toBe(1);
+    const region = page.locator(".tool-chips").first();
+    await expect(region, "progress line renders while streaming").toBeVisible({ timeout: 10_000 });
+    await expect(region).toContainText("Working");
+    await expect(region, "no duplicate Running status").not.toContainText("Running");
+    expect(await region.locator("[aria-expanded]").count(), "no expander before details exist").toBe(0);
+    await expect(region, "no placeholder copy anywhere").not.toContainText("choosing which data");
     const composerYBefore = await composer.evaluate(el => el.getBoundingClientRect().y);
-
-    await line.click();
-    await expect(line, "tap expands for details").toHaveAttribute("aria-expanded", "true");
-    await evidenceShot(page, testInfo, `progress-line-working-${entry.name}`);
-    expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer does not move when details expand").toBe(composerYBefore);
-    await line.click();
-    await expect(line).toHaveAttribute("aria-expanded", "false");
-    expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer does not move when details collapse").toBe(composerYBefore);
+    await settle(page);
+    await evidenceShot(page, testInfo, `progress-working-${entry.name}`);
 
     await probe.release();
-    await settle(page);
-    await expect(line, "success collapses to one line").toHaveAttribute("aria-expanded", "false", { timeout: 10_000 });
-    await expect(line).toContainText("Made 1 data lookup");
-    const composerYDone = await composer.evaluate(el => el.getBoundingClientRect().y);
-    expect(composerYDone, "composer does not move after the answer lands").toBe(composerYBefore);
-    await evidenceShot(page, testInfo, `progress-line-complete-${entry.name}`);
+    await expect(page.getByText("replay answer")).toBeVisible({ timeout: 10_000 });
+    expect(await region.locator("[aria-expanded]").count(), "no lookups means no expander after completion either").toBe(0);
+
+    await page.unroute("**/api/v2/chat/stream**");
+    await installBackendStub(page);
+    await page.addInitScript(() => {
+      let holdResolve: (() => void) | null = null;
+      let released = false;
+      (window as unknown as { __dimeReplayHold: () => Promise<void> }).__dimeReplayHold = () => new Promise<void>(resolve => {
+        if (released) { resolve(); return; }
+        holdResolve = resolve;
+      });
+      (window as unknown as { __dimeReplayRelease: () => void }).__dimeReplayRelease = () => {
+        released = true;
+        if (holdResolve) holdResolve();
+      };
+    });
+    await page.goto(`/?tab=chat&replay=scouting&thread=progress-live-${entry.name}`);
+    const liveRegion = page.locator(".tool-chips").first();
+    const trigger = liveRegion.locator("[aria-expanded]").first();
+    await expect(trigger, "expander appears once a real lookup starts").toBeVisible({ timeout: 20_000 });
+    await expect(trigger, "lookup label on the line").toContainText("Looking up data");
+    await expect(trigger, "no doubled prefix").not.toContainText("Querying Querying");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await trigger.click();
+    await expect(trigger, "tap expands for details").toHaveAttribute("aria-expanded", "true");
+    await settle(page, 500);
+    const expandedClip = await liveRegion.locator("[aria-hidden]").first().evaluate(el => getComputedStyle(el).clipPath);
+    expect(expandedClip === "none" || expandedClip === "inset(0px 0px 0% 0px)" || expandedClip.includes(" 0%"), "details fully settled open, not mid-clip").toBe(true);
+    await evidenceShot(page, testInfo, `progress-expanded-${entry.name}`);
+    expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer unmoved with details open").toBe(composerYBefore);
+
+    await page.evaluate(() => (window as unknown as { __dimeReplayRelease: () => void }).__dimeReplayRelease());
+    await expect(page.getByText("A lead creator to build around").first(), "stream completes").toBeVisible({ timeout: 20_000 });
+    const doneTrigger = page.locator(".tool-chips [aria-expanded]").first();
+    await expect(doneTrigger, "completion collapses the line even though it was left open").toHaveAttribute("aria-expanded", "false", { timeout: 10_000 });
+    await expect(doneTrigger).toContainText("Made 1 data lookup");
+    expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer unmoved after completion").toBe(composerYBefore);
+    await evidenceShot(page, testInfo, `progress-complete-${entry.name}`);
   });
 }

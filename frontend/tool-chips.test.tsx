@@ -55,19 +55,15 @@ function chipTrigger(host: HTMLElement): HTMLButtonElement | null {
   return host.querySelector("[aria-expanded]") as HTMLButtonElement | null;
 }
 
-test("busy with no lookup yet renders one Working line, collapsed, without a Running status or placeholder card", async () => {
+test("busy with no lookup yet renders one plain Working line — no expander, no placeholder, no Running status", async () => {
   const { host, root } = await renderChips([], true);
   try {
-    const trigger = chipTrigger(host);
-    assert.ok(trigger, "the progress line renders");
-    assert.match(trigger.textContent ?? "", /Working/);
-    assert.doesNotMatch(trigger.textContent ?? "", /Running/, "no duplicate Running status on the line");
-    assert.equal(trigger.getAttribute("aria-expanded"), "false", "details collapsed — the placeholder card is gone");
-    const placeholder = host.querySelector(".tool-chips-empty");
-    if (placeholder) {
-      const disclosure = placeholder.closest("[aria-hidden]");
-      assert.equal(disclosure?.getAttribute("aria-hidden"), "true", "placeholder card visually hidden behind the collapsed line");
-    }
+    assert.equal(chipTrigger(host), null, "no expandable trigger before details exist");
+    const region = host.querySelector(".tool-chips")!;
+    assert.match(region.textContent ?? "", /Working/);
+    assert.doesNotMatch(region.textContent ?? "", /Running/, "no duplicate Running status on the line");
+    assert.equal(host.querySelector(".tool-chips-empty"), null, "placeholder card removed entirely");
+    assert.doesNotMatch(host.textContent ?? "", /choosing which data/, "placeholder copy gone");
   } finally {
     await act(async () => root.unmount());
     host.remove();
@@ -81,7 +77,11 @@ test("busy with an active lookup names the lookup on the line and expands for de
   const { host, root } = await renderChips(tools, true);
   try {
     const trigger = chipTrigger(host)!;
-    assert.match(trigger.textContent ?? "", /Querying warehouse/);
+    const title = trigger.querySelector(".font-medium")!;
+    const titleText = title.textContent ?? "";
+    const verbatim = "Querying warehouse, season=2026-27";
+    assert.ok(titleText.includes(verbatim), "the lookup label renders verbatim with its first argument");
+    assert.ok(titleText.split(verbatim).every(piece => piece === ""), "the title is solely the verbatim label — no added prefix (animation layers may repeat it)");
     assert.equal(trigger.getAttribute("aria-expanded"), "false");
     await act(async () => trigger.click());
     assert.equal(chipTrigger(host)!.getAttribute("aria-expanded"), "true", "tap expands for details");
