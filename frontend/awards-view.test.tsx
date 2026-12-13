@@ -94,15 +94,17 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     IS_REACT_ACT_ENVIRONMENT: true,
   });
   const previousFetch = globalThis.fetch;
+  const awardHistoryRequests: string[] = [];
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url.includes("/api/awards")) return Response.json(awardsPayload);
     if (url.includes("/api/warehouse/tables/silver_bbref_awards")) {
+      awardHistoryRequests.push(url);
       return Response.json({
         ok: true,
         rows: [
-          { SEASON: "2025-26", AWARD: "MVP", RANK: 1, PLAYER: "Shai Gilgeous-Alexander", AWARD_SHARE: 0.939, _source: "basketball-reference" },
-          { SEASON: "2024-25", AWARD: "MVP", RANK: 1, PLAYER: "Shai Gilgeous-Alexander", AWARD_SHARE: 0.913, _source: "basketball-reference" },
+          { SEASON: "2025-26", AWARD: "MVP", RANK: 1, PLAYER: "Shai Gilgeous-Alexander", AWARD_SHARE: 0.939, VOTES_FIRST: 91, _source: "basketball-reference" },
+          { SEASON: "2024-25", AWARD: "MVP", RANK: 1, PLAYER: "Shai Gilgeous-Alexander", AWARD_SHARE: 0.913, VOTES_FIRST: 87, _source: "basketball-reference" },
         ],
       });
     }
@@ -157,12 +159,17 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(host.querySelector('[aria-label="Recent award winners"] .ml-auto'), null, "no share is pinned to a cell's far edge away from the player it describes");
     assert.equal(host.querySelector('[aria-label="Recent award winners"] .max-w-md'), null, "the winners block no longer pins a narrow table against a dead void");
     const shareNode = [...host.querySelectorAll('[aria-label="Recent award winners"] td')].find((node) => node.textContent === "93.9%");
-    assert.ok(shareNode?.className.includes("text-ink-3"), "the share is demoted to quiet meta weight beside the semibold winner name");
-    assert.equal(shareNode?.previousElementSibling?.textContent, "2025-26", "the share sits immediately adjacent to its season in one fixed tabular slot");
+    assert.ok(shareNode?.className.includes("text-ink-2"), "the share stays quieter than the semibold winner name");
+    assert.equal(shareNode?.previousElementSibling?.textContent, "91", "the share sits beside its first-place vote count in one fixed tabular sequence");
+    assert.equal(shareNode?.previousElementSibling?.previousElementSibling?.textContent, "2025-26", "the season, first-place votes and share keep one fixed left-to-right order");
     const shareHead = [...winnersTable.querySelectorAll("th")].find((node) => node.textContent === "Vote share");
-    assert.ok(shareNode?.className.includes("text-right") && shareHead?.className.includes("w-[3.25rem]"), "every share right-aligns inside one fixed-width numeric column so shares read at a consistent position");
+    assert.ok(shareNode?.className.includes("text-right") && shareHead?.className.includes("text-right"), "every share right-aligns inside one numeric column so shares read at a consistent position");
+    assert.ok(winnersHeadText.includes("1st votes"), "the winners table carries first-place vote context instead of a sparse name-season-share triplet");
     assert.match(text, /Award history from Basketball Reference/, "the provenance credit names what it covers");
     assert.match(text, /Recent winners/);
+    const requestedSeasons = new Set(awardHistoryRequests.map((url) => new URL(url).searchParams.get("season")));
+    assert.equal(requestedSeasons.size, 8, "winner history reaches eight seasons back so the second act fills the surface with real records");
+    assert.ok(requestedSeasons.has("2018-19"), "the eight-season window reaches its oldest season");
     const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
     assert.ok(playerLine);
     assert.equal(playerLine.classList.contains("truncate"), false);
@@ -213,12 +220,12 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(meter?.parentElement?.className.includes("flex-1"), false, "evidence meters no longer stretch away from their values across the composed evidence band");
     assert.ok(meter?.parentElement?.className.includes("w-full"), "each evidence meter fills its fixed signed lane beside the value");
     const meterCluster = meter?.parentElement?.parentElement?.parentElement;
-    assert.ok(meterCluster?.className.includes("w-[5.75rem]"), "the value and its directional evidence lanes form one fixed-width glyph cluster");
-    assert.ok(meter?.className.includes("bg-inset"), "the meter lane keeps a faint full-domain track so very small divergences still read as evidence");
+    assert.ok(meterCluster?.className.includes("w-24"), "the value and its directional evidence lanes form one fixed-width glyph cluster");
+    assert.ok(meter?.className.includes("bg-line-strong"), "the meter lane keeps a visible full-domain track so very small divergences still read as evidence");
     const meterSpans = [...(meter?.querySelectorAll("span") ?? [])];
     const meterFill = meterSpans.find((node) => node.className.includes("inset-y-0"));
     assert.ok(meterFill, "the z-score fill is present in the lane");
-    assert.ok(meterSpans.some((node) => node.className.includes("w-px") && node.className.includes("bg-ink-3")), "the signed lane carries one fixed zero baseline inside its track");
+    assert.ok(meterSpans.some((node) => node.className.includes("w-px") && node.className.includes("bg-ink")), "the signed lane carries one fixed zero baseline inside its track");
     assert.equal(meterFill?.className.includes("opacity-55"), false, "the fill no longer washes out into a gray-on-gray progress-bar read");
     assert.ok(meterFill?.className.includes("bg-accent"), "a positive z-score fill reads as accent so magnitude comparisons survive the five-foot test");
     const allFills = [...host.querySelectorAll('[role="meter"]')].flatMap((node) => [...node.querySelectorAll("span")]).filter((node) => node.className.includes("inset-y-0") && !node.className.includes("w-px"));
@@ -285,13 +292,13 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(chaseScore && !chaseScore.className.includes("font-head"), "chase index values keep quiet row scale so the leader reads first");
     assert.ok(leaderRow.className.includes("border-line-strong"), "a stronger rule separates the leader from the chase pack");
     const leaderAvatarBox = leaderRow.querySelector<HTMLElement>("img, span[aria-hidden='true']");
-    assert.ok(leaderAvatarBox?.getAttribute("style")?.includes("48px"), "the leader avatar steps up in scale so rank one anchors the composition");
+    assert.ok(leaderAvatarBox?.getAttribute("style")?.includes("56px"), "the leader avatar steps up in scale so rank one anchors the composition");
     const chaseAvatarBox = chasePack?.querySelector<HTMLElement>("img, span[aria-hidden='true']");
     assert.ok(chaseAvatarBox?.getAttribute("style")?.includes("40px"), "chase avatars keep the quieter shared row geometry");
     const chaseRowText = chasePack?.textContent ?? "";
     assert.match(chaseRowText, /stays close on team win%/, "every row carries its single case edge in the same anatomy, including unparseable backend noise degraded gracefully");
     const unitValue = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "78.0%" && node.children.length === 0);
-    assert.ok(unitValue?.className.includes("font-semibold"), "the driver value carries glance weight inside its unit");
+    assert.equal(unitValue?.className.includes("font-semibold"), false, "driver values recede to regular weight below player identity and the award index");
     assert.ok(unitValue?.className.includes("text-right"), "a positive driver right-aligns its value so the following bar starts at the digits");
     const negativeUnitValue = [...(runnerUpRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "60.0%" && node.children.length === 0);
     assert.ok(negativeUnitValue?.className.includes("text-right"), "positive and negative driver values share one right-aligned numeric axis");

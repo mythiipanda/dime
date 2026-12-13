@@ -57,6 +57,7 @@ type AwardResultRow = {
   RANK?: number | null;
   PLAYER?: string | null;
   AWARD_SHARE?: number | null;
+  VOTES_FIRST?: number | null;
   _source?: string | null;
 };
 type AwardTableResponse = {
@@ -218,8 +219,8 @@ function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: 
     >
       <span
         className={leader
-          ? "block whitespace-normal font-head text-lg font-bold leading-tight tracking-tight text-ink"
-          : "block whitespace-normal font-semibold leading-snug text-ui text-ink"}
+          ? "block whitespace-normal font-head text-lg font-bold leading-tight tracking-tight text-ink lg:text-xl"
+          : "block whitespace-normal font-semibold leading-snug text-body text-ink"}
       >
         {candidate.player}
       </span>
@@ -249,7 +250,7 @@ function scorePresentation(candidates: Candidate[]): {
 
 function RankNumber({ rank, tied, leader }: { rank: number; tied?: boolean; leader?: boolean }) {
   return (
-    <span className={leader ? "whitespace-nowrap text-meta font-bold tabular-nums text-ink" : "whitespace-nowrap text-meta tabular-nums text-ink-3"}>
+    <span className={leader ? "whitespace-nowrap text-[1.05rem] font-bold leading-none tabular-nums text-ink" : "whitespace-nowrap text-ui font-semibold leading-none tabular-nums text-ink"}>
       {tied ? `T-${rank}` : rank}
     </span>
   );
@@ -266,10 +267,11 @@ function DriverMagnitude({ z, label }: { z: number; label: string }) {
       domain={[-3, 3]}
       signed
       tone="ink"
+      trackless
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
       className="w-full"
-      trackClassName="h-1.5 min-w-0 overflow-hidden rounded-full"
-      baselineClassName="bg-ink-3"
+      trackClassName="h-3 min-w-0 overflow-hidden rounded-sm bg-line-strong"
+      baselineClassName="bg-ink"
       barClassName={z >= 0 ? "bg-accent" : "bg-orange"}
     />
   );
@@ -281,9 +283,9 @@ function DriverUnit({ driver }: { driver: Driver }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
       <span className="w-[3.25rem] shrink-0 truncate text-meta leading-none text-ink-3 lg:hidden">{label}</span>
-      <span className="flex w-[5.75rem] shrink-0 items-center">
-        <span className="w-12 shrink-0 text-right tabular-nums text-ui font-semibold leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
-        <span className="ml-1 flex w-10 shrink-0">{z !== null ? <DriverMagnitude z={z} label={label} /> : null}</span>
+      <span className="flex w-24 shrink-0 items-center">
+        <span className="w-11 shrink-0 text-right tabular-nums text-ui leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
+        <span className="ml-1 flex w-12 shrink-0">{z !== null ? <DriverMagnitude z={z} label={label} /> : null}</span>
       </span>
     </span>
   );
@@ -329,7 +331,7 @@ function CaseFragmentView({ fragment, suppressValue = false }: { fragment: CaseF
     <span className="flex min-w-0 flex-col whitespace-normal" style={{ wordSpacing: "0.14em" }}>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
         <span className="shrink-0 text-ink-3">{caseQualifierLabel(fragment.qualifier)}</span>
-        <span className="min-w-0 font-bold tabular-nums text-ink">{displayStatLabel(fragment.stat)}{value && !suppressValue ? ` ${value}` : ""}</span>
+        <span className="min-w-0 font-medium tabular-nums text-ink">{displayStatLabel(fragment.stat)}{value && !suppressValue ? ` ${value}` : ""}</span>
       </span>
       {detail ? <span className="min-w-0 truncate text-ink-3">pool average {detail}</span> : null}
     </span>
@@ -454,8 +456,8 @@ function MissingDriverCell({ stat, player }: { stat: string; player: string }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
       <span className="w-[3.25rem] shrink-0 truncate text-meta leading-none text-ink-3 lg:hidden">{label}</span>
-      <span className="flex w-[5.75rem] shrink-0 items-center">
-        <span aria-hidden="true" className="w-12 shrink-0 text-right text-meta leading-none text-ink-3">—</span>
+      <span className="flex w-24 shrink-0 items-center">
+        <span aria-hidden="true" className="w-11 shrink-0 text-right text-meta leading-none text-ink-3">—</span>
       </span>
       <span className="sr-only">{label} is not among {player}&apos;s three strongest drivers</span>
     </span>
@@ -480,12 +482,12 @@ function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseCo
   }
   return (
     <div
-      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_6.5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-4 lg:py-6" : "border-b border-line py-3 lg:py-5"}`}
+      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-5 lg:py-7" : "border-b border-line py-3 lg:py-5"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
       <div className={caseColumn ? "lg:row-span-2 lg:self-center xl:row-span-1" : "lg:row-span-2 lg:self-center"}>
-        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={leader ? 48 : 40} />
+        <PlayerAvatar playerId={candidate.player_id} name={candidate.player} size={leader ? 56 : 40} />
       </div>
       <div className="min-w-0 lg:self-center">
         <PlayerTeamLine candidate={candidate} leader={leader} />
@@ -526,7 +528,7 @@ function IndexContenderRow({ candidate, leader, displayRank, tied }: { candidate
         <TeamTag team={candidate.team} />
         {edge && edgeParts ? (
           <>
-            <span className="shrink-0 text-ui font-bold tabular-nums text-ink">{edgeParts.value}</span>
+            <span className="shrink-0 text-ui font-medium tabular-nums text-ink">{edgeParts.value}</span>
             <span className="min-w-0 truncate text-ui text-ink-2">{edgeParts.label}</span>
           </>
         ) : null}
@@ -548,7 +550,7 @@ function AwardRaceIndex({ groups, rail = false }: { groups: { board: AwardBoard;
     <section aria-label="Other award races">
       <div className="px-1 pb-2 xl:px-0">
         <h2 className="font-head text-ui font-bold leading-5 tracking-tight text-ink">Leaders across the other awards</h2>
-        <p className="mt-0.5 whitespace-nowrap text-right text-meta leading-4 text-ink-3">Award index, σ vs pool average</p>
+        <p className="mt-0.5 whitespace-nowrap text-right text-meta leading-4 text-ink-3">σ vs pool average</p>
       </div>
       <div className={`grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2 ${rail ? "@min-[81rem]:grid-cols-1" : ""} @min-[81rem]:gap-y-7`}>
         {groups.map(({ board, candidates }) => {
@@ -636,7 +638,7 @@ function Board({ board }: { board: AwardBoard }) {
             <span className="grid min-w-0 grid-cols-3 items-end gap-x-3 self-end">
               {columns.map((stat) => (
                 <span key={stat} className="flex min-w-0 items-end">
-                  <span className="w-12 shrink-0 whitespace-nowrap text-right text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
+                  <span className="w-11 shrink-0 whitespace-nowrap text-right text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
                 </span>
               ))}
             </span>
@@ -689,10 +691,19 @@ function Board({ board }: { board: AwardBoard }) {
   );
 }
 
+function numericTableValue(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim().length > 0) {
+    const numeric = Number(value);
+    if (Number.isFinite(numeric)) return numeric;
+  }
+  return null;
+}
+
 function useWinnerHistory(season: string | undefined): Record<string, WinnerReference[]> {
   const [winnerHistory, setWinnerHistory] = useState<Record<string, WinnerReference[]>>({});
   useEffect(() => {
-    const seasons = priorSeasonSlugs(season ?? "", 4);
+    const seasons = priorSeasonSlugs(season ?? "", 8);
     if (seasons.length === 0) {
       setWinnerHistory({});
       return;
@@ -722,7 +733,8 @@ function useWinnerHistory(season: string | undefined): Record<string, WinnerRefe
           {
             season: row.SEASON,
             player: row.PLAYER,
-            share: typeof row.AWARD_SHARE === "number" ? row.AWARD_SHARE : null,
+            share: numericTableValue(row.AWARD_SHARE),
+            firstVotes: numericTableValue(row.VOTES_FIRST),
             source: row._source ?? "",
           },
         ];
