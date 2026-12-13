@@ -125,10 +125,11 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.equal(composerText.includes("Available players"), false, "roster filtering does not consume a separate toolbar band");
     assert.equal(host.querySelectorAll("[data-team-header] button[title='Filter and sort players']").length, 0, "team headers stay clear of roster filtering controls");
     assert.equal(host.querySelectorAll("[data-roster-header] button[title='Filter and sort players']").length, 2, "each roster header carries the compressed roster control at its outer edge");
+    assert.match(dropZones[0]!.textContent ?? "", /Click or drag Mavericks assets/, "the left empty well names its assets and both addition paths");
+    assert.match(dropZones[1]!.textContent ?? "", /Click or drag Knicks assets/, "the right empty well is distinct rather than repeated boilerplate");
     for (const zone of dropZones) {
-      assert.match(zone.textContent ?? "", /Drag players or picks here to build the package/, "each empty well states its interaction plainly");
       const well = zone.querySelector("[data-package-well]")!;
-      assert.ok(well.querySelector("svg"), "an empty package keeps its outgoing flow direction visible");
+      assert.equal(well.querySelector("svg"), null, "an empty package performs no flow glyph before salary moves");
     }
     const firstWell = dropZones[0]!.querySelector("[data-package-well]");
     const firstStrip = host.querySelector("[data-draft-picks]")!;
@@ -136,6 +137,10 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.ok(firstCapitalToggle, "stocked draft capital exposes one compact control");
     assert.equal(firstWell!.contains(firstCapitalToggle as Element), false, "the draft-capital disclosure sits outside the package well");
     assert.equal(firstCapitalToggle.querySelector("svg")?.getAttribute("class")?.includes("-rotate-90"), false, "the disclosure chevron uses vertical expand semantics rather than a flow direction");
+    const capitalToggleClass = firstCapitalToggle.getAttribute("class") ?? "";
+    assert.match(capitalToggleClass, /\bborder\b/, "the draft-capital gateway carries button furniture");
+    assert.match(capitalToggleClass, /\bbg-material-inset\b/, "the gateway sits in the same inset material family as the pick inventory");
+    assert.match(capitalToggleClass, /\btext-ui\b/, "the asset count uses control type rather than footnote type");
     assert.equal(dropZones[1]!.querySelector("[data-draft-capital-toggle]"), null, "an empty pick inventory exposes no dead disclosure");
     assert.equal(dropZones[1]!.textContent?.includes("No picks"), false, "an empty pick inventory does not spend package space on absence copy");
 
@@ -198,7 +203,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.match(rows[0]!.firstElementChild?.textContent ?? "", /Kyrie Irving/, "the left roster keeps identity leading");
     assert.match(rows[1]!.firstElementChild?.textContent ?? "", /Josh Hart/, "the mirrored row keeps a logical player-first accessibility order");
     assert.match(rows[1]!.firstElementChild?.getAttribute("class") ?? "", /\border-4\b/, "the right roster visually mirrors identity to the trailing edge");
-    assert.match(rows[1]!.getAttribute("class") ?? "", /grid-cols-\[2.25rem_4rem_minmax\(0,1fr\)\]/, "the right roster uses the mirrored compact grid");
+    assert.match(rows[1]!.getAttribute("class") ?? "", /grid-cols-\[2.25rem_4.75rem_minmax\(0,1fr\)\]/, "the right roster uses the mirrored compact grid");
     for (const row of rows) {
       assert.match(row.getAttribute("class") ?? "", /\bh-11\b/, "player rows use one fixed cross-seam grid height");
       assert.equal(row.tagName, "BUTTON", "the row is a native keyboard-operable control");
@@ -222,9 +227,15 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.ok(payrollFooter, "the payroll totals share one synchronized footer strip");
     assert.equal(totals.every((total) => payrollFooter.contains(total)), true, "both totals terminate together outside the scrolling rows");
     assert.match(payrollFooter.getAttribute("class") ?? "", /\bsticky\b/, "the payroll footer stays pinned at the ledger foot");
-    assert.match(totals[0]!.textContent ?? "", /1 player/, "the total row names the roster count");
+    assert.match(totals[0]!.textContent ?? "", /Total payroll · 1 player/, "the total row labels the aggregate without a dangling noun");
+    assert.equal(totals[0]!.textContent?.includes("player · payroll"), false, "the ledger drops the cut-off payroll fragment");
     assert.match(totals[0]!.textContent ?? "", /\$39\.5M/, "the total row sums the column salary");
     assert.match(totals[1]!.textContent ?? "", /\$20\.9M/, "the second column total matches its own ledger");
+    for (const total of totals) {
+      const salaryCell = [...total.querySelectorAll("span")].find((span) => span.textContent?.startsWith("$"));
+      assert.match(salaryCell?.getAttribute("class") ?? "", /\bds-data-lg\b/, "the aggregate steps above row salary type");
+      assert.match(salaryCell?.getAttribute("class") ?? "", /\bfont-bold\b/, "the aggregate carries a clear weight step");
+    }
     const hartRow = rows.find((row) => row.textContent?.includes("Josh Hart"))!;
     assert.match(hartRow.textContent ?? "", /\$20\.9M/, "the exact salary still prints in the row");
     assert.match(hartRow.textContent ?? "", /2 yr · \$42\.9M/, "the row carries compact contract years and money");
@@ -290,7 +301,7 @@ test("an empty package slot exposes a direct drag-active state", async () => {
 });
 
 
-test("a picks-only package keeps its flow direction without salary telemetry", async () => {
+test("a picks-only package performs no salary-flow glyph", async () => {
   const { dom, host } = domHost();
   const root = createRoot(host);
   try {
@@ -304,7 +315,7 @@ test("a picks-only package keeps its flow direction without salary telemetry", a
       removeItem: () => {},
     })));
     const well = host.querySelector("[data-package-well]")!;
-    assert.equal(well.querySelectorAll("svg").length, 1, "a moving pick still earns the package flow glyph");
+    assert.equal(well.querySelectorAll("svg").length, 0, "draft capital alone does not masquerade as salary flow");
     assert.equal(well.textContent?.includes("$"), false, "a picks-only package performs no zero salary readout");
   } finally {
     await act(async () => root.unmount());
