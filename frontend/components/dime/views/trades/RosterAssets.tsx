@@ -4,7 +4,7 @@ import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { teamColor } from "@/lib/team-colors";
-import { Check, ChevronDown, ListFilter, Plus } from "lucide-react";
+import { Check, ChevronDown, ListFilter } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
 import {
@@ -36,13 +36,13 @@ const SORT_LABELS = {
 const draftCapitalStatusClass = "flex h-8 shrink-0 items-center whitespace-nowrap px-1.5 text-meta leading-none text-ink-3 any-pointer-coarse:min-h-11";
 
 const rosterColumnGrid =
-  "grid grid-cols-[minmax(0,1fr)_4rem_1rem] items-center gap-1.5 @min-[26rem]:grid-cols-[minmax(0,1fr)_7rem_4.5rem_1rem] @min-[26rem]:gap-2";
+  "grid grid-cols-[minmax(0,1fr)_4rem_2.25rem] items-center gap-1.5 @min-[26rem]:grid-cols-[minmax(0,1fr)_7rem_4.5rem_2.25rem] @min-[26rem]:gap-2";
 const rosterColumnGridMirrored =
-  "grid grid-cols-[1rem_4rem_minmax(0,1fr)] items-center gap-1.5 @min-[26rem]:grid-cols-[1rem_4.5rem_7rem_minmax(0,1fr)] @min-[26rem]:gap-2";
+  "grid grid-cols-[2.25rem_4rem_minmax(0,1fr)] items-center gap-1.5 @min-[26rem]:grid-cols-[2.25rem_4.5rem_7rem_minmax(0,1fr)] @min-[26rem]:gap-2";
 const rosterColumnGridCompact =
-  "grid grid-cols-[minmax(0,1fr)_4rem_1rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_4.5rem_1rem] sm:gap-2";
+  "grid grid-cols-[minmax(0,1fr)_4rem_2.25rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_4.5rem_2.25rem] sm:gap-2";
 const rosterColumnGridCompactMirrored =
-  "grid grid-cols-[1rem_4rem_minmax(0,1fr)] items-center gap-1.5 sm:grid-cols-[1rem_4.5rem_minmax(0,1fr)] sm:gap-2";
+  "grid grid-cols-[2.25rem_4rem_minmax(0,1fr)] items-center gap-1.5 sm:grid-cols-[2.25rem_4.5rem_minmax(0,1fr)] sm:gap-2";
 
 function rosterGridClass(showContract: boolean, mirrored: boolean) {
   if (showContract) return mirrored ? rosterColumnGridMirrored : rosterColumnGrid;
@@ -474,19 +474,25 @@ function RosterStatus({ roster, abbr, loadAssets }: { roster: Assets | undefined
   return null;
 }
 
-function RosterTotalRow({
-  count,
-  rosterSize,
-  salaryTotal,
-  showContract,
-  mirrored,
+export function TeamPayrollFooter({
+  side,
+  roster,
+  query,
+  sort,
 }: {
-  count: number;
-  rosterSize: number;
-  salaryTotal: number;
-  showContract: boolean;
-  mirrored: boolean;
+  side: number;
+  roster: Assets | undefined;
+  query: string;
+  sort: string;
 }) {
+  if (roster?.state !== "ready" || roster.players.length === 0) return null;
+  const players = visibleRosterPlayers(roster, query, sort);
+  if (players.length === 0) return null;
+  const mirrored = side % 2 === 1;
+  const showContract = rosterHasContract(roster);
+  const salaryTotal = players.reduce((total, player) => total + player.salary, 0);
+  const count = players.length;
+  const rosterSize = roster.players.length;
   const label = count === rosterSize
     ? `${count} ${count === 1 ? "player" : "players"} · payroll`
     : `${count} of ${rosterSize} players · shown payroll`;
@@ -586,9 +592,9 @@ function RosterPlayerRow({
       ) : (
         <span
           aria-hidden="true"
-          className="grid size-4 shrink-0 place-items-center rounded-full border border-current text-ink-3 opacity-50 transition-[opacity,color] duration-100 motion-reduce:transition-none group-hover:text-accent-ink group-hover:opacity-100 group-focus-visible:text-accent-ink group-focus-visible:opacity-100"
+          className="text-meta font-medium text-accent-ink opacity-0 transition-opacity duration-100 motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100"
         >
-          <Plus className="size-2.5" strokeWidth={2.5} />
+          Add
         </span>
       )}
     </span>
@@ -649,8 +655,6 @@ export function TeamPlayerRows({
     () => visibleRosterPlayers(roster, query, sort),
     [roster, query, sort],
   );
-  const rosterSize = roster?.state === "ready" ? roster.players.length : 0;
-  const salaryTotal = players.reduce((total, player) => total + player.salary, 0);
   return (
     <div role="region" aria-label={`${abbr} roster`}>
       <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
@@ -676,15 +680,6 @@ export function TeamPlayerRows({
           addPlayer={addPlayer}
         />
       ))}
-      {players.length > 0 ? (
-        <RosterTotalRow
-          count={players.length}
-          rosterSize={rosterSize}
-          salaryTotal={salaryTotal}
-          showContract={showContract}
-          mirrored={mirrored}
-        />
-      ) : null}
     </div>
   );
 }
