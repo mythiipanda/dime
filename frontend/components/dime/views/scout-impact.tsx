@@ -21,11 +21,8 @@ export function RotationImpactPanel({ tiers }: { tiers: ScoutModel["rotationTier
   if (players.length === 0) return null;
   const proxyLineup = players.some((player) => player.lineup_component_source === "onoff_proxy");
   return (
-    <div className="mt-5 border-t border-line pt-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3 className="text-meta font-bold uppercase tracking-widest text-ink-2">Floorprint</h3>
-        <p className="text-meta text-ink-2">points per 100 possessions vs average · positive defense is good</p>
-      </div>
+    <div>
+      <p className="text-meta leading-4 text-ink-2">points per 100 possessions vs average · positive defense is good</p>
       <div className="mt-3 divide-y divide-line">
         {players.map((player, index) => {
           const name = String(player.PLAYER ?? "?");
