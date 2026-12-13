@@ -127,6 +127,15 @@ test("focus restoration survives the live-to-committed turn replacement", async 
   await page.setViewportSize({ width: 1440, height: 900 });
   await installBackendStub(page);
   await installTheme(page, "light");
+  await page.addInitScript(() => {
+    const w = window as unknown as { __dimeReplayHold?: () => Promise<void> | void; __dimeReplayRelease?: () => void };
+    const state = { released: false, waiters: [] as (() => void)[] };
+    w.__dimeReplayHold = () => state.released ? undefined : new Promise<void>(resolve => state.waiters.push(resolve));
+    w.__dimeReplayRelease = () => {
+      state.released = true;
+      state.waiters.splice(0).forEach(resolve => resolve());
+    };
+  });
   await page.goto("/?tab=chat&replay=generative");
   const liveTurn = page.locator(".assistant-turn[aria-label='Dime response']");
   const liveRepeats = liveTurn.locator(".evidence-figure-link", { hasText: "24.6" });
@@ -136,6 +145,11 @@ test("focus restoration survives the live-to-committed turn replacement", async 
   await liveRepeats.nth(1).click();
   const drawer = page.locator(".evidence-drawer");
   await expect(drawer).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy answer" })).toHaveCount(0);
+  await page.evaluate(() => {
+    const w = window as unknown as { __dimeReplayRelease?: () => void };
+    w.__dimeReplayRelease?.();
+  });
   await expect(page.getByRole("button", { name: "Copy answer" })).toBeVisible({ timeout: 20_000 });
   await expect(liveTurn).toHaveCount(0);
   await page.keyboard.press("Escape");
