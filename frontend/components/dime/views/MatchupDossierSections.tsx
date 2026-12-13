@@ -184,31 +184,26 @@ function laneColorStyle(color: string | null, left?: number, width?: number): CS
   } as CSSProperties;
 }
 
-function LegendDot({ color }: { color: string | null }) {
-  return <span aria-hidden className="inline-block size-2 shrink-0 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]" style={laneColorStyle(color)} />;
-}
-
 type FactorLane = {
   edge: number | null;
   attackColor: string | null;
+  defenseColor: string | null;
   abbr: string;
   opponentAbbr: string;
   attack: string;
   defense: string;
 };
 
-const factorLaneGridClasses = "grid w-full grid-cols-[42px_minmax(64px,1fr)_132px] items-center gap-x-2 py-1.5 sm:grid-cols-[46px_minmax(88px,1fr)_150px]";
+const factorLaneGridClasses = "w-full grid-cols-[32px_minmax(72px,1fr)_128px] items-center gap-x-2 py-1.5 sm:grid-cols-[34px_minmax(88px,1fr)_140px]";
 
 function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [number, number] }) {
   const bar = laneBar(lane.edge, domain);
   const outcome = edgeOutcome(lane.edge, lane.abbr, lane.opponentAbbr);
   const zero = zeroPercent(domain);
+  const barColor = outcome.winner === "attack" ? lane.attackColor : outcome.winner === "defense" ? lane.defenseColor : null;
   return (
-    <div className={factorLaneGridClasses}>
-      <span className="flex shrink-0 items-center gap-1.5 self-start pt-1">
-        <LegendDot color={lane.attackColor} />
-        <span className="text-meta font-medium leading-none text-ink-3">{lane.abbr}</span>
-      </span>
+    <div className={`grid ${factorLaneGridClasses}`}>
+      <span className="shrink-0 self-start pt-1 text-meta font-medium leading-none text-ink-3">{lane.abbr}</span>
       <span className="relative h-11 min-w-0">
         <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line" />
         <span aria-hidden className="absolute left-0 top-1/2 h-2.5 w-px -translate-y-1/2 bg-line-strong" />
@@ -217,7 +212,7 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
         {bar ? (
           <span
             className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
-            style={laneColorStyle(lane.attackColor, bar.left, bar.width)}
+            style={laneColorStyle(barColor, bar.left, bar.width)}
           />
         ) : null}
       </span>
@@ -234,59 +229,22 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
   );
 }
 
-function FactorEdgeLanes({ lanes, domain }: { lanes: FactorLane[]; domain: readonly [number, number] }) {
+function FactorEdgeLanes({ lanes, domain, scale = "none" }: { lanes: FactorLane[]; domain: readonly [number, number]; scale?: "always" | "desktop" | "none" }) {
   return (
     <div aria-hidden className="w-full max-w-[520px]">
-      <div className={`${factorLaneGridClasses} pb-0.5`}>
-        <span />
-        <span />
-        <span className="text-right text-meta leading-none text-ink-3">attack · defense</span>
-      </div>
+      {scale !== "none" ? (
+        <div className={`${scale === "desktop" ? "hidden xl:grid" : "grid"} ${factorLaneGridClasses} pb-0.5`}>
+          <span />
+          <span className="relative h-8 min-w-0 text-meta leading-[1.15] text-ink-3 sm:h-4">
+            <span className="absolute left-0 top-0 max-sm:w-12 sm:whitespace-nowrap">Defense edge</span>
+            <span className="absolute top-0 -translate-x-1/2 tabular-nums" style={{ left: `${zeroPercent(domain)}%` }}>0</span>
+            <span className="absolute right-0 top-0 text-right max-sm:w-12 sm:whitespace-nowrap">Attack edge</span>
+          </span>
+          <span className="self-start text-right text-meta leading-none text-ink-3">attack · defense</span>
+        </div>
+      ) : null}
       {lanes.map(lane => <TeamFactorLane key={lane.abbr} lane={lane} domain={domain} />)}
     </div>
-  );
-}
-
-type RankedEdge = {
-  key: string;
-  label: string;
-  side: string;
-  magnitude: number;
-};
-
-function rankedFactorEdges(a: FactorSnapshot | null, b: FactorSnapshot | null, teamA: string, teamB: string): RankedEdge[] {
-  const ranked: RankedEdge[] = [];
-  for (const [key, label] of FACTORS) {
-    const exchanges = [
-      { edge: factorEdge(a, b, key), attackAbbr: teamA, defenseAbbr: teamB },
-      { edge: factorEdge(b, a, key), attackAbbr: teamB, defenseAbbr: teamA },
-    ];
-    const decisive = exchanges.reduce<(typeof exchanges)[number] | null>((largest, exchange) => {
-      const points = finiteEdgePoints(exchange.edge);
-      if (points == null) return largest;
-      if (!largest) return exchange;
-      const largestPoints = finiteEdgePoints(largest.edge);
-      return largestPoints != null && Math.abs(points) > Math.abs(largestPoints) ? exchange : largest;
-    }, null);
-    const points = finiteEdgePoints(decisive?.edge ?? null);
-    if (!decisive || points == null || Math.abs(points) < 0.05) continue;
-    ranked.push({ key, label, side: edgeOutcome(decisive.edge, decisive.attackAbbr, decisive.defenseAbbr).side, magnitude: Math.abs(points) });
-  }
-  return ranked.sort((first, second) => second.magnitude - first.magnitude).slice(0, 3);
-}
-
-function DecisiveEdgeStrip({ edges }: { edges: RankedEdge[] }) {
-  if (!edges.length) return null;
-  const columns = edges.length === 1 ? "sm:grid-cols-1" : edges.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3";
-  return (
-    <dl className={`mb-5 grid gap-x-6 gap-y-3 border-y border-line py-3 ${columns}`}>
-      {edges.map(edge => (
-        <div key={edge.key} className="min-w-0">
-          <dt className="text-meta leading-snug text-ink-3">{edge.label}</dt>
-          <dd className="mt-0.5 text-body font-semibold leading-snug tabular-nums text-ink">{edge.side} +{edge.magnitude.toFixed(1)}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 
@@ -302,12 +260,11 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   const colors = surfaceTeamColorPair(payload.team_a, payload.team_b);
   const domain = edgeDomain(edges);
   return (
-    <SectionShell title="Four factors" subtitle={unavailable ? "Season attack-defense edges" : `Season edges on a shared ±${scaleLimitLabel(domain)} pp scale`} unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle={unavailable ? "Season attack-defense edges" : `Season attack-defense edges · shared ±${scaleLimitLabel(domain)} pp scale`} unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <>
-          <DecisiveEdgeStrip edges={rankedFactorEdges(a, b, payload.team_a, payload.team_b)} />
           <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
-          {FACTORS.map(([key, label]) => {
+          {FACTORS.map(([key, label], index) => {
             const edgeA = factorEdge(a, b, key);
             const edgeB = factorEdge(b, a, key);
             const attackA = factorValue(a, "offense", key);
@@ -315,14 +272,14 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
             const attackB = factorValue(b, "offense", key);
             const defenseB = factorValue(a, "defense", key);
             const lanes = [
-              { edge: edgeA, attackColor: colors.away, abbr: payload.team_a, opponentAbbr: payload.team_b, attack: attackA, defense: defenseA },
-              { edge: edgeB, attackColor: colors.home, abbr: payload.team_b, opponentAbbr: payload.team_a, attack: attackB, defense: defenseB },
+              { edge: edgeA, attackColor: colors.away, defenseColor: colors.home, abbr: payload.team_a, opponentAbbr: payload.team_b, attack: attackA, defense: defenseA },
+              { edge: edgeB, attackColor: colors.home, defenseColor: colors.away, abbr: payload.team_b, opponentAbbr: payload.team_a, attack: attackB, defense: defenseB },
             ];
             return (
               <div key={key} role="listitem" className="min-w-0 border-t border-line pt-3">
                 <h3 className="text-body font-medium leading-snug text-ink-2">{label}{key === "tov_pct" ? <span className="block text-meta font-normal text-ink-3 sm:inline"><span aria-hidden className="max-sm:hidden"> · </span>lower is better for the attack</span> : null}</h3>
                 <div className="mt-1.5">
-                  <FactorEdgeLanes lanes={lanes} domain={domain} />
+                  <FactorEdgeLanes lanes={lanes} domain={domain} scale={index === 0 ? "always" : index === 1 ? "desktop" : "none"} />
                 </div>
                 <span className="sr-only">
                   {payload.team_a} attack {attackA} versus {payload.team_b} defense {defenseA}: {accessibleEdge(edgeA, payload.team_a, payload.team_b)}. {payload.team_b} attack {attackB} versus {payload.team_a} defense {defenseB}: {accessibleEdge(edgeB, payload.team_b, payload.team_a)}.
@@ -564,7 +521,7 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
         <KeyPlayers data={data} />
       </div>
       <footer className="mt-5 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">
-        <p>{sourceSentence}. A dash means the source did not declare a value.</p>
+        <p>{sourceSentence}. A dash means the source did not report a value.</p>
       </footer>
     </div>
   );
