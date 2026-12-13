@@ -8,7 +8,7 @@ import { boardReportHtml, boardReportMarkdown } from "@/lib/board-report";
 import PinButton from "../PinButton";
 import PlayerSearch from "../PlayerSearch";
 import { Button } from "../../ds/Button";
-import { AskAction } from "../AskAction";
+import { sendToAsk } from "@/lib/ask-handoff";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
 import { ChevronDown, X } from "lucide-react";
@@ -60,7 +60,7 @@ function rememberPicks(picks: Pick[], playersParam?: string) {
   try { window.localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch {}
 }
 
-export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialPicks?: Pick[]; onOpenBoard?: (id: string) => void }) {
+export default function CompareView({ initialPicks, onOpenBoard }: { initialPicks?: Pick[]; onOpenBoard?: (id: string) => void }) {
   const [picks, setPicks] = useState<Pick[]>(initialPicks ?? []);
   const [data, setData] = useState<CompareData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -166,7 +166,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
     }
   };
 
-  const askText = () => `Compare ${players.map(player => `${player.name} (${player.season})`).join(" vs ")}: season lines, impact and rank, shooting zones, contracts, and age curves.`;
+  const askText = () => `Compare ${picks.map(pick => `${pick.name} (${pick.season})`).join(" vs ")}: season lines, impact and rank, shooting zones, contracts, and age curves.`;
 
   const lineCite = players.find(player => player.season_line.ok)?.season_line.provenance ?? players[0]?.season_line.provenance;
   const impactCite = players.find(player => player.impact.ok)?.impact.provenance ?? players[0]?.impact.provenance;
@@ -193,7 +193,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         {data && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <Button size="sm" variant="quiet" onClick={() => { setPicks([]); setStarted(false); }}>Start over</Button>
-            <AskAction onAsk={onAsk} label="Ask Dime to compare the profiles" text={askText()} context={{ kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } }} />
+            <Button size="sm" variant="secondary" data-testid="send-to-ask" title="Stage this comparison as an editable question in your Ask chat" onClick={() => sendToAsk({ text: askText(), source: "compare", context: { kind: "compare", summary: `compare ${picks.map(pick => pick.name).join(" vs ")}`, entities: { players: picks.map(pick => ({ name: pick.name, season: pick.season })) } } })}>Send to Ask</Button>
             <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
               <PopoverTrigger asChild><Button size="sm" variant="quiet" disabled={exporting}>Export<ChevronDown size={13} aria-hidden="true" /></Button></PopoverTrigger>

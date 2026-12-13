@@ -8,7 +8,7 @@ import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import PinButton from "../PinButton";
-import { AskAction } from "../AskAction";
+import { sendToAsk } from "@/lib/ask-handoff";
 import type {
   LegTeamRows,
   ManualEntry,
@@ -50,13 +50,8 @@ export function legsLegal(rows: LegTeamRows[]): boolean | null {
 type TradeSeed = import("@/lib/workbench-navigation").TradeConstructionSeed;
 
 export default function TradesView({
-  onAsk,
   seed,
 }: {
-  onAsk?: (
-    text: string,
-    context?: import("@/lib/view-context").ViewContext,
-  ) => void;
   seed?: TradeSeed | null;
 }) {
   const {
@@ -222,13 +217,21 @@ export default function TradesView({
               </OverflowMenuItem>
             </OverflowMenu>
             {pkgs.filter((pkg) => pkg.players.length > 0).length >= 2 && (
-              <AskAction
-                onAsk={onAsk}
+              <Button
+                variant="secondary"
                 size="xs"
-                label="Ask Dime to grade the trade"
-                text={buildAskText(teams, pkgs, check)}
-                context={buildTradeContext(teams, pkgs, check)}
-              />
+                data-testid="send-to-ask"
+                title="Stage this trade as an editable question in your Ask chat"
+                onClick={() =>
+                  sendToAsk({
+                    text: buildAskText(teams, pkgs, check),
+                    source: "trade builder",
+                    context: buildTradeContext(teams, pkgs, check),
+                  })
+                }
+              >
+                Send to Ask
+              </Button>
             )}
           </div>
         </header>

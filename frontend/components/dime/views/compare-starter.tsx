@@ -11,6 +11,7 @@ import { CompareHeadshot } from "./compare-headshot";
 import { playerSlotColor, shortPlayerName } from "./compare-slots";
 import { METRICS, metricComparison } from "./compare-metrics";
 import { humanDate, humanizeSourceName } from "@/lib/provenance";
+import { sendToAsk } from "@/lib/ask-handoff";
 
 const EXAMPLES: ExampleMatchup[] = [
   {
@@ -358,13 +359,29 @@ export function CompareEmptyState({ picks, onAddPick, onRemovePick, onCompare, o
                 {submitAttempted && !canCompare && (
                   <p role="alert" className="mb-2 text-meta leading-snug text-red">{validationLabel}</p>
                 )}
-                <Button
-                  id="compare-composer-submit"
-                  variant={canCompare ? "accent" : "secondary"}
-                  size="md"
-                  onClick={handleCompareClick}
-                  className="h-11 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200 sm:w-auto sm:min-w-40"
-                >Compare</Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    id="compare-composer-submit"
+                    variant={canCompare ? "accent" : "secondary"}
+                    size="md"
+                    onClick={handleCompareClick}
+                    className="h-11 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200 sm:w-auto sm:min-w-40"
+                  >Compare</Button>
+                  {canCompare && (
+                    <Button
+                      variant="quiet"
+                      size="md"
+                      data-testid="send-to-ask"
+                      title="Stage these players as an editable question in your Ask chat"
+                      className="h-11"
+                      onClick={() => sendToAsk({
+                        text: `Compare ${picks.map(pick => `${pick.name} (${pick.season})`).join(" vs ")}: season lines, impact and rank, shooting zones, contracts, and age curves.`,
+                        source: "compare",
+                        context: { kind: "compare", summary: `compare ${picks.map(pick => pick.name).join(" vs ")}`, entities: { players: picks.map(pick => ({ name: pick.name, season: pick.season })) } },
+                      })}
+                    >Send to Ask</Button>
+                  )}
+                </div>
               </div>
             </div>
           </div>

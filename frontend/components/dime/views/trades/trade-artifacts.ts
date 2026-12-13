@@ -58,7 +58,7 @@ export function buildAskText(
     verdict = check.rows.legal ? "legal" : "not legal";
     issues =
       check.rows.issues.length > 0
-        ? ` Issues: ${check.rows.issues.join(" ")}`
+        ? ` Issues: ${check.rows.issues.join(" ").replace(/[.!?]+$/, "")}.`
         : "";
   } else if (check.state === "ok-legs") {
     verdict =
@@ -68,7 +68,7 @@ export function buildAskText(
           ? "legal"
           : "not legal";
     issues =
-      check.issues.length > 0 ? ` Issues: ${check.issues.join(" ")}` : "";
+      check.issues.length > 0 ? ` Issues: ${check.issues.join(" ").replace(/[.!?]+$/, "")}.` : "";
   }
   return `Evaluate this proposed ${teams.length}-team trade for ${TRADE_SEASON}: ${parts.join("; ")}. Salary check says: ${verdict}.${issues} Grade the basketball fit and value for every side.`;
 }
