@@ -279,6 +279,7 @@ const FIT_CONTEXT_STATS: Record<FitKeyStat, FitContextStat[]> = {
   ppg: [
     { key: "fg3_pct", label: "3P", minSpread: 0.03 },
     { key: "apg", label: "APG", minSpread: 1.5 },
+    { key: "rpg", label: "RPG", minSpread: 1.5 },
   ],
   stocks: [{ key: "rpg", label: "RPG", minSpread: 1.5 }],
   rpg: [{ key: "stocks", label: "STL + BLK", minSpread: 0.8 }],
@@ -339,6 +340,13 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
   }));
   const expandable = totalRows > previewRows;
   const fillSingleGroup = displayGroups.length === 1 && displayGroups[0].rows.length >= FIT_TARGET_PREVIEW_ROWS;
+  const rankedRows = visibleGroups.flatMap(group => group.rows);
+  const adequateSamples = rankedRows.filter(row => row.gp != null && row.gp >= FIT_TARGET_MIN_SAMPLE_GP).length;
+  const sampleNote = !rankedRows.length || adequateSamples === rankedRows.length
+    ? null
+    : adequateSamples === 0
+      ? `No ranked target has a ${FIT_TARGET_MIN_SAMPLE_GP}-game sample; the production figures are unproven.`
+      : `${rankedRows.length - adequateSamples} of ${rankedRows.length} ranked targets lack a ${FIT_TARGET_MIN_SAMPLE_GP}-game sample.`;
   return (
     <div className={fillSingleGroup ? "draft-fit-fill flex min-h-0 flex-1 flex-col" : ""}>
       <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className={`draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${fillSingleGroup ? "flex-1" : ""}`}>
@@ -363,6 +371,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                           <EvidenceTh key={stat.key} numeric className="draft-fit-ctx whitespace-nowrap pb-2 pr-2 font-normal">{stat.label}</EvidenceTh>
                         ))}
                         <EvidenceTh numeric className="draft-fit-key whitespace-nowrap pb-2 pr-2 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
+                        <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-2 font-normal">GP</EvidenceTh>
                         <EvidenceTh className="draft-fit-type whitespace-nowrap pb-2 pl-3 pr-2 font-normal">Type</EvidenceTh>
                         <EvidenceTh numeric className="draft-fit-prior whitespace-nowrap pb-2 pr-2 font-normal">Prior salary</EvidenceTh>
                         <EvidenceTh numeric className="draft-fit-hold whitespace-nowrap pb-2 font-normal">Cap hold</EvidenceTh>
@@ -376,12 +385,9 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                         return (
                           <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                             <EvidenceTd className="draft-fit-player border-b border-line-soft py-1.5 pr-2 align-middle" title={row.name}>
-                              <span className="grid grid-cols-[minmax(0,max-content)_minmax(1.75rem,1fr)] items-baseline gap-x-2 leading-5">
-                                <span className="truncate text-body font-medium text-ink">{row.name}</span>
-                                <span className="draft-fit-playermeta min-w-0 truncate whitespace-nowrap text-meta text-ink-3">
-                                  {row.team ? <span>{row.team}</span> : null}
-                                  {row.gp != null ? <span className={row.team ? "draft-fit-gp" : ""}>{row.team ? " · " : ""}{row.gp} GP</span> : null}
-                                </span>
+                              <span className="flex items-baseline gap-x-2 leading-5">
+                                <span className="min-w-0 truncate text-body font-medium text-ink">{row.name}</span>
+                                {row.team ? <span className="shrink-0 text-meta text-ink-3">{row.team}</span> : null}
                               </span>
                             </EvidenceTd>
                             {contextStats.map(stat => (
@@ -391,6 +397,9 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                             ))}
                             <EvidenceTd numeric className="border-b border-line-soft py-1.5 pl-4 pr-2 align-middle tabular-nums">
                               <span className="block font-semibold leading-5 text-ink">{formatFitStat(group.key, keyValue)}</span>
+                            </EvidenceTd>
+                            <EvidenceTd numeric className="border-b border-line-soft py-1.5 pl-4 pr-2 align-middle tabular-nums">
+                              <span className="block leading-5 text-ink-2">{row.gp ?? "-"}</span>
                             </EvidenceTd>
                             <EvidenceTd className="draft-fit-type border-b border-line-soft py-1.5 pl-4 pr-2 align-middle" title={contractLabel}>
                               <span className="block truncate text-meta leading-5 text-ink-2">{contractLabel}</span>
@@ -419,6 +428,7 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
           </button>
         </div>
       ) : null}
+      {sampleNote ? <p className="mt-2 text-meta leading-5 text-ink-3">{sampleNote}</p> : null}
       {omitted.length ? <p className="mt-2 text-meta leading-5 text-ink-3">{omitted.length} target{omitted.length === 1 ? "" : "s"} can't be ranked: the ranking statistics ({keyLabels.join(", ")}) are unavailable.</p> : null}
     </div>
   );
@@ -435,14 +445,21 @@ function fitPanelHeading(grouping: FitGrouping) {
   };
 }
 
-function fitLeadText(gaps: Gap[], grouping: FitGrouping | null): { headline: string; unaddressed: ReadonlySet<string> } | null {
+function fitLeadText(gaps: Gap[], grouping: FitGrouping | null): { headline: string; detail: string | null; unaddressed: ReadonlySet<string> } | null {
   const ordered = gapsBySeverity(gaps);
   if (!ordered.length) return null;
   const rankedFactors = new Set((grouping?.groups ?? []).filter(group => group.rows.length && group.gap).map(group => group.gap!.factor));
   const lead = ordered.find(gap => rankedFactors.has(gap.factor));
   const unaddressed: ReadonlySet<string> = new Set(ordered.filter(gap => !rankedFactors.has(gap.factor)).map(gap => gap.factor));
-  if (!lead) return { headline: "Target pool unavailable", unaddressed };
-  return { headline: `${lead.label} is the actionable weakness`, unaddressed };
+  if (!lead) return { headline: "No viable targets for the measured gaps", detail: null, unaddressed };
+  const leadIndex = ordered.indexOf(lead);
+  if (leadIndex === 0) return { headline: `${lead.label} is the deepest measured gap`, detail: null, unaddressed };
+  const deeper = ordered.slice(0, leadIndex);
+  const deepest = deeper[0];
+  const summary = deeper.length === 1
+    ? `${deepest.label} ranks deeper, ${ordinal(Math.max(1, deepest.rank))} of ${deepest.of}, but has no viable targets.`
+    : `${deeper.map(gap => gap.label).join(" and ")} rank deeper but have no viable targets.`;
+  return { headline: `${lead.label} is the best available lever`, detail: summary, unaddressed };
 }
 
 function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: number; stats_matched?: number; stats_missing?: number }) {
@@ -481,6 +498,7 @@ type Draft = {
 
 const FIT_TARGET_PREVIEW_ROWS = 12;
 const FIT_TARGET_GROUP_PREVIEW_ROWS = 6;
+const FIT_TARGET_MIN_SAMPLE_GP = 20;
 
 const draftWorkspaceCss = `
 .tools-view > .draft-workspace {
@@ -493,18 +511,14 @@ const draftWorkspaceCss = `
   align-items: stretch;
   gap: 28px 36px;
 }
-.draft-fit-scroll {
-  container-type: inline-size;
-}
 .draft-fit-table {
   width: 100%;
   max-width: 100%;
-  min-width: 38rem;
-  table-layout: fixed;
+  table-layout: auto;
   border-collapse: collapse;
 }
-.draft-fit-table th.draft-fit-player { width: 15rem; }
-.draft-fit-table th.draft-fit-type { width: 18%; }
+.draft-fit-table td.draft-fit-player { max-width: 22rem; }
+.draft-fit-table .draft-fit-type { max-width: 12rem; }
 .draft-fit-player { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
 .draft-fit-fill .draft-fit-groups,
 .draft-fit-fill .draft-fit-group {
@@ -512,9 +526,6 @@ const draftWorkspaceCss = `
 }
 .draft-fit-fill .draft-fit-table {
   height: 100%;
-}
-@container (max-width: 32rem) {
-  .draft-fit-gp { display: none; }
 }
 .draft-pin-action {
   opacity: 0;
@@ -812,6 +823,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <section aria-labelledby="draft-fit-headline" className={`draft-section grid gap-5 sm:col-span-2 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)] ${fillFitHero ? "items-stretch" : "items-start"}`}>
             <div className="min-w-0 rounded-3xl bg-material-panel px-5 py-6 shadow-material-panel sm:px-7 lg:px-8 lg:py-7">
               <h2 id="draft-fit-headline" className="max-w-[26rem] font-head text-lg font-semibold leading-6 tracking-tight text-ink">{fitLead?.headline ?? "Team fit"}</h2>
+              {fitLead?.detail ? <p className="mt-2 max-w-[26rem] text-ui leading-5 text-ink-2">{fitLead.detail}</p> : null}
               {!fitLead && !fitCap && fit ? <BlockError block={fit} empty="No fit coverage is available." /> : null}
               <div className="mt-6">
                 <FitGapLedger gaps={fit?.gaps ?? []} unaddressed={fitLead?.unaddressed} />
