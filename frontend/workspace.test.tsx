@@ -1284,8 +1284,9 @@ test("Draft fit lead selects by measured severity and keeps the coverage caveat 
     },
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
-    assert.equal(host.querySelector("#draft-fit-headline")?.textContent, "Offense is the best available lever");
-    assert.match(host.textContent!, /Shooting ranks deeper, 358th of 360, but has no viable targets\./, "the lead states the severity-versus-actionability logic with the rank as evidence");
+    assert.equal(host.querySelector("#draft-fit-headline")?.textContent, "Offense is the deepest gap with viable targets");
+    assert.doesNotMatch(host.textContent!, /ranks deeper.*but has no viable targets/, "the deeper-gap caveat lives only on the shooting ledger row instead of repeating under the headline");
+    assert.match(host.textContent!, /Top target: Trae Young · 25\.4 PPG/, "the headline detail reinvests in the next decision with the best-proven target");
     const caveat = [...host.querySelectorAll("p")].find(element => element.textContent === "No viable targets");
     assert.match(caveat?.closest("div.border-t")?.textContent ?? "", /^Shooting/, "the viability caveat is attached to the shooting gap row");
     const ledger = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!.parentElement!.parentElement!;
@@ -1331,6 +1332,40 @@ test("Draft fit promotes discriminating context stats and suppresses flat ones",
     assert.equal(cells[3].textContent, "70", "the games-played column carries the compact sample size");
     assert.doesNotMatch(fitRegion.textContent!, /APG/, "a flat assist range does not repeat as metadata noise");
     assert.equal(fitRegion.querySelector("[class*='team-dot']"), null, "target rows do not duplicate team color beside team abbreviations");
+  });
+});
+
+test("Draft fit groups small-sample targets below a labeled divider with dimmed production", async () => {
+  const target = (name: string, ppg: number, gp: number | null) => ({
+    name, team: "ATL", fa_type: "ufa", prior_salary: 20000000, cap_hold: 30000000,
+    ppg, rpg: 4.0, apg: 5.0, spg: 1.0, bpg: 0.5, fg3_pct: 0.37, gp,
+  });
+  const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
+    fit: { ...draftFixture.blocks.fit,
+      gaps: [],
+      targets: [target("Small Sample Wing", 24.1, 9), target("Proven Wing", 18.2, 64), target("Unsampled Guard", 21.0, null)],
+    },
+  } };
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
+    const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
+    assert.doesNotMatch(fitRegion.textContent!, /lack a 20-game sample|production figures are unproven/, "the sample caveat is encoded in the rows instead of a detached footnote");
+    const divider = [...fitRegion.querySelectorAll("th")].find(cell => cell.textContent === "Small sample · under 20 games");
+    assert.ok(divider, "insufficient samples are grouped under an inline label");
+    const rows = [...fitRegion.querySelectorAll("tbody tr")];
+    const provenIndex = rows.findIndex(row => row.textContent?.includes("Proven Wing"));
+    const dividerIndex = rows.findIndex(row => row.textContent?.includes("Small sample · under 20 games"));
+    const smallIndex = rows.findIndex(row => row.textContent?.includes("Small Sample Wing"));
+    const unsampledIndex = rows.findIndex(row => row.textContent?.includes("Unsampled Guard"));
+    assert.ok(provenIndex < dividerIndex, "proven samples rank ahead of the divider");
+    assert.ok(dividerIndex < smallIndex && dividerIndex < unsampledIndex, "small and missing samples fall below the divider");
+    const keyIndex = [...fitRegion.querySelectorAll("thead th")].findIndex(cell => cell.textContent === "PPG");
+    assert.ok(keyIndex > 0, "the keyed production column is present");
+    const smallRow = rows[smallIndex];
+    const keyCell = [...smallRow.querySelectorAll("td")][keyIndex];
+    assert.match(keyCell.textContent ?? "", /24\.1/, "the keyed stat keeps its value");
+    assert.match(keyCell.querySelector("span")?.className ?? "", /text-ink-3/, "the keyed stat is de-emphasized for small samples");
+    const provenRow = rows[provenIndex];
+    assert.match([...provenRow.querySelectorAll("td")][keyIndex].querySelector("span")?.className ?? "", /text-ink\b/, "proven samples keep full-weight production");
   });
 });
 

@@ -74,9 +74,7 @@ function boardCoverageReason(row: DraftBoardRow) {
 
 const boardColumnWidths: Partial<Record<DraftSortKey, string>> = {
   board_order: "w-16",
-  name: "w-52",
   position: "w-44",
-  school: "w-32",
   age: "w-14",
   gp: "w-12",
   pts: "w-14",
@@ -396,7 +394,7 @@ function ProspectBoardTable({
   return (
     <>
       <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(21.25rem, calc(100dvh - 25rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table aria-label={`${season} prospect board`} className="w-fit table-fixed border-separate border-spacing-0 text-left text-ui">
+        <table aria-label={`${season} prospect board`} className="w-full table-fixed border-separate border-spacing-0 text-left text-ui">
           <thead className="text-meta text-ink-3">
             <tr>
               {draftSortColumns.map(column => {
@@ -455,7 +453,9 @@ function ProspectBoardTable({
                             </span>
                           ) : column.numeric ? (
                             <span className="tabular-nums text-ink">{value}</span>
-                          ) : value}
+                          ) : (
+                            <span className="block truncate" title={value}>{value}</span>
+                          )}
                         </EvidenceTd>
                       );
                     })}
