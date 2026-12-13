@@ -16,6 +16,7 @@ interface SelectProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "val
   options: readonly SelectOption[];
   placeholder?: string;
   contentClassName?: string;
+  prefix?: string;
 }
 
 function optionButtons(list: HTMLDivElement | null) {
@@ -29,6 +30,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
   placeholder = "Select…",
   className,
   contentClassName,
+  prefix,
   onKeyDown,
   ...props
 }, ref) {
@@ -95,7 +97,10 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
       <button ref={ref} type="button" aria-haspopup="listbox" aria-expanded={open} {...props} onKeyDown={triggerKeyDown} className={cn("ds-field flex items-center justify-between gap-3 text-left font-medium", className)}>
-        <span className="min-w-0 flex-1 truncate">{selected?.label ?? placeholder}</span>
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+          {prefix ? <span className="shrink-0 font-normal text-ink-3">{prefix}</span> : null}
+          <span className="min-w-0 truncate">{selected?.label ?? placeholder}</span>
+        </span>
         <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-ink-3 transition-transform duration-[var(--motion-fast)] motion-reduce:transition-none", open && "rotate-180")} strokeWidth={2.2} />
       </button>
     </PopoverTrigger>

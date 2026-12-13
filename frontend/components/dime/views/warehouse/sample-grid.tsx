@@ -356,7 +356,6 @@ function isSignedMetricColumn(name: string): boolean {
 
 function metricTierTone(name: string): string {
   const group = analyticalColumnGroup(name);
-  if (group === "context") return "text-ink-3";
   if (group === "rating" || group === "production") return "text-ink";
   return "text-ink-2";
 }
@@ -561,6 +560,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   };
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   const fittedTableWidth = useMemo(() => ORDINAL_WIDTH + [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
+  const anyUnitColumn = columns.some(column => columnScaleHint(column) != null);
   return <>
   {actionError ? <p role="alert" className="mb-1 text-meta text-red">{actionError}</p> : null}
   <TableScrollRegion label="Table rows" maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} compact bottomReserve={0}>
@@ -571,7 +571,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
       })}</colgroup>
       <thead className="sticky top-0 z-20 bg-page">
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>
-        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-line-strong px-1 py-1.5 text-center align-bottom font-head text-meta font-semibold text-ink-3"><span aria-hidden="true">#</span></th>
+        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-line-strong px-1 py-1.5 text-center align-bottom font-head text-meta font-semibold text-ink-3"><span aria-hidden="true" className="flex flex-col items-center whitespace-nowrap"><span className="leading-4">#</span>{anyUnitColumn ? <span className="mt-px leading-3">{"\u00A0"}</span> : null}</span></th>
         {headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
@@ -587,7 +587,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
             <span className="min-w-0 truncate">{headerCopy.primary}</span>
             {sorted && !numeric ? <SortCaret direction={sorted} /> : null}
           </span>
-          {headerCopy.secondary ? <span className="mt-px max-w-full truncate text-meta font-normal leading-3 text-ink-3">{headerCopy.secondary}</span> : null}
+          {headerCopy.secondary || anyUnitColumn ? <span aria-hidden={headerCopy.secondary ? undefined : true} className="mt-px max-w-full truncate text-meta font-normal leading-3 text-ink-3">{headerCopy.secondary ?? "\u00A0"}</span> : null}
         </span>;
         const tooltip = headerTooltip(column);
         const expansion = metricExpansion(column);
