@@ -6,6 +6,7 @@ import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
+import { searchThreads } from "@/lib/api";
 
 export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; shortcut?: boolean }
 export interface SidebarRecent { id: string; label: string; updated?: string }
@@ -154,14 +155,27 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
 }) {
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
+  const [serverHits, setServerHits] = useState<SidebarRecent[] | null>(null);
   const measure = useRailMeasurer();
   const [listRef, listWidth] = useRowWidth(recents.length > 0);
   const searching = search.trim().length > 0;
+  useEffect(() => {
+    const phrase = search.trim();
+    if (phrase.length < 2) { setServerHits(null); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const rows = await searchThreads(phrase);
+      if (cancelled) return;
+      setServerHits(rows ? rows.map((row) => ({ id: row.id, label: row.title || "Untitled conversation", updated: row.updated })) : null);
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [search]);
   const filtered = useMemo(() => {
     if (!searching) return recents;
+    if (serverHits) return serverHits;
     const needle = search.trim().toLowerCase();
     return recents.filter((r) => r.label.toLowerCase().includes(needle));
-  }, [recents, search, searching]);
+  }, [recents, search, searching, serverHits]);
   const pinnedSet = useMemo(() => new Set(pinned), [pinned]);
   const workingSet = useMemo(() => new Set(working), [working]);
   const pinnedList = useMemo(() => searching ? [] : filtered.filter((r) => pinnedSet.has(r.id)), [filtered, pinnedSet, searching]);

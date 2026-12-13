@@ -66,24 +66,37 @@ def preview_text(text: str) -> str:
         return (cut if len(cut) >= 40 else plain[:140].rstrip(" ,;:.–—-")) + "…"
     return plain
 
-def list_threads(owner: str = "") -> list[dict[str, str]]:
+def list_threads(owner: str = "", query: str = "") -> list[dict[str, str]]:
     con = _pkg().state_connect()
     try:
         tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
         if "chat_history" not in tables:
             return []
         cols = {r[1] for r in con.execute("PRAGMA table_info(chat_history)").fetchall()}
+        phrase = query.strip()[:120]
+        match_clause = ""
+        match_args: list[str] = []
+        if phrase:
+            match_clause = (
+                " AND thread IN (SELECT DISTINCT thread FROM chat_history"
+                " WHERE instr(lower(text), lower(?)) > 0)"
+            )
+            match_args = [phrase]
         if "owner" in cols:
             rows = con.execute(
                 """SELECT thread, MAX(created_at), COUNT(*)
-                FROM chat_history WHERE owner = ?
-                GROUP BY thread ORDER BY MAX(created_at) DESC LIMIT 100""",
-                [owner],
+                FROM chat_history WHERE owner = ?"""
+                + match_clause
+                + " GROUP BY thread ORDER BY MAX(created_at) DESC LIMIT 100",
+                [owner] + match_args,
             ).fetchall()
         else:
             rows = con.execute(
                 """SELECT thread, MAX(created_at), COUNT(*)
-                FROM chat_history GROUP BY thread ORDER BY MAX(created_at) DESC LIMIT 100"""
+                FROM chat_history WHERE 1 = 1"""
+                + match_clause
+                + " GROUP BY thread ORDER BY MAX(created_at) DESC LIMIT 100",
+                match_args,
             ).fetchall()
         out = []
         for r in rows:
