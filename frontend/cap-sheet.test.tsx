@@ -786,7 +786,10 @@ test("trailing seasons carrying only automatic roster charges are clipped", asyn
 });
 
 test("cap orientation integrates an uncertainty-aware threshold instrument and legible contract states", async () => {
-  const mounted = await mountCapSheet();
+  const sheet = structuredClone(capSheetFixture);
+  const undeclaredYear = sheet.players[0]?.years[1];
+  if (undeclaredYear) undeclaredYear.guaranteed = null;
+  const mounted = await mountCapSheet(undefined, { sheet });
   try {
     const group = mounted.host.querySelector('[role="group"][aria-label*="payroll compared with cap thresholds"]');
     assert.ok(group, "payroll and thresholds share one instrument");
@@ -865,9 +868,9 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     assert.match(brownButton?.className ?? "", /\[font:inherit\]/, "interactive money inherits the static cell font");
     assert.match(brownButton?.className ?? "", /text-inherit/, "interactive money inherits the static cell color");
     const marker = [...(brownOptionCell?.querySelectorAll("span") ?? [])].find(
-      (span) => span.className.includes("size-[5px]") && span.getAttribute("aria-hidden") === "true",
+      (span) => span.textContent === "†" && span.getAttribute("aria-hidden") === "true",
     );
-    assert.ok(marker, "the guarantee caveat compresses to a compact status marker");
+    assert.ok(marker, "the guarantee caveat carries an explicit dagger");
     assert.ok(
       [...(brownOptionCell?.querySelectorAll("span") ?? [])].some(
         (span) => span.className.includes("sr-only") && span.textContent === "not fully guaranteed",
@@ -883,16 +886,35 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     const caveatedCell = tatumRow.querySelectorAll("td")[4] as HTMLElement | undefined;
     assert.ok(
       [...(caveatedCell?.querySelectorAll("span") ?? [])].some(
-        (span) => span.className.includes("size-[5px]") && span.getAttribute("aria-hidden") === "true",
+        (span) => span.textContent === "†" && span.getAttribute("aria-hidden") === "true",
       ),
-      "not-fully-guaranteed salary carries the status marker in place",
+      "not-fully-guaranteed salary carries the dagger in place",
     );
     assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary remains interrogable");
     assert.ok(
       [...(gridSection?.querySelectorAll("span") ?? [])].some(
         (span) => !span.className.includes("sr-only") && span.textContent?.trim() === "not fully guaranteed",
       ),
-      "the status marker is decoded once below the grid",
+      "the dagger is decoded beside the grid header",
+    );
+    const undeclaredCell = tatumRow.querySelectorAll("td")[2];
+    assert.ok(
+      [...(undeclaredCell?.querySelectorAll("span") ?? [])].some(
+        (span) => span.textContent === "‡" && span.getAttribute("aria-hidden") === "true",
+      ),
+      "undeclared guarantee carries the distinct double dagger",
+    );
+    assert.ok(
+      [...(undeclaredCell?.querySelectorAll("span") ?? [])].some(
+        (span) => span.className.includes("sr-only") && span.textContent === "guarantee unknown",
+      ),
+      "the undeclared guarantee state remains available to assistive technology",
+    );
+    assert.ok(
+      [...(gridSection?.querySelectorAll("span") ?? [])].some(
+        (span) => !span.className.includes("sr-only") && span.textContent?.trim() === "guarantee unknown",
+      ),
+      "the double dagger is decoded beside the grid header",
     );
     const twoWayRow = [...mounted.host.querySelectorAll("tr")].find((row) =>
       row.textContent?.includes("Two-way Example"),

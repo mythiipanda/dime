@@ -542,7 +542,7 @@ export default function CapSheetView({
           )}
         </div>
         {sheet && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-2" role="group" aria-label="Cap sheet controls">
+          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-2" role="group" aria-label="Cap sheet controls">
             {moves.length === 0 && (
               <Button
                 size="sm"

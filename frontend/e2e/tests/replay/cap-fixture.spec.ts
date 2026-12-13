@@ -54,17 +54,31 @@ test("cap grid pins money rhythm and interactive typography", async ({ page }) =
         interactive: !!cell.querySelector("button"),
       };
     });
-    const rows = [...document.querySelectorAll('[aria-label="Cap sheet season grid"] tbody tr')].map(
-      (entry) => entry.getBoundingClientRect().height,
-    );
+    const rows = [...document.querySelectorAll('[aria-label="Cap sheet season grid"] tbody tr')];
+    const columns = new Map<number, number[]>();
+    for (const entry of rows) {
+      [...entry.querySelectorAll("td")].slice(1).forEach((cell, column) => {
+        const value = [...cell.querySelectorAll("span")].find((span) =>
+          span.children.length === 0 && (/^\$/.test(span.textContent?.trim() ?? "") || span.textContent?.trim() === "–"),
+        );
+        if (!value) return;
+        columns.set(column, [...(columns.get(column) ?? []), value.getBoundingClientRect().right]);
+      });
+    }
+    const rowHeights = rows.map((entry) => entry.getBoundingClientRect().height);
+    const grid = document.querySelector('[aria-label="Cap sheet season grid"]');
     return {
       money,
-      rowSpread: Math.max(...rows) - Math.min(...rows),
+      rowSpread: Math.max(...rowHeights) - Math.min(...rowHeights),
       moneySpread: Math.max(...money.map((entry) => entry.top)) - Math.min(...money.map((entry) => entry.top)),
+      numericEdgeSpread: Math.max(...[...columns.values()].map((rights) => Math.max(...rights) - Math.min(...rights))),
+      tableInset: (grid?.clientWidth ?? 0) - (grid?.querySelector("table")?.getBoundingClientRect().width ?? 0),
     };
   });
   expect(measurement.moneySpread).toBeLessThanOrEqual(0.5);
   expect(measurement.rowSpread).toBeLessThanOrEqual(1.5);
+  expect(measurement.numericEdgeSpread).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(measurement.tableInset)).toBeLessThanOrEqual(1);
   const interactive = measurement.money.find((entry) => entry.interactive);
   const staticMoney = measurement.money.find((entry) => !entry.interactive);
   expect(interactive?.fontWeight).toBe(staticMoney?.fontWeight);
