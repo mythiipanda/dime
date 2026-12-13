@@ -148,14 +148,19 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.match(text, /Shai Gilgeous-Alexander[\s\S]{0,90}2024-25[\s\S]{0,20}91\.3%/, "each winning season keeps its own season and share pair");
     const winnersText = host.querySelector('[aria-label="Recent award winners"]')?.textContent ?? "";
     assert.equal((winnersText.match(/Shai Gilgeous-Alexander/g) ?? []).length, 1, "consecutive repeat winners collapse into one entry instead of doubling the longest name");
-    const winnersStrip = host.querySelector('[aria-label="Recent award winners"] .flex.flex-wrap');
-    assert.ok(winnersStrip, "the winners strip packs entries at natural width so each share reads beside its winner");
+    const winnersTable = host.querySelector('[aria-label="Recent award winners"] table');
+    assert.ok(winnersTable, "the winners strip is a structured table with aligned columns rather than a concatenated token run");
+    const winnersHeadText = winnersTable?.querySelector("thead")?.textContent ?? "";
+    assert.ok(winnersHeadText.includes("Season") && winnersHeadText.includes("Vote share"), "season and share carry labeled column headers so the percentages are never unexplained");
+    const winnerNameCell = [...winnersTable?.querySelectorAll("th[scope='row']") ?? []].find((node) => node.textContent === "Shai Gilgeous-Alexander");
+    assert.equal(winnerNameCell?.getAttribute("rowspan"), "2", "consecutive seasons for one winner group under a single rowspanned name cell");
     assert.equal(host.querySelector('[aria-label="Recent award winners"] .ml-auto'), null, "no share is pinned to a cell's far edge away from the player it describes");
     assert.equal(host.querySelector('[aria-label="Recent award winners"] .max-w-md'), null, "the winners block no longer pins a narrow table against a dead void");
-    const shareNode = [...host.querySelectorAll('[aria-label="Recent award winners"] span')].find((node) => node.textContent === "93.9%");
+    const shareNode = [...host.querySelectorAll('[aria-label="Recent award winners"] td')].find((node) => node.textContent === "93.9%");
     assert.ok(shareNode?.className.includes("text-ink-3"), "the share is demoted to quiet meta weight beside the semibold winner name");
     assert.equal(shareNode?.previousElementSibling?.textContent, "2025-26", "the share sits immediately adjacent to its season in one fixed tabular slot");
-    assert.ok(shareNode?.className.includes("text-right") && shareNode.className.includes("w-[2.75rem]"), "every share right-aligns inside one fixed-width numeric slot so shares read at a consistent position");
+    const shareHead = [...winnersTable.querySelectorAll("th")].find((node) => node.textContent === "Vote share");
+    assert.ok(shareNode?.className.includes("text-right") && shareHead?.className.includes("w-[3.25rem]"), "every share right-aligns inside one fixed-width numeric column so shares read at a consistent position");
     assert.match(text, /Award history from Basketball Reference/, "the provenance credit names what it covers");
     assert.match(text, /Recent winners/);
     const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
@@ -590,7 +595,7 @@ test("awards rotates repeated weaknesses into distinctive hidden driver evidence
   }
 });
 
-test("awards elevates Floorprint while keeping the composite award index visible", async () => {
+test("awards leads with the award index and demotes floorprint to a labeled secondary line", async () => {
   const payload = tiedPayload([1.42, 1.11]) as any;
   payload.awards[0].candidates[0] = {
     ...payload.awards[0].candidates[0],
@@ -617,13 +622,20 @@ test("awards elevates Floorprint while keeping the composite award index visible
   const session = await renderAwards(payload);
   try {
     const text = session.host.textContent ?? "";
-    assert.match(text, /Floorprint/, "the primary evidence column names Floorprint");
-    assert.match(text, /points per 100 possessions vs average/, "the plain-language unit is visible rather than tooltip-only");
-    assert.match(text, /\+2\.4/, "Floorprint renders signed at one decimal");
+    const ladderHead = session.host.querySelector('[aria-label="Award race ladder"]')?.querySelector(".border-b.border-line-strong");
+    assert.ok(ladderHead?.textContent?.includes("Award index"), "the evidence column is headed by the award index that ranks the ladder");
+    assert.doesNotMatch(ladderHead?.textContent ?? "", /points per 100 possessions vs average/, "the methodology caption no longer spans the full header width; the popover carries the units");
+    assert.doesNotMatch(ladderHead?.textContent ?? "", /σ values are the award index/, "the sigma caption line is deleted from the header");
+    assert.match(text, /floorprint \+2\.4/, "floorprint stays visible as a labeled secondary line, signed at one decimal");
     assert.doesNotMatch(text, /\+2\.36/, "Floorprint never carries false precision");
-    assert.match(text, /\+1\.42σ/, "the distinct composite remains visible beside the floorprint value");
+    assert.match(text, /\+1\.42σ/, "the award index remains visible as the dominant figure");
     assert.doesNotMatch(text, /Award index \+/ , "the per-row award-index label is hoisted out of the rows instead of repeated down the column");
-    assert.equal((text.match(/σ values are the award index/g) ?? []).length, 1, "the small sigma values are explained once in the column header");
+    const floorprintLeaderRow = session.host.querySelector('[aria-label="Candidate 1 projection leader"]');
+    assert.ok(floorprintLeaderRow, "the floorprint fixture leader row renders");
+    const indexNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "+1.42σ");
+    assert.ok(indexNode?.className.includes("font-head"), "the award index carries the dominant figure weight so rank and magnitude agree");
+    const floorprintNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "floorprint +2.4");
+    assert.ok(floorprintNode?.className.includes("text-ink-3") && !floorprintNode.className.includes("font-head"), "floorprint reads as a quiet secondary line beneath the index");
     assert.match(text, /Low reliability/, "a low lineup-reliability row carries a visible caveat");
     const infoButton = session.host.querySelector<HTMLButtonElement>('button[aria-label="About the evidence bars and index"]');
     assert.ok(infoButton, "the methodology affordance remains available");

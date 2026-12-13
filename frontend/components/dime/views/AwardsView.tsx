@@ -643,16 +643,15 @@ function Board({ board }: { board: AwardBoard }) {
             {caseColumn ? <span className="max-xl:hidden self-end text-meta font-bold text-ink-2">Case</span> : null}
             <span className="flex min-w-0 flex-col items-end self-end text-right leading-tight">
               <span className="flex items-center gap-1 text-meta font-bold text-ink-2">
-                {floorprintMode ? "Floorprint" : "Award index"}
+                Award index
                 <LadderInfoPopover />
               </span>
-              {floorprintMode ? null : <span className="text-meta font-normal leading-4 text-ink-3">composite vs pool average</span>}
+              <span className="text-meta font-normal leading-4 text-ink-3">vs pool average</span>
             </span>
-            {floorprintMode ? <span className="col-span-full -mt-1 text-right text-meta font-normal leading-4 text-ink-3">points per 100 possessions vs average · σ values are the award index</span> : null}
           </div>
           <div className="flex items-center justify-end gap-1.5 px-1 py-0.5 lg:hidden">
             <span className="text-meta text-ink-3">
-              <span className="font-bold text-ink-2">{floorprintMode ? "Floorprint" : "Award index"}</span> {floorprintMode ? "points per 100 vs average · σ is the award index" : "composite vs pool average"}
+              <span className="font-bold text-ink-2">Award index</span> vs pool average
             </span>
             <LadderInfoPopover />
           </div>
