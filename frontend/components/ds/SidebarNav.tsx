@@ -115,13 +115,14 @@ const RECENTS_CAP = 10;
 
 type MeasuredRecent = { recent: SidebarRecent; text: string; date: string | null; excerpt?: ExcerptWindow };
 
-function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined): MeasuredRecent[] {
+function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, menuReserve = 30): MeasuredRecent[] {
   const titles = railTitles(list.map((r) => r.label));
   const stamps = list.map((recent) => railDate(recent.updated));
   const uniform = stamps.length > 1 && stamps.every((stamp) => stamp !== null && stamp === stamps[0]);
   const times = uniform ? list.map((entry) => railTime(entry.updated)) : [];
   const timesUniform = times.length > 0 && times.every((time) => time !== null && time === times[0]);
   const fallbackMeasure = (value: string) => Array.from(value).length * 7.8;
+  const chrome = 24 + menuReserve;
   return list.map((recent, index) => {
     const title = titles[index];
     let date = stamps[index];
@@ -132,17 +133,30 @@ function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weigh
       const active = activeThread === recent.id;
       const weight = active ? 650 : 400;
       const dateWidth = date ? measure(date, 400) + ROW_GAP : 0;
-      const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY - 24;
+      const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY - chrome;
       text = truncateAtWordBoundary((value) => measure(value, weight), text, available);
     }
     let excerpt: ExcerptWindow | undefined;
     if (recent.excerpt) {
       const raw = excerptWindow(recent.excerpt, recent.excerptStart ?? -1, recent.excerptEnd ?? -1);
-      const available = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - 24 : 148;
+      const available = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - chrome : 148;
       excerpt = fitExcerptToWidth(raw.text, raw.matchStart, raw.matchEnd, Math.max(72, available), measure ?? fallbackMeasure);
     }
     return { recent, text, date, excerpt };
   });
+}
+
+function useTouchLayout() {
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(hover: none), (max-width: 760px)");
+    const update = () => setTouch(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return touch;
 }
 
 function excerptIndexes(excerpt: string, start: number | undefined, end: number | undefined, phrase: string): { start?: number; end?: number } {
@@ -197,6 +211,10 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
           onCancelRename?.();
         }
       }} />
+      <div className="sidebar-rename-actions">
+        <button type="button" className="sidebar-rename-action" data-variant="save" disabled={rename.saving} onClick={() => onSaveRename?.()}>Save</button>
+        <button type="button" className="sidebar-rename-action" disabled={rename.saving} onClick={() => onCancelRename?.()}>Cancel</button>
+      </div>
       {rename.error && <p id={errorId} className="sidebar-rename-error">{rename.error}</p>}
     </div> : <>
       {excerpt ? <button ref={rowRef} type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
@@ -299,8 +317,10 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const capSlice = capped ? recentList.slice(0, RECENTS_CAP) : recentList;
   const activeBeyondCap = capped && activeThread && !capSlice.some((r) => r.id === activeThread) ? recentList.find((r) => r.id === activeThread) : null;
   const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
-  const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, activeThread);
-  const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, activeThread);
+  const touchLayout = useTouchLayout();
+  const menuReserve = touchLayout ? 52 : 30;
+  const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, activeThread, menuReserve);
+  const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, activeThread, menuReserve);
   useLayoutEffect(() => {
     if (searching || !activeThread) return;
     const list = listRef.current;
@@ -327,6 +347,18 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
     }
     setRename(active => active?.id === current.id ? { ...active, error: "", saving: true } : active);
     void onRename(current.id, title).then(() => {
+      setServerResult(active => {
+        if (!active?.rows) return active;
+        const needle = active.query.toLowerCase();
+        let changed = false;
+        const rows = active.rows.flatMap(row => {
+          if (row.id !== current.id) return [row];
+          changed = true;
+          if (row.excerpt) return [{ ...row, label: title }];
+          return title.toLowerCase().includes(needle) ? [{ ...row, label: title }] : [];
+        });
+        return changed ? { ...active, rows } : active;
+      });
       setRename(active => active?.id === current.id ? null : active);
     }).catch(() => {
       setRename(active => active?.id === current.id ? { ...active, error: "The title could not be saved. Try again.", saving: false } : active);

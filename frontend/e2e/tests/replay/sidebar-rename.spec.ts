@@ -1,6 +1,8 @@
 import type { Page } from "playwright/test";
 import { evidenceShot, expect, installTheme, settle, test } from "../../support/harness";
 
+test.use({ hasTouch: true });
+
 const INITIAL = { id: "thread-apron", title: "what is the second apron impact for Boston", updated: "2026-12-12T10:10:00Z", turns: 2 };
 const BODY = "Boston sits 4.1m over the second apron line";
 
@@ -123,3 +125,98 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await evidenceShot(page, testInfo, "sidebar-rename");
   });
 }
+
+for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
+  test(`sidebar rename refreshes active search in place ${entry.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    const state = { failNext: false };
+    await installRenameBackend(page, state);
+    await page.goto(`/?tab=chat&thread=${INITIAL.id}`);
+    await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
+    if (entry.width < 760) await page.getByRole("button", { name: "Open navigation" }).click();
+    const sidebar = page.locator(".dime-sidebar");
+
+    await sidebar.getByRole("textbox", { name: "Search chats" }).fill("second apron");
+    const results = sidebar.getByRole("region", { name: "Recent conversations" });
+    const hit = results.locator(`button[title="${INITIAL.title}"]`);
+    await expect(hit).toBeVisible({ timeout: 10_000 });
+    await expect(results.locator("mark")).toContainText("second apron");
+
+    await results.getByRole("button", { name: `Actions for ${INITIAL.title}` }).click();
+    await page.getByRole("button", { name: "Rename" }).click();
+    const input = sidebar.getByRole("textbox", { name: `Rename ${INITIAL.title}` });
+    await expect(input).toBeFocused();
+    const LONG_TITLE = "Boston apron constraints and the second apron dynasty window outlook for the roster";
+    await input.fill(LONG_TITLE);
+    if (entry.width < 760) {
+      const save = sidebar.getByRole("button", { name: "Save", exact: true });
+      await expect(save).toBeVisible();
+      const saveBox = await save.boundingBox();
+      expect(saveBox?.height ?? 0, "phone Save action touch target").toBeGreaterThanOrEqual(44);
+      const cancel = sidebar.getByRole("button", { name: "Cancel", exact: true });
+      await expect(cancel).toBeVisible();
+      const cancelBox = await cancel.boundingBox();
+      expect(cancelBox?.height ?? 0, "phone Cancel action touch target").toBeGreaterThanOrEqual(44);
+      await save.tap();
+    } else {
+      await input.press("Enter");
+    }
+
+    const renamedHit = results.locator(`button[title="${LONG_TITLE}"]`);
+    await expect(renamedHit, "active search result reflects the new title without a requery").toBeVisible();
+    await expect(results.locator("mark"), "excerpt highlight survives the rename").toContainText("second apron");
+    await expect(results.locator(`button[title="${INITIAL.title}"]`)).toHaveCount(0);
+
+    const menuBox = await results.getByRole("button", { name: `Actions for ${LONG_TITLE}` }).boundingBox();
+    const titleBox = await renamedHit.locator(".truncate").first().boundingBox();
+    const markBox = await results.locator("mark").boundingBox();
+    expect(menuBox, "row menu measurable").toBeTruthy();
+    if (menuBox && titleBox) {
+      expect(titleBox.x + titleBox.width, "long title truncates clear of the actions menu").toBeLessThanOrEqual(menuBox.x + 1);
+    }
+    if (menuBox && markBox) {
+      expect(markBox.x + markBox.width, "highlighted match stays clear of the actions menu").toBeLessThanOrEqual(menuBox.x + 1);
+    }
+
+    await sidebar.getByRole("textbox", { name: "Search chats" }).fill("");
+    const plainRow = sidebar.locator(`button[title="${LONG_TITLE}"]`).first();
+    await expect(plainRow).toBeVisible();
+    const plainMenuBox = await sidebar.getByRole("button", { name: `Actions for ${LONG_TITLE}` }).first().boundingBox();
+    const plainTitleBox = await plainRow.locator(".truncate").first().boundingBox();
+    const dateBox = await plainRow.locator(".text-ink-3").first().boundingBox();
+    if (plainMenuBox && plainTitleBox) {
+      expect(plainTitleBox.x + plainTitleBox.width, "plain-row long title truncates clear of the actions menu").toBeLessThanOrEqual(plainMenuBox.x + 1);
+    }
+    if (plainMenuBox && dateBox) {
+      expect(dateBox.x + dateBox.width, "plain-row date stays clear of the actions menu").toBeLessThanOrEqual(plainMenuBox.x + 1);
+    }
+    if (entry.width < 760) {
+      const pinToggle = sidebar.getByRole("button", { name: "Pin conversation" }).first();
+      await expect(pinToggle).toBeVisible();
+      await pinToggle.tap();
+      await expect(sidebar.getByRole("button", { name: "Unpin conversation" }).first(), "adjacent pin toggle still works beside the reserved menu space").toBeVisible();
+    }
+    await settle(page, 300);
+    await evidenceShot(page, testInfo, `sidebar-rename-search-${entry.name}`);
+  });
+}
+
+test("sidebar rename cancel button discards edits on phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installTheme(page, "dark");
+  const state = { failNext: false };
+  await installRenameBackend(page, state);
+  await page.goto(`/?tab=chat&thread=${INITIAL.id}`);
+  await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const sidebar = page.locator(".dime-sidebar");
+  await sidebar.locator(`button[title="${INITIAL.title}"]`).hover();
+  await sidebar.getByRole("button", { name: `Actions for ${INITIAL.title}` }).click();
+  await page.getByRole("button", { name: "Rename" }).click();
+  const input = sidebar.getByRole("textbox", { name: `Rename ${INITIAL.title}` });
+  await input.fill("Discarded phone title");
+  await sidebar.getByRole("button", { name: "Cancel", exact: true }).tap();
+  await expect(sidebar.locator('input[aria-label^="Rename "]')).toHaveCount(0);
+  await expect(sidebar.locator(`button[title="${INITIAL.title}"]`)).toBeVisible();
+});
