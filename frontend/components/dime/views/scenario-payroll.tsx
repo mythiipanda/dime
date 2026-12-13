@@ -40,10 +40,10 @@ function payrollAriaLabel(payroll: number, nearest: { tick: ThresholdTick; margi
 }
 
 function zoneTint(startKey: string): string {
-  if (startKey === "cap") return "color-mix(in srgb, var(--accent) 16%, transparent)";
-  if (startKey === "tax") return "color-mix(in srgb, var(--orange) 18%, transparent)";
-  if (startKey === "apron1") return "color-mix(in srgb, var(--red) 16%, transparent)";
-  if (startKey === "apron2") return "color-mix(in srgb, var(--red) 28%, transparent)";
+  if (startKey === "cap") return "color-mix(in srgb, var(--accent) 8%, transparent)";
+  if (startKey === "tax") return "color-mix(in srgb, var(--orange) 9%, transparent)";
+  if (startKey === "apron1") return "color-mix(in srgb, var(--red) 8%, transparent)";
+  if (startKey === "apron2") return "color-mix(in srgb, var(--red) 14%, transparent)";
   return "transparent";
 }
 
@@ -76,12 +76,12 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
     boxShadow: "0 0 0 1px var(--surface), 0 0 0 2px color-mix(in srgb, var(--ink) 22%, transparent)",
   } as CSSProperties;
   const segments = zoneSegments(ordered, lo, hi, pos);
-  return <div className="mt-1.5">
+  return <div className="mt-1.5 max-w-[36rem]">
     <div data-payroll-margin className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
       <span className="ds-data-hero tabular-nums text-ink">{formatMoneyCompact(payroll)}</span>
       {nearestText ? <span className="text-ui font-medium tabular-nums text-ink-2">{nearestText}</span> : null}
     </div>
-    <div className="relative mt-2.5 h-[22px] select-none" role="img" aria-label={ariaLabel}>
+    <div className="relative mt-2 h-[22px] select-none" role="img" aria-label={ariaLabel}>
       <div className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 overflow-hidden rounded-full bg-line-soft shadow-hairline">
         {segments.map(segment => <span key={segment.key} aria-hidden="true" className="absolute inset-y-0" style={{ left: `${segment.left}%`, width: `${segment.width}%`, backgroundColor: segment.color }} />)}
       </div>
