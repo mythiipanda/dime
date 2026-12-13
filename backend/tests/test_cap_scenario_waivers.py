@@ -122,8 +122,8 @@ def test_pre_september_stretch_counts_player_option_year(waiver_seed):
     assert out["ok"] is True
     step = next(row for row in out["rows"] if row["kind"] == "waive")
     assert step["stretch_years"] == 7
-    assert step["dead_cap"] == 2_857_143
-    assert step["delta"] == -7_142_857
+    assert step["dead_cap"] == 2_857_142
+    assert step["delta"] == -7_142_858
 
 
 def test_post_september_stretch_keeps_current_allocation_and_stretches_future(waiver_seed):

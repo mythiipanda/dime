@@ -1,6 +1,3 @@
-import pytest
-
-hypothesis = pytest.importorskip("hypothesis")
 from hypothesis import given, settings, strategies as st
 
 from shared.tools.league.waivers import waiver_dead_money
@@ -29,6 +26,12 @@ def test_pre_sep1_stretch_conservation_within_rounding(sal, guar, years):
     total = result["stretched_dead_cap"] * result["stretch_years"]
     drift = abs(total - result["stretched_amount"])
     assert drift <= result["stretch_years"], f"rounding drift {drift} exceeds per-year rounding bound"
+    schedule = result["stretched_installments"]
+    assert len(schedule) == result["stretch_years"]
+    assert sum(schedule) == result["stretched_amount"]
+    quotient, remainder = divmod(result["stretched_amount"], result["stretch_years"])
+    high = quotient + (1 if remainder else 0)
+    assert all(quotient <= share <= high for share in schedule)
 
 
 @given(future=st.integers(min_value=0, max_value=5))
