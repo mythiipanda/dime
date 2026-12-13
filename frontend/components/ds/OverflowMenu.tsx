@@ -8,18 +8,19 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 
 const CloseContext = createContext<() => void>(() => {});
 
-export function OverflowMenu({ label = "More actions", align = "end", trigger, variant = "quiet", children }: {
+export function OverflowMenu({ label = "More actions", align = "end", trigger, variant = "quiet", size = "sm", children }: {
   label?: string;
   align?: "start" | "center" | "end";
   trigger?: ReactNode;
   variant?: "quiet" | "ghost" | "secondary";
+  size?: "sm" | "icon";
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="sm" variant={variant} aria-label={label} className={variant === "quiet" ? "text-ink-2" : undefined}>{trigger ?? <MoreHorizontal size={15} aria-hidden="true" />}</Button>
+        <Button size={size} variant={variant} aria-label={label} className={variant === "quiet" ? "text-ink-2" : undefined}>{trigger ?? <MoreHorizontal size={15} aria-hidden="true" />}</Button>
       </PopoverTrigger>
       <PopoverContent align={align} aria-label={label} className="w-56 gap-0.5 p-1.5">
         <CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider>
