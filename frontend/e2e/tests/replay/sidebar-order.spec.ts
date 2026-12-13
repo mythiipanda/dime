@@ -81,6 +81,9 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await composer.pressSequentially(DRAFT, { delay: 5 });
     await expect(composer).toHaveValue(DRAFT);
 
+    await openSidebarNav(page, entry.width);
+    await searchBox.fill("");
+    await expect(page).not.toHaveURL(/sq=/);
     await page.reload();
     await openSidebarNav(page, entry.width);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toHaveValue(DRAFT, { timeout: 15_000 });
