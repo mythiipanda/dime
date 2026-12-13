@@ -58,9 +58,9 @@ def product_save_run(thread: str, question: str, answer: str, owner: str, run_id
     return {"ok": True}
 
 @tool(description='List existing product state threads for one owner.')
-def product_threads(owner: str) -> dict:
+def product_threads(owner: str, query: str = '') -> dict:
     from shared import store
-    return {"ok": True, "threads": store.list_threads(owner=owner)}
+    return {"ok": True, "threads": store.list_threads(owner=owner, query=query)}
 
 @tool(description='List existing product state runs for one owner and thread.')
 def product_runs(thread: str, owner: str) -> dict:

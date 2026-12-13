@@ -204,7 +204,7 @@ export function createProductServer(options: {
         else
             json(res, result);
     });
-    route("GET", /^\/api\/threads$/, async ({ res, url }) => json(res, await data.call("product_threads", { owner: (url.searchParams.get("client") ?? "").slice(0, 80) })));
+    route("GET", /^\/api\/threads$/, async ({ res, url }) => json(res, await data.call("product_threads", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), query: (url.searchParams.get("query") ?? "").slice(0, 120) })));
     route("GET", /^\/api\/threads\/([^/]+)\/runs$/, async ({ res, url, params }) => json(res, await data.call("product_runs", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), thread: params[0] })));
     route("GET", /^\/api\/threads\/([^/]+)\/export$/, async ({ res, url, params }) => {
         const result = await data.call("product_runs", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), thread: params[0] });

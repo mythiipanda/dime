@@ -7,13 +7,22 @@ const THREADS = [
   { id: "thread-oldest", title: "Old draft night debate", updated: "2026-12-01T10:10:00Z", turns: 8 },
 ];
 const DRAFT = "follow up on the second apron part";
+const BODIES: Record<string, string> = {
+  "thread-newest": "rotation talk about the bench units closing games",
+  "thread-middle": "cap sheet questions covering the stealth taxation window",
+  "thread-oldest": "old draft night debate with the second apron part",
+};
 
 async function installSeededBackend(page: Page): Promise<void> {
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
     const runsMatch = url.pathname.match(/^\/api\/threads\/([^/]+)\/runs$/);
+    const phrase = (url.searchParams.get("query") ?? "").trim().toLowerCase();
+    const matched = phrase
+      ? THREADS.filter(row => row.title.toLowerCase().includes(phrase) || (BODIES[row.id] ?? "").toLowerCase().includes(phrase))
+      : THREADS;
     const body = url.pathname === "/api/threads"
-      ? { threads: THREADS }
+      ? { threads: matched }
       : url.pathname === "/api/models"
         ? { models: [{ id: "replay:model", engine: "replay", label: "Replay model", default: true, available: true }], available: { replay: true } }
         : runsMatch
@@ -157,5 +166,69 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     } finally {
       await context.close();
     }
+  });
+
+  test(`sidebar body-phrase search ${entry.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installSeededBackend(page);
+    const queryRequests: string[] = [];
+    await page.route("**/api/threads?**", async route => {
+      const url = new URL(route.request().url());
+      if (url.searchParams.get("query")) queryRequests.push(url.searchParams.get("query") ?? "");
+      await route.fallback();
+    });
+    await page.goto(`/?tab=chat&thread=thread-newest`);
+    await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
+    await openSidebarNav(page, entry.width);
+    const sidebar = page.locator(".dime-sidebar");
+    const region = sidebar.getByRole("region", { name: "Recent conversations" });
+
+    const searchBox = sidebar.getByRole("textbox", { name: "Search chats" });
+    await searchBox.pressSequentially("stealth taxation", { delay: 10 });
+    await expect(region.locator('button[title="Cap sheet questions"]'), "body-only phrase finds the chat").toBeVisible({ timeout: 10_000 });
+    await expect(region.locator('button[title="Newest rotation talk"]')).toHaveCount(0);
+    expect(queryRequests.some(q => q.includes("stealth")), "server search fired with the phrase").toBe(true);
+
+    await settle(page, 300);
+    await evidenceShot(page, testInfo, "sidebar-body-search");
+
+    await searchBox.fill("zzzz nothing matches");
+    await expect(region.locator('button[title]')).toHaveCount(0, { timeout: 10_000 });
+    await expect(region.getByText("No matching chats.")).toBeVisible();
+  });
+
+  test(`sidebar search keys results to the current query ${entry.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installSeededBackend(page);
+    let releaseStealth: () => void = () => undefined;
+    const stealthGate = new Promise<void>(resolve => { releaseStealth = resolve; });
+    await page.route("**/api/threads?**", async route => {
+      const url = new URL(route.request().url());
+      if ((url.searchParams.get("query") ?? "").includes("stealth")) await stealthGate;
+      await route.fallback();
+    });
+    await page.goto(`/?tab=chat&thread=thread-newest`);
+    await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
+    await openSidebarNav(page, entry.width);
+    const sidebar = page.locator(".dime-sidebar");
+    const region = sidebar.getByRole("region", { name: "Recent conversations" });
+    const searchBox = sidebar.getByRole("textbox", { name: "Search chats" });
+
+    await searchBox.pressSequentially("stealth", { delay: 10 });
+    await settle(page, 450);
+    await expect(region.getByText("No matching chats."), "empty state deferred while body search is in flight").toHaveCount(0);
+
+    await searchBox.fill("rotation");
+    await expect(region.locator('button[title="Newest rotation talk"]'), "instant results for the current query").toBeVisible({ timeout: 10_000 });
+
+    releaseStealth();
+    await settle(page, 500);
+    await expect(region.locator('button[title="Newest rotation talk"]'), "stale response does not overwrite current results").toBeVisible();
+    await expect(region.locator('button[title="Cap sheet questions"]'), "stale results never render").toHaveCount(0);
+
+    await settle(page, 200);
+    await evidenceShot(page, testInfo, "sidebar-keyed-search");
   });
 }
