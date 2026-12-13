@@ -12,12 +12,20 @@ export type EditParkBundle = {
   seed: AskSeedRange | null;
 };
 
+export type QueuedMessageRecord = {
+  text: string;
+  context?: ViewContext;
+  seed?: AskSeedRange | null;
+  paused?: boolean;
+};
+
 export type ChatContinuity = {
   attachments?: ComposerAttachment[];
   scrollTop?: number;
   following?: boolean;
   caret?: ComposerCaret | null;
   editPark?: EditParkBundle | null;
+  queuedMessage?: QueuedMessageRecord | null;
 };
 
 const continuityKey = (thread: string) => `dime.chat-continuity:${thread || "new"}`;
@@ -38,6 +46,16 @@ function validSeedRange(value: unknown): value is AskSeedRange {
   if (typeof value !== "object" || value === null) return false;
   const row = value as Partial<AskSeedRange>;
   return Number.isInteger(row.start) && Number.isInteger(row.end) && typeof row.text === "string";
+}
+
+function validQueuedMessage(value: unknown): value is QueuedMessageRecord {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Partial<QueuedMessageRecord>;
+  if (typeof row.text !== "string" || !row.text.trim()) return false;
+  if (row.seed !== null && row.seed !== undefined && !validSeedRange(row.seed)) return false;
+  if (row.context !== null && row.context !== undefined && typeof row.context !== "object") return false;
+  if (row.paused !== undefined && typeof row.paused !== "boolean") return false;
+  return true;
 }
 
 function validEditPark(value: unknown): value is EditParkBundle {
@@ -65,6 +83,8 @@ function sanitize(raw: unknown): ChatContinuity | null {
   else if (validCaret(row.caret)) out.caret = { start: row.caret.start, end: row.caret.end };
   if (row.editPark === null) out.editPark = null;
   else if (validEditPark(row.editPark)) out.editPark = row.editPark;
+  if (row.queuedMessage === null) out.queuedMessage = null;
+  else if (validQueuedMessage(row.queuedMessage)) out.queuedMessage = row.queuedMessage;
   return Object.keys(out).length ? out : null;
 }
 
@@ -98,6 +118,10 @@ export function patchChatContinuity(thread: string, patch: ChatContinuity): void
     if (patch.editPark !== undefined) {
       if (patch.editPark) next.editPark = patch.editPark;
       else delete next.editPark;
+    }
+    if (patch.queuedMessage !== undefined) {
+      if (patch.queuedMessage) next.queuedMessage = patch.queuedMessage;
+      else delete next.queuedMessage;
     }
     if (Object.keys(next).length) window.localStorage.setItem(key, JSON.stringify(next));
     else window.localStorage.removeItem(key);

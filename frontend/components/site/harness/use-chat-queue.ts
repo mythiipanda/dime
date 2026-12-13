@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { loadChatContinuity, patchChatContinuity } from "@/lib/chat-continuity";
 import { serializeViewContext, type ViewContext } from "@/lib/view-context";
 
 export type QueuedMessage = { text: string; context?: ViewContext; seed?: { start: number; end: number; text: string } | null; paused?: boolean };
@@ -14,7 +15,13 @@ type QueueDeps = {
 };
 
 export function useChatQueue({ live, runOutcome, tabId, onSubmit, appendMessage, runSubmission, setFollowing }: QueueDeps) {
-  const [pending, setPending] = useState<QueuedMessage | null>(null);
+  const [pending, setPending] = useState<QueuedMessage | null>(() => {
+    const stored = loadChatContinuity(tabId)?.queuedMessage;
+    return stored ? { ...stored, paused: true } : null;
+  });
+  useEffect(() => {
+    patchChatContinuity(tabId, { queuedMessage: pending ?? null });
+  }, [pending, tabId]);
   const drainPending = (item: QueuedMessage) => {
     setPending(null);
     const text = item.text.trim();
