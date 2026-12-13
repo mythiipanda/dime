@@ -160,10 +160,10 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(host.querySelector('[role="region"][aria-label="Cap holds by season"]'), null, "cap holds no longer use a horizontally compressed scroll matrix");
     assert.equal(capHoldsGroup.querySelector("table"), null, "cap holds stay inline rather than collapsing into a clipped table");
     const capHoldsText = capHoldsGroup.textContent ?? "";
-    assert.match(capHoldsText, /Fixture Wing[\s\S]*?\$32\.0M\s*2026-27\s*\$33\.0M\s*2027-28/, "changing cap-hold amounts stay itemized by season");
-    assert.match(capHoldsText, /\$2\.7M per year\s*2026-27 through 2027-28/, "identical cap-hold amounts collapse into one season range");
+    assert.match(capHoldsText, /Fixture Wing[\s\S]*?2026-27\s*\$32\.0M[\s\S]*?2027-28\s*\$33\.0M/, "changing cap-hold amounts stay itemized by season");
+    assert.match(capHoldsText, /2026-27 through 2027-28\s*\$2\.7M per year/, "identical cap-hold amounts collapse into one season range");
     assert.equal((capHoldsText.match(/\$2\.7M per year/g) ?? []).length, 1, "the repeated cap-hold value is emphasized once");
-    assert.match(capHoldsText, /Total\s*\$34\.7M\s*2026-27/, "season totals render as one inline run row in the player-entry style");
+    assert.match(capHoldsText, /Total\s*2026-27\s*\$34\.7M/, "season totals align to the rail row system with a strong amount column");
     const renounceTrigger = [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "Renounce cap holds for Fixture Wing");
     assert.ok(renounceTrigger, "renounce actions remain keyboard-accessible from each player row");
     await act(async () => renounceTrigger.click());
@@ -199,7 +199,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const scenarioHeading = [...host.querySelectorAll("h3")].find((heading) => heading.textContent === "Scenario");
     const scenarioPanel = scenarioHeading?.closest("section");
     assert.ok(scenarioPanel, "the scenario rail renders with zero moves");
-    assert.match(scenarioPanel.textContent ?? "", /\$2\.4M below the luxury tax before the first move\./, "the zero state carries the baseline's nearest-threshold headroom");
+    assert.match(scenarioPanel.textContent ?? "", /\$2\.4M\s*below the luxury tax/, "the zero state carries the baseline's nearest-threshold headroom");
     assert.doesNotMatch(scenarioPanel.textContent ?? "", /Current roster|baseline projection|No moves yet|Baseline projection|The current roster is unchanged|0 moves|Project signings/, "the editing zero state drops filler and procedural copy");
     assert.equal(scenarioPanel.querySelector(".bg-material-inset"), null, "the zero state is one quiet line rather than an inset placeholder card");
     assert.deepEqual([...host.querySelectorAll("h2")].map((heading) => heading.textContent), ["Multi-season payroll", "Payroll ledger"], "display type is reserved for the two principal ledger sections");
@@ -211,7 +211,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     }
     const initialSigningTrigger = [...host.querySelectorAll("button")].find((el) => el.textContent?.includes("Sign a free agent"));
     assert.ok(initialSigningTrigger, "the zero state offers one signing action");
-    assert.equal(initialSigningTrigger.getAttribute("data-variant"), "secondary", "the signing action stays quiet so emphasis lives on the payroll data");
+    assert.equal(initialSigningTrigger.getAttribute("data-variant"), "accent", "the signing action reads as the rail's primary verb");
     assert.equal(initialSigningTrigger.querySelector("svg"), null, "the disclosure toggle carries no menu chevron");
     assert.equal(initialSigningTrigger.getAttribute("aria-expanded"), "false", "the zero-state signing composer starts closed");
     assert.equal(scenarioPanel.querySelector('input[placeholder="Free agent name"]'), null, "blank signing fields stay hidden before intent");

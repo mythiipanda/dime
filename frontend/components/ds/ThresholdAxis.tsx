@@ -213,23 +213,6 @@ export function ThresholdPositionedLabels({
   return (
     <span ref={containerRef} className={cn("relative block select-none", className)} style={{ height: allHidden ? 0 : `${rows * step + step + 5}px` }} title={title}>
       {ordered.map((tick) => {
-        const entry = layout[tick.key];
-        if (!entry || entry.hidden || (entry.row === 0 && Math.abs(entry.shift) <= 4)) return null;
-        return (
-          <span
-            key={`leader-${tick.key}`}
-            aria-hidden="true"
-            className="absolute w-px -translate-x-1/2 opacity-50"
-            style={{
-              left: `${positionOf(tick.value)}%`,
-              top: 0,
-              height: `${entry.row * step + 4}px`,
-              backgroundColor: tick.color,
-            }}
-          />
-        );
-      })}
-      {ordered.map((tick) => {
         const entry = layout[tick.key] ?? { shift: 0, row: 0 };
         const detail = detailOf?.(tick) ?? null;
         if (entry.hidden) return null;
@@ -247,7 +230,7 @@ export function ThresholdPositionedLabels({
             }}
           >
             <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-              <span className={quiet ? "text-ink-3" : "font-semibold text-ink-2"}>{tick.name}</span> <span className={quiet ? "text-ink-3" : "text-ink-2"}>{format(tick.value)}</span>
+              <span className="font-semibold" style={{ color: tick.color }}>{tick.name}</span> <span className={quiet ? "text-ink-3" : "text-ink-2"}>{format(tick.value)}</span>
             </span>
             {detail && (
               <span
