@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { LoaderCircle, X } from "lucide-react";
+import { ChevronRight, LoaderCircle, X } from "lucide-react";
 import { EASE_OUT } from "@/lib/ease";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -153,7 +153,7 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="grid min-h-12 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_1.5rem_minmax(0,1fr)] items-center gap-x-2 px-4 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 sm:grid-cols-[minmax(0,1fr)_3.25rem_1.5rem_3.25rem_minmax(0,1fr)]"
+      className="group grid min-h-14 w-full min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_1.5rem_minmax(0,1fr)_1rem] items-center gap-x-2 px-4 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 sm:grid-cols-[minmax(0,1fr)_3.25rem_1.5rem_3.25rem_minmax(0,1fr)_1rem]"
     >
       <ExampleIdentity player={example.players[0]} index={0} side="left" />
       <ExampleStat primary={loading ? null : primaryStats[0]} secondary={loading ? null : secondaryStats[0]} primaryLeader={primaryLeader === 0} secondaryLeader={secondaryLeader === 0} />
@@ -164,6 +164,9 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       </span>
       <ExampleStat primary={loading ? null : primaryStats[1]} secondary={loading ? null : secondaryStats[1]} primaryLeader={primaryLeader === 1} secondaryLeader={secondaryLeader === 1} />
       <ExampleIdentity player={example.players[1]} index={1} side="right" />
+      <span className="flex items-center justify-center" aria-hidden="true">
+        <ChevronRight size={15} className="text-ink-3 transition-colors duration-150 group-hover:text-accent-ink motion-reduce:transition-none" />
+      </span>
     </button>
   );
 }
@@ -211,8 +214,8 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           onPick={onAddPick}
           disabled={picksFull}
           placeholder={SLOT_PLACEHOLDERS[index] ?? "Another player…"}
-          triggerClassName="h-12 min-w-0! rounded-control border-line bg-field px-3.5 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-ink"
-          inputClassName="h-12 text-ui focus-visible:outline-none!"
+          triggerClassName="h-13 min-w-0! rounded-control border-line bg-field px-3.5 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-accent-ink"
+          inputClassName="h-13 text-ui focus-visible:outline-none!"
         />
       </div>
     );
@@ -222,7 +225,7 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
       initial={reduce ? false : { opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.18, ease: EASE_OUT }}
-      className="relative flex h-12 items-center rounded-control border border-line-soft bg-surface px-2.5 shadow-btn"
+      className="relative flex h-13 items-center rounded-control border border-line-soft bg-surface px-2.5 shadow-btn"
     >
       <span className="shrink-0 rounded-full" style={{ boxShadow: `0 0 0 2px color-mix(in srgb, ${playerSlotColor(index)} 65%, transparent)` }}>
         <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-9 rounded-full" />
@@ -260,7 +263,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const teasers = useExampleTeasers();
   const previousPickCount = useRef(picks.length);
   const focusAfterPick = useRef(false);
-  const visibleSlots = Math.min(4, Math.max(2, picks.length + 1));
+  const visibleSlots = 4;
   const addFromSlot = (player: ResolvePlayer) => {
     focusAfterPick.current = true;
     onAddPick(player);
@@ -301,31 +304,33 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const examplesCaption = teaserCaption(teasers);
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
-      <div className="mx-auto my-auto w-full max-w-6xl">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center">
         <header className="w-full max-w-2xl">
           <h1 id="compare-composer-title" className="ds-page-title font-head">Compare players</h1>
           <p className="mt-2 text-body leading-normal text-ink-2">Season lines, impact, contracts, shooting zones, and age curves for two to four players.</p>
         </header>
         <section
           aria-labelledby="compare-composer-title"
-          className="mt-5 grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+          className="mt-5 grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:min-h-[26rem] lg:max-h-[30rem] lg:flex-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
         >
           <div className="flex min-w-0 flex-col px-5 py-5 sm:px-6 lg:px-7 lg:py-6">
-            <div className="grid gap-2.5">
-              {Array.from({ length: visibleSlots }, (_, index) => renderSlot(index))}
-            </div>
-            <div className="mt-auto pt-5">
-              {starterError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load that matchup. Search for the players instead.</p>}
-              {submitAttempted && !canCompare && (
-                <p role="alert" className="mb-2 text-meta leading-snug text-red">{validationLabel}</p>
-              )}
-              <Button
-                id="compare-composer-submit"
-                variant="accent"
-                size="md"
-                onClick={handleCompareClick}
-                className="h-11 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200"
-              >Compare</Button>
+            <div className="flex flex-1 flex-col justify-center py-2">
+              <div className="grid gap-3">
+                {Array.from({ length: visibleSlots }, (_, index) => renderSlot(index))}
+              </div>
+              <div className="pt-5">
+                {starterError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load that matchup. Search for the players instead.</p>}
+                {submitAttempted && !canCompare && (
+                  <p role="alert" className="mb-2 text-meta leading-snug text-red">{validationLabel}</p>
+                )}
+                <Button
+                  id="compare-composer-submit"
+                  variant="accent"
+                  size="md"
+                  onClick={handleCompareClick}
+                  className="h-11 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200"
+                >Compare</Button>
+              </div>
             </div>
           </div>
           <aside className="flex min-w-0 flex-col border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="compare-examples-title">
