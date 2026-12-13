@@ -83,7 +83,7 @@ export function ShellContent(props: ShellContentProps) {
         {tab === "briefs" && <LibraryView onThread={pick} onBoard={openBoard} onAsk={newChat} />}
         {tab === "data" && <DataView />}
         {tab === "trades" && <div className="tools-view"><TradesView key={viewKey} onAsk={askBoard} seed={tradeSeed} /></div>}
-        {tab === "compare" && <div className="tools-view"><CompareView onAsk={askBoard} onOpenBoard={openBoard} /></div>}
+        {tab === "compare" && <div className="tools-view"><CompareView key={viewKey} onAsk={askBoard} onOpenBoard={openBoard} /></div>}
         {tab === "draft" && <div className="tools-view"><DraftView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "matchups" && <div className="tools-view"><MatchupsView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "scout" && <div className="tools-view"><ScoutView key={viewKey} onAsk={askBoard} /></div>}

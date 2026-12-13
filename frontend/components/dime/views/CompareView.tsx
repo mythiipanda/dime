@@ -14,7 +14,7 @@ import { Skeleton } from "../../ds/Skeleton";
 import { ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SourceLine } from "@/components/ds/SourceLine";
-import { DEFAULT_SEASON, PICKS_KEY, type Cite, type CompareData, type Pick, type ResolvePlayer } from "./compare-types";
+import { comparisonPicks, DEFAULT_SEASON, PICKS_KEY, type Cite, type CompareData, type Pick, type ResolvePlayer } from "./compare-types";
 import { playerColumnClass, shortPlayerName } from "./compare-slots";
 import { formatSeasonMetric, METRICS, metricComparison, MetricCompareRows } from "./compare-metrics";
 import { CompareVerdict } from "./compare-verdict";
@@ -40,6 +40,26 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   );
 }
 
+function readPicks() {
+  const linked = comparisonPicks(new URL(window.location.href).searchParams.get("players"));
+  if (linked.length) return linked;
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PICKS_KEY) ?? "[]");
+    if (Array.isArray(saved)) {
+      return saved.filter((item): item is Pick => Number.isSafeInteger(item?.id) && typeof item?.name === "string" && typeof item?.season === "string").slice(0, 4);
+    }
+  } catch {}
+  return [];
+}
+
+function rememberPicks(picks: Pick[], playersParam?: string) {
+  const url = new URL(window.location.href);
+  if (playersParam) url.searchParams.set("players", playersParam);
+  else url.searchParams.delete("players");
+  if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  try { window.localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch {}
+}
+
 export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAsk?: (text: string, context?: import("@/lib/view-context").ViewContext) => void; initialPicks?: Pick[]; onOpenBoard?: (id: string) => void }) {
   const [picks, setPicks] = useState<Pick[]>(initialPicks ?? []);
   const [data, setData] = useState<CompareData | null>(null);
@@ -50,72 +70,57 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const [exportOpen, setExportOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [savingBoard, setSavingBoard] = useState(false);
-  const [starterLoading, setStarterLoading] = useState<string | null>(null);
-  const [starterError, setStarterError] = useState(false);
   const [started, setStarted] = useState(() => (initialPicks?.length ?? 0) >= 2);
 
   useEffect(() => {
     if (!initialPicks) {
-      try {
-        const saved = JSON.parse(window.localStorage.getItem(PICKS_KEY) ?? "[]");
-        if (Array.isArray(saved)) setPicks(saved.filter((item): item is Pick => typeof item?.id === "number" && typeof item?.name === "string").slice(0, 4));
-      } catch {}
+      const restored = readPicks();
+      setPicks(restored);
+      setStarted(restored.length >= 2);
     }
     setHydrated(true);
   }, [initialPicks]);
 
   useEffect(() => {
     if (!hydrated) return;
-    try { window.localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch {}
-    if (picks.length < 2 || !started) { setData(null); setError(null); return; }
+    if (picks.length < 2 || !started) {
+      setData(null);
+      setLoading(false);
+      setError(null);
+      if (!initialPicks) rememberPicks(picks);
+      return;
+    }
     let active = true;
     setLoading(true);
     setError(null);
     const playersParam = picks.map(pick => `${pick.id}:${pick.season}`).join(",");
     fetch(`${BACKEND}${apiPath(`/compare?players=${encodeURIComponent(playersParam)}`)}`)
       .then(response => response.json())
-      .then(value => {
+      .then((value: CompareData) => {
         if (!active) return;
         if (!value.ok) setError(value.error ?? "Could not load the comparison");
-        else setData(value);
+        else {
+          setData(value);
+          if (!initialPicks) {
+            rememberPicks(value.players.map(player => ({ id: player.player_id, name: player.name, season: player.season })), playersParam);
+          }
+        }
       })
       .catch(() => { if (active) setError("Could not load the comparison"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [picks, hydrated, attempt, started]);
+  }, [picks, hydrated, attempt, started, initialPicks]);
 
   const addPick = (player: ResolvePlayer) => {
     if (picks.some(pick => pick.id === player.id) || picks.length >= 4) return;
     setPicks([...picks, { id: player.id, name: player.full_name, season: DEFAULT_SEASON }]);
   };
-  const resolvePlayer = async (name: string): Promise<ResolvePlayer | null> => {
-    try {
-      const response = await fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(name)}`)}`);
-      const value = await response.json();
-      return (value?.rows?.players ?? [])[0] ?? null;
-    } catch {
-      return null;
-    }
-  };
-  const loadExample = async (key: string, names: string[]) => {
-    if (starterLoading) return;
-    setStarterLoading(key);
-    setStarted(true);
-    setStarterError(false);
-    const resolved = await Promise.all(names.map(resolvePlayer));
-    const players = resolved.filter((player): player is ResolvePlayer => player != null);
-    setStarterLoading(null);
-    if (players.length !== names.length) { setStarterError(true); return; }
-    setPicks(current => {
-      const merged = [...current];
-      for (const player of players) {
-        if (!merged.some(pick => pick.id === player.id) && merged.length < 4) merged.push({ id: player.id, name: player.full_name, season: DEFAULT_SEASON });
-      }
-      return merged;
-    });
-  };
   const setSeason = (id: number, season: string) => setPicks(picks.map(pick => pick.id === id ? { ...pick, season } : pick));
-  const removePick = (id: number) => setPicks(picks.filter(pick => pick.id !== id));
+  const removePick = (id: number) => {
+    const remaining = picks.filter(pick => pick.id !== id);
+    setPicks(remaining.map(pick => ({ ...pick, name: data?.players.find(player => player.player_id === pick.id)?.name ?? pick.name })));
+    if (remaining.length < 2) setStarted(false);
+  };
 
   const players = useMemo(() => data?.players ?? [], [data]);
 
@@ -177,7 +182,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const showVerdict = players.length > 1 && highestLeadCount > 0 && comparableMetricCount > 0;
   const hasAnyImpact = players.some(player => player.impact.ok && player.impact.raptor_total != null);
 
-  const showingEmptyState = !data && !loading && (picks.length < 2 || !started);
+  const showingEmptyState = hydrated && !data && !loading && (picks.length < 2 || !started);
 
   return (
     <div className={showingEmptyState ? "relative flex min-h-full flex-col" : "workspace-page relative"}>
@@ -187,6 +192,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
         </div>
         {data && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+            <Button size="sm" variant="quiet" onClick={() => { setPicks([]); setStarted(false); }}>Start over</Button>
             <AskAction onAsk={onAsk} label="Ask Dime to compare the profiles" text={askText()} context={{ kind: "compare", summary: `compare ${players.map(p => p.name).join(" vs ")}`, entities: { players: players.map(p => ({ name: p.name, season: p.season })) } }} />
             <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
@@ -219,12 +225,13 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       {showingEmptyState && (
         <CompareEmptyState
           picks={picks}
-          starterLoading={starterLoading}
-          starterError={starterError}
           onAddPick={addPick}
           onRemovePick={removePick}
           onCompare={() => setStarted(true)}
-          onLoadExample={(key, names) => void loadExample(key, names)}
+          onLoadExample={pair => {
+            setPicks(pair.map(({ id, name }) => ({ id, name, season: DEFAULT_SEASON })));
+            setStarted(true);
+          }}
         />
       )}
       {loading && picks.length >= 2 && !data && (
@@ -260,6 +267,17 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
           <Section title="Season line" cite={lineCite} artifact={comparePinArtifact(players)} wide>
             <div className="min-w-0 text-meta">
+              <details className="mb-3">
+                <summary className="w-fit py-3 font-bold text-accent-ink">Stat definitions</summary>
+                <dl className="grid gap-x-8 gap-y-3 pb-4 sm:grid-cols-2">
+                  {METRICS.map(metric => (
+                    <div key={metric.key}>
+                      <dt className="font-bold">{metric.label}</dt>
+                      <dd className="mt-1 text-ink-2">{metric.definition}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
               <MetricCompareRows
                 metricDefs={METRICS}
                 playerNames={players.map(player => player.name)}

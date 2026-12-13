@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, LoaderCircle, Plus, X } from "lucide-react";
+import { ChevronRight, Plus, X } from "lucide-react";
 import { EASE_OUT } from "@/lib/ease";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -15,7 +15,6 @@ import { humanDate, humanizeSourceName } from "@/lib/provenance";
 const EXAMPLES: ExampleMatchup[] = [
   {
     key: "jokic-embiid",
-    names: ["Nikola Jokic", "Joel Embiid"],
     players: [
       { id: 203999, name: "Nikola Jokić", team: "DEN" },
       { id: 203954, name: "Joel Embiid", team: "PHI" },
@@ -23,7 +22,6 @@ const EXAMPLES: ExampleMatchup[] = [
   },
   {
     key: "wemby-chet",
-    names: ["Victor Wembanyama", "Chet Holmgren"],
     players: [
       { id: 1641705, name: "Victor Wembanyama", team: "SAS" },
       { id: 1631096, name: "Chet Holmgren", team: "OKC" },
@@ -31,7 +29,6 @@ const EXAMPLES: ExampleMatchup[] = [
   },
   {
     key: "ant-sga",
-    names: ["Anthony Edwards", "Shai Gilgeous-Alexander"],
     players: [
       { id: 1630162, name: "Anthony Edwards", team: "MIN" },
       { id: 1628983, name: "Shai Gilgeous-Alexander", team: "OKC" },
@@ -39,7 +36,6 @@ const EXAMPLES: ExampleMatchup[] = [
   },
   {
     key: "luka-tatum",
-    names: ["Luka Dončić", "Jayson Tatum"],
     players: [
       { id: 1629029, name: "Luka Dončić", team: "LAL" },
       { id: 1628369, name: "Jayson Tatum", team: "BOS" },
@@ -93,6 +89,7 @@ function useExampleTeasers(): { teasers: Record<string, TeaserLines | null | und
       const results = groupsResults.flat();
       if (!active) return;
       for (const result of results) {
+        if (!result.lines?.some(Boolean)) continue;
         teaserCache.set(result.key, result.lines);
         teaserCiteCache.set(result.key, result.cite);
       }
@@ -145,7 +142,7 @@ function ExampleStat({ primary, secondary, primaryLeader, secondaryLeader }: { p
   );
 }
 
-function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; loading: boolean; disabled: boolean; onLoad: () => void }) {
+function ExampleRow({ example, lines, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; onLoad: () => void }) {
   const [primaryMetric, secondaryMetric] = TEASER_METRICS;
   const pending = lines === undefined;
   const statValues = (metric: (typeof TEASER_METRICS)[number]) => example.players.map((_, index) => pending ? null : teaserMetricValue(lines?.[index] ?? null, metric));
@@ -161,19 +158,15 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
     <button
       type="button"
       aria-label={`Compare ${example.players.map(player => player.name).join(" vs ")}`}
-      aria-busy={loading || undefined}
-      disabled={disabled}
       onClick={onLoad}
       className="group grid min-h-15 w-full min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_2.25rem_1.125rem_2.25rem_minmax(0,1fr)_0.625rem] items-center gap-x-0.5 px-2 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 sm:min-h-14 sm:grid-cols-[minmax(0,1fr)_4rem_1.5rem_4rem_minmax(0,1fr)_1rem] sm:gap-x-2 sm:px-4"
     >
       <ExampleIdentity player={example.players[0]} index={0} side="left" />
-      <ExampleStat primary={loading ? null : primaryStats[0]} secondary={loading ? null : secondaryStats[0]} primaryLeader={primaryLeader === 0} secondaryLeader={secondaryLeader === 0} />
+      <ExampleStat primary={primaryStats[0]} secondary={secondaryStats[0]} primaryLeader={primaryLeader === 0} secondaryLeader={secondaryLeader === 0} />
       <span className="flex items-center justify-center" aria-hidden="true">
-        {loading
-          ? <LoaderCircle size={15} className="animate-spin text-accent-ink motion-reduce:animate-none" />
-          : <span className="text-meta font-semibold lowercase text-ink-3">vs</span>}
+        <span className="text-meta font-semibold lowercase text-ink-3">vs</span>
       </span>
-      <ExampleStat primary={loading ? null : primaryStats[1]} secondary={loading ? null : secondaryStats[1]} primaryLeader={primaryLeader === 1} secondaryLeader={secondaryLeader === 1} />
+      <ExampleStat primary={primaryStats[1]} secondary={secondaryStats[1]} primaryLeader={primaryLeader === 1} secondaryLeader={secondaryLeader === 1} />
       <ExampleIdentity player={example.players[1]} index={1} side="right" />
       <span className="flex items-center justify-center" aria-hidden="true">
         <ChevronRight size={15} className="text-ink-3 transition-colors duration-150 group-hover:text-accent-ink motion-reduce:transition-none" />
@@ -182,15 +175,13 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
   );
 }
 
-function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Record<string, TeaserLines | null | undefined>; starterLoading: string | null; onLoadExample: (key: string, names: string[]) => void }) {
+function ExampleRail({ teasers, onLoadExample }: { teasers: Record<string, TeaserLines | null | undefined>; onLoadExample: (players: ExampleMatchup["players"]) => void }) {
   const renderExample = (example: ExampleMatchup) => (
     <ExampleRow
       key={example.key}
       example={example}
       lines={teasers[example.key]}
-      loading={starterLoading === example.key}
-      disabled={starterLoading != null}
-      onLoad={() => onLoadExample(example.key, example.names)}
+      onLoad={() => onLoadExample(example.players)}
     />
   );
   return (
@@ -283,14 +274,12 @@ function teaserCaption(teasers: Record<string, TeaserLines | null | undefined>):
   return lines.some(value => value?.some(Boolean)) ? TEASER_CAPTION : null;
 }
 
-export function CompareEmptyState({ picks, starterLoading, starterError, onAddPick, onRemovePick, onCompare, onLoadExample }: {
+export function CompareEmptyState({ picks, onAddPick, onRemovePick, onCompare, onLoadExample }: {
   picks: Pick[];
-  starterLoading: string | null;
-  starterError: boolean;
   onAddPick: (player: ResolvePlayer) => void;
   onRemovePick: (id: number) => void;
   onCompare: () => void;
-  onLoadExample: (key: string, names: string[]) => void;
+  onLoadExample: (players: ExampleMatchup["players"]) => void;
 }) {
   const canCompare = picks.length >= 2;
   const { teasers, cites } = useExampleTeasers();
@@ -366,7 +355,6 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
               </div>
               {canRevealSlot && <div className="pt-3"><AddSlotButton index={picks.length} onReveal={() => setRevealedSlot(picks.length)} /></div>}
               <div className="mt-auto pt-5">
-                {starterError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load that matchup. Search for the players instead.</p>}
                 {submitAttempted && !canCompare && (
                   <p role="alert" className="mb-2 text-meta leading-snug text-red">{validationLabel}</p>
                 )}
@@ -386,7 +374,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
               {examplesCaption && <p className="mt-1 text-meta text-ink-2">{examplesCaption}</p>}
             </div>
             <div className="flex min-h-0 flex-1 flex-col pb-3 pt-1">
-              <ExampleRail teasers={teasers} starterLoading={starterLoading} onLoadExample={onLoadExample} />
+              <ExampleRail teasers={teasers} onLoadExample={onLoadExample} />
             </div>
           </aside>
         </section>

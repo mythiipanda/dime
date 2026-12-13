@@ -505,11 +505,11 @@ test("the shell exposes a skip-to-content link as the first focusable stop", () 
 test("font tokens use the installed families consistently", () => {
   const globals = readFileSync(new URL("./app/globals.css", import.meta.url), "utf8");
   const layout = readFileSync(new URL("./app/layout.tsx", import.meta.url), "utf8");
-  for (const family of ["plus-jakarta-sans", "inter", "jetbrains-mono"]) {
+  for (const family of ["plus-jakarta-sans", "ibm-plex-sans"]) {
     assert.match(layout, new RegExp(`@fontsource-variable/${family}`));
   }
   assert.match(globals, /--font-head:\s*"Plus Jakarta Sans Variable"/);
-  assert.match(globals, /--font-ui:\s*"Inter Variable"/);
-  assert.match(globals, /--font-mono:\s*"JetBrains Mono Variable"/);
-  assert.doesNotMatch(globals, /IBM Plex Sans/);
+  assert.match(globals, /--font-ui:\s*"IBM Plex Sans Variable"/);
+  assert.match(globals, /--font-mono:\s*var\(--font-ui\)/);
+  assert.doesNotMatch(globals, /Inter Variable|JetBrains Mono/);
 });

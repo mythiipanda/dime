@@ -243,6 +243,8 @@ for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(
         input.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: "x", bubbles: true }));
       });
       assert.equal(loadWorkflowDraft(url.searchParams.get("thread")!)!.edited, true);
+      const tools = host.querySelector<HTMLButtonElement>(".sidebar-family-toggle")!;
+      if (tools.getAttribute("aria-expanded") === "false") await act(async () => tools.click());
       await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Workflows")!.click());
       await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Ask")!.click());
       await act(async () => resolveModels());

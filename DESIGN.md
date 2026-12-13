@@ -56,15 +56,11 @@ otherwise it is template noise.
 | Family | Role | Token |
 |---|---|---|
 | Plus Jakarta Sans (variable) | Headings, display | `--font-head` |
-| Inter (variable) | UI, body, tables | `--font-ui` |
-| JetBrains Mono (variable) | Code, changing numbers | `--font-mono` |
+| IBM Plex Sans (variable) | UI, body, code and tabular data | `--font-ui` |
 
-Loaded from `@fontsource-variable/plus-jakarta-sans`,
-`@fontsource-variable/inter` and `@fontsource-variable/jetbrains-mono`,
-exposed as `font-display`, `font-sans` and the mono role. Weights: 400 body,
-600/700 headings and emphasis only. Type matches the beui brand spec exactly —
-Jakarta / Inter / JetBrains Mono — one consistent system across product and
-landing.
+Bundle fonts locally. The app’s legacy mono role aliases the UI family.
+Use tabular figures for numeric comparisons. The editorial landing page
+pairs Newsreader for headlines and the lowercase wordmark with IBM Plex Sans for text and data.
 
 ### Scale
 
@@ -72,8 +68,8 @@ landing.
 |---|---|---|---|
 | Display (page titles, hero readouts) | 28 / 34, `tracking-tight` | 700 | head |
 | Section title | 20 / 26, `tracking-tight` | 600 | head |
-| Body and UI (default) | 14 / 20 | 400 | ui |
-| Metadata, captions, small controls | 12 / 16 | 400 | ui |
+| Body and UI (default) | 15 / 22 | 400 | ui |
+| Metadata, captions, small controls | 13 / 18 | 400 | ui |
 
 - Salaries, stats, standings and every numeric table column use `tabular-nums`
   and right alignment.
@@ -89,11 +85,12 @@ landing.
 
 ## Radius
 
-**Controls are fully rounded. Containers are rounded and concentric.**
+**Quiet controls share the 10px control token. Containers are concentric.**
 
 | Element | Radius |
 |---|---|
-| Buttons, icon buttons, inputs, select triggers, tabs, segmented controls, chips, badges, switches, pagination, toasts | `rounded-full` |
+| Shell rows and icon buttons | `--radius-control` (10px) |
+| Rounded beUI actions, select triggers and switches | `rounded-full` |
 | Rows inside menus, listboxes, selects, command palettes | `rounded-lg` (8px, concentric inside a `rounded-2xl p-2` panel) |
 | Floating panels (dropdowns, popovers, tooltips), cards, dialogs | `rounded-2xl` |
 | Sheets, drawers, sidebars | `rounded-2xl` on corners facing the page; an edge against the viewport stays square |
@@ -398,13 +395,18 @@ child. Elements that truncate inside a flex row need `min-w-0`.
 
 ## Workflow states
 
+Ask opens first. Tools groups specialist views, with Compare, Scout, Trades
+and Cap first. Library keeps saved work within reach. Load views on demand.
+A dated, inspectable example works without a model and never presents itself
+as a fresh result.
+
 1. **Ask:** the question and composer stay prominent. Model selection and
    tools support the task; they never overwhelm it. Keyboard actions respond
    immediately.
 2. **Run:** distinguish queued, running, canceled and failed. Keep the draft
    on an error. Show activity only for actual work, never permanent animated
    decoration.
-3. **Read:** conclusions legible at reading width (760px), evidence adjacent
+3. **Read:** conclusions legible at reading width (720px), evidence adjacent
    to claims. Workspaces can grow to 1200px. Never stretch prose to fill an
    ultrawide screen.
 4. **Inspect:** source overlays preserve the user's place. Every claim keeps

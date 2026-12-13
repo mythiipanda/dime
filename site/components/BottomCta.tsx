@@ -23,8 +23,7 @@ export function BottomCta() {
                   Run Dime on your machine
                 </h2>
                 <p className="mt-4 text-base leading-relaxed text-ink-2">
-                  MIT-licensed NBA analyst. Bring your model key and run the
-                  analysis locally. The beta warehouse requires an invite token.
+                  Inspect Boston’s contracts in Ask without a model key. Connect a model to ask your own questions. The beta warehouse requires an invite token.
                 </p>
                 <a href={`${REPO_URL}#quickstart`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-base text-ink underline decoration-ink-3 underline-offset-4 hover:decoration-ink">Setup instructions →</a>
               </div>
@@ -38,8 +37,8 @@ export function BottomCta() {
                   size="md"
                   icon={<Copy className="h-3.5 w-3.5" />}
                   successText="Copied"
-                  errorText="Copy failed — retry"
-                  className="h-11 rounded-full border border-line-strong bg-canvas px-4 font-mono text-xs text-ink"
+                  errorText="Copy failed. Retry"
+                  className="h-11 rounded-full border border-line-strong bg-canvas px-4 text-sm text-ink"
                 >
                   <span className="min-[360px]:hidden">Copy clone command</span>
                   <span className="hidden min-[360px]:inline"><span className="text-ink-3">$</span> {CLONE_CMD}</span>
@@ -72,16 +71,16 @@ export function BottomCta() {
             className="grid grid-cols-2 items-center gap-x-6 gap-y-1 text-[13px] text-ink-2 sm:flex sm:flex-wrap [&_a]:min-w-11"
           >
             <a
-              href="#capabilities"
-              className="inline-flex min-h-[44px] items-center transition-colors hover:text-ink"
-            >
-              Capabilities
-            </a>
-            <a
               href="#agent"
               className="inline-flex min-h-[44px] items-center transition-colors hover:text-ink"
             >
               Agent
+            </a>
+            <a
+              href="#capabilities"
+              className="inline-flex min-h-[44px] items-center transition-colors hover:text-ink"
+            >
+              Capabilities
             </a>
             <a
               href="#quickstart"

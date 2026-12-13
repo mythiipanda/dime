@@ -6,9 +6,9 @@
   --control-sm: 2rem;
   --control-md: 2.25rem;
   --control-touch: 2.75rem;
-  --type-meta: 0.75rem;
+  --type-meta: 0.8125rem;
   --type-ui: 0.8125rem;
-  --type-body: 0.875rem;
+  --type-body: 0.9375rem;
   --type-title: 1.75rem;
   --type-data-sm: 0.8125rem;
   --type-data: 0.875rem;
@@ -23,7 +23,7 @@
   --space-section: 2rem;
   --radius-panel: 1rem;
   --workspace-width: 75rem;
-  --reading-width: 47.5rem;
+  --reading-width: 45rem;
   --motion-press: 120ms;
   --motion-fast: 150ms;
   --motion-normal: 200ms;

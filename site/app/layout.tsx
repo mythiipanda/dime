@@ -12,21 +12,21 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mythiipanda.github.io"),
-  title: "dime — The AI agent for NBA front offices",
+  title: "dime | The agent for NBA front offices",
   description:
-    "Open-source NBA front-office analyst: a 2026-27 CBA trade engine, six-year cap sheets, opponent prep, and answers traced to the source rows.",
+    "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
   openGraph: {
-    title: "dime — The AI agent for NBA front offices",
+    title: "dime | The agent for NBA front offices",
     description:
-      "Open-source NBA front-office analyst: a 2026-27 CBA trade engine, six-year cap sheets, opponent prep, and answers traced to the source rows.",
+      "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
     type: "website",
     images: [{ url: publicAsset("/og.png"), width: 1200, height: 630, alt: "Dime NBA front-office agent workspace" }],
   },
   twitter: {
     card: "summary_large_image",
-    title: "dime — The AI agent for NBA front offices",
+    title: "dime | The agent for NBA front offices",
     description:
-      "Open-source NBA front-office analyst: a 2026-27 CBA trade engine, six-year cap sheets, opponent prep, and answers traced to the source rows.",
+      "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
     images: [publicAsset("/og.png")],
   },
 };
