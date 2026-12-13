@@ -104,13 +104,16 @@ function teaserMetricValue(line: SeasonLine | null, metric: (typeof TEASER_METRI
   return typeof value === "number" && Number.isFinite(value) ? metric.fmt(value) : "—";
 }
 
-function ExampleIdentity({ player, index, reverse }: { player: ExampleMatchup["players"][number]; index: number; reverse: boolean }) {
+function ExampleIdentity({ player, index, side }: { player: ExampleMatchup["players"][number]; index: number; side: "left" | "right" }) {
+  const headshot = <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-7 shrink-0 rounded-full" />;
+  const name = (
+    <span className="min-w-0 text-ui font-medium leading-tight text-ink line-clamp-2">
+      {shortPlayerName(player.name)}
+    </span>
+  );
   return (
-    <span className={`flex min-w-0 items-center gap-1.5 ${reverse ? "flex-row-reverse text-right" : ""}`}>
-      <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-7 shrink-0 rounded-full" />
-      <span className="min-w-0 text-ui font-medium leading-tight text-ink line-clamp-2">
-        {shortPlayerName(player.name)}
-      </span>
+    <span className={`flex min-w-0 items-center gap-1.5 ${side === "left" ? "justify-end text-right" : "justify-start text-left"}`}>
+      {side === "left" ? <>{headshot}{name}</> : <>{name}{headshot}</>}
     </span>
   );
 }
@@ -152,13 +155,15 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       onClick={onLoad}
       className="grid min-h-12 w-full min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_1.5rem_minmax(0,1fr)] items-center gap-x-2 px-4 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 sm:grid-cols-[minmax(0,1fr)_3.25rem_1.5rem_3.25rem_minmax(0,1fr)]"
     >
-      <ExampleIdentity player={example.players[0]} index={0} reverse={false} />
+      <ExampleIdentity player={example.players[0]} index={0} side="left" />
       <ExampleStat primary={loading ? null : primaryStats[0]} secondary={loading ? null : secondaryStats[0]} primaryLeader={primaryLeader === 0} secondaryLeader={secondaryLeader === 0} />
       <span className="flex items-center justify-center" aria-hidden="true">
-        {loading && <LoaderCircle size={15} className="animate-spin text-accent-ink motion-reduce:animate-none" />}
+        {loading
+          ? <LoaderCircle size={15} className="animate-spin text-accent-ink motion-reduce:animate-none" />
+          : <span className="text-meta font-semibold lowercase text-ink-3">vs</span>}
       </span>
       <ExampleStat primary={loading ? null : primaryStats[1]} secondary={loading ? null : secondaryStats[1]} primaryLeader={primaryLeader === 1} secondaryLeader={secondaryLeader === 1} />
-      <ExampleIdentity player={example.players[1]} index={1} reverse />
+      <ExampleIdentity player={example.players[1]} index={1} side="right" />
     </button>
   );
 }
@@ -177,6 +182,41 @@ function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Reco
   return (
     <div className="flex min-h-0 flex-1 flex-col divide-y divide-line-soft">
       {EXAMPLES.map(renderExample)}
+    </div>
+  );
+}
+
+const QUICK_ADD_PLAYERS: { id: number; name: string; team: string }[] = [
+  { id: 2544, name: "LeBron James", team: "LAL" },
+  { id: 201939, name: "Stephen Curry", team: "GSW" },
+  { id: 201142, name: "Kevin Durant", team: "HOU" },
+  { id: 203507, name: "Giannis Antetokounmpo", team: "MIL" },
+  { id: 1628973, name: "Jalen Brunson", team: "NYK" },
+  { id: 1630169, name: "Tyrese Haliburton", team: "IND" },
+];
+
+function QuickAddRail({ picks, picksFull, onAdd }: { picks: Pick[]; picksFull: boolean; onAdd: (player: ResolvePlayer) => void }) {
+  if (picksFull) return null;
+  const pickedIds = new Set(picks.map(pick => pick.id));
+  const available = QUICK_ADD_PLAYERS.filter(player => !pickedIds.has(player.id));
+  if (!available.length) return null;
+  return (
+    <div className="mt-4">
+      <p className="text-meta font-medium text-ink-3">Quick add</p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {available.map(player => (
+          <button
+            key={player.id}
+            type="button"
+            aria-label={`Add ${player.name}`}
+            onClick={() => onAdd({ id: player.id, full_name: player.name, is_active: true })}
+            className="flex h-8 min-w-0 max-w-36 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface py-1 pl-1 pr-2.5 text-meta font-medium text-ink-2 transition-[border-color,color,background-color] duration-150 hover:border-ink-3 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink active:bg-inset any-pointer-coarse:h-11 any-pointer-coarse:max-w-44 any-pointer-coarse:pr-3.5"
+          >
+            <CompareHeadshot id={player.id} name={player.name} team={player.team} className="size-6 shrink-0 rounded-full" />
+            <span className="min-w-0 truncate">{shortPlayerName(player.name)}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -286,7 +326,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const examplesCaption = teaserCaption(teasers);
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
-      <div className="mx-auto w-full max-w-6xl">
+      <div className="mx-auto my-auto w-full max-w-6xl">
         <header className="w-full max-w-2xl">
           <h1 id="compare-composer-title" className="ds-page-title font-head">Compare players</h1>
           <p className="mt-2 text-body leading-normal text-ink-2">Season lines, impact, contracts, shooting zones, and age curves for two to four players.</p>
@@ -299,7 +339,8 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
             <div className="grid gap-2.5">
               {Array.from({ length: visibleSlots }, (_, index) => renderSlot(index))}
             </div>
-            <div className="mt-5">
+            <QuickAddRail picks={picks} picksFull={picks.length >= 4} onAdd={addFromSlot} />
+            <div className="mt-auto pt-5">
               {starterError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load that matchup. Search for the players instead.</p>}
               <div className="flex items-center gap-3">
                 <Button
@@ -308,9 +349,9 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
                   size="md"
                   disabled={!canCompare}
                   onClick={onCompare}
-                  className={canCompare ? "h-11 flex-1 transition-[background-color,color,box-shadow,border-color,opacity] duration-200" : "h-10 shrink-0 opacity-55 transition-[background-color,color,box-shadow,border-color,opacity] duration-200"}
+                  className="h-11 flex-1 transition-[background-color,color,box-shadow,border-color,opacity] duration-200"
                 >Compare</Button>
-                {!canCompare && <p aria-live="polite" className="min-w-0 text-meta leading-snug text-ink-2">{pickHelperLabel(picks.length)}</p>}
+                {!canCompare && <p aria-live="polite" className="min-w-0 shrink-0 text-meta leading-snug text-ink-2">{pickHelperLabel(picks.length)}</p>}
               </div>
             </div>
           </div>

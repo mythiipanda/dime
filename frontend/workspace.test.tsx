@@ -1015,8 +1015,13 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(firstExample?.children[0]?.textContent ?? "", /Jokić$/, "the left identity column holds only the short athlete form");
     assert.match(firstExample?.children[1]?.textContent ?? "", /^27\.7/, "the left PTS opens its own fixed numeric column");
     assert.match(firstExample?.children[1]?.textContent ?? "", /\+6\.4/, "the net rating rides as the quiet second signal under PTS");
-    assert.equal(firstExample?.children[2]?.textContent, "", "the central gutter carries no repeated versus label — alignment and stat columns carry the pairing");
-    assert.equal((rail?.textContent?.match(/\bvs\b/gi) ?? []).length, 0, "no row-level versus labels repeat across the rail");
+    assert.equal(firstExample?.children[2]?.textContent, "vs", "the central gutter carries one quiet versus axis so the pairing reads as a broadcast matchup");
+    const railRows = [...(rail?.querySelectorAll("button") ?? [])];
+    assert.equal(railRows.filter(row => row.children[2]?.textContent === "vs").length, 4, "each row carries exactly one central versus axis");
+    const leftIdentity = firstExample?.children[0];
+    const rightIdentity = firstExample?.children[4];
+    assert.match(leftIdentity?.className ?? "", /justify-end/, "the left identity packs inward so the name hugs its own stat column");
+    assert.match(rightIdentity?.className ?? "", /justify-start/, "the right identity packs inward so the name hugs its own stat column");
     assert.match(firstExample?.children[3]?.textContent ?? "", /^26\.9/, "the right PTS opens its own fixed numeric column");
     assert.match(firstExample?.children[3]?.textContent ?? "", /\+8\.1/, "the trailing scorer can still lead the impact signal");
     assert.match(firstExample?.children[4]?.textContent ?? "", /^Embiid/, "the right identity column holds only the short athlete form");
