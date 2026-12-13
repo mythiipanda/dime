@@ -288,7 +288,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   const canSubmit = () => !live && !historyLoading && (options?.replay || model === AUTO_MODEL_ID || modelOptions.some(item => item.id === model && item.available !== false));
 
-  const [pending, setPending] = useState<string | null>(null);
+  type QueuedMessage = { text: string; context?: ViewContext };
+  const [pending, setPending] = useState<QueuedMessage | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
 
   const focusComposerEnd = () => {
@@ -359,7 +360,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     if (!q) return;
     if (!canSubmit()) {
       if (live && !historyLoading && !pending) {
-        setPending(q);
+        setPending({ text: q, context: context ?? editTarget?.context ?? undefined });
+        setEditTarget(null);
         setDraftState("");
         clearChatDraft(options?.thread ?? "");
       }
@@ -383,11 +385,23 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   useEffect(() => {
     if (!live && pending) {
-      const q = pending;
+      const item = pending;
       setPending(null);
-      submit(q);
+      options?.onSubmit?.(item.text);
+      const tabId = thread ?? activeTab;
+      const turnText = item.context ? serializeViewContext(item.context, item.text) : item.text;
+      appendMessage(tabId, { role: "user", text: turnText });
+      runSubmission(item.text, item.context, tabId);
+      setFollowing(true);
     }
   }, [live, pending]);
+
+  const cancelPending = () => {
+    if (!pending) return;
+    const item = pending;
+    setPending(null);
+    if (!draft.trim()) setDraft(item.text);
+  };
 
   const retry = (index: number) => {
     const tabId = thread ?? activeTab;
@@ -551,6 +565,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     showReference,
     live,
     pending,
+    cancelPending,
     pendingServerRun,
     pendingRunChecking,
     refreshPendingRun: () => setPendingRunCheck(value => value + 1),

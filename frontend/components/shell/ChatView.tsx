@@ -20,7 +20,7 @@ import { citationDetails } from "../../lib/citation-details";
 import { AUTO_MODEL_ID } from "../../lib/modelCapability";
 import { answerContentEmpty, normalizeAnswerText } from "../../lib/stream/sanitize";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
-import { splitViewContext } from "../../lib/view-context";
+import { serializeViewContext, splitViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
 import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continuity";
 import { caretInsertion } from "../../lib/caret-insert";
@@ -489,7 +489,10 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
               {conversationRows}
               {pendingQuestionMissing && chat.pendingServerRun && <UserTurn text={chat.pendingServerRun.question} />}
               {chat.live && <LiveTurn live={chat.live} thread={thread} commitIndex={chat.messages.length} hoistLarge={hoistLarge} />}
-              {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes"><UserTurn text={chat.pending} /></div>}
+              {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes">
+                <UserTurn text={chat.pending.context ? serializeViewContext(chat.pending.context, chat.pending.text) : chat.pending.text} />
+                <div className="composer-edit"><span>Queued — sends when the current answer finishes</span><button type="button" aria-label="Cancel queued message" onClick={chat.cancelPending}>Cancel</button></div>
+              </div>}
             </div>
           </div>
           <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
