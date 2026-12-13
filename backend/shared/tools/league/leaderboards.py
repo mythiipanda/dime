@@ -242,10 +242,10 @@ def get_lineup_leaders(min_minutes: int = 100, limit: int = 10,
     if not rows:
         hint = ""
         if playoffs:
-            hint = (f" For playoff asks season must be the season the "
-                    f"playoffs concluded: the 2025 playoffs are season "
-                    f"'2024-25' — retry with season='2024-25' if you "
-                    f"passed a different season.")
+            hint = (" For playoff asks season must be the season the "
+                    "playoffs concluded: the 2025 playoffs are season "
+                    "'2024-25' — retry with season='2024-25' if you "
+                    "passed a different season.")
         return {"tool": "get_lineup_leaders", "ok": False,
                 "error": (f"No lineup data on file for {season} at "
                           f"MIN >= {effective_minutes:g}; lineups cover "
