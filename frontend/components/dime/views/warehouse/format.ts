@@ -133,23 +133,29 @@ export function analyticalRank(name: string): number {
   return PRIORITY_INDEX.get(name.toLowerCase()) ?? 1000;
 }
 
-export type WarehouseColumnGroup = "context" | "rating" | "shooting" | "production" | "other";
+export type WarehouseColumnGroup = "context" | "rating" | "shooting" | "production" | "volume" | "rank" | "other";
 
-const CONTEXT_GROUP_RE = /^(gp|g|gs|games|games_played|games_started|min|mpg|minutes|minutes_per_game|age|w|l|wins|losses)$/i;
-const RATING_GROUP_RE = /^(e_|sp_work_)?((off|def|net)(_rating|rtg)|(o|d)?rtg|(offensive|defensive)_rating|pie|per|obpm|dbpm|bpm|vorp|rapm)$/i;
+const CONTEXT_GROUP_RE = /^(gp|g|gs|games|games_played|games_started|min|mpg|minutes|minutes_per_game|age|w|l|wins|losses|(w|win|l|loss)(_pct|_percent)?|winpct|losspct)$/i;
+const CONTEXT_RATE_GROUP_RE = /^(e_|sp_work_)?(pace|pace_per40|poss|possessions)$/i;
+const RATING_GROUP_RE = /^(e_|sp_work_)?((off|def|net)(_rating|rtg)|(o|d)?rtg|(offensive|defensive)_rating|pie|per|ws|ws48|war|obpm|dbpm|bpm|vorp|rapm|floorprint(?:_.*)?)$/i;
 const SHOOTING_GROUP_RE = /^(e_|sp_work_)?(ts|efg|fg|fg2|fg3|ft|usg)(_pct|_percent)?$/i;
+const SHOOTING_VOLUME_GROUP_RE = /^(e_|sp_work_)?(fgm|fga|fg2m|fg2a|fg3m|fg3a|ftm|fta)(_pg)?$/i;
 const PRODUCTION_GROUP_RE = /^(pts|points|ppg|reb|rpg|rebounds|ast|apg|assists|stl|spg|steals|blk|bpg|blocks|tov|to|turnovers)$/i;
+const PRODUCTION_RATE_GROUP_RE = /^(e_|sp_work_)?(ast_(pct|percent|to|ratio)|(oreb|dreb|reb)_(pct|percent)|(tm_)?tov_(pct|percent))$/i;
 
 export function analyticalColumnGroup(name: string): WarehouseColumnGroup {
-  if (CONTEXT_GROUP_RE.test(name)) return "context";
+  if (/(^|_)rank$/i.test(name)) return "rank";
+  if (CONTEXT_GROUP_RE.test(name) || CONTEXT_RATE_GROUP_RE.test(name)) return "context";
   if (RATING_GROUP_RE.test(name)) return "rating";
   if (SHOOTING_GROUP_RE.test(name)) return "shooting";
-  if (PRODUCTION_GROUP_RE.test(name)) return "production";
+  if (SHOOTING_VOLUME_GROUP_RE.test(name)) return "volume";
+  if (PRODUCTION_GROUP_RE.test(name) || PRODUCTION_RATE_GROUP_RE.test(name)) return "production";
   return "other";
 }
 
 export function analyticalColumnGroupRank(name: string): number {
-  return { rating: 0, shooting: 1, production: 2, context: 3, other: 4 }[analyticalColumnGroup(name)];
+  if (SHOOTING_VOLUME_GROUP_RE.test(name) || PRODUCTION_RATE_GROUP_RE.test(name)) return 4;
+  return { rating: 0, shooting: 1, production: 2, context: 3, volume: 4, rank: 4, other: 4 }[analyticalColumnGroup(name)];
 }
 
 const COUNTING_COLUMN_RE = /^(gp|g|games|games_played|w|l|wins|losses|min|mpg|minutes|minutes_per_game)$/i;
