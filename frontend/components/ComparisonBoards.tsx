@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Columns3, Plus, RefreshCw, Share2, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, ArrowRight, Plus, RefreshCw, Share2, Users, X } from "lucide-react";
 import { resolvePlayers, type PlayerHit } from "../lib/api";
 import { fetchOwnedObject, listObjects, shareLink, type ObjectMetadata } from "../lib/objects-client";
-import { comparisonBoardUrlSegment, createComparisonBoard, emptyComparisonBoard, evaluateComparisonBoard, isComparisonBoardPayload, listComparisonBoards, newEntityId, pinComparisonBoardShare, saveComparisonBoard, searchLineups, type ComparisonBoardPayload, type ComparisonEntity, type ComparisonEntityType, type ComparisonEvaluation, type LineupSearchRow } from "../lib/comparison-boards";
+import { comparisonBoardUrlSegment, evaluateComparisonBoard, isComparisonBoardPayload, listComparisonBoards, newEntityId, pinComparisonBoardShare, saveComparisonBoard, searchLineups, type ComparisonBoardPayload, type ComparisonEntity, type ComparisonEntityType, type ComparisonEvaluation, type LineupSearchRow } from "../lib/comparison-boards";
 import type { SharedTradeLeg } from "../lib/shared";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { ComparisonTable } from "./dime/views/ComparisonTable";
@@ -16,8 +16,6 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { formatSignedNumber } from "../lib/numeric-semantics";
 
-const typeLabels: Record<ComparisonEntityType, string> = { player: "Players", lineup: "Lineups", trade: "Trades" };
-const entityNouns: Record<ComparisonEntityType, string> = { player: "player", lineup: "lineup", trade: "trade" };
 const seasonOptions = ["2025-26", "2024-25", "2023-24"];
 
 function AddPlayerEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (hit: PlayerHit) => void }) {
@@ -92,33 +90,20 @@ function AddTradeEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (object
 export function ComparisonBoardsIndex({ onOpen }: { onOpen: (id: string) => void }) {
   const [boards, setBoards] = useState<ObjectMetadata[] | null>(null);
   const [error, setError] = useState("");
-  const [creating, setCreating] = useState<ComparisonEntityType | null>(null);
   const load = useCallback(() => {
     setError("");
     listComparisonBoards().then(setBoards).catch(() => setError("Comparison boards could not be loaded."));
   }, []);
   useEffect(load, [load]);
-  const create = async (entityType: ComparisonEntityType) => {
-    if (creating) return;
-    setCreating(entityType); setError("");
-    try {
-      const minted = await createComparisonBoard(`Untitled ${entityNouns[entityType]} comparison`, emptyComparisonBoard(entityType));
-      onOpen(comparisonBoardUrlSegment(minted.object_id));
-    } catch {
-      setError("Could not create the comparison board. Try again.");
-    } finally {
-      setCreating(null);
-    }
-  };
   return <section className="mt-10 border-t border-line-soft pt-5" aria-labelledby="comparison-boards-heading">
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3"><div><h2 id="comparison-boards-heading" className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Comparison workspaces</h2><p className="mt-1 max-w-2xl text-meta leading-5 text-ink-3">Saved side-by-side comparisons for players, lineups and trade constructions.</p></div><div className="flex flex-wrap gap-2">{(Object.keys(typeLabels) as ComparisonEntityType[]).map(type => <Button key={type} size="sm" variant="quiet" loading={creating === type} onClick={() => void create(type)}><Plus size={14} />{typeLabels[type]}</Button>)}</div></div>
+    <div className="mb-4 flex items-baseline gap-3"><h2 id="comparison-boards-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Comparison boards</h2>{boards ? <span className="text-meta tabular-nums text-ink-3">{boards.length}</span> : null}</div>
     {error ? <p role="alert" className="text-body text-red">{error} <Button size="sm" className="ml-2" onClick={load}>Retry</Button></p> : boards == null ? <p role="status" className="py-6 text-ui text-ink-3">Loading comparison boards…</p> : boards.length ? <div className="border-t border-line-soft">{boards.map(board => <div key={board.object_id} className="grid gap-3 border-b border-line-soft px-1 py-2.5 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <button type="button" className="min-w-0 text-left" onClick={() => onOpen(comparisonBoardUrlSegment(board.object_id))}>
         <span className="block truncate text-ui font-medium text-ink">{board.title}</span>
         <span className="mt-0.5 block text-meta text-ink-3">{board.parent_id ? "Forked" : "Saved"} comparison · updated {new Date(board.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
       </button>
       <Button size="sm" variant="quiet" onClick={() => onOpen(comparisonBoardUrlSegment(board.object_id))}>Open <ArrowRight size={13} /></Button>
-    </div>)}</div> : <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line-soft px-1 py-3"><div className="flex min-w-0 items-center gap-3"><Columns3 className="shrink-0 text-ink-3" size={16} /><p className="text-meta leading-5 text-ink-3"><span className="font-bold text-ink-2">No comparison workspaces yet.</span> Start with players, lineups or saved trades — the comparison saves as you edit.</p></div></div>}
+    </div>)}</div> : <div className="border-y border-line-soft px-1 py-3"><p className="text-ui text-ink-3">No comparison boards yet.</p></div>}
   </section>;
 }
 
