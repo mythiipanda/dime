@@ -14,7 +14,7 @@ export const scoutingEvents: [string, unknown][] = [
       verification: "partial", verified_claims: 0, gaps: [], run_id: "development-scouting-replay",
       source_refs: ["replay-player"],
       sources: [{ ref: "replay-player", tool: "player_season", response: { content: [{ type: "text", text: JSON.stringify({ rows: [{ PLAYER: "Shai Gilgeous-Alexander", GP: 76, PPG: 32.7, TS_PCT: 0.637 }], declared_column_semantics: { GP: { unit: "games" }, PPG: { unit: "points/game" }, TS_PCT: { unit: "ratio" } }, meta: { tables: ["Player season · illustrative replay"], season: "2024-25", source: "Development fixture, not live data", table: "player_season" } }) }] } }],
-      submission: { blocks: [{ text: "Gilgeous-Alexander averaged 32.7 points per game with 63.7% true shooting in this illustrative scouting sample.", anchors: [{ ref: "replay-player", row: 0, columns: ["PPG", "TS_PCT"] }] }] },
+      submission: { blocks: [{ text: "## A lead creator to build around\n\nGilgeous-Alexander averaged 32.7 points per game with 63.7% true shooting in this illustrative scouting sample.", anchors: [{ ref: "replay-player", row: 0, columns: ["PPG", "TS_PCT"] }] }] },
     },
     suggestions: ["Compare his creation load with another lead guard"],
   }],
