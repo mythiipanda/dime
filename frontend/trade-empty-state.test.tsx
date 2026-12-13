@@ -114,7 +114,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
       const wellClass = well.getAttribute("class") ?? "";
       assert.equal(wellClass.includes("border-dashed"), false, "dashed emphasis is reserved for the drag-over state");
       assert.match(wellClass, /\bborder-material-line\b/, "the resting empty well keeps a quiet solid edge");
-      assert.match(zone.textContent ?? "", /Drop players or picks here/, "the empty workspace says how assets enter it");
+      assert.equal(zone.textContent?.includes("Drop players or picks here"), false, "empty wells do not repeat one imperative placeholder");
       assert.equal(zone.textContent?.includes("click a player"), false, "the concise well leaves the click path to the row affordance");
       assert.equal(/Outgoing\s*\$0/.test(well.textContent ?? ""), false, "an empty ticket never performs zero salary telemetry");
       assert.equal(well.textContent?.includes("Outgoing"), false, "the well drops the redundant direction label");
@@ -123,17 +123,22 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(host.textContent?.includes("Picks 1"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(composerText.includes("Available players"), false, "roster filtering does not consume a separate toolbar band");
-    assert.equal(host.querySelectorAll("[data-team-header] button[title='Filter and sort players']").length, 2, "each team header carries the compressed roster control");
+    assert.equal(host.querySelectorAll("[data-team-header] button[title='Filter and sort players']").length, 0, "team headers stay clear of roster filtering controls");
+    assert.equal(host.querySelectorAll("[data-roster-header] button[title='Filter and sort players']").length, 2, "each roster header carries the compressed roster control at its outer edge");
+    assert.match(dropZones[0]!.textContent ?? "", /Dallas sends/, "the left empty well names its sending side");
+    assert.match(dropZones[1]!.textContent ?? "", /New York sends/, "the right empty well names its sending side");
+    for (const zone of dropZones) {
+      const well = zone.querySelector("[data-package-well]")!;
+      assert.equal(well.querySelector("svg"), null, "an empty package carries no directional flow glyph");
+    }
     const firstWell = dropZones[0]!.querySelector("[data-package-well]");
-    const firstCapitalToggle = firstWell!.querySelector("[data-draft-capital-toggle]");
-    assert.ok(firstCapitalToggle, "stocked draft capital rides inside the package well as a bounded control");
-    assert.equal(
-      firstWell!.firstElementChild?.contains(firstCapitalToggle as Element) ?? false,
-      true,
-      "the compact draft-capital control anchors the outer edge of the well",
-    );
+    const firstStrip = host.querySelector("[data-draft-picks]")!;
+    const firstCapitalToggle = firstStrip.querySelector("[data-draft-capital-toggle]");
+    assert.ok(firstCapitalToggle, "stocked draft capital exposes one compact control");
+    assert.equal(firstWell!.contains(firstCapitalToggle as Element), false, "the draft-capital disclosure sits outside the package well");
+    assert.equal(firstCapitalToggle.querySelector("svg")?.getAttribute("class")?.includes("-rotate-90"), false, "the disclosure chevron uses vertical expand semantics rather than a flow direction");
     assert.equal(dropZones[1]!.querySelector("[data-draft-capital-toggle]"), null, "an empty pick inventory exposes no dead disclosure");
-    assert.match(dropZones[1]!.textContent ?? "", /No picks/, "an empty pick inventory says so without zero telemetry");
+    assert.equal(dropZones[1]!.textContent?.includes("No picks"), false, "an empty pick inventory does not spend package space on absence copy");
 
     const pickStrips = [...host.querySelectorAll("[data-draft-picks]")];
     assert.equal(pickStrips.length, 2, "each team carries one draft-capital block");
@@ -279,6 +284,29 @@ test("an empty package slot exposes a direct drag-active state", async () => {
     assert.match(wellClass, /bg-accent-tint/, "the active well acknowledges the drag state");
     assert.match(wellClass, /border-accent/, "the active well strengthens its edge at the point of release");
     assert.match(wellClass, /border-dashed/, "the active well keeps the drop-target contour explicit");
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+
+test("a picks-only package keeps its flow direction without salary telemetry", async () => {
+  const { dom, host } = domHost();
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(React.createElement(TradePackage, {
+      side: 0,
+      pkg: { players: [], picks: ["2027|1|DAL||"] },
+      abbr: "DAL",
+      roster: undefined,
+      active: false,
+      playerIds: {},
+      removeItem: () => {},
+    })));
+    const well = host.querySelector("[data-package-well]")!;
+    assert.equal(well.querySelectorAll("svg").length, 1, "a moving pick still earns the package flow glyph");
+    assert.equal(well.textContent?.includes("$"), false, "a picks-only package performs no zero salary readout");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
