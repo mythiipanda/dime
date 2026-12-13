@@ -42,9 +42,9 @@ function teamDisplayName(abbr: string): string {
 const TEAM_OPTIONS = TEAMS.map((abbr) => ({
   value: abbr,
   label: (
-    <span className="flex min-w-0 items-center gap-2.5">
-      <TeamDot team={abbr} className="size-3.5 shrink-0" />
-      <span className="truncate">{teamDisplayName(abbr)}</span>
+    <span className="whitespace-nowrap">
+      <TeamDot team={abbr} className="mr-2.5 size-3.5 align-[-0.125em]" />
+      {teamDisplayName(abbr)}
     </span>
   ),
 }));
@@ -59,18 +59,21 @@ function TeamObjectSwitcher({
   onSelect: (team: string) => void;
 }) {
   return (
-    <div className="min-w-0">
-      <h1 className="text-meta font-semibold leading-4 text-ink-3">Cap sheet</h1>
+    <h1 className="flex min-w-0 items-center gap-2.5">
+      <TeamDot team={team} className="size-3.5 shrink-0" />
+      <span className="min-w-0 truncate font-head text-xl font-bold leading-none tracking-tight text-ink sm:text-title">
+        {teamDisplayName(team)}
+      </span>
       <Select
         id="cap-team"
         aria-label={`Team, ${teamDisplayName(team)}`}
         value={team}
         onValueChange={onSelect}
         options={TEAM_OPTIONS}
-        className="mt-1.5 h-10 w-fit max-w-full rounded-full pl-3 pr-2.5 font-head text-lg font-bold leading-none tracking-tight sm:text-title max-md:h-11 [&>svg]:text-ink-2"
+        className="size-9 shrink-0 justify-center gap-0 rounded-full border-none bg-transparent p-0 shadow-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&>span]:sr-only [&>svg]:size-4 [&>svg]:text-ink-3"
         contentClassName="w-72"
       />
-    </div>
+    </h1>
   );
 }
 
@@ -547,7 +550,7 @@ export default function CapSheetView({
             <Button
               ref={signingTriggerRef}
               size="sm"
-              variant="secondary"
+              variant="primary"
               className="gap-1.5 max-md:min-h-11"
               aria-expanded={signingOpen}
               aria-controls={signingOpen ? "cap-signing-composer" : undefined}

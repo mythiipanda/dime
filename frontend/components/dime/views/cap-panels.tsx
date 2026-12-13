@@ -1,5 +1,6 @@
 "use client";
 
+import { useLayoutEffect, useRef, useState } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { restrictionStatusLabel } from "@/lib/contract-labels";
 import { DataState } from "@/components/ds/DataState";
@@ -94,6 +95,58 @@ function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
   );
 }
 
+function NeedleTag({
+  percent,
+  text,
+}: {
+  percent: number;
+  text: string;
+}) {
+  const stripRef = useRef<HTMLSpanElement>(null);
+  const tagRef = useRef<HTMLSpanElement>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const compute = () => {
+      const strip = stripRef.current;
+      const tag = tagRef.current;
+      if (!strip || !tag) return;
+      const width = strip.clientWidth;
+      const tagWidth = tag.offsetWidth;
+      if (width <= 0 || tagWidth <= 0) return;
+      const center = (percent / 100) * width;
+      const half = tagWidth / 2 + 1;
+      const clamped = Math.min(
+        Math.max(center, half),
+        Math.max(half, width - half),
+      );
+      setShift((current) => {
+        const next = clamped - center;
+        return Math.abs(next - current) < 0.5 ? current : next;
+      });
+    };
+    compute();
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(compute);
+    if (stripRef.current) observer?.observe(stripRef.current);
+    if (tagRef.current) observer?.observe(tagRef.current);
+    return () => observer?.disconnect();
+  }, [percent, text]);
+  return (
+    <span ref={stripRef} className="relative block h-4 select-none">
+      <span
+        ref={tagRef}
+        className="absolute whitespace-nowrap text-meta font-semibold tabular-nums leading-none text-accent-ink"
+        style={{
+          left: `${percent}%`,
+          transform: `translateX(calc(-50% + ${shift}px))`,
+        }}
+      >
+        {text}
+      </span>
+    </span>
+  );
+}
+
 function ZoneBands({
   ticks,
   positionOf,
@@ -170,18 +223,21 @@ export function thresholdPresentationState(
 function scaleRoomDetail(
   tick: ThresholdTick,
   payroll: number,
+  over: boolean | null,
 ): ThresholdTickDetail {
   const margin = tick.value - payroll;
   if (!Number.isFinite(margin)) return null;
   if (margin === 0) return { text: "at the line" };
+  const conflicts =
+    over != null && (over ? margin > 0 : margin < 0);
   const risk = thresholdMarginState(tick.key, payroll, tick.value);
   const color =
-    risk === "breached" || risk === "threatened"
+    !conflicts && (risk === "breached" || risk === "threatened")
       ? thresholdStateColor(risk)
       : undefined;
   const text = deltaCopy(margin);
   return {
-    text: risk === "threatened" ? `only ${text}` : text,
+    text: risk === "threatened" && !conflicts ? `only ${text}` : text,
     color,
   };
 }
@@ -191,16 +247,19 @@ function ThresholdScale({
   lines,
   state,
   headlineKey,
+  partial,
   className,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
   state: ApronState | null | undefined;
   headlineKey?: string | null;
+  partial?: boolean;
   className?: string;
 }) {
   const ticks = thresholdTicks(lines).map((tick) => ({
     ...tick,
+    name: tick.fullName.charAt(0).toUpperCase() + tick.fullName.slice(1),
     color: thresholdStateColor(
       thresholdPresentationState(tick, payroll, state),
     ),
@@ -208,10 +267,14 @@ function ThresholdScale({
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
   return (
     <div className={className}>
-      <div className="relative mt-3">
+      <div className="relative mt-4">
+        <NeedleTag
+          percent={payrollPosition}
+          text={`Payroll ${formatMoneyCompact(payroll)}${partial ? " (partial)" : ""}`}
+        />
         <span
           aria-hidden="true"
-          className="relative z-0 block h-4 border-b-2 border-line-strong"
+          className="relative z-0 mt-1 block h-4 border-b-2 border-line-strong"
         >
           <ZoneBands ticks={ticks} positionOf={positionOf} />
           {ticks.map((tick) => (
@@ -231,7 +294,9 @@ function ThresholdScale({
         positionOf={positionOf}
         format={(value) => formatMoneyCompact(value)}
         detailOf={(tick) =>
-          tick.key === headlineKey ? null : scaleRoomDetail(tick, payroll)
+          tick.key === headlineKey
+            ? null
+            : scaleRoomDetail(tick, payroll, stateOver(tick.key, state))
         }
         spacious
       />
@@ -244,6 +309,7 @@ type OrientationLead = {
   margin: string | null;
   bindingKey: string | null;
   over: boolean;
+  note: string | null;
 };
 
 function orientationLead(
@@ -270,13 +336,19 @@ function orientationLead(
   const over = bindingKey !== "tax" || state.over_tax;
   const line = lines?.[bindingKey as keyof CapSheetResponse["lines"][string]];
   let margin: string | null = null;
+  let note: string | null = null;
   if (typeof line === "number" && Number.isFinite(line - payroll)) {
     const delta = line - payroll;
     const amount = formatMoneyCompact(Math.abs(delta));
     if (over && delta < 0) margin = `by ${amount}`;
     if (!over && delta > 0) margin = `${amount} of room`;
+    if (over && delta > 0) {
+      note = `Verdict reflects exact apron team salary — the floor estimate sits ${amount} under the line.`;
+    } else if (!over && delta < 0) {
+      note = `Verdict reflects exact apron team salary — the estimate sits ${amount} over the line.`;
+    }
   }
-  return { verdict, margin, bindingKey: margin ? bindingKey : null, over };
+  return { verdict, margin, bindingKey: margin ? bindingKey : null, over, note };
 }
 
 export function CapOrientation({
@@ -330,9 +402,14 @@ export function CapOrientation({
                 className="mt-1 text-meta leading-4 text-ink-3"
                 title={partialTitle}
               >
-                Payroll estimate {formatMoneyCompact(totals.payroll)}
-                {partial ? " (partial)" : ""} · {cur}
+                Payroll estimate
+                {partial && !lines ? " (partial)" : ""} · {cur}
               </p>
+              {lead.note && (
+                <p className="mt-1 max-w-prose text-pretty text-meta leading-4 text-ink-3">
+                  {lead.note}
+                </p>
+              )}
             </div>
           ) : (
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
@@ -351,6 +428,7 @@ export function CapOrientation({
               lines={lines}
               state={state}
               headlineKey={lead?.bindingKey}
+              partial={partial}
               className="min-w-0"
             />
           ) : (
