@@ -56,17 +56,72 @@ def strip_view_context(text: str) -> str:
     return text[close + len("</dime-context>"):].lstrip()
 
 
-def preview_text(text: str) -> str:
+def plain_text(text: str) -> str:
     plain = re.sub(r"\[([^\]]*)\]\([^)]+\)", r"\1", strip_view_context(text))
     plain = re.sub(r"^\s{0,3}#{1,6}\s*", "", plain, flags=re.M)
     plain = re.sub(r"[*`>]", "", plain)
-    plain = " ".join(plain.split())
+    return " ".join(plain.split())
+
+def match_excerpt_detail(text: str, phrase: str, width: int = 120) -> dict:
+    plain = plain_text(text)
+    needle = " ".join(phrase.strip().split())
+    if not needle:
+        return {}
+    lower = plain.lower()
+    needle_lower = needle.lower()
+    at = lower.find(needle_lower)
+    if at == -1:
+        return {}
+    match_end = at + len(needle)
+    occurrence = lower.count(needle_lower, 0, at)
+    if len(plain) <= width:
+        start = 0
+        end = len(plain)
+    else:
+        width = max(width, len(needle) + 16)
+        context = width - len(needle)
+        left_budget = context // 2
+        right_budget = context - left_budget
+        start = max(0, at - left_budget)
+        end = min(len(plain), match_end + right_budget)
+        if at < left_budget:
+            end = min(len(plain), end + left_budget - at)
+        if match_end + right_budget > len(plain):
+            start = max(0, start - (right_budget - (len(plain) - match_end)))
+        if start > 0 and start < at:
+            boundary = plain.find(" ", start, at)
+            if boundary != -1:
+                start = boundary + 1
+        if end < len(plain) and end > match_end:
+            boundary = plain.rfind(" ", match_end, end)
+            if boundary > match_end:
+                end = boundary
+    raw = plain[start:end]
+    left_trim = len(raw) - len(raw.lstrip())
+    raw = raw.strip()
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if end < len(plain) else ""
+    excerpt = prefix + raw + suffix
+    excerpt_start = at - start - left_trim + len(prefix)
+    return {
+        "excerpt": excerpt,
+        "excerpt_start": excerpt_start,
+        "excerpt_end": excerpt_start + len(needle),
+        "offset": at,
+        "occurrence": occurrence,
+    }
+
+def match_excerpt(text: str, phrase: str, width: int = 120) -> str:
+    return match_excerpt_detail(text, phrase, width).get("excerpt", "")
+
+def preview_text(text: str) -> str:
+    plain = plain_text(text)
     if len(plain) > 140:
         cut = plain[:140].rsplit(" ", 1)[0].rstrip(" ,;:.–—-")
         return (cut if len(cut) >= 40 else plain[:140].rstrip(" ,;:.–—-")) + "…"
     return plain
 
-def list_threads(owner: str = "", query: str = "") -> list[dict[str, str]]:
+def list_threads(owner: str = "", query: str = "") -> list[dict]:
     con = _pkg().state_connect()
     try:
         tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
@@ -123,7 +178,25 @@ def list_threads(owner: str = "", query: str = "") -> list[dict[str, str]]:
             preview = ""
             if last and last[0]:
                 preview = preview_text(last[0])
-            out.append({"id": r[0], "title": title, "updated": r[1], "turns": r[2], "preview": preview})
+            row = {"id": r[0], "title": title, "updated": r[1], "turns": r[2], "preview": preview}
+            if phrase:
+                hit = con.execute(
+                    """SELECT text, created_at, role FROM chat_history
+                    WHERE thread = ? AND instr(lower(text), lower(?)) > 0
+                    ORDER BY created_at LIMIT 1""",
+                    [r[0], phrase],
+                ).fetchone()
+                if hit:
+                    detail = match_excerpt_detail(hit[0], phrase)
+                    turn_row = con.execute(
+                        """SELECT COUNT(*) FROM chat_history
+                        WHERE thread = ? AND role = 'human' AND created_at <= ?""",
+                        [r[0], hit[1]],
+                    ).fetchone()
+                    turn = max(1, int(turn_row[0]) if turn_row else 1)
+                    if detail:
+                        row["match"] = {**detail, "turn": turn, "role": hit[2]}
+            out.append(row)
         return out
     finally:
         con.close()

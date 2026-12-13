@@ -40,3 +40,53 @@ def test_list_threads_query_matches_message_body(monkeypatch, tmp_path):
     assert [r["id"] for r in owner_scoped] == ["t-other-owner"]
     assert store.list_threads(owner="o1", query="no such phrase anywhere") == []
     assert store.list_threads(owner="o1", query="   ") == rows
+
+
+def test_match_excerpt_centers_and_ellipsizes():
+    from shared.store.chat_runs import match_excerpt
+    assert match_excerpt("the second apron line bites Boston", "second apron") == "the second apron line bites Boston"
+    assert match_excerpt("no hit here", "second apron") == ""
+    assert match_excerpt("anything", "   ") == ""
+    lead = "padding " * 30 + "the second apron freezes trades" + " trailing" * 30
+    out = match_excerpt(lead, "second apron")
+    assert out.startswith("…") and out.endswith("…")
+    assert "second apron" in out
+    assert len(out) <= 125
+    tail_hit = "start of a long answer " * 20 + "closing on the second apron"
+    out_tail = match_excerpt(tail_hit, "second apron")
+    assert out_tail.startswith("…") and not out_tail.endswith("…")
+    assert "second apron" in out_tail
+    markdown = "**Cap note:** the [second apron](http://x) matters\n\n## details"
+    assert "second apron" in match_excerpt(markdown, "second apron")
+    assert "[" not in match_excerpt(markdown, "second apron")
+
+
+def test_list_threads_query_returns_excerpt_and_turn(monkeypatch, tmp_path):
+    import duckdb
+    from shared import store
+    path = tmp_path / "state.duckdb"
+    con = duckdb.connect(str(path))
+    con.close()
+    monkeypatch.setattr(store, "STATE_PATH", path)
+    for index in range(1, 21):
+        question = f"rotation question {index} about lineup depth"
+        answer = f"rotation answer {index} with lineup detail"
+        if index == 3:
+            answer = "Boston cannot aggregate salaries once over the second apron threshold"
+        store.save_chat("t-deep", "human", question, owner="o1")
+        store.save_chat("t-deep", "ai", answer, owner="o1")
+    rows = store.list_threads(owner="o1", query="second apron")
+    assert len(rows) == 1
+    hit = rows[0]["match"]
+    assert hit["turn"] == 3
+    assert "second apron" in hit["excerpt"]
+    assert hit["excerpt"][hit["excerpt_start"]:hit["excerpt_end"]] == "second apron"
+    assert hit["role"] == "ai"
+    assert hit["offset"] > 0
+    assert hit["occurrence"] == 0
+    assert len(hit["excerpt"]) <= 125
+    rows_question_side = store.list_threads(owner="o1", query="rotation question 7")
+    assert rows_question_side[0]["match"]["turn"] == 7
+    assert rows_question_side[0]["match"]["role"] == "human"
+    plain = store.list_threads(owner="o1")
+    assert "match" not in plain[0]
