@@ -59,7 +59,7 @@ function RosterColumnHeader({
   const playerLabel = <span className="min-w-0 truncate">Player</span>;
   const controlCell = controls ? <span className="flex shrink-0 items-center">{controls}</span> : null;
   const playerCell = (
-    <span className={`flex min-w-0 items-center gap-1 ${mirrored ? "order-4 justify-end text-right" : "order-1"}`}>
+    <span className={`flex min-w-0 items-center gap-1 ${mirrored ? "order-4" : "order-1"}`}>
       {mirrored ? (
         <>{playerLabel}{controlCell}</>
       ) : (
@@ -568,7 +568,7 @@ function RosterPlayerRow({
     ? { color: `color-mix(in srgb, ${color} 65%, var(--ink))` }
     : undefined;
   const playerCell = (
-    <span className={`flex min-w-0 items-center gap-2 ${mirrored ? "order-4 flex-row-reverse text-right" : "order-1"}`}>
+    <span className={`flex min-w-0 items-center gap-2 ${mirrored ? "order-4" : "order-1"}`}>
       <Headshot
         id={playerIds[normalizePlayerName(player.name)]}
         name={player.name}
