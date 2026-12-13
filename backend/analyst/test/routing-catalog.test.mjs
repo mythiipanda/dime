@@ -77,11 +77,11 @@ test("CI regenerates routing outputs and rejects any byte drift", () => {
     assert.match(workflow, /git diff --quiet -- routing-prompt\.generated\.ts skills\/tool-routing-detail\/SKILL\.md skills\/warehouse-guide\/SKILL\.md/);
 });
 
-test("generated system prompt preserves the pre-migration effective text byte-for-byte", async () => {
+test("generated system prompt snapshot is stable", async () => {
     const module = await importGeneratedPrompt(generatedSource);
     const prompt = module.renderSystemPrompt("2026-27");
-    assert.equal(prompt.length, 30514);
-    assert.equal(sha256(prompt), "b7035f1b870a78ff8611c9d9c35fff67a1db84c28fdfa3fb5bcd9e27491595ed");
+    assert.equal(prompt.length, 30537);
+    assert.equal(sha256(prompt), "95349cf94ec50bcde055b67177af337037f2b151a270856ee1de35d550f8b957");
     const bullet = prompt.split("\n").find(line => line.startsWith("- Invocation forms:"));
     assert.ok(bullet);
     assert.equal(bullet.length, 6427);
@@ -90,6 +90,27 @@ test("generated system prompt preserves the pre-migration effective text byte-fo
     assert.ok(shifted.includes("The current NBA season is 2099-00."));
     assert.ok(shifted.includes("use season '2099-00' or the current salary/roster data"));
     assert.equal(shifted.length, prompt.length);
+});
+
+test("hard rarity route example matches the get_rarity_events result schema", async () => {
+    const module = await importGeneratedPrompt(generatedSource);
+    const prompt = module.renderSystemPrompt("2026-27");
+    const bullet = prompt.split("\n").find(line => line.startsWith("- Hard rarity/record route:"));
+    assert.ok(bullet);
+    assert.match(bullet, /const meta = rarity\.result\.meta;/);
+    assert.doesNotMatch(bullet, /meta\)\)/);
+    assert.ok(bullet.includes("value: row.pts"));
+    assert.ok(bullet.includes("${row.pts} pts · ${row.blk} blk"));
+    assert.ok(!bullet.includes("row.points"));
+    assert.ok(!bullet.includes("row.blocks"));
+    const example = "async function example(tools) {"
+        + "const rarity = await tools.get_rarity_events({min_points: 40, min_blocks: 5, start_date: '2020-01-01'});"
+        + "const rows = rarity.result.rows;"
+        + "const meta = rarity.result.meta;"
+        + "const events = rows.map(row => ({date: row.date, label: row.player, value: row.pts, valueLabel: `${row.pts} pts · ${row.blk} blk`, detail: row.matchup}));"
+        + "return {rows, meta, events};"
+        + "}";
+    new Function(example);
 });
 
 test("catalog-resolved prompt entries match the generated module exactly", async () => {

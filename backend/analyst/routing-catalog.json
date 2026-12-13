@@ -122,9 +122,9 @@
     },
     {
       "chunks": [
-        "- Hard rarity/record route: an every-instance, since-year, record, rarity, or multi-stat threshold-combination enumeration starts with await tools.get_rarity_events inside codemode, passing the ask's floors directly (for every 40+ point 5+ block game since 2020: const rarity = await tools.get_rarity_events({min_points: 40, min_blocks: 5, start_date: '2020-01",
-        "-01'}); const rows = rarity.result.rows; const meta = rarity.result.meta)) — never warehouse_schema probes or hand-written silver_boxscores sql_exec. Map every returned row into a timeline artifact in submit_answer (events: rows.map(row => ({date: row.date, label: row.player, value: row.points, valueLabel: `${row.points} pts · ${row.blocks} blk`, detail: row",
-        ".matchup}))), with meta.threshold_text, meta.season_type and the era boundary in the title or footnote; if the tool errors, report that exact coverage/completeness limitation rather than rebuilding a partial answer."
+        "- Hard rarity/record route: an every-instance, since-year, record, rarity, or multi-stat threshold-combination enumeration starts with await tools.get_rarity_events inside codemode, passing the ask's floors directly — for every 40+ point 5+ block game since 2020 use const rarity = await tools.get_rarity_events({min_points: 40, min_blocks: 5, start_date: '2020-01",
+        "-01'}); const rows = rarity.result.rows; const meta = rarity.result.meta; — never warehouse_schema probes or hand-written silver_boxscores sql_exec. Map every returned row into a timeline artifact with const events = rows.map(row => ({date: row.date, label: row.player, value: row.pts, valueLabel: `${row.pts} pts · ${row.blk} blk`, detail: row",
+        ".matchup})); pass those events in submit_answer, with meta.threshold_text, meta.season_type and the era boundary in the title or footnote; if the tool errors, report that exact coverage/completeness limitation rather than rebuilding a partial answer."
       ]
     },
     {
