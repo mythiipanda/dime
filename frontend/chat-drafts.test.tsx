@@ -148,12 +148,17 @@ test("blocked composer offers a verifiable example without a model", async () =>
   }
 });
 
-test("suggested prompt click fills the draft and its arrow sends explicitly", async () => {
+test("suggested prompt rows hide once a draft exists and the fill click fills explicitly", async () => {
   sharedStorage?.removeItem("dime.chat-draft:thread-explicit");
   const session = await boot("thread-explicit");
   try {
     await act(async () => session.root.render(<session.ChatView thread="thread-explicit" replay={null} onRunDone={() => {}} />));
     await flush(80);
+    const rows = [...session.host.querySelectorAll(".chat-prompt-row")];
+    assert.ok(rows.length > 0, "starter rows render on an empty composer");
+    for (const row of rows) {
+      assert.ok(row.querySelector('[aria-label="Send this question"]'), "each prompt row carries an explicit send control");
+    }
     const fill = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Nets create this summer"));
     assert.ok(fill, "suggested prompt renders");
     await act(async () => fill.click());
@@ -161,9 +166,9 @@ test("suggested prompt click fills the draft and its arrow sends explicitly", as
     const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement;
     assert.ok(textarea.value.includes("Nets create this summer"), `click fills the draft, got "${textarea.value}"`);
     assert.equal(session.dom.window.document.activeElement, textarea);
-    await act(async () => { Object.getOwnPropertyDescriptor(session.dom.window.HTMLTextAreaElement.prototype, "value")!.set!.call(textarea, ""); textarea.dispatchEvent(new session.dom.window.Event("input", { bubbles: true })); });
-    const send = [...session.host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Send this question" && !(button as HTMLButtonElement).disabled);
-    assert.ok(send, "each prompt row carries an explicit send control");
+    assert.equal(session.host.querySelectorAll(".chat-prompt-row").length, 0, "starter rows hide once the draft holds text");
+    const send = session.host.querySelector<HTMLButtonElement>('[aria-label="Send message"]');
+    assert.ok(send && !send.disabled, "the composer send control stays available for the filled draft");
   } finally {
     await act(async () => session.root.unmount());
     session.restore();

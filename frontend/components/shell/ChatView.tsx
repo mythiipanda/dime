@@ -23,6 +23,7 @@ import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflo
 import { splitViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
 import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continuity";
+import { caretInsertion } from "../../lib/caret-insert";
 import { useContinuityCaret, useContinuityScrollRestore } from "./chat-continuity-hooks";
 import { useAskHandoff } from "./use-ask-handoff";
 import { ComposerContextChip } from "./composer-context-chip";
@@ -365,10 +366,26 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     setAttachments([]);
   };
   const pendingContext = baseContext ?? null;
+  const composerProtected = chat.draft.trim().length > 0 || attachments.length > 0 || !!pendingContext;
+  const visibleStarters = composerProtected ? [] : suggestedPrompts;
+  const insertFollowUp = (text: string) => {
+    const input = chat.inputRef.current;
+    const current = chat.draft;
+    const start = input && input.selectionStart <= current.length ? input.selectionStart : current.length;
+    const end = input && input.selectionEnd <= current.length ? input.selectionEnd : start;
+    const { next, caret } = caretInsertion(current, start, end, text);
+    changeDraft(next);
+    requestAnimationFrame(() => {
+      const el = chat.inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(caret, caret);
+    });
+  };
   const composer = <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
     {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : undefined} />}
-    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
+    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun;
   const modelMissing = !chat.modelsLoading && chat.model !== AUTO_MODEL_ID && !chat.modelOptions.some(item => item.available !== false);
@@ -426,7 +443,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
         if (chat.messages[back].role === "user") { userIndex = chat.messages[back].superseded ? -1 : back; break; }
       }
       const canEdit = userIndex >= 0 && !busy && !chat.historyLoading;
-      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={chat.submit} onRetry={() => chat.retry(index)} onEditQuestion={canEdit ? () => chat.beginEdit(userIndex) : undefined} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
+      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={insertFollowUp} onRetry={() => chat.retry(index)} onEditQuestion={canEdit ? () => chat.beginEdit(userIndex) : undefined} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
       continue;
     }
     if (!message.superseded) {
@@ -437,7 +454,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     let end = index + 1;
     while (end < chat.messages.length && chat.messages[end].role !== "user") {
       const assistant = chat.messages[end];
-      if (assistant.role === "assistant") replaced.push(<AssistantTurn key={end} message={assistant} prefix={`${thread}-${end}-`} thread={thread} onFollowUp={chat.submit} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
+      if (assistant.role === "assistant") replaced.push(<AssistantTurn key={end} message={assistant} prefix={`${thread}-${end}-`} thread={thread} onFollowUp={insertFollowUp} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
       end += 1;
     }
     conversationRows.push(<EditedTurn key={index} text={message.text}>{replaced}</EditedTurn>);
@@ -450,7 +467,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       <h1 className="mb-6 font-head text-title font-bold tracking-tight">Ask Dime</h1>
       {promptsBlocked && !chat.historyLoading && !chat.historyError && <BostonTaxExample />}
       {composer}
-      {!promptsBlocked && <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <div key={prompt.text} className="chat-prompt-row">
+      {!promptsBlocked && !composerProtected && <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <div key={prompt.text} className="chat-prompt-row">
         <button type="button" className="chat-prompt" disabled={chat.historyLoading} onClick={event => {
           changeDraft(prompt.text);
           event.currentTarget.closest(".chat-empty")?.querySelector("textarea")?.focus();
