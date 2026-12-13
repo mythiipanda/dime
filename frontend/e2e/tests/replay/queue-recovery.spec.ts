@@ -160,6 +160,53 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(probe.count(), "cancelling sends nothing").toBe(1);
   });
 
+
+  test(`send now stays gated until history finishes loading ${entry.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    let releaseHistory = () => {};
+    const historyGate = new Promise<void>(resolve => { releaseHistory = () => resolve(); });
+    await page.route("**/api/**", async route => {
+      const url = new URL(route.request().url());
+      const runsMatch = url.pathname.match(/^\/api\/threads\/([^/]+)\/runs$/);
+      if (runsMatch) await historyGate;
+      const body = url.pathname === "/api/threads"
+        ? { threads: [] }
+        : url.pathname === "/api/models"
+          ? { models: [{ id: "replay:model", engine: "replay", label: "Replay model", default: true, available: true }], available: { replay: true } }
+          : runsMatch
+            ? { runs: [{ question: "earlier question in history", answer: "earlier answer in history", tables: [], suggestions: [], created_at: "2026-12-12T10:00:00Z" }] }
+            : { ok: true };
+      await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    });
+    const probe = await holdFirstStream(page);
+    const key = `${THREAD}-gated-${entry.name}`;
+    await page.addInitScript((args: { key: string }) => {
+      window.localStorage.setItem(`dime.chat-continuity:${args.key}`, JSON.stringify({
+        queuedMessage: { text: "paused recovered follow-up", paused: true },
+      }));
+    }, { key });
+    await page.goto(`/?tab=chat&thread=${key}`);
+
+    const sendNow = page.getByRole("button", { name: "Send queued message now" });
+    await expect(sendNow, "the paused queue restores even while history loads").toBeVisible({ timeout: 15_000 });
+    await expect(sendNow, "send now is disabled while history loads").toBeDisabled();
+    await settle(page, 600);
+    expect(probe.count(), "zero early posts while history is loading").toBe(0);
+
+    releaseHistory();
+    await expect(page.getByText("earlier answer in history"), "history finishes loading").toBeVisible({ timeout: 10_000 });
+    await expect(sendNow, "send now enables once history is ready").toBeEnabled({ timeout: 10_000 });
+    await sendNow.click();
+    await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
+    await settle(page, 400);
+    expect(probe.count(), "exactly one explicit send").toBe(1);
+    const sent = probe.bodies()[0] as { q?: string };
+    expect(sent.q, "the recovered queue posts its text").toBe("paused recovered follow-up");
+    await expect(page.getByText("earlier question in history").first(), "the history question is retained").toBeVisible();
+    await expect(page.getByText("earlier answer in history").first(), "the history answer is retained").toBeVisible();
+  });
+
   test(`cancelling a recovered queue into an empty composer restores text, csv and comparison ${entry.name}`, async ({ page }) => {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");

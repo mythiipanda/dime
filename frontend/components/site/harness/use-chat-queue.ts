@@ -12,9 +12,10 @@ type QueueDeps = {
   appendMessage: (tabId: string, message: { role: "user"; text: string }) => void;
   runSubmission: (text: string, context: ViewContext | undefined, tabId: string) => void;
   setFollowing: (value: boolean) => void;
+  canSend?: () => boolean;
 };
 
-export function useChatQueue({ live, runOutcome, tabId, onSubmit, appendMessage, runSubmission, setFollowing }: QueueDeps) {
+export function useChatQueue({ live, runOutcome, tabId, onSubmit, appendMessage, runSubmission, setFollowing, canSend }: QueueDeps) {
   const [pending, setPending] = useState<QueuedMessage | null>(() => {
     const stored = loadChatContinuity(tabId)?.queuedMessage;
     return stored ? { ...stored, paused: true } : null;
@@ -49,7 +50,7 @@ export function useChatQueue({ live, runOutcome, tabId, onSubmit, appendMessage,
   };
   const sendPendingNow = () => {
     const item = pending;
-    if (!item || live) return;
+    if (!item || live || canSend?.() === false) return;
     runOutcome.current = null;
     drainPending(item);
   };
