@@ -82,9 +82,13 @@ test("draft workspace horizontal tables expose named keyboard-focusable scroll r
     const firstFitCells = fitRegion.querySelectorAll("tbody tr:first-child td");
     assert.ok(firstFitCells[0].className.includes("border-b"), "fit rows carry hairline rules");
     assert.equal(firstFitCells[0].getAttribute("title"), "Fixture Wing");
-    assert.match(firstFitCells[0].textContent ?? "", /70 GP/, "fit games played lives in the player metadata");
+    assert.doesNotMatch(firstFitCells[0].textContent ?? "", /70 GP/, "games played owns a column instead of riding as player metadata");
     assert.doesNotMatch(firstFitCells[1].textContent ?? "", /70 GP/, "the context columns stay single compact values");
-    assert.equal(firstFitCells.length, 7, "the fit row keeps player, context statistics, keyed production, contract type, prior salary and cap consequence columns");
+    const fitHeaders = [...fitRegion.querySelectorAll("thead th")].map(column => column.textContent);
+    assert.ok(fitHeaders.includes("GP"), "games played is a first-class numeric column");
+    const gpIndex = fitHeaders.indexOf("GP");
+    assert.equal(firstFitCells[gpIndex].textContent, "70", "the games-played column carries the compact value");
+    assert.equal(firstFitCells.length, 8, "the fit row keeps player, context statistics, keyed production, games played, contract type, prior salary and cap consequence columns");
     assert.equal(host.querySelector("header")?.querySelector('button[aria-label*="to a board"]'), null, "the workspace header does not pin the board artifact");
     const boardHeading = [...host.querySelectorAll("h2")].find(element => element.textContent?.includes("Big board"));
     assert.ok(boardHeading?.closest("section")?.querySelector('button[aria-label*="to a board"]'), "the board pin lives on the board section");
