@@ -29,7 +29,7 @@ export async function installTheme(page: Page, theme: ThemeName): Promise<void> 
 }
 
 async function installExternalMediaStub(page: Page): Promise<void> {
-  await page.route("https://cdn.nba.com/headshots/**", async route => {
+  await page.route("**/headshot/**", async route => {
     await route.fulfill({
       status: 200,
       contentType: "image/png",

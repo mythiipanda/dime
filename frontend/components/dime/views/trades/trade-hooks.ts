@@ -41,16 +41,20 @@ export function usePlayerIds(assets: Record<string, Assets>) {
     for (const name of pending) idInflight.current.add(normalizePlayerName(name));
     void Promise.allSettled(
       pending.map(async (name) => {
-        const hits = await resolvePlayers(name, 4);
-        const exact = hits.find(
-          (hit) => normalizePlayerName(hit.name) === normalizePlayerName(name),
-        );
-        if (!exact) return;
-        setPlayerIds((previous) =>
-          previous[normalizePlayerName(name)] != null
-            ? previous
-            : { ...previous, [normalizePlayerName(name)]: exact.id },
-        );
+        try {
+          const hits = await resolvePlayers(name, 4);
+          const exact = hits.find(
+            (hit) => normalizePlayerName(hit.name) === normalizePlayerName(name),
+          );
+          if (!exact) return;
+          setPlayerIds((previous) =>
+            previous[normalizePlayerName(name)] != null
+              ? previous
+              : { ...previous, [normalizePlayerName(name)]: exact.id },
+          );
+        } finally {
+          idInflight.current.delete(normalizePlayerName(name));
+        }
       }),
     );
   }, [assets, playerIds]);
