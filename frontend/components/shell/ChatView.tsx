@@ -150,6 +150,13 @@ function PendingRunNotice({ checking, onRefresh }: { checking: boolean; onRefres
   );
 }
 
+function lastActiveAssistantIndex(messages: ChatMsg[]): number {
+  for (let scan = messages.length - 1; scan >= 0; scan -= 1) {
+    if (messages[scan].role === "assistant" && !messages[scan].superseded) return scan;
+  }
+  return -1;
+}
+
 function CopyAnswerAction({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -444,10 +451,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   };
   const pendingServerVisible = !!chat.pendingServerRun && !chat.live;
   const pendingQuestionMissing = pendingServerVisible && !chat.messages.some(message => message.role === "user" && message.text === chat.pendingServerRun?.question);
-  let lastAssistantIndex = -1;
-  for (let scan = chat.messages.length - 1; scan >= 0; scan -= 1) {
-    if (chat.messages[scan].role === "assistant" && !chat.messages[scan].superseded) { lastAssistantIndex = scan; break; }
-  }
+  const lastAssistantIndex = lastActiveAssistantIndex(chat.messages);
   const retryIdle = !busy && !chat.historyLoading;
   const conversationRows: ReactNode[] = [];
   for (let index = 0; index < chat.messages.length; index += 1) {
