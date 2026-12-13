@@ -11,8 +11,7 @@ import { emptyPackage } from "./trade-utils";
 import { payrollReadout } from "./check-utils";
 import { TeamColumnHeader } from "./TradeTeamColumn";
 import { TradePackage } from "./TradePackage";
-import { TeamDraftCapitalControl, TeamDraftCapitalDetails, TeamPlayerControls, TeamPlayerRows, defaultRosterView, visibleRosterPlayers, type RosterViewState } from "./RosterAssets";
-import { ContinuationFade, useScrollContinuation } from "@/components/dime/scroll-continuation";
+import { TeamDraftCapitalControl, TeamDraftCapitalDetails, TeamPayrollFooter, TeamPlayerControls, TeamPlayerRows, defaultRosterView, visibleRosterPlayers, type RosterViewState } from "./RosterAssets";
 import { TradeColumnFooter } from "./TradeColumnFooter";
 import { PayrollCard } from "./PayrollCard";
 import { LegMatchingCard } from "./LegMatchingCard";
@@ -127,23 +126,21 @@ function PlayerLedgerRegion({
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
   addPlayer: (side: number, name: string) => void;
 }) {
-  const continuation = useScrollContinuation();
   return (
     <div className="relative flex min-h-0 min-w-full flex-1 flex-col">
       <div
-        ref={continuation.ref}
         role="region"
         aria-label="Available players comparison"
         tabIndex={0}
         className="min-h-0 min-w-full flex-1 overflow-y-auto overscroll-contain bg-material-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
         data-player-ledger-scroll
       >
-        <div className="flex min-w-full items-start gap-3">
+        <div className="flex min-w-full items-stretch gap-3">
           {teams.map((abbr, index) => {
             const view = rosterViews[index] ?? defaultRosterView;
             return (
               <Fragment key={`${index}-${abbr}`}>
-                <div className="@container min-w-[20rem] flex-1 border-x border-b border-material-line bg-material-inset" {...dropHandlers(index)}>
+                <div className="@container min-w-[20rem] flex-1 border-x border-material-line bg-material-inset" {...dropHandlers(index)}>
                   <TeamPlayerRows
                     side={index}
                     abbr={abbr}
@@ -162,8 +159,24 @@ function PlayerLedgerRegion({
             );
           })}
         </div>
+        <div data-payroll-footer className="sticky bottom-0 z-10 flex min-w-full items-stretch gap-3 bg-material-canvas">
+          {teams.map((abbr, index) => {
+            const view = rosterViews[index] ?? defaultRosterView;
+            return (
+              <Fragment key={`payroll-${index}-${abbr}`}>
+                <div className="@container min-w-[20rem] flex-1 border-x border-b border-material-line bg-material-inset">
+                  <TeamPayrollFooter
+                    side={index}
+                    roster={assets[abbr]}
+                    query={view.query}
+                    sort={view.sort}
+                  />
+                </div>
+              </Fragment>
+            );
+          })}
+        </div>
       </div>
-      <ContinuationFade edge="down" visible={continuation.edges.down} tone="inset" />
     </div>
   );
 }
@@ -291,7 +304,7 @@ function AssetStripCell({
       data-draft-picks
       role="group"
       aria-label={`${abbr} trade assets`}
-      className="flex min-w-0 flex-1 flex-col"
+      className="flex h-full min-w-0 flex-1 flex-col"
       {...dropHandlers(index)}
     >
       <TradePackage
@@ -392,7 +405,7 @@ export function TradeComposer({
             )}
           </MatrixRow>
 
-          <MatrixRow teamCount={teams.length} className="shrink-0 border-b border-material-line bg-material-panel">
+          <MatrixRow teamCount={teams.length} className="shrink-0 border-b border-material-line bg-material-panel" cellClassName="flex">
             {(index) => (
               <AssetStripCell
                 index={index}

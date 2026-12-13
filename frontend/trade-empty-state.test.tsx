@@ -118,7 +118,8 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
       assert.match(wellClass, /\bshadow-inset-field\b/, "the resting empty well shares the active inset treatment");
       assert.match(zone.textContent ?? "", /Drop players or picks here/, "the empty workspace says how assets enter it");
       assert.equal(zone.textContent?.includes("click a player"), false, "the concise well leaves the click path to the row affordance");
-      assert.equal(well.textContent?.includes("$0"), false, "the empty well carries no zero telemetry");
+      assert.match(well.textContent ?? "", /Outgoing\s*\$0/, "the ticket anchors the outgoing-salary readout before any selection");
+      assert.match(well.getAttribute("class") ?? "", /\bmin-h-12\b/, "the ticket holds a substantial working height at rest");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(host.textContent?.includes("Picks 1"), false, "team headers do not duplicate inventory telemetry");
@@ -193,25 +194,30 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.match(rows[0]!.firstElementChild?.textContent ?? "", /Kyrie Irving/, "the left roster keeps identity leading");
     assert.match(rows[1]!.firstElementChild?.textContent ?? "", /Josh Hart/, "the mirrored row keeps a logical player-first accessibility order");
     assert.match(rows[1]!.firstElementChild?.getAttribute("class") ?? "", /\border-4\b/, "the right roster visually mirrors identity to the trailing edge");
-    assert.match(rows[1]!.getAttribute("class") ?? "", /grid-cols-\[1rem_4rem_minmax\(0,1fr\)\]/, "the right roster uses the mirrored compact grid");
+    assert.match(rows[1]!.getAttribute("class") ?? "", /grid-cols-\[2.25rem_4rem_minmax\(0,1fr\)\]/, "the right roster uses the mirrored compact grid");
     for (const row of rows) {
       assert.match(row.getAttribute("class") ?? "", /\bh-11\b/, "player rows use one fixed cross-seam grid height");
       assert.equal(row.tagName, "BUTTON", "the row is a native keyboard-operable control");
-      const addHint = row.querySelector("span.rounded-full.border");
-      assert.ok(addHint, "an unpicked row carries a persistent add control in its state column");
-      assert.match(addHint?.getAttribute("class") ?? "", /opacity-50/, "the resting add control stays subtle against the row");
-      assert.match(addHint?.getAttribute("class") ?? "", /group-hover:opacity-100/, "the add control strengthens on row hover");
-      assert.match(addHint?.getAttribute("class") ?? "", /group-focus-visible:opacity-100/, "the add control strengthens on keyboard focus");
-      assert.ok(addHint?.querySelector("svg"), "the add control reads as a ringed action, not a signed value");
+      assert.equal(row.querySelector("span.rounded-full.border"), null, "unpicked rows carry no persistent ornamental plus controls");
+      assert.equal(row.querySelector("svg"), null, "unpicked rows reserve iconography for the picked check state");
+      const addHint = [...row.querySelectorAll("span")].find((span) => span.textContent === "Add" && span.children.length === 0);
+      assert.ok(addHint, "an unpicked row carries one click affordance in its state column");
+      assert.match(addHint?.getAttribute("class") ?? "", /\bopacity-0\b/, "the resting row stays clean of repeated add noise");
+      assert.match(addHint?.getAttribute("class") ?? "", /group-hover:opacity-100/, "the click affordance reveals on row hover");
+      assert.match(addHint?.getAttribute("class") ?? "", /group-focus-visible:opacity-100/, "the click affordance reveals on keyboard focus");
       const avatar = row.querySelector("span[aria-hidden='true']");
       assert.ok(avatar, "every row reserves an avatar box even before imagery resolves");
       assert.match(avatar?.getAttribute("class") ?? "", /\bsize-7\b/, "the avatar box keeps one stable size across loading and error states");
       assert.match(avatar?.textContent ?? "", /^[A-Z]{2}$/, "an unresolved headshot falls back to player initials");
       assert.match(row.getAttribute("class") ?? "", /hover:bg-material-panel/, "the row hover tint carries the click affordance");
-      assert.match(row.getAttribute("class") ?? "", /cursor-grab/, "the row exposes its drag behavior");
+      assert.match(row.getAttribute("class") ?? "", /cursor-pointer/, "click is the single primary row affordance");
     }
     const totals = [...host.querySelectorAll("[data-roster-total]")];
-    assert.equal(totals.length, 2, "each roster column ends in an intentional total row");
+    assert.equal(totals.length, 2, "each roster column terminates in an intentional total row");
+    const payrollFooter = host.querySelector("[data-payroll-footer]");
+    assert.ok(payrollFooter, "the payroll totals share one synchronized footer strip");
+    assert.equal(totals.every((total) => payrollFooter.contains(total)), true, "both totals terminate together outside the scrolling rows");
+    assert.match(payrollFooter.getAttribute("class") ?? "", /\bsticky\b/, "the payroll footer stays pinned at the ledger foot");
     assert.match(totals[0]!.textContent ?? "", /1 player/, "the total row names the roster count");
     assert.match(totals[0]!.textContent ?? "", /\$39\.5M/, "the total row sums the column salary");
     assert.match(totals[1]!.textContent ?? "", /\$20\.9M/, "the second column total matches its own ledger");
@@ -224,6 +230,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     const packageTarget = host.querySelector("[data-drop-target][aria-label='NYK outgoing package']");
     assert.match(packageTarget?.textContent ?? "", /Josh Hart/, "the selected asset enters the unified transaction strip");
     assert.match(packageTarget?.textContent ?? "", /Outgoing salary \$20\.9M/, "the populated package reserves a labeled outgoing-salary readout");
+    assert.match(packageTarget?.querySelector("[data-package-well]")?.getAttribute("class") ?? "", /\bbg-material-raised\b/, "a populated ticket elevates above the strip as a working document");
     const packageAssets = packageTarget?.querySelector("[aria-label='NYK outgoing assets']");
     assert.match(packageAssets?.firstElementChild?.getAttribute("class") ?? "", /flex-wrap/, "a growing package wraps inside the shared transaction row instead of clipping assets");
 
