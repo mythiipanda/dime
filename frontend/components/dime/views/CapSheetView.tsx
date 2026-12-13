@@ -307,11 +307,6 @@ function computeYearTotals(
   return { committed, rosterPayroll, pending, payroll, base };
 }
 
-type AskHandler = (
-  text: string,
-  context?: import("@/lib/view-context").ViewContext,
-) => void;
-
 function UpdateStatus({
   team,
   loading,
@@ -363,7 +358,6 @@ function LoadError({ retry }: { retry: () => void }) {
 }
 
 function CapSheetWorkspace({
-  onAsk,
   sheet,
   team,
   seasons,
@@ -381,7 +375,6 @@ function CapSheetWorkspace({
   signingOpen,
   onCloseSigning,
 }: {
-  onAsk?: AskHandler;
   sheet: CapSheetResponse;
   team: string;
   seasons: string[];
@@ -434,7 +427,6 @@ function CapSheetWorkspace({
           team={team}
           signingOpen={signingOpen}
           onCloseSigning={onCloseSigning}
-          onAsk={onAsk}
         />
       </div>
 
@@ -458,13 +450,8 @@ function CapSheetWorkspace({
 }
 
 export default function CapSheetView({
-  onAsk,
   seed,
 }: {
-  onAsk?: (
-    text: string,
-    context?: import("@/lib/view-context").ViewContext,
-  ) => void;
   seed?: import("@/lib/workbench-navigation").CapScenarioSeed | null;
 }) {
   const [team, setTeam] = useState(initialCapTeam);
@@ -587,7 +574,6 @@ export default function CapSheetView({
 
       {sheet && (
         <CapSheetWorkspace
-          onAsk={onAsk}
           sheet={sheet}
           team={team}
           seasons={seasons}

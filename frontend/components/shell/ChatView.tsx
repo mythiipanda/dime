@@ -24,6 +24,8 @@ import { splitViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
 import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continuity";
 import { useContinuityCaret, useContinuityScrollRestore } from "./chat-continuity-hooks";
+import { useAskHandoff } from "./use-ask-handoff";
+import { ComposerContextChip } from "./composer-context-chip";
 import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
 import { EvidenceDrawerHost, useEvidenceDrawer } from "../dime/EvidenceDrawer";
@@ -353,7 +355,8 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     setAttachmentsState(next);
     if (!replay) patchChatContinuity(thread, { attachments: next });
   };
-  const baseContext = workflowDraft?.context ?? chat.editing?.context ?? undefined;
+  const handoff = useAskHandoff({ thread, replay, workflowDraft, setWorkflowDraft, onWorkflowConsumed, draft: chat.draft, setDraft: chat.setDraft, inputRef: chat.inputRef });
+  const baseContext = workflowDraft?.context ?? handoff.context ?? chat.editing?.context ?? undefined;
   const submitWithContext = (text?: string) => {
     const q = (text ?? chat.draft).trim();
     if (!q) return;
@@ -363,7 +366,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const pendingContext = baseContext ?? null;
   const composer = <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
-    {pendingContext && <div className="composer-context"><span>{pendingContext.summary}</span></div>}
+    {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : undefined} />}
     <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={suggestedPrompts} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun;

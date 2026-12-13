@@ -476,3 +476,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .evidence-drawer-arg { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
 .evidence-drawer-arg dt { color: var(--ink-3); }
 .evidence-drawer-arg dd { margin: 0; overflow-wrap: anywhere; text-align: right; font-weight: 600; }
+.composer-context-remove { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; margin: -6px -4px -6px 2px; padding: 0 4px; border-radius: var(--radius); color: var(--ink-3); vertical-align: middle; cursor: pointer; }
+.composer-context-remove:hover { color: var(--ink); background: var(--hover); }
+.composer-context-remove:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
