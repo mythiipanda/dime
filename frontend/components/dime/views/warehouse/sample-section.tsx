@@ -9,7 +9,7 @@ import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DataState } from "@/components/ds/DataState";
-import { Tooltip } from "@/components/motion/tooltip";
+import { Checkbox } from "@/components/ds/Checkbox";
 import { fmtCell, fmtDate, fmtDateTime, fmtRelativeAge, fmtRows, PRIORITY_COLUMN_COUNT, sourceLabel } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { SchemaTable } from "./schema-disclosure";
@@ -27,12 +27,12 @@ function seasonOptions(seasons: string[]) {
   return [{ value: "", label: "All seasons" }, ...seasons.map(value => ({ value, label: value }))];
 }
 
-function SmallSampleToggle({ checked, legend, onToggle }: { checked: boolean; legend: string; onToggle: () => void }) {
-  return <Tooltip content={`Small samples have ${legend}.`} side="bottom" align="start" sideOffset={5}>
-    <button type="button" aria-pressed={checked} onClick={onToggle} className={`flex h-8 touch-manipulation items-center rounded-full px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${checked ? "bg-surface text-ink shadow-hairline" : "text-ink-3 hover:bg-hover/70 hover:text-ink"}`}>
-      Include small samples
-    </button>
-  </Tooltip>;
+function SmallSampleToggle({ checked, legend, compactLegend, onToggle }: { checked: boolean; legend: string; compactLegend: string; onToggle: () => void }) {
+  return <label className="flex h-8 touch-manipulation select-none items-center gap-1.5 rounded-control px-2 text-meta text-ink-3 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink-2">
+    <Checkbox checked={checked} onChange={onToggle} aria-label={`Include small samples, ${legend}`} />
+    <span className="text-ink-2">Small samples</span>
+    <span className="tabular-nums">{compactLegend}</span>
+  </label>;
 }
 
 function fmtDateOrRaw(value: string): string {
@@ -162,13 +162,13 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   const sampleGrid = <WarehouseSampleGrid columns={gridColumns} rows={visibleRows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}:${includeSmallSamples ? "samples-included" : "samples-hidden"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} sampleBasisColumns={detail.columns} />;
   return <section ref={sectionRef}>
     <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-2">
-      {detail.seasons.length > 1 ? <Select aria-label="Season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} prefix="Season" className="h-8 w-auto min-w-0 gap-1.5 rounded-control border-transparent bg-transparent px-2.5 text-ui font-normal text-ink-2 shadow-none hover:bg-hover hover:text-ink [&>svg]:size-3.5" contentClassName="min-w-36" /> : null}
+      {detail.seasons.length > 1 ? <Select aria-label="Season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} prefix="Season" className="h-8 w-auto min-w-0 gap-1.5 rounded-control border-line bg-surface px-2.5 text-ui font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-surface hover:text-ink [&>svg]:size-3.5" contentClassName="min-w-36" /> : null}
       <div className="relative min-w-40 flex-1 sm:max-w-56">
         <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
-        <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full border-transparent bg-transparent px-2.5 pl-8 text-ui shadow-none transition-colors hover:border-transparent hover:bg-hover/70 focus:border-transparent focus:bg-hover/70" />
+        <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full border-line bg-surface px-2.5 pl-8 text-ui shadow-none transition-colors hover:border-line-strong hover:bg-surface focus:border-accent-ink focus:bg-surface" />
       </div>
       <Popover>
-        <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 px-2.5 font-normal text-ink-2 hover:text-ink">
+        <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 border border-line bg-surface px-2.5 font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-surface hover:text-ink aria-expanded:border-line-strong">
           <span>Columns</span>
           <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
         </Button></PopoverTrigger>
@@ -186,9 +186,9 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
           <SchemaTable detail={detail} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} />
         </PopoverContent>
       </Popover>
-      {sampleSplit.legend ? <SmallSampleToggle checked={includeSmallSamples} legend={sampleSplit.legend} onToggle={() => setIncludeSmallSamples(current => !current)} /> : null}
+      {sampleSplit.legend && sampleSplit.compactLegend ? <SmallSampleToggle checked={includeSmallSamples} legend={sampleSplit.legend} compactLegend={sampleSplit.compactLegend} onToggle={() => setIncludeSmallSamples(current => !current)} /> : null}
       <ProvenanceControl detail={detail} settled={settled} visibleCount={rowFiltering ? visibleRows.length : undefined} />
     </div>
-    {detail.rows.length ? visibleRows.length ? sampleGrid : rowFiltering ? <DataState tone="absent" label="No rows match this filter" detail="Clear the row filter to show more rows." /> : <DataState tone="absent" label="All rows are small samples" detail="Turn on Include small samples to show them." /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
+    {detail.rows.length ? visibleRows.length ? sampleGrid : rowFiltering ? <DataState tone="absent" label="No rows match this filter" detail="Clear the row filter to show more rows." /> : <DataState tone="absent" label="All rows are small samples" detail="Select Small samples to show them." /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
   </section>;
 }

@@ -41,78 +41,100 @@ const getRowId = (row: WarehouseRow) => {
 
 const CELL_PADDING = 26;
 
-const HEADER_PRIMARY: Record<string, string> = {
-  ast: "Assists",
-  blk: "Blocks",
-  bpm: "Box Plus-Minus",
-  dbpm: "Defensive BPM",
-  def_rating: "Defensive Rating",
-  defrtg: "Defensive Rating",
-  defensive_rating: "Defensive Rating",
-  drtg: "Defensive Rating",
-  efg: "Effective FG",
-  fg: "Field Goals",
-  fg2: "Two-Point FG",
-  fg3: "Three-Point FG",
-  ft: "Free Throws",
-  g: "Games",
-  games: "Games",
-  games_played: "Games",
-  gp: "Games",
-  l: "Losses",
-  losses: "Losses",
-  min: "Minutes",
-  minutes: "Minutes",
-  minutes_per_game: "Minutes",
-  mpg: "Minutes",
-  net_rating: "Net Rating",
-  netrtg: "Net Rating",
-  obpm: "Offensive BPM",
-  off_rating: "Offensive Rating",
-  offensive_rating: "Offensive Rating",
-  offrtg: "Offensive Rating",
-  ortg: "Offensive Rating",
-  per: "Efficiency",
-  pie: "Impact Estimate",
-  pts: "Points",
-  ppg: "Points",
-  reb: "Rebounds",
-  rebounds: "Rebounds",
-  rpg: "Rebounds",
-  stl: "Steals",
-  steals: "Steals",
-  ts: "True Shooting",
-  usg: "Usage Rate",
-  vorp: "Replacement Value",
-  w_pct: "Win Rate",
-  win_pct: "Win Rate",
-  winpct: "Win Rate",
-  l_pct: "Loss Rate",
-  loss_pct: "Loss Rate",
-  losspct: "Loss Rate",
-  w: "Wins",
-  wins: "Wins",
-  ws: "Win Shares",
+const HEADER_COMPACT: Record<string, string> = {
+  apg: "AST",
+  ast: "AST",
+  assists: "AST",
+  blk: "BLK",
+  blocks: "BLK",
+  bpg: "BLK",
+  bpm: "BPM",
+  dbpm: "DBPM",
+  def_rating: "DEF RTG",
+  defensive_rating: "DEF RTG",
+  defrtg: "DEF RTG",
+  dreb: "DREB",
+  drtg: "DEF RTG",
+  effective_fg: "eFG",
+  efg: "eFG",
+  fg: "FG",
+  fg2: "2P",
+  fg3: "3P",
+  ft: "FT",
+  ftr: "FTr",
+  g: "GP",
+  games: "GP",
+  games_played: "GP",
+  gp: "GP",
+  gs: "GS",
+  l: "L",
+  l_pct: "L",
+  loss: "L",
+  loss_pct: "L",
+  losses: "L",
+  losspct: "L",
+  min: "MIN",
+  minutes: "MIN",
+  minutes_per_game: "MIN",
+  mpg: "MIN",
+  net_rating: "NET RTG",
+  netrtg: "NET RTG",
+  obpm: "OBPM",
+  off_rating: "OFF RTG",
+  offensive_rating: "OFF RTG",
+  offrtg: "OFF RTG",
+  oreb: "OREB",
+  ortg: "OFF RTG",
+  pace: "PACE",
+  per: "PER",
+  pie: "PIE",
+  points: "PTS",
+  poss: "POSS",
+  ppg: "PTS",
+  pts: "PTS",
+  reb: "REB",
+  rebounds: "REB",
+  rpg: "REB",
+  spg: "STL",
+  stl: "STL",
+  steals: "STL",
+  to: "TOV",
+  tov: "TOV",
+  true_shooting: "TS",
+  ts: "TS",
+  turnovers: "TOV",
+  usage_rate: "USG",
+  usg: "USG",
+  vorp: "VORP",
+  w: "W",
+  w_pct: "W",
+  win: "W",
+  win_pct: "W",
+  winpct: "W",
+  wins: "W",
+  ws: "WS",
 };
 
 function headerBaseName(name: string): string {
   return name.toLowerCase().replace(/^(e|sp_work)_/, "").replace(/_(pct|percent)$/, "");
 }
 
-function headerText(column: WarehouseColumn): { primary: string; secondary: string | null } {
+function headerText(column: WarehouseColumn): string {
   const base = headerBaseName(column.name);
   const unprefixed = column.name.toLowerCase().replace(/^(e|sp_work)_/, "");
   const estimated = /^(e|sp_work)_/i.test(column.name);
-  const mapped = HEADER_PRIMARY[unprefixed] ?? HEADER_PRIMARY[base];
-  const primary = `${estimated ? "Est. " : ""}${mapped ?? columnLabel(column)}`;
-  return { primary, secondary: columnScaleHint(column) };
+  const mapped = HEADER_COMPACT[unprefixed] ?? HEADER_COMPACT[base] ?? columnLabel(column);
+  const hint = columnScaleHint(column);
+  const intrinsicPercent = /^(ts|true_shooting|efg|effective_fg)$/i.test(base);
+  let label = mapped;
+  if ((hint === "%" || intrinsicPercent) && !label.endsWith("%")) label = `${label}%`;
+  else if (hint === "per game") label = `${label}/G`;
+  else if (hint === "per 100") label = `${label}/100`;
+  return `${estimated ? "Est. " : ""}${label}`;
 }
 
 function headerTextNeed(column: WarehouseColumn): number {
-  const { primary, secondary } = headerText(column);
-  const primaryNeed = primary.length * 5.5 + 8;
-  const secondaryNeed = secondary ? secondary.length * 4.9 + 8 : 0;
-  return Math.max(primaryNeed, secondaryNeed);
+  return headerText(column).length * 6 + 8;
 }
 
 function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null): number {
@@ -272,7 +294,7 @@ function isRateMetricColumn(name: string): boolean {
   return /^(off|def|net)(_rating|rtg)$/.test(base) || /^(o|d)?rtg$/.test(base) || /^(offensive|defensive)_rating$/.test(base) || IMPACT_METRIC_RE.test(base) || /^floorprint(?:_|$)/.test(base);
 }
 
-type SampleKey = { minutesOf: (row: WarehouseRow) => number | null; lowThreshold: number; legend: string } | null;
+type SampleKey = { minutesOf: (row: WarehouseRow) => number | null; lowThreshold: number; legend: string; compactLegend: string } | null;
 
 const TOTAL_MINUTES_FLOOR = 150;
 
@@ -294,22 +316,26 @@ function sampleKeyFor(columns: WarehouseColumn[], rows: WarehouseRow[]): SampleK
     if (perGame && games) return {
       lowThreshold: TOTAL_MINUTES_FLOOR,
       legend: `fewer than ${TOTAL_MINUTES_FLOOR} total minutes`,
+      compactLegend: `under ${TOTAL_MINUTES_FLOOR} total min`,
       minutesOf: row => typeof row[games.name] === "number" && typeof row[minutes.name] === "number" ? (row[games.name] as number) * (row[minutes.name] as number) : null,
     };
     if (perGame) return {
       lowThreshold: 8,
       legend: "fewer than 8 minutes per game",
+      compactLegend: "under 8 min/game",
       minutesOf: row => typeof row[minutes.name] === "number" ? row[minutes.name] as number : null,
     };
     return {
       lowThreshold: TOTAL_MINUTES_FLOOR,
       legend: `fewer than ${TOTAL_MINUTES_FLOOR} minutes`,
+      compactLegend: `under ${TOTAL_MINUTES_FLOOR} min`,
       minutesOf: row => typeof row[minutes.name] === "number" ? row[minutes.name] as number : null,
     };
   }
   if (games) return {
     lowThreshold: 10,
     legend: "fewer than 10 games",
+    compactLegend: "under 10 games",
     minutesOf: row => typeof row[games.name] === "number" ? row[games.name] as number : null,
   };
   return null;
@@ -394,16 +420,16 @@ function rowIsLowSample(row: WarehouseRow, sample: SampleKey): boolean {
   return minutes != null && minutes < sample.lowThreshold;
 }
 
-export function splitSmallSamples(columns: WarehouseColumn[], rows: WarehouseRow[]): { legend: string | null; small: WarehouseRow[]; standard: WarehouseRow[] } {
+export function splitSmallSamples(columns: WarehouseColumn[], rows: WarehouseRow[]): { legend: string | null; compactLegend: string | null; small: WarehouseRow[]; standard: WarehouseRow[] } {
   const sample = sampleKeyFor(columns, rows);
-  if (!sample) return { legend: null, small: [], standard: rows };
+  if (!sample) return { legend: null, compactLegend: null, small: [], standard: rows };
   const small: WarehouseRow[] = [];
   const standard: WarehouseRow[] = [];
   rows.forEach(row => {
     if (rowIsLowSample(row, sample)) small.push(row);
     else standard.push(row);
   });
-  return { legend: small.length ? sample.legend : null, small, standard };
+  return { legend: small.length ? sample.legend : null, compactLegend: small.length ? sample.compactLegend : null, small, standard };
 }
 
 const METRIC_EXPANSIONS: Record<string, string> = {
@@ -573,7 +599,6 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   };
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   const fittedTableWidth = useMemo(() => ORDINAL_WIDTH + [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
-  const anyUnitColumn = columns.some(column => columnScaleHint(column) != null);
   return <>
   {actionError ? <p role="alert" className="mb-1 text-meta text-red">{actionError}</p> : null}
   <TableScrollRegion label="Table rows" maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} compact bottomReserve={0}>
@@ -584,7 +609,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
       })}</colgroup>
       <thead className="sticky top-0 z-20 bg-page">
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>
-        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-line-strong px-1 py-1.5 text-center align-bottom font-head text-meta font-semibold text-ink-3"><span aria-hidden="true" className="flex flex-col items-center whitespace-nowrap"><span className="leading-4">#</span>{anyUnitColumn ? <span className="mt-px leading-3">{"\u00A0"}</span> : null}</span></th>
+        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-line-strong px-1 py-1.5 text-center align-bottom font-head text-meta font-semibold leading-4 text-ink-3"><span aria-hidden="true" className="block whitespace-nowrap">#</span></th>
         {headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
@@ -594,13 +619,10 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
         const headerCopy = headerText(column);
-        const labelContent = <span className={`flex w-full min-w-0 flex-col whitespace-nowrap ${numeric ? "items-end text-right" : "items-start text-left"}`}>
-          <span className="flex max-w-full items-center gap-1 leading-4">
-            {sorted && numeric ? <SortCaret direction={sorted} /> : null}
-            <span className="min-w-0 truncate">{headerCopy.primary}</span>
-            {sorted && !numeric ? <SortCaret direction={sorted} /> : null}
-          </span>
-          {headerCopy.secondary || anyUnitColumn ? <span aria-hidden={headerCopy.secondary ? undefined : true} className="mt-px max-w-full truncate text-meta font-normal leading-3 text-ink-3">{headerCopy.secondary ?? "\u00A0"}</span> : null}
+        const labelContent = <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-4 ${numeric ? "justify-end text-right" : "justify-start text-left"}`}>
+          {sorted && numeric ? <SortCaret direction={sorted} /> : null}
+          <span className="min-w-0 truncate">{headerCopy}</span>
+          {sorted && !numeric ? <SortCaret direction={sorted} /> : null}
         </span>;
         const tooltip = headerTooltip(column);
         const expansion = metricExpansion(column);
