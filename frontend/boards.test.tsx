@@ -77,7 +77,7 @@ test("empty libraries put custom creation first and templates second", async () 
     assert.doesNotMatch(m.host.textContent!, /Start from a template, or create a custom board/);
     assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the custom-board section");
     assert.equal(button(m.host, "Create custom board").dataset.variant, "accent", "custom creation is the page-level primary action");
-    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "accentTint");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "quiet", "template adoption is a quiet text action; the filled accent stays with custom creation");
     assert.match(m.host.textContent!, /Compare production, cost and efficiency across players, lineups and trades\./);
     assert.doesNotMatch(m.host.textContent!, /No boards yet/, "the strip never headlines absence; the action-forward lead runs in every library state");
     assert.equal(m.host.querySelector("#custom-board-heading")?.textContent, "Build your own board");
@@ -91,10 +91,10 @@ test("empty libraries put custom creation first and templates second", async () 
     assert.ok((customBoard.compareDocumentPosition(templates) & m.dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0, "the custom-board section precedes the template gallery");
     assert.ok(customBoard.textContent!.includes("Create custom board"), "the empty library's primary action lives in the creation section");
     assert.deepEqual([...m.host.querySelectorAll("article h3")].map(el => el.textContent), ["Scoring guards", "Playmakers", "Rim protectors", "Value contracts"], "offense templates sit together before defense and contract value");
-    assert.deepEqual([...m.host.querySelectorAll("article div span")].filter(el => ["Offense", "Defense", "Contract value"].includes(el.textContent ?? "")).map(el => el.textContent), ["Offense", "Offense", "Defense", "Contract value"], "each template names its question type without adding a chip");
+    assert.deepEqual([...m.host.querySelectorAll("article div span")].filter(el => ["Offense", "Defense", "Contract value"].includes(el.textContent ?? "")).map(el => el.textContent), [], "the cards do not repeat a detached taxonomy label the summary already carries");
     const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
-    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "accentTint"), "template adoption is the one visual destination on each card while the solid accent stays with custom creation");
+    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "quiet"), "template adoption is a quiet text action on each card while the solid accent stays with custom creation");
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));
@@ -162,8 +162,8 @@ test("empty libraries put custom creation first and templates second", async () 
     assert.ok(previewTable.className.includes("table-fixed"));
     assert.ok(previewTable.className.includes("w-full"), "the table fills its card so row rules and the numeric edge resolve together");
     const colWidths = [...previewTable.querySelectorAll("col")].map(col => col.style.width);
-    assert.equal(colWidths[0], "42%", "the player column flexes with the card instead of trapping names at a fixed measure");
-    assert.ok(colWidths.slice(1).every(width => width.endsWith("%") && Math.abs(parseFloat(width) - (58 / 3)) < 0.01), "numeric columns distribute the remaining table width evenly");
+    assert.equal(colWidths[0], "44%", "the player column flexes with the card instead of trapping names at a fixed measure");
+    assert.ok(colWidths.slice(1).every(width => width.endsWith("%") && Math.abs(parseFloat(width) - (56 / 3)) < 0.01), "numeric columns distribute the remaining table width evenly");
     assert.equal(previewTable.querySelectorAll("tbody tr").length, 3, "the preview renders three complete rows with no clipped continuation sliver");
     const scoringPreview = scoringCard.querySelector('[role="region"][aria-label="Scoring guards preview"] table')!;
     assert.equal(scoringPreview.querySelectorAll("tbody tr").length, 3);

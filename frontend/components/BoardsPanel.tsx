@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Copy, Download, Info, Plus, RefreshCw, Share2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Copy, Download, Info, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
@@ -28,6 +28,12 @@ import { SyncStatus } from "./ds/SyncStatus";
 import { TextField } from "./ds/TextField";
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogClose } from "./ui/dialog";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
+
+function describeRequestFailure(error: unknown, fallback: string): string {
+  if (error instanceof TypeError) return fallback;
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+}
 
 function boardShape(board: Board): string {
   return JSON.stringify([board.id, board.season, board.rows.map(row => row.player_id).sort(), board.columns.map(column => column.metric_id).sort()]);
@@ -200,10 +206,10 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
   const { ref, edges } = useScrollContinuation();
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   const fullRows = rows.slice(0, 3);
-  const renderCells = (row: TemplatePreviewRow) => columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2 pl-3 align-middle text-right tabular-nums " + (emphasis ? "ds-data-lg text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>);
-  const renderPlayerCell = (row: TemplatePreviewRow) => <th scope="row" className="max-w-0 py-2 pr-3 align-middle font-normal">
+  const renderCells = (row: TemplatePreviewRow) => columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-1.5 pl-3 align-middle text-right tabular-nums " + (emphasis ? "ds-data-lg text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>);
+  const renderPlayerCell = (row: TemplatePreviewRow) => <th scope="row" className="max-w-0 py-1.5 pr-3 align-middle font-normal">
     <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-      <PlayerHeadshot id={row.id} name={row.name} className="flex size-9 shrink-0" />
+      <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
       <span className="min-w-0">
         <span className="block truncate text-body font-semibold leading-snug text-ink" title={row.name}>{row.name}</span>
         <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span>
@@ -213,11 +219,11 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
   return <div className="relative">
     <ContinuationFade edge="left" visible={edges.left} />
     <ContinuationFade edge="right" visible={edges.right} />
-    <div ref={ref} role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    <div ref={ref} role="region" aria-label={label} tabIndex={0} className="mt-3 min-w-0 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
       <table className="w-full min-w-[25rem] table-fixed border-collapse">
         <colgroup>
-          <col style={{ width: "42%" }} />
-          {columns.map(({ metric }) => <col key={metric.id} style={{ width: `${58 / columns.length}%` }} />)}
+          <col style={{ width: "44%" }} />
+          {columns.map(({ metric }) => <col key={metric.id} style={{ width: `${56 / columns.length}%` }} />)}
         </colgroup>
         <thead>
           <tr>
@@ -242,12 +248,6 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
   </div>;
 }
 
-const templateQuestionTypes: Record<string, string> = {
-  "scoring-guards": "Offense",
-  playmakers: "Offense",
-  "rim-protectors": "Defense",
-  "value-contracts": "Contract value",
-};
 const templateOrder = new Map(["scoring-guards", "playmakers", "rim-protectors", "value-contracts"].map((id, index) => [id, index]));
 
 function orderedBoardTemplates(): BoardTemplate[] {
@@ -272,16 +272,13 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   if (indexMetric) previewColumns.unshift({ metric: indexMetric, emphasis: true, format: formatValueIndex });
   const previewRows = preview && costAdjusted && seedMetricId && template.cost_metric_id ? withValueIndex(preview, seedMetricId, template.cost_metric_id) : preview;
   const definitionMetrics = columnList.map(({ metric }) => metric).filter((metric): metric is BoardMetric => !!metric);
-  return <article aria-label={`${template.title} template`} className="flex h-full min-h-40 w-full min-w-0 flex-col rounded-2xl bg-surface px-5 py-5 text-left shadow-sm">
+  return <article aria-label={`${template.title} template`} className="flex h-full min-h-40 w-full min-w-0 flex-col rounded-2xl bg-surface px-5 py-4 text-left shadow-sm transition-shadow duration-150 hover:shadow-md motion-reduce:transition-none">
     <div className="min-w-0 flex-1">
-      <div className="flex items-baseline justify-between gap-4">
-        <h3 className="min-w-0 font-head text-base font-semibold tracking-tight text-ink">{template.title}</h3>
-        {templateQuestionTypes[template.id] ? <span className="shrink-0 text-meta text-ink-3">{templateQuestionTypes[template.id]}</span> : null}
-      </div>
+      <h3 className="min-w-0 font-head text-base font-semibold tracking-tight text-ink">{template.title}</h3>
       <p className="mt-1 text-ui leading-snug text-ink-2">{template.summary}</p>
       {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
     </div>
-    <div className="mt-5 flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
+    <div className="mt-3 flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
       {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 text-meta leading-4 text-ink-3 max-sm:basis-full">{previewCaption(template, Math.min(previewRows.length, 3))}</p> : null}
       {columnsReady ? <Popover>
         <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3 hover:text-ink" aria-label={`Metric definitions for the ${template.title} board`}><Info size={14} /></Button></PopoverTrigger>
@@ -297,7 +294,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : null}
-      <Button size="sm" variant="accentTint" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" variant="quiet" className="shrink-0 text-accent-ink hover:bg-accent-tint" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template<ArrowRight size={13} aria-hidden="true" /></Button>
     </div>
   </article>;
 }
@@ -332,7 +329,7 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
 }
 
 function CustomBoardStrip({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
-  return <section aria-labelledby="custom-board-heading" className="mb-8">
+  return <section aria-labelledby="custom-board-heading" className="mb-6">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       <h2 id="custom-board-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Build your own board</h2>
       <CustomBoardChooser creatingType={creatingType} onCreateComparison={onCreateComparison} onCreateBlank={onCreateBlank} />
@@ -342,10 +339,12 @@ function CustomBoardStrip({ creatingType, onCreateComparison, onCreateBlank }: {
 
 function TemplatesSection({ metrics, onCreate }: { metrics: BoardMetric[]; onCreate: (template: BoardTemplate) => void }) {
   return <section aria-labelledby="board-templates-heading" className="mb-2">
-    <div className="mb-4">
-      <h2 id="board-templates-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Player templates</h2>
+    <div className="mx-auto w-full max-w-xl lg:max-w-none">
+      <div className="mb-3">
+        <h2 id="board-templates-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Player templates</h2>
+      </div>
+      <div className="grid items-stretch gap-5 lg:grid-cols-2">{orderedBoardTemplates().map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
     </div>
-    <div className="grid items-stretch gap-5 xl:grid-cols-2">{orderedBoardTemplates().map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
   </section>;
 }
 
@@ -388,7 +387,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const seedAbort = useRef<AbortController | null>(null);
   const commit = useCallback((next: Board) => { const saved = saveBoard(next, metrics); latest.current = saved; setBoard(saved); }, [metrics]);
   useEffect(() => { if (latest.current?.id !== boardId) { seedAbort.current?.abort(); setSeeding(false); setError(""); setStaleValues(false); } const next = boardId ? getBoard(boardId) : null; latest.current = next; setBoard(next); setTitleDraft(next?.title || ""); setSort(null); }, [boardId]);
-  useEffect(() => { const ctrl = new AbortController(); setCatalogError(""); getBoardMetrics(ctrl.signal).then(setMetrics).catch((e) => { if (!ctrl.signal.aborted) setCatalogError(e instanceof Error ? e.message : "Metric catalog unavailable."); }); return () => ctrl.abort(); }, [catalogAttempt]);
+  useEffect(() => { const ctrl = new AbortController(); setCatalogError(""); getBoardMetrics(ctrl.signal).then(setMetrics).catch((e) => { if (!ctrl.signal.aborted) setCatalogError(describeRequestFailure(e, "Could not load the metric catalog. Check the connection, then retry.")); }); return () => ctrl.abort(); }, [catalogAttempt]);
   useEffect(() => () => seedAbort.current?.abort(), []);
   useEffect(() => {
     const update = () => setSavedBoardCount(listBoards().length);
@@ -415,7 +414,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       if (ctrl.signal.aborted || !latest.current || boardShape(latest.current) !== boardShape(current)) return;
       const active = latest.current;
       commit({ ...active, cells: data.cells, rows: active.rows.map((r) => ({ ...r, name: data.players[r.player_id]?.name || r.name, team: data.players[r.player_id]?.team || "" })) });
-    }).catch((e) => { if (!ctrl.signal.aborted) { setError(e instanceof Error ? e.message : "Could not fill this board."); setStaleValues(true); } }).finally(() => { if (!ctrl.signal.aborted) setBusy(false); });
+    }).catch((e) => { if (!ctrl.signal.aborted) { setError(describeRequestFailure(e, "Could not fill this board. Check the connection, then retry.")); setStaleValues(true); } }).finally(() => { if (!ctrl.signal.aborted) setBusy(false); });
     return () => ctrl.abort();
   }, [signature, retry, commit]);
   async function populate(current: Board, template: BoardTemplate) {
@@ -429,7 +428,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       const seeded = result.player_ids.filter((id) => !active.rows.some((r) => r.player_id === id)).map((id) => ({ player_id: id, name: result.players[id]?.name || "Player not recorded", team: result.players[id]?.team || "" }));
       commit({ ...active, rows: [...active.rows, ...seeded].slice(0, 50), cells: {} });
       if (!result.player_ids.length) setError("No players matched this template in the selected season. Try another season or add players manually.");
-    } catch (e) { if (!ctrl.signal.aborted && latest.current?.id === current.id) { setError(e instanceof Error ? e.message : "Could not populate this template."); setStaleValues(true); } }
+    } catch (e) { if (!ctrl.signal.aborted && latest.current?.id === current.id) { setError(describeRequestFailure(e, "Could not populate this template. Check the connection, then retry.")); setStaleValues(true); } }
     finally { if (!ctrl.signal.aborted) setSeeding(false); }
   }
   function create(template: BoardTemplate) { const next = saveBoard(newBoard(template), metrics); latest.current = next; setBoard(next); setError(""); onOpen(next.id); if (template.seed) void populate(next, template); }
@@ -539,16 +538,18 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     const createBlank = () => { if (blankTemplate) create(blankTemplate); };
     const createComparison = (type: ComparisonEntityType) => void createComparisonWorkspace(type);
     return <div className="workspace-page workspace-page-compact">
-      <header className="mb-6">
+      <div className="mx-auto w-full max-w-6xl">
+      <header className="mb-5">
         <div className="min-w-0 max-w-2xl">
           <h1 className="ds-page-title font-head text-title font-bold">Boards</h1>
           <p className="mt-1 text-ui leading-6 text-ink-2">Compare production, cost and efficiency across players, lineups and trades.</p>
         </div>
       </header>
-      {!workspaceLibraryReady ? <p role="status" className="mb-6 text-ui text-ink-3">Loading boards…</p> : !showEmptyWorkspaceLibrary ? <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div> : null}
+      {!workspaceLibraryReady ? <p role="status" className="mb-5 text-ui text-ink-3">Loading boards…</p> : !showEmptyWorkspaceLibrary ? <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div> : null}
       {notice && <p role="alert" className="mb-5 text-body text-red">{notice}{catalogError ? <Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button> : null}</p>}
       <CustomBoardStrip creatingType={creatingComparison} onCreateComparison={createComparison} onCreateBlank={createBlank} />
       <TemplatesSection metrics={metrics} onCreate={create} />
+      </div>
     </div>;
   }
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;

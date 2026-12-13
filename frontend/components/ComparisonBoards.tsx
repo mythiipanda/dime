@@ -95,7 +95,7 @@ export function ComparisonBoardsIndex({ onOpen }: { onOpen: (id: string) => void
     listComparisonBoards().then(setBoards).catch(() => setError("Comparison boards could not be loaded."));
   }, []);
   useEffect(load, [load]);
-  return <section className="mt-10 border-t border-line-soft pt-5" aria-labelledby="comparison-boards-heading">
+  return <section className="mt-6 border-t border-line-soft pt-4" aria-labelledby="comparison-boards-heading">
     <div className="mb-4 flex items-baseline gap-3"><h2 id="comparison-boards-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Comparison boards</h2>{boards ? <span className="text-meta tabular-nums text-ink-3">{boards.length}</span> : null}</div>
     {error ? <p role="alert" className="text-body text-red">{error} <Button size="sm" className="ml-2" onClick={load}>Retry</Button></p> : boards == null ? <p role="status" className="py-6 text-ui text-ink-3">Loading comparison boards…</p> : boards.length ? <div className="border-t border-line-soft">{boards.map(board => <div key={board.object_id} className="grid gap-3 border-b border-line-soft px-1 py-2.5 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <button type="button" className="min-w-0 text-left" onClick={() => onOpen(comparisonBoardUrlSegment(board.object_id))}>

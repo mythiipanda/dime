@@ -23,7 +23,7 @@ export function SavedBoards({ onOpen }: { onOpen: (id: string) => void }) {
     return () => { window.removeEventListener("dime:boards", update); window.removeEventListener("storage", update); };
   }, []);
   if (!boards.length) return null;
-  return <section aria-labelledby="saved-boards-heading" className="mt-10 border-t border-line-soft pt-5">
+  return <section aria-labelledby="saved-boards-heading" className="mt-6 border-t border-line-soft pt-4">
     <div className="mb-3 flex items-baseline gap-3"><h2 id="saved-boards-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Player boards</h2><span className="text-meta tabular-nums text-ink-3">{boards.length}</span></div>
     <div className="mt-3 border-t border-line-soft">{boards.map(board => <div key={board.id} className="grid gap-3 border-b border-line-soft px-1 py-2.5 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <button type="button" className="flex min-w-0 items-center gap-3 text-left" onClick={() => onOpen(board.id)}>
