@@ -6,7 +6,7 @@ import { formatMoneyCompact } from "@/lib/money";
 import { exactnessNote } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
-import { THRESHOLD_LINES, ThresholdPositionedLabels, ThresholdTickMark, thresholdTicks, type ThresholdKey as PayrollThresholdKey } from "@/components/ds/ThresholdAxis";
+import { THRESHOLD_LINES, ThresholdPositionedLabels, thresholdTicks, type ThresholdKey as PayrollThresholdKey } from "@/components/ds/ThresholdAxis";
 
 export const BASE_SEASON = "2026-27";
 
@@ -62,7 +62,7 @@ function PayrollEndpointMark({ leftPercent }: { leftPercent: number }) {
   return (
     <span
       aria-hidden="true"
-      className="absolute top-[8px] h-[9px] w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-none bg-ink"
+      className="absolute top-1/2 h-[11px] w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-none bg-ink"
       style={{ left: `${leftPercent}%` }}
     />
   );
@@ -73,7 +73,7 @@ function PayrollMagnitudeTrack({ leftPercent }: { leftPercent: number }) {
   return (
     <span
       aria-hidden="true"
-      className="absolute left-0 top-[6px] h-[3px] rounded-full bg-ink/55"
+      className="absolute left-0 top-1/2 h-[7px] -translate-y-1/2 rounded-full bg-ink/75"
       style={{ width: `${leftPercent}%` }}
     />
   );
@@ -83,8 +83,17 @@ function NumberLineBaseline() {
   return (
     <span
       aria-hidden="true"
-      className="absolute left-0 right-0 top-[7px] h-[2px] rounded-full"
-      style={{ backgroundColor: "color-mix(in srgb, var(--ink) 20%, transparent)" }}
+      className="absolute inset-x-0 top-1/2 h-[7px] -translate-y-1/2 rounded-full bg-ink/10"
+    />
+  );
+}
+
+function PayrollThresholdTick({ color, leftPercent }: { color: string; leftPercent: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute top-1/2 h-[13px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+      style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: "0 0 0 1px var(--surface)" }}
     />
   );
 }
@@ -150,7 +159,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
   return (
     <div className={`col-span-2 row-start-2 min-w-0 md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
       <span
-        className="relative mt-[5px] block h-3"
+        className="relative mt-[5px] block h-4"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} against the ${formatMoneyCompact(lines.cap)} salary cap, ${formatMoneyCompact(lines.tax)} tax line, ${formatMoneyCompact(lines.apron1)} first apron and ${formatMoneyCompact(lines.apron2)} second apron on a shared scale of $0 to ${formatMoneyCompact(domain[1])}`}
         aria-valuemin={domain[0]}
@@ -161,7 +170,7 @@ function PayrollThresholdBar({ block, domain, className = "" }: { block: Project
         <PayrollMagnitudeTrack leftPercent={payPos} />
         <PayrollEndpointMark leftPercent={payPos} />
         {ticks.map((tick) => (
-          <ThresholdTickMark key={tick.key} color={tick.color} leftPercent={pos(tick.value)} hairline />
+          <PayrollThresholdTick key={tick.key} color={tick.color} leftPercent={pos(tick.value)} />
         ))}
       </span>
       <ThresholdPositionedLabels className="mt-0.5" ticks={decisionTicks} positionOf={pos} format={formatMillionsCompact} quiet overflow="drop" />
@@ -176,7 +185,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
   return (
     <div className={`col-span-2 row-start-2 flex min-w-0 flex-col md:col-span-1 md:col-start-auto md:row-auto ${className}`}>
       <span
-        className="relative mt-[5px] block h-3"
+        className="relative mt-[5px] block h-4"
         role="meter"
         aria-label={`${block.season} payroll of ${formatMoneyCompact(block.pay_after)} on a shared scale of $0 to ${formatMoneyCompact(domain[1])}. Salary cap, luxury tax and apron amounts are unavailable for this season`}
         aria-valuemin={domain[0]}
@@ -187,7 +196,6 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
         <PayrollMagnitudeTrack leftPercent={payPos} />
         <PayrollEndpointMark leftPercent={payPos} />
       </span>
-      <span className="mt-[7px] block text-meta leading-none text-ink-3">figures not yet published</span>
     </div>
   );
 }
@@ -260,7 +268,7 @@ function ThresholdLineKey() {
     <div aria-label="Threshold key" className="flex flex-wrap gap-x-3 gap-y-1 text-meta leading-4 text-ink-2">
       {THRESHOLD_LINES.map((line) => (
         <span key={line.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-          <span aria-hidden="true" className="h-2 w-[2px] rounded-full" style={{ backgroundColor: line.color }} />
+          <span aria-hidden="true" className="h-[11px] w-[3px] rounded-full" style={{ backgroundColor: line.color }} />
           <span>{line.name}</span>
         </span>
       ))}
@@ -305,6 +313,11 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
           <BeyondCoverageSummary key={block.season} block={block} domain={domain} separator={index > 0 || covered.length > 0} />
         ))}
       </div>
+      {beyond.length > 0 && (
+        <p className="mt-1 text-meta leading-4 text-ink-3 md:pl-[7.5rem]">
+          Cap, tax and apron lines for {beyond.length === 1 ? "this season" : "these seasons"} are not yet published.
+        </p>
+      )}
       {covered.length > 0 && (
         <div className="mt-1 border-t border-line/70 pt-1.5">
           <div className="grid min-w-0 grid-cols-[4.8rem_minmax(0,1fr)] gap-x-4 gap-y-1 md:grid-cols-[6.5rem_minmax(0,1fr)_14rem] md:items-center">

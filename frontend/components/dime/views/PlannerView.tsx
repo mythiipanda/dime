@@ -49,7 +49,7 @@ function PlannerLoadingSkeleton({ team }: { team: string }) {
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="grid grid-cols-[4.8rem_minmax(0,1fr)_4.5rem] items-center gap-x-4">
               <Skeleton className="h-4 w-14" />
-              <Skeleton className="h-2" />
+              <Skeleton className="h-[7px] rounded-full" />
               <Skeleton className="h-5 w-16 justify-self-end" />
             </div>
           ))}
