@@ -19,7 +19,7 @@ export const THRESHOLD_LINES: readonly ThresholdLine[] = [
   { key: "apron2", name: "apron 2", fullName: "second apron", color: "var(--red)" },
 ];
 
-export type ThresholdTick = ThresholdLine & { value: number };
+export type ThresholdTick = ThresholdLine & { value: number; muted?: boolean };
 
 export function thresholdTicks(lines: Partial<Record<ThresholdKey, number | undefined>>): ThresholdTick[] {
   return THRESHOLD_LINES.map((line) => ({ ...line, value: lines[line.key] ?? Number.NaN })).filter((tick) => Number.isFinite(tick.value));
@@ -258,7 +258,7 @@ export function ThresholdPositionedLabels({
           >
             {showNames ? (
               <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
-                <span className="font-semibold" style={{ color: tick.color }}>{tick.name}</span> <span className={quiet ? "text-ink-3" : "text-ink-2"}>{format(tick.value)}</span>
+                <span className="font-semibold" style={{ color: tick.color }}>{tick.name}</span> <span className={quiet || tick.muted ? "text-ink-3" : "text-ink-2"}>{format(tick.value)}</span>
               </span>
             ) : (
               <span className="whitespace-nowrap font-semibold" style={{ color: tick.color }}>{format(tick.value)}</span>
