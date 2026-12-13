@@ -1,10 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
 from langchain_core.tools import tool
 from ...lineup_variants import DEFAULT_FILTER
 
-from .._core import IN_SEASON_MONTHS as _IN_SEASON_MONTHS, TTL_LEADERS, TTL_SCOREBOARD_PAST
+from .._core import IN_SEASON_MONTHS as _IN_SEASON_MONTHS
 from ._helpers import _pkg
 from ._helpers import _warehouse_tables
 
@@ -100,33 +100,6 @@ FRESHNESS_RULES: dict[str, tuple[str, float | None]] = {
 }
 
 
-@tool(description='Morning briefing: scoreboard plus top scorers. Date MM/DD/YYYY, blank means latest.')
-def get_briefing(game_date: str = "", season: str | None = None) -> dict[str, Any]:
-    pkg = _pkg()
-    season = pkg.resolve_season(season)
-    day = game_date.strip()
-    if not day:
-        day = (datetime.now() - timedelta(days=1)).strftime("%m/%d/%Y")
-    past = pkg.is_past_game_date(day)
-    games, gmeta = pkg._warehouse_or_live(
-        "silver_scoreboard", "_season = ? AND _entity = ?",
-        [season, f"date:{day}"],
-        lambda: pkg.nba_stats.scoreboard(day, season), season,
-        entity=f"date:{day}", live_first=(not past),
-        ttl_s=(TTL_SCOREBOARD_PAST if past else None),
-    )
-    leaders, _ = pkg._warehouse_or_live(
-        "silver_leaders_pts", "_season = ?",
-        [season], lambda: pkg.nba_stats.leaders("PTS", season), season,
-        ttl_s=TTL_LEADERS,
-    )
-    top = [
-        {"PLAYER": r.get("PLAYER"), "TEAM": r.get("TEAM"), "PTS": r.get("PTS")}
-        for r in leaders[:5]
-    ]
-    return {"tool": "get_briefing", "ok": True,
-            "rows": {"date": day, "games": games, "top_scorers": top},
-            "meta": gmeta}
 
 
 def _parse_ts(raw: object):

@@ -32,7 +32,6 @@ from .briefings import (
     _freshness_row,
     _parse_ts,
     _warehouse_table_meta,
-    get_briefing,
     get_warehouse_freshness,
 )
 from .cba_cap import (
@@ -308,7 +307,6 @@ from .standings import (
 )
 from .fa_plan import get_fa_plan
 from .free_agents import get_free_agents
-from .daily_brief import get_team_daily_brief
 from .news import get_news_feed
 from .prospects import get_prospect
 from .trade_value import (

@@ -1,7 +1,6 @@
 import asyncio
 import json
 import importlib
-import re
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
@@ -299,69 +298,30 @@ LINEUP_MATCHUP = {
                "pts_a", "pts_b", "flags"],
 }
 
-MORNING_BRIEFING = {
-    "name": "get_morning_briefing",
-    "module": "shared.tools.today",
-    "attribute": "get_morning_briefing",
-    "arguments": {"season": "2025-26"},
-    "description": "Morning briefing: today's games, watchlist updates, leaderboard movers.",
-    "upstream_rows": {
-        "today": {
-            "last_night": [{
-                "GAME_ID": "1",
-                "VISITOR_TEAM_ABBREVIATION": "LAL",
-                "HOME_TEAM_ABBREVIATION": "BOS",
-                "VISITOR_TEAM_PTS": 110,
-                "HOME_TEAM_PTS": 118,
-                "GAME_STATUS_TEXT": "Final",
-            }],
-            "tonight": [{
-                "GAME_ID": "2",
-                "VISITOR_TEAM_ABBREVIATION": "GSW",
-                "HOME_TEAM_ABBREVIATION": "NYK",
-                "GAME_STATUS_TEXT": "7:30 pm ET",
-            }],
-            "movers": [{
-                "PLAYER": "A. Star", "TEAM": "BOS",
-                "RANK_CHANGE": "+2", "PTS_CHANGE": "1.4",
-            }],
-            "streaks": [{
-                "TEAM": "Denver Nuggets", "W": 9, "L": 2,
-                "STREAK": "W5", "GAMES": 5,
-            }],
-        },
-        "watchlist": [{
-            "entity_type": "player",
-            "entity_id": "A. Star",
-            "added_at": "2026-03-01T12:00:00Z",
-            "snapshot": {
-                "found": True, "player": "A. Star", "team": "BOS",
-                "gp": 60, "ppg": 24.5, "rpg": 5.2, "apg": 4.1,
-            },
-        }],
-        "movers": {
-            "climbers": [{
-                "player": "C. Guard", "team": "BOS",
-                "rank_base": 12, "rank_now": 10, "rank_change": 2,
-                "pts_base": 20.0, "pts_now": 21.4, "pts_change": 1.4,
-            }],
-            "fallers": [{
-                "player": "D. Forward", "team": "LAL",
-                "rank_base": 8, "rank_now": 9, "rank_change": -1,
-                "pts_base": 24.0, "pts_now": 23.2, "pts_change": -0.8,
-            }],
-            "new_entries": [{
-                "player": "E. Rookie", "team": "NYK",
-                "rank": 25, "pts": 18.5,
-            }],
-        },
-    },
+GET_TODAY_UPSTREAM = {
+    "last_night": [{
+        "GAME_ID": "1",
+        "VISITOR_TEAM_ABBREVIATION": "LAL",
+        "HOME_TEAM_ABBREVIATION": "BOS",
+        "VISITOR_TEAM_PTS": 110,
+        "HOME_TEAM_PTS": 118,
+        "GAME_STATUS_TEXT": "Final",
+    }],
+    "tonight": [{
+        "GAME_ID": "2",
+        "VISITOR_TEAM_ABBREVIATION": "GSW",
+        "HOME_TEAM_ABBREVIATION": "NYK",
+        "GAME_STATUS_TEXT": "7:30 pm ET",
+    }],
+    "movers": [{
+        "PLAYER": "A. Star", "TEAM": "BOS",
+        "RANK_CHANGE": "+2", "PTS_CHANGE": "1.4",
+    }],
+    "streaks": [{
+        "TEAM": "Denver Nuggets", "W": 9, "L": 2,
+        "STREAK": "W5", "GAMES": 5,
+    }],
 }
-
-MORNING_BRIEFING_SECTIONS = [
-    "last_night", "tonight", "today_movers", "streaks", "watchlist",
-    "movers_climbers", "movers_fallers", "movers_new_entries",
-]
 
 GET_TODAY = {
     "name": "get_today",
@@ -478,12 +438,11 @@ def _upstream_ok(spec) -> dict:
 
 
 def _get_today_upstream():
-    today = MORNING_BRIEFING["upstream_rows"]["today"]
     return {
-        "last_night": [dict(r) for r in today["last_night"]],
-        "tonight": [dict(r) for r in today["tonight"]],
-        "movers": [dict(r) for r in today["movers"]],
-        "streaks": [dict(r) for r in today["streaks"]],
+        "last_night": [dict(r) for r in GET_TODAY_UPSTREAM["last_night"]],
+        "tonight": [dict(r) for r in GET_TODAY_UPSTREAM["tonight"]],
+        "movers": [dict(r) for r in GET_TODAY_UPSTREAM["movers"]],
+        "streaks": [dict(r) for r in GET_TODAY_UPSTREAM["streaks"]],
     }
 
 
@@ -1113,118 +1072,6 @@ def test_lineup_matchup_exception_becomes_structured_error(monkeypatch):
     assert res["error"] == "warehouse unavailable"
 
 
-def test_morning_briefing_surfaces_all_faithful_upstream_sections(monkeypatch):
-    spec = MORNING_BRIEFING
-    fake = _FakeTool(spec["description"], result={
-        "tool": spec["name"],
-        "ok": True,
-        "rows": spec["upstream_rows"],
-        "meta": {"season": "2025-26"},
-    })
-    tools = _catalogue(monkeypatch, {(spec["module"], spec["attribute"]): fake})
-
-    res = _invoke(tools[spec["name"]], spec["arguments"])
-
-    cols = ["section", "headline", "detail", "team", "player"]
-    assert res["ok"] is True
-    assert isinstance(res["rows"], list)
-    assert isinstance(res["columns"], list)
-    assert res["columns"] == cols
-    assert len(res["rows"]) == 8
-    sections = [r["section"] for r in res["rows"]]
-    assert sorted(sections) == sorted(MORNING_BRIEFING_SECTIONS)
-    assert len(set(sections)) == len(sections)
-    assert "movers" not in sections
-    for row in res["rows"]:
-        assert isinstance(row, dict)
-        assert set(row.keys()) == set(cols)
-    assert set(res["columns"]) == {key for row in res["rows"] for key in row}
-
-    last = next(r for r in res["rows"] if r["section"] == "last_night")
-    assert last["headline"] == "LAL @ BOS"
-    assert last["detail"] == "110-118 Final"
-    assert last["player"] is None
-    tonight = next(r for r in res["rows"] if r["section"] == "tonight")
-    assert tonight["headline"] == "GSW @ NYK"
-    assert tonight["detail"] == "?-? 7:30 pm ET"
-    assert tonight["player"] is None
-
-    today_movers = [r for r in res["rows"] if r["section"] == "today_movers"]
-    assert any(r["player"] == "A. Star" for r in today_movers)
-    assert any(r["team"] == "BOS" for r in today_movers)
-    assert any(r["section"] == "streaks" and r["team"] == "Denver Nuggets"
-               for r in res["rows"])
-    assert any(r["section"] == "watchlist" and r["player"] == "A. Star"
-               for r in res["rows"])
-
-    by_section = {r["section"]: r for r in res["rows"]}
-    watch = by_section["watchlist"]
-    assert watch["player"] == "A. Star"
-    assert watch["team"] == "BOS"
-    assert watch["headline"] == "Watching player A. Star"
-    assert watch["detail"] == "Added 2026-03-01T12:00:00Z \u00b7 24.5 PPG / 5.2 RPG / 4.1 APG"
-    assert by_section["movers_climbers"]["player"] == "C. Guard"
-    assert by_section["movers_climbers"]["detail"] == "2 rank (1.4 pts)"
-    assert by_section["movers_fallers"]["player"] == "D. Forward"
-    assert by_section["movers_fallers"]["detail"] == "-1 rank (-0.8 pts)"
-    assert by_section["movers_new_entries"]["player"] == "E. Rookie"
-    assert by_section["movers_new_entries"]["detail"] == "new #25 (18.5 pts)"
-
-
-def test_morning_briefing_watchlist_maps_real_entity_rows(monkeypatch):
-    spec = MORNING_BRIEFING
-    watch_rows = [
-        {"entity_type": "player", "entity_id": "A. Star",
-         "added_at": "2026-03-01T12:00:00Z",
-         "snapshot": {"found": True, "player": "A. Star", "team": "BOS",
-                      "gp": 60, "ppg": 24.5, "rpg": 5.2, "apg": 4.1}},
-        {"entity_type": "team", "entity_id": "BOS",
-         "added_at": "2026-03-02T09:30:00Z",
-         "snapshot": {"found": True, "team": "BOS", "name": "Boston Celtics",
-                      "wins": 41, "losses": 24, "record": "41-24"}},
-        {"entity_type": "player", "entity_id": "Unknown Guy",
-         "added_at": "2026-03-03T00:00:00Z",
-         "snapshot": {"found": False, "player": "Unknown Guy"}},
-        {"entity_type": "player", "entity_id": "No Data",
-         "snapshot": {"found": False}},
-    ]
-    upstream = dict(spec["upstream_rows"])
-    upstream["watchlist"] = watch_rows
-    fake = _FakeTool(spec["description"], result={
-        "tool": spec["name"], "ok": True, "rows": upstream,
-        "meta": {"season": "2025-26"},
-    })
-    tools = _catalogue(monkeypatch, {(spec["module"], spec["attribute"]): fake})
-
-    res = _invoke(tools[spec["name"]], spec["arguments"])
-
-    cols = ["section", "headline", "detail", "team", "player"]
-    watch = [r for r in res["rows"] if r["section"] == "watchlist"]
-    assert len(watch) == len(watch_rows)
-    for row in watch:
-        assert set(row.keys()) == set(cols)
-
-    assert watch[0]["player"] == "A. Star"
-    assert watch[0]["team"] == "BOS"
-    assert watch[0]["headline"] == "Watching player A. Star"
-    assert watch[0]["detail"] == "Added 2026-03-01T12:00:00Z \u00b7 24.5 PPG / 5.2 RPG / 4.1 APG"
-
-    assert watch[1]["player"] is None
-    assert watch[1]["team"] == "BOS"
-    assert watch[1]["headline"] == "Watching team Boston Celtics"
-    assert watch[1]["detail"] == "Added 2026-03-02T09:30:00Z \u00b7 41-24"
-
-    assert watch[2]["player"] == "Unknown Guy"
-    assert watch[2]["team"] is None
-    assert watch[2]["headline"] == "Watching player Unknown Guy"
-    assert watch[2]["detail"] == "Added 2026-03-03T00:00:00Z"
-
-    assert watch[3]["player"] == "No Data"
-    assert watch[3]["team"] is None
-    assert watch[3]["headline"] == "Watching player No Data"
-    assert watch[3]["detail"] is None
-
-
 def test_get_today_maps_real_scoreboard_keys(monkeypatch):
     res = _get_today_result(monkeypatch, _get_today_upstream())
 
@@ -1268,7 +1115,7 @@ def test_registry_matches_the_typescript_tool_names(monkeypatch):
     manifest = json.loads((BACKEND / "analyst" / "tools" / "manifest.json").read_text(encoding="utf-8"))
     declared = [t["name"] for t in manifest["tools"]]
 
-    assert len(declared) == 120
+    assert len(declared) == 117
     assert len(declared) == len(tools)
     assert list(tools.keys()) == declared
     for spec in SECTIONED:

@@ -239,9 +239,7 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_hustle",
       "get_injuries",
       "get_news_feed",
-      "get_team_daily_brief",
       "get_award_results",
-      "get_briefing",
       "get_standings",
       "get_rest",
       "get_team_trajectory",
@@ -303,7 +301,6 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_team_shot_zones",
       "get_historical_leaders",
       "get_today",
-      "get_morning_briefing",
       "get_tracking_profile",
       "get_rest_advantage",
       "get_rapm_prior",
@@ -414,7 +411,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
   const pid = bridge.pid;
   try {
     const toolMap = new Map(bridge.tools.map(t => [t.name, t]));
-    assert.equal(bridge.tools.length, 120);
+    assert.equal(bridge.tools.length, 117);
     assert.equal(bridge.tools.length, ANALYST_TOOL_NAMES.length);
     assert.deepEqual(new Set(bridge.tools.map(t => t.name)), new Set(ANALYST_TOOL_NAMES));
 
@@ -555,14 +552,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
     assert(awardRes.structuredContent);
     assert(Array.isArray(awardRes.structuredContent.result.rows));
     assert(Array.isArray(awardRes.structuredContent.result.columns));
-
-    // 15. get_briefing
-    const briefingTool = toolMap.get("get_briefing");
-    assert(briefingTool);
-    const briefingRes = await briefingTool.execute("call-briefing", { game_date: "10/24/2023" }, undefined);
-    assert(briefingRes.structuredContent);
-    assert(Array.isArray(briefingRes.structuredContent.result.rows));
-    assert(Array.isArray(briefingRes.structuredContent.result.columns));
 
     // 16. get_standings
     const standingsTool = toolMap.get("get_standings");
@@ -964,14 +953,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
     assert(Array.isArray(todayRes.structuredContent.result.rows));
     assert(Array.isArray(todayRes.structuredContent.result.columns));
 
-    // 65. get_morning_briefing
-    const morningBriefingTool = toolMap.get("get_morning_briefing");
-    assert(morningBriefingTool);
-    const morningBriefingRes = await morningBriefingTool.execute("call-morning-briefing", { season: "2024-25" }, undefined);
-    assert(morningBriefingRes.structuredContent);
-    assert(Array.isArray(morningBriefingRes.structuredContent.result.rows));
-    assert(Array.isArray(morningBriefingRes.structuredContent.result.columns));
-
     // 66. get_tracking_profile
     const trackingTool = toolMap.get("get_tracking_profile");
     assert(trackingTool);
@@ -1260,7 +1241,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_injuries: { team: "BOS" },
       get_news_feed: { team: "BOS", limit: 5 },
       get_award_results: { view: "winner", award: "mvp" },
-      get_briefing: { game_date: "10/24/2023" },
       get_standings: { season: "2023-24" },
       get_rest: { team_abbrev: "BOS", season: "2023-24" },
       get_team_trajectory: { team: "BOS", seasons_back: 3 },
@@ -1325,8 +1305,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_team_shot_zones: { teams: "BOS,LAL", season: "2024-25" },
       get_historical_leaders: { category: "pts", start_season: 2023, end_season: 2024, limit: 5 },
       get_today: { season: "2024-25" },
-      get_morning_briefing: { season: "2024-25" },
-      get_team_daily_brief: { team: "BOS", since: "2025-10-01" },
       get_tracking_profile: { player: "LeBron James", measure_type: "Drives" },
       get_rest_advantage: { team: "BOS", season: "2025-26" },
       get_rapm_prior: { player: "Nikola Jokić" },

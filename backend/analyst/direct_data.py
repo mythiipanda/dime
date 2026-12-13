@@ -910,8 +910,40 @@ def product_movers(season: str = '2025-26', days: int = 7) -> dict:
 
 @tool(description='Read the existing morning briefing.')
 def product_briefing(season: str = '2025-26') -> dict:
-    from shared.tools.today import get_morning_briefing
-    return _decoded(get_morning_briefing.invoke({'season':season}))
+    from shared.tools.league import get_leaderboard_deltas
+    from shared.tools.today import get_today
+    from shared.tools.watchlist import get_watchlist
+
+    import concurrent.futures as _cf
+
+    def _wait(future):
+        try:
+            return _decoded(future.result(timeout=40))
+        except Exception as error:
+            return {'error': str(error)[:100]}
+
+    with _cf.ThreadPoolExecutor(max_workers=3) as ex:
+        f_today = ex.submit(get_today.invoke, {'season': season})
+        f_watchlist = ex.submit(get_watchlist.invoke, {'season': season})
+        f_delta = ex.submit(get_leaderboard_deltas.invoke, {'season': season, 'days': 7})
+        today_res = _wait(f_today)
+        watchlist_res = _wait(f_watchlist)
+        delta_res = _wait(f_delta)
+    rows = {'today': today_res.get('rows', {}) if isinstance(today_res, dict) else {}}
+    if isinstance(watchlist_res, dict) and watchlist_res.get('ok'):
+        rows['watchlist'] = watchlist_res.get('rows', [])
+    elif isinstance(watchlist_res, dict):
+        rows['watchlist'] = {'error': str(watchlist_res.get('error', 'watchlist unavailable'))[:100]}
+    if isinstance(delta_res, dict) and delta_res.get('ok'):
+        rows['movers'] = delta_res.get('rows', {})
+    elif isinstance(delta_res, dict):
+        rows['movers'] = {'note': str(delta_res.get('error', 'no deltas'))[:100]}
+    meta = {'season': season}
+    if isinstance(today_res, dict):
+        meta['scoreboard_ok'] = (today_res.get('meta') or {}).get('scoreboard_ok', False)
+    if isinstance(watchlist_res, dict):
+        meta['watchlist_count'] = (watchlist_res.get('meta') or {}).get('count', 0)
+    return {'ok': True, 'rows': rows, 'meta': meta}
 
 def _compare_tables(con) -> set:
     return {row[0] for row in con.execute("SHOW TABLES").fetchall()}

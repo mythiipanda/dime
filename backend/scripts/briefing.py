@@ -121,8 +121,14 @@ def main() -> None:
     ns = args.parse_args()
     day = ns.date.strip() or (datetime.now() - timedelta(days=1)).strftime("%m/%d/%Y")
 
-    brief = tools.get_briefing.invoke({"game_date": day})
-    games = brief.get("rows", {}).get("games", []) if brief.get("ok") else []
+    games_res = tools.get_games_on_date.invoke({"game_date": day})
+    leaders_res = tools.get_leaders.invoke({"stat_category": "PTS"})
+    games = games_res.get("rows", []) if games_res.get("ok") else []
+    top_scorers = [
+        {"PLAYER": r.get("PLAYER"), "TEAM": r.get("TEAM"), "PTS": r.get("PTS")}
+        for r in (leaders_res.get("rows", []) if leaders_res.get("ok") else [])[:5]
+    ]
+    brief = {"ok": True, "rows": {"games": games, "top_scorers": top_scorers}}
     lines = [f"# Morning briefing {day}", ""]
     if not games:
         lines.append("No games on this date (offseason or off day).")
