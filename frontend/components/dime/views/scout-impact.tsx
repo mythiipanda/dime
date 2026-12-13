@@ -1,59 +1,158 @@
+import { cn } from "@/lib/utils";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 import type { RotationPlayer, ScoutModel } from "./scout-data";
-import { formatSigned, rotationNumber } from "./scout-panels";
+
+function impactNumber(value: unknown) {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function signed(value: number) {
+  return formatSignedNumber(value, 1);
+}
 
 function rotationImpactPlayers(tiers: ScoutModel["rotationTiers"]): RotationPlayer[] {
   return [...tiers.core, ...tiers.bench, ...tiers.fringe]
-    .filter((player) => rotationNumber(player.floorprint) != null)
-    .sort((a, b) => (rotationNumber(b.floorprint) ?? 0) - (rotationNumber(a.floorprint) ?? 0))
+    .filter((player) => impactNumber(player.floorprint) != null)
+    .sort((a, b) => (impactNumber(b.floorprint) ?? 0) - (impactNumber(a.floorprint) ?? 0))
     .slice(0, 5);
 }
 
 function reliabilityText(value: unknown): string {
-  const reliability = rotationNumber(value);
-  if (reliability == null) return "Reliability —";
+  const reliability = impactNumber(value);
+  if (reliability == null) return "Lineup reliability —";
   const percent = Math.round(reliability * 100);
-  return reliability < 0.4 ? `Low reliability ${percent}%` : `Reliability ${percent}%`;
+  return reliability < 0.4 ? `Low lineup reliability ${percent}%` : `Lineup reliability ${percent}%`;
+}
+
+function impactLimit(players: RotationPlayer[]) {
+  let largest = 0;
+  for (const player of players) {
+    for (const raw of [player.floorprint, player.floorprint_offense, player.floorprint_defense]) {
+      const value = impactNumber(raw);
+      if (value != null) largest = Math.max(largest, Math.abs(value));
+    }
+  }
+  return Math.max(5, Math.ceil((largest * 1.15) / 5) * 5);
+}
+
+type ImpactSegment = {
+  key: "offense" | "defense";
+  value: number;
+  left: number;
+  width: number;
+};
+
+function contributionSegments(offense: number | null, defense: number | null, limit: number): ImpactSegment[] {
+  let positiveCursor = 0;
+  let negativeCursor = 0;
+  const parts = [
+    { key: "offense" as const, value: offense },
+    { key: "defense" as const, value: defense },
+  ];
+  return parts.flatMap((part) => {
+    const value = part.value;
+    if (value == null || value === 0) return [];
+    const width = (Math.abs(value) / (limit * 2)) * 100;
+    if (value > 0) {
+      const left = 50 + positiveCursor;
+      positiveCursor += width;
+      return [{ key: part.key, value, left, width }];
+    }
+    const left = 50 - negativeCursor - width;
+    negativeCursor += width;
+    return [{ key: part.key, value, left, width }];
+  });
+}
+
+function ImpactSplitMeter({ name, total, offense, defense, limit }: { name: string; total: number | null; offense: number | null; defense: number | null; limit: number }) {
+  const segments = contributionSegments(offense, defense, limit);
+  if (segments.length === 0) return <div className="text-meta leading-4 text-ink-3">-</div>;
+  const valueText = (value: number | null) => value == null ? "unavailable" : signed(value);
+  const label = `${name} impact decomposition: offense ${valueText(offense)}, defense ${valueText(defense)}, total ${valueText(total)} points per 100 possessions versus average`;
+  return (
+    <div className="min-w-0">
+      <div className="relative h-2.5 overflow-hidden rounded-full bg-inset" role="img" aria-label={label}>
+        {segments.map((segment) => (
+          <span
+            key={segment.key}
+            aria-hidden="true"
+            className={cn("absolute inset-y-0", segment.key === "offense" ? "bg-ink" : "bg-ink/40")}
+            style={{ left: `${segment.left}%`, width: `${segment.width}%` }}
+          />
+        ))}
+        <span aria-hidden="true" className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-ink-2" />
+      </div>
+      <div className="mt-1 flex items-center justify-between gap-2 whitespace-nowrap text-meta leading-4 tabular-nums text-ink-2">
+        <span>Offense {offense == null ? "-" : signed(offense)}</span>
+        <span>Defense {defense == null ? "-" : signed(defense)}</span>
+      </div>
+    </div>
+  );
+}
+
+function ImpactLegend({ limit }: { limit: number }) {
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta leading-4 text-ink-2">
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden="true" className="inline-block size-2 bg-ink" />
+        Offense
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <span aria-hidden="true" className="inline-block size-2 bg-ink/40" />
+        Defense
+      </span>
+      <span className="tabular-nums text-ink-3">Shared scale {formatSignedNumber(-limit, 0)} to {formatSignedNumber(limit, 0)}</span>
+    </div>
+  );
+}
+
+function ImpactRow({ player, limit }: { player: RotationPlayer; limit: number }) {
+  const name = String(player.PLAYER ?? "?");
+  const impact = impactNumber(player.floorprint);
+  const offense = impactNumber(player.floorprint_offense);
+  const defense = impactNumber(player.floorprint_defense);
+  const box = impactNumber(player.floorprint_box);
+  const lineup = impactNumber(player.floorprint_lineup);
+  const reliability = impactNumber(player.lineup_reliability);
+  return (
+    <div className="grid gap-x-5 gap-y-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(8rem,1fr)_minmax(9rem,10rem)_3rem]">
+      <div className="min-w-0">
+        <span className="block break-words text-ui font-bold leading-5 text-ink">{name}</span>
+        <span className="mt-0.5 block text-meta leading-4">
+          <span className={reliability != null && reliability < 0.4 ? "text-orange" : "text-ink-2"}>{reliabilityText(player.lineup_reliability)}</span>
+        </span>
+        <span className="mt-0.5 block text-meta leading-4 text-ink-3">
+          Blend: box score {box == null ? "-" : signed(box)} · lineup impact {lineup == null ? "-" : signed(lineup)}
+        </span>
+      </div>
+      <ImpactSplitMeter name={name} total={impact} offense={offense} defense={defense} limit={limit} />
+      <div className="tabular-nums sm:self-center sm:text-right">
+        <span className="block text-ui font-bold leading-5 text-ink">{impact == null ? "-" : signed(impact)}</span>
+      </div>
+    </div>
+  );
 }
 
 export function RotationImpactPanel({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
   const players = rotationImpactPlayers(tiers);
   if (players.length === 0) return null;
   const proxyLineup = players.some((player) => player.lineup_component_source === "onoff_proxy");
+  const limit = impactLimit(players);
   return (
     <div>
-      <p className="text-meta leading-4 text-ink-2">points per 100 possessions vs average · positive defense is good</p>
-      <div className="mt-3 divide-y divide-line">
-        {players.map((player, index) => {
-          const name = String(player.PLAYER ?? "?");
-          const impact = rotationNumber(player.floorprint);
-          const offense = rotationNumber(player.floorprint_offense);
-          const defense = rotationNumber(player.floorprint_defense);
-          const box = rotationNumber(player.floorprint_box);
-          const lineup = rotationNumber(player.floorprint_lineup);
-          const reliability = rotationNumber(player.lineup_reliability);
-          return (
-            <div key={`${name}-${index}`} className="grid grid-cols-1 gap-x-4 gap-y-1 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <div className="min-w-0">
-                <span className="block break-words text-ui font-bold leading-5 text-ink">{name}</span>
-                <span className="mt-0.5 block text-meta leading-4">
-                  <span className={reliability != null && reliability < 0.4 ? "text-orange" : "text-ink-2"}>{reliabilityText(player.lineup_reliability)}</span>
-                  {box != null ? <span className="text-ink-2"> · box {formatSigned(box)}</span> : null}
-                  {lineup != null ? <span className="text-ink-2"> · lineup {formatSigned(lineup)}</span> : null}
-                </span>
-              </div>
-              <div className="text-right tabular-nums">
-                <span className="block text-ui font-bold leading-5 text-ink">{impact == null ? "-" : formatSigned(impact)}</span>
-                <span className="block text-meta leading-4 text-ink-2">
-                  Off {offense == null ? "-" : formatSigned(offense)} · Def {defense == null ? "-" : formatSigned(defense)}
-                </span>
-              </div>
-            </div>
-          );
-        })}
+      <p className="max-w-2xl text-meta leading-5 text-ink-2">
+        Floorprint blends box-score and lineup evidence into net point impact per 100 possessions versus an average player. Offense plus defense equals the total, and positive defense helps. Reliability rises with lineup possessions; low percentages are noisier.
+      </p>
+      <ImpactLegend limit={limit} />
+      <div className="mt-4 hidden grid-cols-[minmax(8rem,1fr)_minmax(9rem,10rem)_3rem] gap-x-5 text-meta font-bold leading-4 text-ink-3 sm:grid">
+        <span>Player</span>
+        <span>Offense + defense</span>
+        <span className="text-right">Total</span>
       </div>
-      {proxyLineup ? <p className="mt-2 text-meta leading-4 text-ink-2">Lineup input: on/off proxy, noisier than possession RAPM.</p> : null}
+      <div className="mt-1 divide-y divide-line">
+        {players.map((player, index) => <ImpactRow key={`${String(player.PLAYER ?? "?")}-${index}`} player={player} limit={limit} />)}
+      </div>
+      {proxyLineup ? <p className="mt-3 text-meta leading-5 text-ink-2">Some lineup inputs use current-season on/off results instead of detailed possession data, so they are noisier.</p> : null}
     </div>
   );
 }
-
