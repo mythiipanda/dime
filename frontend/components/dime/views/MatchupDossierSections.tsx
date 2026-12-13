@@ -7,7 +7,9 @@ import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { humanDate, humanizeMachineIdentifier } from "@/lib/provenance";
 import { surfaceTeamColorPair } from "@/lib/team-colors";
 import type { FactorSnapshot, MatchupDossierData, MatchupDossierPayload, RotationPlayer, TeamMatchupSource } from "@/lib/matchup-dossier";
-import { factorSnapshot, h2hZoneRows, injuryRows, lineupRows, playerName, playerNumber, recentForm, rotationPlayers, rotationSummary, shotProfile, zoneMatchups } from "@/lib/matchup-dossier";
+import { factorSnapshot, h2hZoneRows, lineupRows, playerName, playerNumber, recentForm, rotationPlayers, rotationSummary, shotProfile, zoneMatchups } from "@/lib/matchup-dossier";
+import { structuredAvailabilityEntries } from "@/lib/matchup-availability";
+import { AvailabilityEntryRow } from "./MatchupAvailability";
 
 function pct(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "-";
@@ -29,11 +31,8 @@ function signed(value: number | null | undefined): string {
   return formatSignedNumber(value, 1);
 }
 
-function text(value: unknown): string {
-  return typeof value === "string" && value.trim() ? value : "-";
-}
-
 function h2hZoneLabel(zone: string): string {
+  const normalized = zone.replaceAll("-", "_").replaceAll(" ", "_");
   const labels: Record<string, string> = {
     rim: "Rim",
     short_mid: "Short mid-range",
@@ -42,21 +41,7 @@ function h2hZoneLabel(zone: string): string {
     corner_3: "Corner 3",
     atb_3: "Above the break 3",
   };
-  return labels[zone] ?? zone.replaceAll("_", " ");
-}
-
-
-function compositionZoneLabel(zone: string): string {
-  const normalized = zone.replaceAll("-", "_").replaceAll(" ", "_");
-  const labels: Record<string, string> = {
-    rim: "Rim",
-    short_mid: "Short mid",
-    long_mid: "Long mid",
-    midrange: "Mid-range",
-    corner_3: "Corner 3",
-    atb_3: "Above break 3",
-  };
-  return labels[normalized] ?? h2hZoneLabel(normalized);
+  return labels[normalized] ?? normalized.replaceAll("_", " ");
 }
 
 function humanList(items: string[]): string {
@@ -74,7 +59,7 @@ function edgeDomain(edges: readonly (number | null)[]): readonly [number, number
     const points = finiteEdgePoints(edge);
     return points == null ? extent : Math.max(extent, Math.abs(points));
   }, 0);
-  const limit = Math.max(1.5, Math.ceil(largest * 1.8 * 2) / 2);
+  const limit = Math.max(1.5, Math.ceil(largest * 1.15 * 2) / 2);
   return [-limit, limit] as const;
 }
 
@@ -86,14 +71,18 @@ function shotCompositionSegments(rows: ReturnType<typeof shotProfile>) {
   if (!usable.length || total < 0.98 || total > 1.02) return [];
   return usable.map(row => ({
     key: row.zone,
-    label: compositionZoneLabel(row.zone),
+    label: h2hZoneLabel(row.zone),
     value: row.share ?? 0,
   }));
 }
 
 function sourceCoverage(source: TeamMatchupSource): string | null {
   const rows = (source.scout?.provenance?.sources ?? []).slice(0, 6);
-  const labels = [...new Set(rows.map(row => row.table ? humanizeMachineIdentifier(row.table).replace(/^team /, "") : "").filter(Boolean))].sort();
+  const labels = [...new Set(rows.map(row => {
+    if (!row.table) return "";
+    const label = humanizeMachineIdentifier(row.table);
+    return label === "scout" || label === "team scout" ? "team scouting data" : label;
+  }).filter(Boolean))].sort();
   const stamps = rows.map(row => row.as_of).filter((value): value is string => !!value).sort();
   const asOf = stamps.length ? humanDate(stamps[stamps.length - 1]) : "";
   if (!labels.length) return source.scout?.provenance?.origin ? humanizeMachineIdentifier(source.scout.provenance.origin) : null;
@@ -157,21 +146,23 @@ function laneBar(edge: number | null, domain: readonly [number, number]) {
   const zero = ((0 - min) / span) * 100;
   const clamped = Math.min(max, Math.max(min, points));
   const end = ((clamped - min) / span) * 100;
-  return { left: Math.min(zero, end), width: Math.abs(end - zero), end, positive: points > 0 };
+  return { left: Math.min(zero, end), width: Math.abs(end - zero) };
 }
 
-function edgeLabel(edge: number | null): { text: string; neutral: boolean } {
+function edgeOutcome(edge: number | null, attackAbbr: string, defenseAbbr: string): { text: string; neutral: boolean } {
   const points = finiteEdgePoints(edge);
   if (points == null) return { text: "-", neutral: true };
-  if (Math.abs(points) < 0.05) return { text: formatSignedNumber(0, 1), neutral: true };
-  return { text: formatSignedNumber(points, 1), neutral: false };
+  if (Math.abs(points) < 0.05) return { text: "Even", neutral: true };
+  const winner = points > 0 ? attackAbbr : defenseAbbr;
+  return { text: `${winner} by ${Math.abs(points).toFixed(1)} pp`, neutral: false };
 }
 
-function accessibleEdge(edge: number | null): string {
+function accessibleEdge(edge: number | null, attackAbbr: string, defenseAbbr: string): string {
   const points = finiteEdgePoints(edge);
-  if (points == null) return "unavailable";
-  if (Math.abs(points) < 0.05) return "even";
-  return `${formatSignedNumber(points, 1)} percentage points`;
+  if (points == null) return "edge unavailable";
+  if (Math.abs(points) < 0.05) return "edge even";
+  const winner = points > 0 ? `${attackAbbr} attack` : `${defenseAbbr} defense`;
+  return `${winner} leads by ${Math.abs(points).toFixed(1)} percentage points`;
 }
 
 function zeroPercent(domain: readonly [number, number]): number {
@@ -196,18 +187,17 @@ type FactorLane = {
   edge: number | null;
   color: string | null;
   abbr: string;
+  opponentAbbr: string;
   attack: string;
   defense: string;
 };
 
-const factorLaneGridClasses = "grid min-h-6 w-full grid-cols-[34px_minmax(88px,1fr)_88px] items-center gap-x-1 py-1 sm:gap-x-2";
+const factorLaneGridClasses = "grid min-h-6 w-full grid-cols-[38px_minmax(44px,1fr)_82px_80px] items-center gap-x-1.5 py-1 sm:grid-cols-[42px_minmax(88px,1fr)_82px_92px] sm:gap-x-2";
 
 function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [number, number] }) {
   const bar = laneBar(lane.edge, domain);
-  const label = edgeLabel(lane.edge);
+  const outcome = edgeOutcome(lane.edge, lane.abbr, lane.opponentAbbr);
   const zero = zeroPercent(domain);
-  const labelAt = bar?.end ?? zero;
-  const positive = bar?.positive ?? true;
   return (
     <div className={factorLaneGridClasses}>
       <span className="flex shrink-0 items-center gap-1.5">
@@ -222,16 +212,8 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
             style={laneColorStyle(lane.color, bar.left, bar.width)}
           />
         ) : null}
-        <span
-          className={`absolute top-1/2 whitespace-nowrap text-meta font-semibold leading-none tabular-nums ${label.neutral ? "text-ink-3" : "text-ink"}`}
-          style={{
-            left: positive ? `calc(${labelAt}% + 4px)` : `calc(${labelAt}% - 4px)`,
-            transform: positive ? "translateY(-50%)" : "translate(-100%, -50%)",
-          }}
-        >
-          {label.text}
-        </span>
       </span>
+      <span className={`whitespace-nowrap text-right text-meta font-semibold leading-none tabular-nums ${outcome.neutral ? "text-ink-3" : "text-ink"}`}>{outcome.text}</span>
       <span className="flex items-baseline justify-end whitespace-nowrap text-meta leading-none tabular-nums">
         <span className="inline-block min-w-9 text-right font-medium text-ink">{lane.attack}</span>
         <span aria-hidden className="px-0.5 text-ink-3">/</span>
@@ -243,7 +225,7 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
 
 function FactorEdgeLanes({ lanes, domain }: { lanes: FactorLane[]; domain: readonly [number, number] }) {
   return (
-    <div aria-hidden className="w-full max-w-[380px]">
+    <div aria-hidden className="w-full max-w-[520px]">
       {lanes.map(lane => <TeamFactorLane key={lane.abbr} lane={lane} domain={domain} />)}
     </div>
   );
@@ -252,12 +234,19 @@ function FactorEdgeLanes({ lanes, domain }: { lanes: FactorLane[]; domain: reado
 function FourFactors({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {
   const a = factorSnapshot(data.teamA);
   const b = factorSnapshot(data.teamB);
-  const unavailable = !a || !b;
+  const edges = FACTORS.flatMap(([key]) => [factorEdge(a, b, key), factorEdge(b, a, key)]);
+  const unavailable = !a || !b || edges.every(edge => finiteEdgePoints(edge) == null);
   const colors = surfaceTeamColorPair(payload.team_a, payload.team_b);
+  const domain = edgeDomain(edges);
   return (
-    <SectionShell title="Four factors" subtitle="Season attack / defense rates. Bars compare each pair in percentage points. Each factor scales to its largest edge." unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle="Season edges on a shared percentage-point scale" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
-        <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
+        <>
+          <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta leading-snug text-ink-3">
+            <span>Rates: attack / opponent defense</span>
+            <span>Left favors defense · right favors attack</span>
+          </div>
+          <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
           {FACTORS.map(([key, label]) => {
             const edgeA = factorEdge(a, b, key);
             const edgeB = factorEdge(b, a, key);
@@ -266,22 +255,23 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
             const attackB = factorValue(b, "offense", key);
             const defenseB = factorValue(a, "defense", key);
             const lanes = [
-              { edge: edgeA, color: colors.away, abbr: payload.team_a, attack: attackA, defense: defenseA },
-              { edge: edgeB, color: colors.home, abbr: payload.team_b, attack: attackB, defense: defenseB },
+              { edge: edgeA, color: colors.away, abbr: payload.team_a, opponentAbbr: payload.team_b, attack: attackA, defense: defenseA },
+              { edge: edgeB, color: colors.home, abbr: payload.team_b, opponentAbbr: payload.team_a, attack: attackB, defense: defenseB },
             ];
             return (
               <div key={key} role="listitem" className="min-w-0 border-t border-line pt-3">
-                <h3 className="text-body font-medium leading-snug text-ink-2">{label}</h3>
+                <h3 className="text-body font-medium leading-snug text-ink-2">{label}{key === "tov_pct" ? <span className="block text-meta font-normal text-ink-3 sm:inline"><span aria-hidden className="max-sm:hidden"> · </span>lower is better for the attack</span> : null}</h3>
                 <div className="mt-1.5">
-                  <FactorEdgeLanes lanes={lanes} domain={edgeDomain([edgeA, edgeB])} />
+                  <FactorEdgeLanes lanes={lanes} domain={domain} />
                 </div>
                 <span className="sr-only">
-                  {payload.team_a} attack {attackA}, {payload.team_b} defense {defenseA}, edge {accessibleEdge(edgeA)}. {payload.team_b} attack {attackB}, {payload.team_a} defense {defenseB}, edge {accessibleEdge(edgeB)}.
+                  {payload.team_a} attack {attackA} versus {payload.team_b} defense {defenseA}: {accessibleEdge(edgeA, payload.team_a, payload.team_b)}. {payload.team_b} attack {attackB} versus {payload.team_a} defense {defenseB}: {accessibleEdge(edgeB, payload.team_b, payload.team_a)}.
                 </span>
               </div>
             );
           })}
-        </div>
+          </div>
+        </>
       )}
     </SectionShell>
   );
@@ -317,7 +307,8 @@ function KeyPlayer({ player }: { player: RotationPlayer }) {
 function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
   const players = rotationPlayers(source).slice(0, 5);
   const form = recentForm(source);
-  const injuries = injuryRows(source).slice(0, 3);
+  const injuryReport = source.scout?.sections?.injuries?.rows;
+  const injuries = structuredAvailabilityEntries(Array.isArray(injuryReport) ? injuryReport : null).slice(0, 3);
   return (
     <article>
       <div className="flex items-baseline justify-between gap-3">
@@ -334,11 +325,11 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
       <div className="mt-3 border-t border-line pt-3">
         <h4 className="text-meta font-medium text-ink-2">Availability</h4>
         {injuries.length ? (
-          <ul className="mt-1.5 space-y-1 text-ui leading-[1.45] text-ink-2">
-            {injuries.map((row, index) => <li key={index}>{text(row.player ?? row.PLAYER ?? row.name)} · {text(row.status ?? row.STATUS ?? row.note ?? row.injury)}</li>)}
+          <ul className="mt-1.5">
+            {injuries.map(entry => <AvailabilityEntryRow key={entry.index} entry={entry} />)}
           </ul>
         ) : (
-          <p className="mt-1.5 text-meta text-ink-3">No injury information is available for this team.</p>
+          <p className="mt-1.5 text-meta text-ink-3">{Array.isArray(injuryReport) ? "No players are listed for this team." : "Availability report unavailable."}</p>
         )}
       </div>
     </article>
@@ -439,7 +430,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
                     <h3 className="inline-flex items-center gap-1.5 font-head text-body font-bold text-ink"><TeamDot team={entry.team} />{entry.team} shot composition</h3>
                     <span className="text-meta text-ink-3">share of attempts</span>
                   </div>
-                  <CompositionBar segments={entry.segments} color={entry.color} label={`${entry.team} season shot-zone composition`} inlineLabelClassName="hidden sm:flex" />
+                  <CompositionBar segments={entry.segments} color={entry.color} label={`${entry.team} season shot-zone composition`} inlineLabelClassName="hidden" />
                 </article>
               ) : null)}
             </div>
@@ -450,21 +441,21 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
               <caption className="sr-only">Shot-zone comparison for {payload.team_a} and {payload.team_b}</caption>
               <thead>
                 <tr className="border-b border-line text-left text-body text-ink-2">
-                  <th scope="col" className="py-2 pl-2 pr-3 font-medium">Zone</th>
-                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} share</th>
-                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_a} FG%</th>
-                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-3 text-right font-medium">{payload.team_b} share</th>
-                  <th scope="col" className="whitespace-nowrap py-2 pl-4 pr-2 text-right font-medium">{payload.team_b} FG%</th>
+                  <th scope="col" className="py-2 pl-2 pr-2 font-medium sm:pr-3">Zone</th>
+                  <th scope="col" className="py-2 pl-1.5 pr-1.5 text-right font-medium sm:pl-4 sm:pr-3"><span className="block leading-tight">{payload.team_a}</span><span className="mt-0.5 block text-meta font-normal leading-none text-ink-3">share</span></th>
+                  <th scope="col" className="py-2 pl-1.5 pr-1.5 text-right font-medium sm:pl-4 sm:pr-3"><span className="block leading-tight">{payload.team_a}</span><span className="mt-0.5 block text-meta font-normal leading-none text-ink-3">FG%</span></th>
+                  <th scope="col" className="py-2 pl-1.5 pr-1.5 text-right font-medium sm:pl-4 sm:pr-3"><span className="block leading-tight">{payload.team_b}</span><span className="mt-0.5 block text-meta font-normal leading-none text-ink-3">share</span></th>
+                  <th scope="col" className="py-2 pl-1.5 pr-1.5 text-right font-medium sm:pl-4"><span className="block leading-tight">{payload.team_b}</span><span className="mt-0.5 block text-meta font-normal leading-none text-ink-3">FG%</span></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(row => (
                   <tr key={row.zone} className="border-b border-line last:border-b-0">
-                    <th scope="row" className="whitespace-nowrap py-2.5 pl-2 pr-3 text-left text-body font-medium text-ink-2">{h2hZoneLabel(row.zone.replaceAll("-", "_").replaceAll(" ", "_"))}</th>
-                    <td className="py-2.5 pl-4 pr-3 text-right text-body font-semibold tabular-nums text-ink">{pct(row.a?.share)}</td>
-                    <td className="py-2.5 pl-4 pr-3 text-right text-body tabular-nums text-ink">{pct(row.a?.fg_pct)}</td>
-                    <td className="py-2.5 pl-4 pr-3 text-right text-body font-semibold tabular-nums text-ink">{pct(row.b?.share)}</td>
-                    <td className="py-2.5 pl-4 pr-2 text-right text-body tabular-nums text-ink">{pct(row.b?.fg_pct)}</td>
+                    <th scope="row" className="max-w-[84px] whitespace-normal py-2.5 pl-2 pr-2 text-left text-body font-medium leading-tight text-ink-2 sm:max-w-none sm:whitespace-nowrap sm:pr-3">{h2hZoneLabel(row.zone.replaceAll("-", "_").replaceAll(" ", "_"))}</th>
+                    <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body font-semibold tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.a?.share)}</td>
+                    <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.a?.fg_pct)}</td>
+                    <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body font-semibold tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.b?.share)}</td>
+                    <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body tabular-nums text-ink sm:pl-4">{pct(row.b?.fg_pct)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -473,7 +464,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
             <div className="grid gap-4">
             {[{ source: data.teamA, rows: aH2h }, { source: data.teamB, rows: bH2h }].map(({ source, rows: zoneRows }) => (
               <article key={source.team} className="border-t border-line pt-4 first:border-t-0 first:pt-0">
-                <h3 className="font-head text-body font-bold text-ink">{`${source.team} direct head-to-head zones`}</h3>
+                <h3 className="flex items-baseline gap-1.5 font-head text-body font-bold text-ink"><span>{source.team}</span><span className="font-medium text-ink-2">accuracy</span></h3>
                 {zoneRows.length ? (
                   <ul className="mt-2 space-y-1.5 text-ui tabular-nums">
                     {zoneRows.map(row => (
@@ -500,10 +491,10 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
   const coverage = [data.teamA, data.teamB].map(source => ({ team: source.team, summary: sourceCoverage(source) }));
   const sharedCoverage = coverage.length === 2 && coverage[0].summary === coverage[1].summary ? coverage[0].summary : null;
   const sourceSentence = sharedCoverage
-    ? `Both teams draw on ${sharedCoverage}`
+    ? `Evidence for both teams comes from ${sharedCoverage}`
     : coverage.some(source => source.summary)
-      ? coverage.map(source => source.summary ? `${source.team} draws on ${source.summary}` : `${source.team} source coverage is unavailable`).join("; ")
-      : "Source coverage is unavailable for this matchup";
+      ? coverage.map(source => source.summary ? `${source.team} evidence comes from ${source.summary}` : `${source.team} evidence sources are unavailable`).join("; ")
+      : "Evidence sources are unavailable for this matchup";
   return (
     <div>
       <div className="min-w-0 space-y-5">
