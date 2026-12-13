@@ -56,7 +56,7 @@ function MoneyWithOption({
 }) {
   if (salary == null) {
     return (
-      <span className="relative z-10 block w-full text-center leading-4">
+      <span className="relative z-10 flex w-full justify-end leading-4">
         <span aria-hidden="true" className="text-ink-3/45">
           &ndash;
         </span>
@@ -73,16 +73,18 @@ function MoneyWithOption({
   return (
     <span className="relative z-10 flex w-full flex-col items-end whitespace-nowrap">
       <span className="flex items-baseline leading-4">
-        <span>{formatMoneyCompact(salary)}</span>
-        {guarantee && (
-          <>
+        <span className="relative">
+          <span>{formatMoneyCompact(salary)}</span>
+          {guarantee && (
             <span
               aria-hidden="true"
-              className={`ml-1 inline-block size-[5px] shrink-0 self-center rounded-full transition-colors ${guaranteeUndeclared ? "border border-current" : "bg-current"} ${statusTone}`}
-            />
-            <span className="sr-only">{guarantee}</span>
-          </>
-        )}
+              className={`absolute left-full top-[-0.08em] ml-px text-[0.72em] font-bold leading-none transition-colors ${statusTone}`}
+            >
+              {guaranteeUndeclared ? "‡" : "†"}
+            </span>
+          )}
+        </span>
+        {guarantee && <span className="sr-only">{guarantee}</span>}
       </span>
       {statusText && (
         <span
@@ -110,7 +112,7 @@ function guaranteeStatus(
   if (year.salary == null || year.guaranteed === true) return null;
   return year.guaranteed === false
     ? "not fully guaranteed"
-    : "guarantee undeclared";
+    : "guarantee unknown";
 }
 
 function ColumnGroup({
@@ -663,21 +665,27 @@ function guaranteeCaveatsVisible(
   return visible;
 }
 
-function GuaranteeLegendItem({
-  undeclared = false,
-  label,
+function GuaranteeKey({
+  caveats,
 }: {
-  undeclared?: boolean;
-  label: string;
+  caveats: { notFull: boolean; undeclared: boolean };
 }) {
+  if (!caveats.notFull && !caveats.undeclared) return null;
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-      <span
-        aria-hidden="true"
-        className={`size-[5px] rounded-full ${undeclared ? "border border-current" : "bg-current"}`}
-      />
-      {label}
-    </span>
+    <div className="mt-1 flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-meta leading-4 text-ink-3">
+      {caveats.notFull && (
+        <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+          <span aria-hidden="true" className="font-bold text-ink-2">†</span>
+          <span>not fully guaranteed</span>
+        </span>
+      )}
+      {caveats.undeclared && (
+        <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+          <span aria-hidden="true" className="font-bold text-ink-2">‡</span>
+          <span>guarantee unknown</span>
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -685,30 +693,14 @@ function ProvenanceLine({
   sheet,
   partialData,
   unavailableTypeCount,
-  guaranteeCaveats,
 }: {
   sheet: CapSheetResponse;
   partialData: boolean;
   unavailableTypeCount: number;
-  guaranteeCaveats: { notFull: boolean; undeclared: boolean };
 }) {
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       <span className="min-w-0">{provenanceSummary(sheet)}</span>
-      {(guaranteeCaveats.notFull || guaranteeCaveats.undeclared) && (
-        <span className="inline-flex items-center gap-x-1.5 whitespace-nowrap">
-          <span aria-hidden="true">·</span>
-          {guaranteeCaveats.notFull && (
-            <GuaranteeLegendItem label="not fully guaranteed" />
-          )}
-          {guaranteeCaveats.notFull && guaranteeCaveats.undeclared && (
-            <span aria-hidden="true">·</span>
-          )}
-          {guaranteeCaveats.undeclared && (
-            <GuaranteeLegendItem undeclared label="guarantee undeclared" />
-          )}
-        </span>
-      )}
       <Popover>
         <PopoverTrigger asChild>
           <Button
@@ -763,7 +755,6 @@ function CapProvenance({
           sheet={sheet}
           partialData={partialData}
           unavailableTypeCount={unavailableTypeCount}
-          guaranteeCaveats={guaranteeCaveatsVisible(sheet, seasons)}
         />
       </div>
     </div>
@@ -857,6 +848,7 @@ export function CapGrid({
     };
   });
 
+  const guaranteeCaveats = guaranteeCaveatsVisible(sheet, seasons);
   return (
     <>
       <div
@@ -866,6 +858,7 @@ export function CapGrid({
         <span>Swipe sideways for all seasons</span>
         <ArrowRight aria-hidden="true" className="size-4 text-ink" />
       </div>
+      <GuaranteeKey caveats={guaranteeCaveats} />
       <div className="relative">
       <div className="relative">
       <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
