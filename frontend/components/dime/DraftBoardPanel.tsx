@@ -74,8 +74,8 @@ function boardCoverageReason(row: DraftBoardRow) {
 
 const boardColumnWidths: Partial<Record<DraftSortKey, string>> = {
   board_order: "w-16",
-  name: "w-48",
-  position: "w-36",
+  name: "w-52",
+  position: "w-44",
   school: "w-32",
   age: "w-14",
   gp: "w-12",
@@ -396,7 +396,7 @@ function ProspectBoardTable({
   return (
     <>
       <div ref={assignScroller} role="region" aria-label={`${season} prospect board`} tabIndex={0} style={{ maxHeight: showAllRows ? "none" : alignedHeight ? `${alignedHeight}px` : "min(21.25rem, calc(100dvh - 25rem))", overflowY: showAllRows ? "visible" : "auto" }} className="draft-board-scroller overflow-auto overscroll-y-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-        <table aria-label={`${season} prospect board`} className="w-full min-w-[620px] table-fixed border-separate border-spacing-0 text-left text-ui md:min-w-[900px]">
+        <table aria-label={`${season} prospect board`} className="w-fit table-fixed border-separate border-spacing-0 text-left text-ui">
           <thead className="text-meta text-ink-3">
             <tr>
               {draftSortColumns.map(column => {
@@ -588,12 +588,12 @@ export function DraftBoardPanel({
         <ContinuationFade edge="down" visible={!showAllRows && continuation.edges.down} tone="page" />
       </div>
       {showAllRows ? (
-        <div className="flex items-center justify-between px-1 text-meta tabular-nums text-ink-3">
+        <div className="flex items-center gap-x-3 px-1 text-meta tabular-nums text-ink-3">
           <span>All {sortedRows.length} rows</span>
           <button type="button" onClick={() => { setShowAllRows(false); scrollBoardToTop(tableScrollRef.current); }} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Collapse board</button>
         </div>
       ) : visibleRange && (visibleRange.first > 1 || visibleRange.last < sortedRows.length) ? (
-        <div className="flex items-center justify-between px-1 text-meta tabular-nums text-ink-3">
+        <div className="flex items-center gap-x-3 px-1 text-meta tabular-nums text-ink-3">
           <span>Rows {visibleRange.first}–{visibleRange.last} of {sortedRows.length}</span>
           <button type="button" onClick={() => setShowAllRows(true)} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Show all {sortedRows.length} rows</button>
         </div>
