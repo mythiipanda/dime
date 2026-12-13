@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { liftTeamColor, teamColor } from "@/lib/team-colors";
-import { thresholdTicks, ThresholdTickLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
+import { thresholdTicks, ThresholdPositionedLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
 import { DataBar } from "@/components/ds/DataBar";
 
 function clamp(value: number, min: number, max: number): number {
@@ -58,7 +58,6 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
     "--payroll-needle-dark": fill ? liftTeamColor(fill) : "var(--ink)",
     boxShadow: "0 0 0 1px color-mix(in srgb, var(--ink) 30%, transparent)",
   } as CSSProperties;
-  const labelTicks = ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }));
   return <div className="mt-2.5">
     <div className="relative pt-[22px]">
       {nearest ? <span aria-hidden="true" data-payroll-margin className="absolute top-0 whitespace-nowrap text-meta font-semibold tabular-nums leading-none text-ink-2" style={marginStyle}>{nearestText}</span> : null}
@@ -68,7 +67,7 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
         <span aria-hidden="true" data-payroll-needle className="absolute inset-y-0 w-[3px] -translate-x-1/2 rounded-full bg-[var(--payroll-needle)] dark:bg-[var(--payroll-needle-dark)]" style={needleStyle} />
       </div>
     </div>
-    <ThresholdTickLabels className="mt-2.5" ticks={labelTicks} format={formatMoneyCompact} />
+    <ThresholdPositionedLabels className="mt-1" ticks={ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }))} positionOf={pos} format={formatMoneyCompact} />
   </div>;
 }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ArrowLeftRight, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
 import { DateField } from "@/components/ds/DateField";
@@ -138,11 +138,9 @@ function TradeLane({ direction, teamSelect, laneLabel, names, playerIds, onRemov
   const populated = names.length > 0;
   const searchControl = <PlayerSearch key={searchKey} id={searchId} wide placeholder={placeholder} triggerClassName={invalid ? "border-red!" : undefined} inputClassName={scenarioSearchInputClass} onPick={onPick} />;
   return <div role="group" aria-label={laneLabel} className="min-w-0">
-    <div className="flex min-w-0 items-center gap-2 border-b border-line-soft pb-2">
-      <span className="shrink-0 text-meta font-semibold leading-none text-ink-3">{direction}</span>
-      <div className="min-w-0 flex-1">{teamSelect}</div>
-    </div>
-    <div className="pt-2.5">
+    <div className="min-w-0 border-b border-line-soft pb-2.5">{teamSelect}</div>
+    <div className="pt-3">
+      <FieldLabel>{direction}</FieldLabel>
       {populated ? <div className="mb-2 flex flex-col gap-0.5">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div> : null}
       <div className={scenarioSearchClass}>{searchControl}</div>
     </div>
@@ -151,13 +149,13 @@ function TradeLane({ direction, teamSelect, laneLabel, names, playerIds, onRemov
 }
 
 function ExchangeControl({ onSwap }: { onSwap: () => void }) {
-  return <div className="flex items-center justify-center py-1 sm:px-1">
-    <Button variant="secondary" size="sm" aria-label="Swap teams" title="Swap teams" onClick={onSwap} className="h-9 px-3 font-semibold">Swap</Button>
+  return <div className="flex items-center justify-center py-1 sm:h-10 sm:py-0 sm:px-1">
+    <Button variant="secondary" aria-label="Swap teams" title="Swap teams" onClick={onSwap} className="h-10 gap-1.5 px-3.5 text-ui font-semibold"><ArrowLeftRight width={14} height={14} strokeWidth={2.2} aria-hidden="true" className="rotate-90 sm:rotate-0" />Swap</Button>
   </div>;
 }
 
 function LaneTeamSelect({ value, label, onValueChange, excluded, id, invalid = false, describedBy }: { value: string; label: string; onValueChange: (value: string) => void; excluded?: string; id?: string; invalid?: boolean; describedBy?: string }) {
-  return <Select aria-label={label} id={id} value={value} onValueChange={onValueChange} options={NBA_TEAM_ABBRS.filter(code => code !== excluded).map(teamOption)} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-8 w-fit max-w-full min-w-0 gap-1.5 rounded-control border-line bg-inset px-2 py-0 text-ui font-semibold text-ink shadow-none hover:bg-hover" contentClassName="w-64" />;
+  return <Select aria-label={label} id={id} value={value} onValueChange={onValueChange} options={NBA_TEAM_ABBRS.filter(code => code !== excluded).map(teamOption)} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-10 w-fit max-w-full min-w-0 gap-1.5 rounded-control border-line bg-inset px-3 py-0 text-ui font-semibold text-ink shadow-none hover:bg-hover" contentClassName="w-64" />;
 }
 
 function ScenarioFact({ label, value, detail, tone = "text-ink" }: { label: string; value: ReactNode; detail?: string; tone?: string }) {
@@ -262,18 +260,18 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
       </section>
       {basePayroll != null && baseLines ? <div className="min-w-[16rem] flex-1 pb-1"><PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /></div> : null}
     </div>
-    {trajectory.length || rosterLedger ? <div className="mt-7 grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    {trajectory.length || rosterLedger ? <div className="mt-6 border-t border-line-soft pt-6 grid gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       {trajectory.length ? <section aria-label="Payroll trajectory before moves" className={`min-w-0 ${rosterLedger ? "" : "lg:col-span-2"}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h3 className="text-ui font-semibold text-ink">Following seasons</h3>
-          <p className="text-meta text-ink-3">baseline before moves{trajectory.some(season => season.lines && season.lines_projected) ? " · projected figures are estimates" : ""}{trajectory.some(season => !season.lines) ? " · some seasons lack cap lines" : ""}</p>
+          <p className="text-meta text-ink-3">{[trajectory.some(season => season.lines && season.lines_projected) ? "projected figures are estimates" : null, trajectory.some(season => !season.lines) ? "some seasons lack cap lines" : null].filter(Boolean).join(" · ")}</p>
         </div>
         <TrajectoryPreview seasons={trajectory} />
       </section> : null}
       {rosterLedger ? <section aria-label="Roster ledger before moves" className={`min-w-0 ${trajectory.length ? "lg:border-l lg:border-line-soft lg:pl-10" : "lg:col-span-2"}`}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h3 className="text-ui font-semibold text-ink">Roster ledger</h3>
-          <p className="text-meta text-ink-3">{BASE_SEASON} before moves</p>
+          <p className="text-meta text-ink-3">{BASE_SEASON}</p>
         </div>
         <div className="mt-2">{rosterLedger}</div>
       </section> : null}
@@ -605,7 +603,7 @@ export default function ScenarioSimulatorView() {
               <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="w-fit max-w-full [&_button]:min-h-9 [&_button]:px-3.5 [&_button]:text-ui" />
             </div>
             {moveType === "trade" ? <>
-              <div data-trade-lanes className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-center sm:gap-x-4">
+              <div data-trade-lanes className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end sm:gap-x-4">
                 <TradeLane direction="Send" teamSelect={<LaneTeamSelect label="Team" value={team} onValueChange={changeTeam} />} laneLabel="Team trade lane" names={outgoing} playerIds={playerIds} onRemove={name => setOutgoing(current => current.filter(item => item !== name))} searchId="scenario-outgoing-search" searchKey={`scenario-outgoing-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.outgoing != null} onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("outgoing"); }} error={fieldErrors.outgoing} errorId="scenario-outgoing-error" />
                 <ExchangeControl onSwap={swapTradeSides} />
                 <TradeLane direction="Receive" teamSelect={<LaneTeamSelect label="Partner" id="scenario-partner-select" value={partner} excluded={team} invalid={fieldErrors.partner != null} describedBy={fieldErrors.partner ? "scenario-partner-error" : undefined} onValueChange={next => { setPartner(next); clearFieldError("partner"); }} />} laneLabel="Partner trade lane" names={incoming} playerIds={playerIds} onRemove={name => setIncoming(current => current.filter(item => item !== name))} searchId="scenario-incoming-search" searchKey={`scenario-incoming-${tradeDraftReset}`} placeholder="Player to receive…" invalid={fieldErrors.incoming != null || fieldErrors.partner != null} onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("incoming"); }} error={fieldErrors.incoming} errorId="scenario-incoming-error" />
