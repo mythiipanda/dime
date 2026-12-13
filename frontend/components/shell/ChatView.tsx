@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, PanelRight, Pencil } from "lucide-react";
 import { bostonTax as example } from "../../lib/boston-tax";
 import { RecordsTable } from "../ds/RecordsTable";
@@ -26,6 +26,9 @@ import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continui
 import { useContinuityCaret, useContinuityScrollRestore } from "./chat-continuity-hooks";
 import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
+import { EvidenceDrawerHost, useEvidenceDrawer } from "../dime/EvidenceDrawer";
+import { findFigureLinks, injectFigureLinks, parseEvidenceHref } from "../../lib/evidence-links";
+import type { AnchorSelector, PiSource } from "../../lib/evidence";
 
 const HOISTED_KINDS = ["cap_summary", "memo", "team_card", "player_card", "trade_verdict", "chart", "compare", "scatter", "shot_chart"];
 
@@ -72,12 +75,50 @@ function EditedTurn({ text, children }: { text: string; children: ReactNode }) {
   </details>;
 }
 
+type AnchorProps = { href?: string; children?: ReactNode };
+
+function useEvidenceLinkComponents(sources: ReadonlyMap<string, PiSource>, keyPrefix: string) {
+  const drawer = useEvidenceDrawer();
+  return useMemo(() => {
+    if (!drawer) return undefined;
+    const renderAnchor = ({ href, children }: AnchorProps) => {
+      const parts = parseEvidenceHref(typeof href === "string" ? href : undefined);
+      if (!parts) return <a href={href}>{children}</a>;
+      const source = sources.get(parts.ref);
+      if (!source || parts.row >= source.rows.length) return <span>{children}</span>;
+      const label = typeof children === "string" ? children : parts.ref;
+      const figureKey = parts.occurrence === null ? undefined : `${keyPrefix}.${parts.occurrence}`;
+      return (
+        <button
+          type="button"
+          className="evidence-figure-link"
+          aria-label={`${label} — inspect the source row behind this figure`}
+          data-figure-key={figureKey}
+          onClick={() => drawer.openEvidence({ source, row: parts.row, columns: parts.columns, figureKey })}
+        >
+          {children}
+        </button>
+      );
+    };
+    return { a: renderAnchor };
+  }, [drawer, sources, keyPrefix]);
+}
+
+function EvidenceBlockMarkdown({ text, anchors, sources, animating, className, keyPrefix }: { text: string; anchors: AnchorSelector[]; sources: ReadonlyMap<string, PiSource>; animating: boolean; className?: string; keyPrefix: string }) {
+  const components = useEvidenceLinkComponents(sources, keyPrefix);
+  const linked = useMemo(() => {
+    const normalized = normalizeAnswerText(text);
+    return injectFigureLinks(normalized, findFigureLinks(normalized, anchors, sources));
+  }, [text, anchors, sources]);
+  return <AnswerMarkdown animating={animating} className={className} components={components}>{linked}</AnswerMarkdown>;
+}
+
 export function PiAnswer({ text, carry, prefix, animating = false }: { text: string; carry: VerificationCarry | null; prefix: string; animating?: boolean }) {
-  const sources = new Map((carry?.sources ?? []).map(source => [source.ref, source]));
+  const sources = useMemo(() => new Map((carry?.sources ?? []).map(source => [source.ref, source])), [carry]);
   if (!text && !carry?.submission?.blocks.length) return null;
   if (!carry?.submission?.blocks.length) return <AnswerMarkdown animating={animating} className="answer-verdict">{normalizeAnswerText(text)}</AnswerMarkdown>;
   return <>{carry.submission.blocks.map((block, index) => <div key={index} className="my-3">
-    <AnswerMarkdown animating={animating} className={index === 0 ? "answer-verdict" : undefined}>{normalizeAnswerText(block.text)}</AnswerMarkdown>
+    <EvidenceBlockMarkdown text={block.text} anchors={block.anchors} sources={sources} animating={animating} className={index === 0 ? "answer-verdict" : undefined} keyPrefix={`${prefix}b${index}`} />
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
       return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
@@ -161,14 +202,14 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
   </Message>;
 }
 
-export function LiveTurn({ live, thread, hoistLarge = false }: { live: { thinking: { label: string }[]; reasoning?: string; reasoningMs?: number; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; hoistLarge?: boolean }) {
+export function LiveTurn({ live, thread, commitIndex, hoistLarge = false }: { live: { thinking: { label: string }[]; reasoning?: string; reasoningMs?: number; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; commitIndex: number; hoistLarge?: boolean }) {
   return (
     <Message from="assistant" className="assistant-turn" aria-label="Dime response">
       <MessageContent className="gap-0">
         <ReasoningTrace text={live.reasoning ?? ""} streaming={!live.text} durationMs={live.reasoningMs} />
         <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
         <StreamingResponse status="streaming" showActions={false} announce={false} contentClassName="agent-response-content">
-          <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-live-`} animating /></StreamingText>
+          <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-${commitIndex}-`} animating /></StreamingText>
         </StreamingResponse>
         <div className="w-full min-w-0"><StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${thread}-live-`} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} /></div>
       </MessageContent>
@@ -398,7 +439,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     conversationRows.push(<EditedTurn key={index} text={message.text}>{replaced}</EditedTurn>);
     index = end - 1;
   }
-  return <div className="chat-view">
+  return <EvidenceDrawerHost><div className="chat-view">
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
     {empty ? <section className="chat-empty" aria-label="Ask Dime">
@@ -426,7 +467,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} style={{ width: "min(920px, calc(100% - 48px))", paddingBottom: 48, maskImage: "linear-gradient(to bottom, transparent 0, black 22px, black calc(100% - 24px), transparent 100%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 22px, black calc(100% - 24px), transparent 100%)" }}>
               {conversationRows}
               {pendingQuestionMissing && chat.pendingServerRun && <UserTurn text={chat.pendingServerRun.question} />}
-              {chat.live && <LiveTurn live={chat.live} thread={thread} hoistLarge={hoistLarge} />}
+              {chat.live && <LiveTurn live={chat.live} thread={thread} commitIndex={chat.messages.length} hoistLarge={hoistLarge} />}
               {chat.pending && <div className="opacity-55" aria-label="Queued message sends when the current answer finishes"><UserTurn text={chat.pending} /></div>}
             </div>
           </div>
@@ -450,5 +491,5 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
         )}
       </div>
     </>}
-  </div>;
+  </div></EvidenceDrawerHost>;
 }

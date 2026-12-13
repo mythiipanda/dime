@@ -46,6 +46,7 @@ for (const entry of matrix) {
     await expect(page.getByText(/Fictional players and values/).first()).toBeVisible();
     for (const title of expectedArtifacts) await expect(artifactByTitle(page, title)).toBeVisible();
     await expect(page.getByText("Illustrative compiled report").first()).toBeVisible();
+    await expect(page.getByLabel("Send message")).toBeVisible({ timeout: 20_000 });
     await settle(page);
     await evidenceShot(page, testInfo, "final-viewport");
     if (screenshotsEnabled()) await expect(page).toHaveScreenshot(`chat-generative-${entry.name}.png`);

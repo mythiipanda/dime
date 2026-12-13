@@ -21,5 +21,7 @@ export async function replayStream(name: string, handlers: Parameters<typeof pos
       signal?.addEventListener("abort", done, { once: true });
     });
   }
+  const hold = (globalThis as { __dimeReplayHold?: () => Promise<void> | void }).__dimeReplayHold;
+  if (!signal?.aborted && hold) await hold();
   if (!signal?.aborted) handlers.onDone();
 }
