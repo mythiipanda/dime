@@ -34,13 +34,13 @@ const SORT_LABELS = {
 } as const;
 
 const rosterColumnGrid =
-  "grid grid-cols-[minmax(0,1fr)_4rem_2.25rem] items-center gap-1.5 @min-[26rem]:grid-cols-[minmax(0,1fr)_7rem_4.5rem_2.25rem] @min-[26rem]:gap-2";
+  "grid grid-cols-[minmax(0,1fr)_4.75rem_2.25rem] items-center gap-1.5 @min-[26rem]:grid-cols-[minmax(0,1fr)_7rem_5rem_2.25rem] @min-[26rem]:gap-2";
 const rosterColumnGridMirrored =
-  "grid grid-cols-[2.25rem_4rem_minmax(0,1fr)] items-center gap-1.5 @min-[26rem]:grid-cols-[2.25rem_4.5rem_7rem_minmax(0,1fr)] @min-[26rem]:gap-2";
+  "grid grid-cols-[2.25rem_4.75rem_minmax(0,1fr)] items-center gap-1.5 @min-[26rem]:grid-cols-[2.25rem_5rem_7rem_minmax(0,1fr)] @min-[26rem]:gap-2";
 const rosterColumnGridCompact =
-  "grid grid-cols-[minmax(0,1fr)_4rem_2.25rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_4.5rem_2.25rem] sm:gap-2";
+  "grid grid-cols-[minmax(0,1fr)_4.75rem_2.25rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_5rem_2.25rem] sm:gap-2";
 const rosterColumnGridCompactMirrored =
-  "grid grid-cols-[2.25rem_4rem_minmax(0,1fr)] items-center gap-1.5 sm:grid-cols-[2.25rem_4.5rem_minmax(0,1fr)] sm:gap-2";
+  "grid grid-cols-[2.25rem_4.75rem_minmax(0,1fr)] items-center gap-1.5 sm:grid-cols-[2.25rem_5rem_minmax(0,1fr)] sm:gap-2";
 
 function rosterGridClass(showContract: boolean, mirrored: boolean) {
   if (showContract) return mirrored ? rosterColumnGridMirrored : rosterColumnGrid;
@@ -333,13 +333,17 @@ export function TeamDraftCapitalControl({
       aria-expanded={open}
       aria-label={`${open ? "Hide" : "Show"} ${abbr} draft capital, ${summary.full}`}
       title={summary.full}
-      className="flex h-8 max-w-36 shrink-0 items-center gap-1 whitespace-nowrap rounded-control px-1.5 text-meta leading-none text-ink-3 transition-colors hover:bg-material-panel hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
+      className={`flex h-8 max-w-36 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control border px-2 text-ui font-medium leading-none transition-[background-color,border-color,color,box-shadow] duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11 ${
+        open
+          ? "border-material-line-strong bg-material-inset text-ink shadow-inset-field"
+          : "border-material-line bg-material-inset text-ink-2 hover:border-material-line-strong hover:bg-material-raised hover:text-ink"
+      }`}
       onClick={onToggle}
     >
       <span className="min-w-0 truncate tabular-nums">{summary.compact}</span>
       <ChevronDown
         aria-hidden="true"
-        className={`size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+        className={`size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
         strokeWidth={2.5}
       />
     </button>
@@ -510,14 +514,14 @@ export function TeamPayrollFooter({
   const count = players.length;
   const rosterSize = roster.players.length;
   const label = count === rosterSize
-    ? `${count} ${count === 1 ? "player" : "players"} · payroll`
-    : `${count} of ${rosterSize} players · shown payroll`;
+    ? `Total payroll · ${count} ${count === 1 ? "player" : "players"}`
+    : `Shown payroll · ${count} of ${rosterSize} players`;
   const labelCell = (
-    <span className={`truncate text-meta text-ink-3 ${mirrored ? "order-4 text-right" : "order-1"}`}>{label}</span>
+    <span className={`truncate text-meta font-medium text-ink-2 ${mirrored ? "order-4 text-right" : "order-1"}`}>{label}</span>
   );
   const contractCell = showContract ? <span aria-hidden="true" className={`@max-[26rem]:hidden ${mirrored ? "order-3" : "order-2"}`} /> : null;
   const salaryCell = (
-    <span className={`ds-data-cell font-semibold text-ink-2 ${mirrored ? "order-2 text-left" : "order-3 text-right"}`}>
+    <span className={`ds-data-lg whitespace-nowrap font-bold text-ink ${mirrored ? "order-2 text-left" : "order-3 text-right"}`}>
       {money(Math.round(salaryTotal * 10) / 10)}
     </span>
   );
@@ -525,7 +529,7 @@ export function TeamPayrollFooter({
   return (
     <div
       data-roster-total
-      className={`${rosterGridClass(showContract, mirrored)} h-9 border-t border-material-line-strong bg-material-panel px-4`}
+      className={`${rosterGridClass(showContract, mirrored)} h-10 border-t border-material-line-strong bg-material-raised px-4`}
     >
       {labelCell}
       {contractCell}
