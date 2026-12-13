@@ -96,17 +96,8 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
     });
   };
   const team = arc[arc.length - 1]?.team_abbreviation;
-  const countingRowsComplete = arc.length > 0 && arc.every((row) => row.pts != null && row.gp != null);
-  const careerPoints = countingRowsComplete ? arc.reduce((sum, row) => sum + (row.pts ?? 0) * (row.gp ?? 0), 0) : 0;
   const peak = careerPeak(arc);
-  const heroStats: { value: string; label: string; approximate?: boolean }[] = [];
-  if (careerPoints >= 1) {
-    heroStats.push({
-      value: Number(careerPoints.toPrecision(3)).toLocaleString("en-US"),
-      label: "career points",
-      approximate: true,
-    });
-  }
+  const heroStats: { value: string; label: string }[] = [];
   if (peak) {
     const noun = peak.metric === "raptor" ? "RAPTOR" : "scoring";
     const tied = peak.tiedSeasons.length > 1;
@@ -138,7 +129,6 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
               {heroStats.map((stat) => (
                 <div key={stat.label}>
                   <p className="font-head text-lg font-bold leading-none tabular-nums tracking-tight text-ink">
-                    {stat.approximate ? <span className="mr-0.5 font-semibold text-ink-3">≈</span> : null}
                     {stat.value}
                   </p>
                   <p className="mt-1 whitespace-nowrap text-meta text-ink-3">{stat.label}</p>
@@ -266,7 +256,6 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   const ptsPeak = metricPeak(ptsRows, "pts");
   const raptorPeak = metricPeak(raptorRows, "raptor");
   const ptsAnnotations = peakAnnotations(ptsRows, "pts", "Career-high");
-  const raptorAnnotations = peakAnnotations(raptorRows, "raptor", "Peak RAPTOR");
   const exportTrajectory = () => {
     const slug = player.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "player";
     exportChartStackPng(chartsRef.current, `${slug}-career-trajectory.png`);
@@ -275,6 +264,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   const raptorActiveIndex = selectedSeason ? raptorRows.findIndex((row) => row.season === selectedSeason) : -1;
   const lastRaptorRow = raptorRows.length ? raptorRows[raptorRows.length - 1] : null;
   const raptorEndsEarly = lastRaptorRow != null && arc.some((row) => row.raptor == null && row.end_year > lastRaptorRow.end_year);
+  const raptorAnnotations = peakAnnotations(raptorRows, "raptor", "Peak RAPTOR");
   const selectPtsPoint = (index: number) => {
     const season = ptsRows[index]?.season;
     if (season) onSelectSeason(season);
@@ -353,7 +343,9 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               annotations={raptorAnnotations}
             />
             {raptorEndsEarly && lastRaptorRow && (
-              <p className="mt-1.5 text-meta text-ink-3">Discontinued after {lastRaptorRow.season}</p>
+              <p className="mt-0.5 pr-6 text-right text-meta text-ink-3">
+                RAPTOR discontinued after {lastRaptorRow.season}
+              </p>
             )}
           </div>
         )}
@@ -413,10 +405,10 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           className="overflow-auto overscroll-y-contain pb-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
           style={{ maxHeight: seasonLogMaxH ?? 288 }}
         >
-        <table className="w-full min-w-[640px] table-fixed border-separate border-spacing-0 text-ui">
+        <table className="w-full min-w-[32rem] table-fixed border-separate border-spacing-0 text-ui">
           <colgroup>
             <col style={{ width: "4.75rem" }} />
-            <col style={{ width: "3rem" }} />
+            <col />
             <col style={{ width: "2.5rem" }} />
             <col style={{ width: "2.9rem" }} />
             <col style={{ width: "2.9rem" }} />
