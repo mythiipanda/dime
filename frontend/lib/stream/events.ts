@@ -212,11 +212,30 @@ export function visibleStreamText(raw: string): string {
   return holdback === -1 ? raw : raw.slice(0, holdback);
 }
 
+const REASONING_FLUSH_CHARS = 32;
+
+export function coalesceReasoningStream(raw: string): string {
+  let boundary = -1;
+  for (let i = raw.length - 1; i >= 0; i -= 1) {
+    const ch = raw[i];
+    if (ch === " " || ch === "\t" || ch === "\n") {
+      boundary = i;
+      break;
+    }
+  }
+  if (boundary !== -1) {
+    const tail = raw.length - boundary - 1;
+    if (tail < REASONING_FLUSH_CHARS) return raw.slice(0, boundary + 1);
+  }
+  return raw;
+}
+
 export class DimeStream {
   private snap = emptySnapshot();
   private seq = 0;
   private hasTypedFailure = false;
   private rawText = "";
+  private rawReasoning = "";
   private sawFinal = false;
   private reasoningFirstAt: number | null = null;
   private reasoningLastAt: number | null = null;
@@ -250,6 +269,7 @@ export class DimeStream {
 
   finish(): void {
     if (!this.sawFinal) this.snap.text = visibleStreamText(this.rawText);
+    this.snap.reasoning = this.rawReasoning;
     this.snap.done = true;
   }
 
@@ -325,8 +345,10 @@ export class DimeStream {
         const now = Date.now();
         if (this.reasoningFirstAt === null) this.reasoningFirstAt = now;
         this.reasoningLastAt = now;
-        const next = this.snap.reasoning + event.text;
-        this.snap.reasoning = next.length > MAX_REASONING_CHARS ? next.slice(0, MAX_REASONING_CHARS) : next;
+        if (this.rawReasoning.length < MAX_REASONING_CHARS) {
+          this.rawReasoning = (this.rawReasoning + event.text).slice(0, MAX_REASONING_CHARS);
+        }
+        this.snap.reasoning = coalesceReasoningStream(this.rawReasoning);
         this.snap.reasoningMs = Math.max(0, this.reasoningLastAt - this.reasoningFirstAt);
         break;
       }
