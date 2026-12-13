@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { nbaTeams } from "@/lib/dime-data-trades";
 import { Headshot } from "./Headshot";
 import type { Assets, Package } from "./trade-types";
 import {
@@ -26,6 +27,13 @@ function outgoingSalary(pkg: Package, roster: Assets | undefined): number {
   return total;
 }
 
+function teamNickname(abbr: string) {
+  const name = nbaTeams.find((team) => team.abbr === abbr)?.name;
+  if (!name) return abbr;
+  if (abbr === "POR") return "Trail Blazers";
+  return name.split(" ").at(-1) ?? abbr;
+}
+
 export function TradePackage({
   side,
   pkg,
@@ -39,19 +47,15 @@ export function TradePackage({
   const mirrored = side % 2 === 1;
   const salary = outgoingSalary(pkg, roster);
   const Arrow = mirrored ? ArrowLeft : ArrowRight;
-  const flow = (
+  const flow = salary > 0 ? (
     <span
       className={`flex shrink-0 items-center gap-1 whitespace-nowrap text-meta leading-none text-ink-3 ${mirrored ? "order-1" : "order-3"}`}
     >
-      {salary > 0 ? (
-        <>
-          <span className="sr-only">Outgoing salary {money(salary)}</span>
-          <span aria-hidden="true" className="ds-data-sm font-semibold text-ink @max-[26rem]:hidden">{money(salary)}</span>
-        </>
-      ) : null}
+      <span className="sr-only">Outgoing salary {money(salary)}</span>
+      <span aria-hidden="true" className="ds-data-sm font-semibold text-ink @max-[26rem]:hidden">{money(salary)}</span>
       <Arrow aria-hidden="true" className="size-3 text-ink-3" strokeWidth={2.5} />
     </span>
-  );
+  ) : null;
   return (
     <div
       role="group"
@@ -71,7 +75,7 @@ export function TradePackage({
       >
         {isEmpty ? (
           <span className="order-2 min-w-0 flex-1 truncate text-center text-meta text-ink-2">
-            Drag players or picks here to build the package
+            Click or drag {teamNickname(abbr)} assets
           </span>
         ) : (
           <div
