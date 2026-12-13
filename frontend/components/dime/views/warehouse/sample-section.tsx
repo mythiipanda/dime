@@ -29,7 +29,9 @@ function seasonOptions(seasons: string[]) {
 
 function SmallSampleToggle({ checked, legend, onToggle }: { checked: boolean; legend: string; onToggle: () => void }) {
   return <Tooltip content={`Small samples have ${legend}.`} side="bottom" align="start" sideOffset={5}>
-    <ColumnToggle checked={checked} label="Include small samples" onToggle={onToggle} />
+    <button type="button" aria-pressed={checked} onClick={onToggle} className={`flex h-8 touch-manipulation items-center rounded-full px-3 text-ui transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${checked ? "bg-surface text-ink shadow-hairline" : "text-ink-3 hover:bg-hover/70 hover:text-ink"}`}>
+      Include small samples
+    </button>
   </Tooltip>;
 }
 
@@ -163,7 +165,7 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
       {detail.seasons.length > 1 ? <Select aria-label="Season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} prefix="Season" className="h-8 w-auto min-w-0 gap-1.5 rounded-control border-transparent bg-transparent px-2.5 text-ui font-normal text-ink-2 shadow-none hover:bg-hover hover:text-ink [&>svg]:size-3.5" contentClassName="min-w-36" /> : null}
       <div className="relative min-w-40 flex-1 sm:max-w-56">
         <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
-        <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full px-2.5 pl-8 text-ui" />
+        <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full border-transparent bg-transparent px-2.5 pl-8 text-ui shadow-none transition-colors hover:border-transparent hover:bg-hover/70 focus:border-transparent focus:bg-hover/70" />
       </div>
       <Popover>
         <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 px-2.5 font-normal text-ink-2 hover:text-ink">
