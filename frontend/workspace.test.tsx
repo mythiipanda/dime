@@ -1026,8 +1026,8 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(railRows.filter(row => row.children[2]?.textContent === "vs").length, 4, "each row carries exactly one central versus axis");
     const leftIdentity = firstExample?.children[0];
     const rightIdentity = firstExample?.children[4];
-    assert.match(leftIdentity?.className ?? "", /justify-end/, "the left identity packs inward so the name hugs its own stat column");
-    assert.match(rightIdentity?.className ?? "", /justify-start/, "the right identity packs inward so the name hugs its own stat column");
+    assert.match(leftIdentity?.className ?? "", /justify-start/, "the left identity anchors to the row's left edge so the pairing reads as a broadcast matchup");
+    assert.match(rightIdentity?.className ?? "", /justify-end/, "the right identity anchors to the row's right edge so both ends stay flush");
     assert.match(firstExample?.children[3]?.textContent ?? "", /^26\.9/, "the right PTS opens its own fixed numeric column");
     assert.match(firstExample?.children[3]?.textContent ?? "", /\+8\.1/, "the trailing scorer can still lead the impact signal");
     assert.match(firstExample?.children[4]?.textContent ?? "", /^Embiid/, "the right identity column holds only the short athlete form");
@@ -1050,11 +1050,11 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(searchInput?.closest("section")?.getAttribute("aria-labelledby"), "compare-composer-title", "the search input is part of the composer section the page title labels");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.ok(compareButton, "the terminal action is persistent instead of appearing only after two picks");
-    assert.equal(compareButton?.disabled, true, "the persistent action is disabled until two picks exist");
+    assert.equal(compareButton?.disabled, false, "the terminal action stays enabled and validates on click");
     assert.equal(compareButton?.textContent, "Compare", "the terminal action keeps one stable label across states");
-    assert.equal(compareButton?.getAttribute("data-variant"), "secondary", "the unavailable action stays quiet until two picks light it up");
-    assert.match(host.textContent!, /Pick two players/, "the requirement rides as supporting copy beside the quiet disabled action");
-    assert.equal(compareButton?.classList.contains("w-full"), false, "the disabled action does not wear the full-width slab of a third field");
+    assert.equal(compareButton?.getAttribute("data-variant"), "accent", "the primary action carries the accent treatment instead of a dead gray slab");
+    assert.doesNotMatch(host.textContent!, /Pick two players|Pick one more player/, "no standing helper restates what the input placeholders already say");
+    assert.equal(host.querySelector("[role='alert']")?.textContent == null || !/Add two players/.test(host.querySelector("[role='alert']")?.textContent ?? ""), true, "the validation copy appears only after a click attempt");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
