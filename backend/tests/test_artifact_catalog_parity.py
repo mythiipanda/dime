@@ -123,6 +123,6 @@ def test_live_generated_prompt_resolution_exposes_artifact_contract_copy():
     prompt = parity.generated_system_prompt_text()
     visuals = parity.extract_runtime_visuals(prompt)
     shapes = parity.extract_shape_kinds(prompt)
-    assert visuals == {"compare", "table", "chart", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"}
-    assert shapes == {"compare", "table", "chart", "shot_chart", "timeline", "scatter", "memo"}
+    assert visuals == {"compare", "table", "chart", "histogram", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"}
+    assert shapes == {"compare", "table", "chart", "histogram", "shot_chart", "timeline", "scatter", "memo"}
     assert "pct on 0-100 scale" in prompt

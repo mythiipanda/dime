@@ -80,8 +80,8 @@ test("CI regenerates routing outputs and rejects any byte drift", () => {
 test("generated system prompt snapshot is stable", async () => {
     const module = await importGeneratedPrompt(generatedSource);
     const prompt = module.renderSystemPrompt("2026-27");
-    assert.equal(prompt.length, 30537);
-    assert.equal(sha256(prompt), "95349cf94ec50bcde055b67177af337037f2b151a270856ee1de35d550f8b957");
+    assert.equal(prompt.length, 30823);
+    assert.equal(sha256(prompt), "8ee9d822c664c031574b6b00771feb88a536a61c98e6a1d9a96a1c0333f1155d");
     const bullet = prompt.split("\n").find(line => line.startsWith("- Invocation forms:"));
     assert.ok(bullet);
     assert.equal(bullet.length, 6427);

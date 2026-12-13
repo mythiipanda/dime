@@ -80,6 +80,54 @@ test("a chart artifact preserves accent, good, and warn tones and drops invalid 
   assert.equal(chart.series[3].tone, undefined);
 });
 
+test("a histogram artifact round-trips exact bin edges and null missing counts", () => {
+  const chunks = reduceBackendEvent("custom_data", {
+    tables: [],
+    artifacts: [
+      {
+        kind: "histogram",
+        title: "Scoring distribution",
+        subtitle: "Qualified wings",
+        unit: "points per game",
+        xLabel: "Points per game bin",
+        yLabel: "Players",
+        bins: [
+          { start: 17.5, end: 20, count: 8 },
+          { start: 15, end: 17.5, count: 3 },
+          { start: 20, end: 22.5, count: null },
+          { start: 22.5, end: 25, count: 6 },
+        ],
+        footnote: "Fictional values",
+      },
+    ],
+  });
+
+  assert.equal(chunks.length, 1);
+  const only = chunks[0];
+  assert.equal(only.type, "artifact");
+  if (only.type !== "artifact" || only.artifact.kind !== "histogram") return;
+  assert.deepEqual(only.artifact.bins.map(bin => [bin.start, bin.end, bin.count]), [
+    [15, 17.5, 3],
+    [17.5, 20, 8],
+    [20, 22.5, null],
+    [22.5, 25, 6],
+  ]);
+  assert.equal(only.artifact.unit, "points per game");
+  assert.equal(only.artifact.xLabel, "Points per game bin");
+  assert.equal(only.artifact.footnote, "Fictional values");
+});
+
+test("malformed histograms drop instead of inventing distribution shape", () => {
+  const artifacts = asResolvedArtifacts([
+    { kind: "histogram", title: "gap", bins: [{ start: 0, end: 1, count: 2 }, { start: 2, end: 3, count: 4 }] },
+    { kind: "histogram", title: "empty", bins: [{ start: 0, end: 1, count: null }, { start: 1, end: 2, count: null }] },
+    { kind: "histogram", title: "unequal", bins: [{ start: 0, end: 1, count: 2 }, { start: 1, end: 3, count: 4 }] },
+    { kind: "histogram", title: "fractional", bins: [{ start: 0, end: 1, count: 1.5 }, { start: 1, end: 2, count: 2 }] },
+    { kind: "histogram", title: "partial", bins: [{ start: 0, end: 1, count: 2 }, { start: 1, end: 2, count: 3 }, { start: 2, end: 1, count: 4 }] },
+  ]);
+  assert.deepEqual(artifacts, []);
+});
+
 test("a resolved chart and a derived table both reach the stream", () => {
   const chunks = reduceBackendEvent("custom_data", {
     tables: [

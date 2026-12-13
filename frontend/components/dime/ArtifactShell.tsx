@@ -120,6 +120,7 @@ const SOURCE_LABELS: Record<string, string> = {
 
 export const KIND_ICONS: Record<string, LucideIcon> = {
   chart: ChartColumnBig,
+  histogram: ChartColumnBig,
   shot_chart: Target,
   table: Table2,
   compare: ArrowLeftRight,

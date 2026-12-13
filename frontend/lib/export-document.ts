@@ -53,6 +53,11 @@ export function artifactBlocks(artifact: DimeArtifact): ExportBlock[] {
     if (artifact.footnote) lines.push(artifact.footnote);
     return [{ heading: artifact.title, lines }];
   }
+  if (artifact.kind === "histogram") {
+    const rows = artifact.bins.map(bin => [num(bin.start), num(bin.end), bin.count === null ? "-" : num(bin.count)]);
+    const lines = artifact.footnote ? [artifact.footnote] : [];
+    return [{ heading: artifact.title, table: { columns: ["Bin start", "Bin end", artifact.yLabel ?? "Count"], rows }, lines }];
+  }
   if (artifact.kind === "scatter") {
     const lines = artifact.points.map(point => `${point.label}: ${num(point.x)} ${artifact.xLabel}, ${num(point.y)} ${artifact.yLabel}`);
     if (artifact.footnote) lines.push(artifact.footnote);

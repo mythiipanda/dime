@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { artifactRejectionReason, createSubmitAnswerTool } from "../dist/submit-tool.js";
 import { validateAnswerArtifact } from "../dist/artifact-schemas.js";
 
-const DOCUMENTED_KINDS = ["table", "compare", "chart", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
+const DOCUMENTED_KINDS = ["table", "compare", "chart", "histogram", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"];
 
 function describedKinds() {
     const tool = createSubmitAnswerTool(() => [], () => {});
@@ -23,6 +23,7 @@ test("contract: every documented kind passes the rejection guard with a well-for
         table: { kind: "table", title: "t", columns: [{ key: "a", label: "A" }], rows: [[1]] },
         compare: { kind: "compare", title: "t", aName: "x", bName: "y", rows: [{ label: "l", a: 1, b: 2 }] },
         chart: { kind: "chart", title: "t", series: [{ name: "s", values: [1, 2] }] },
+        histogram: { kind: "histogram", title: "t", bins: [{ start: 0, end: 1, count: 2 }, { start: 1, end: 2, count: null }] },
         shot_chart: { kind: "shot_chart", title: "t", zones: [{ x: 0, y: 0, att: 10, pct: 0.5 }] },
         scatter: { kind: "scatter", title: "t", xLabel: "x", yLabel: "y", points: [{ label: "p", x: 1, y: 2 }] },
         timeline: { kind: "timeline", title: "t", events: [{ date: "2022-11-13", label: "Joel Embiid", value: 59, valueLabel: "59 pts · 7 blk" }] },
@@ -65,6 +66,35 @@ test("contract: chart rejects all-null series", () => {
         kind: "chart", title: "t",
         series: [{ name: "s", values: [null, null] }]
     }, 0));
+});
+
+test("contract: histogram validates contiguous equal-width bins and keeps null counts missing", () => {
+    const out = validateAnswerArtifact({
+        kind: "histogram", title: "t",
+        bins: [
+            { start: 2, end: 3, count: null },
+            { start: 0, end: 1, count: 4 },
+            { start: 1, end: 2, count: 7 },
+        ]
+    }, 0);
+    assert.deepEqual(out.bins.map((bin) => bin.start), [0, 1, 2]);
+    assert.equal(out.bins[2].count, null);
+    assert.throws(() => validateAnswerArtifact({
+        kind: "histogram", title: "t",
+        bins: [{ start: 0, end: 1, count: 4 }, { start: 1, end: 2.5, count: 7 }]
+    }, 0), /equal width/);
+    assert.throws(() => validateAnswerArtifact({
+        kind: "histogram", title: "t",
+        bins: [{ start: 0, end: 1, count: 4 }, { start: 2, end: 3, count: 7 }]
+    }, 0), /contiguous/);
+    assert.throws(() => validateAnswerArtifact({
+        kind: "histogram", title: "t",
+        bins: [{ start: 0, end: 1, count: null }, { start: 1, end: 2, count: null }]
+    }, 0), /nothing would render/);
+    assert.throws(() => validateAnswerArtifact({
+        kind: "histogram", title: "t",
+        bins: [{ start: 0, end: 1, count: 1.5 }, { start: 1, end: 2, count: 2 }]
+    }, 0), /must be integer/);
 });
 
 test("contract: shot_chart normalizes fractional percentages", () => {

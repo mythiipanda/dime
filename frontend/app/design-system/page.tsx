@@ -17,11 +17,14 @@ import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigg
 import DimeCommandPalette from "@/components/site/DimeCommandPalette";
 import { StreamArtifacts } from "@/components/site/harness/ArtifactsView";
 import { generativeFixtures } from "@/lib/generative-fixture";
+import { histogramFixture } from "@/lib/histogram-fixture";
 import { surfaceTeamColor } from "@/lib/team-colors";
 import { ToolChips } from "@/components/ds/ToolChips";
 import { ReasoningTrace } from "@/components/ds/ReasoningTrace";
 import { MessageAction, MessageActions } from "@/components/ds/MessageActions";
 import { PromptBar } from "@/components/ds/PromptBar";
+
+const designGenerativeFixtures = [...generativeFixtures, histogramFixture];
 
 const foundations = [
   { name: "Canvas", token: "canvas", className: "bg-canvas" },
@@ -170,7 +173,7 @@ export default function DesignSystemPage() {
       </section>
       <section id="generative" tabIndex={-1} aria-label="Generative" className="system-section mb-12">
         <PageHeader eyebrow="04 / Generative answers" title="The right shape for the answer." description="A bounded component catalog, not arbitrary generated code. Player snapshots, interactive charts and sortable tables stay inside the conversation, with raw values and source inspection." />
-        <div className="max-w-[760px]"><StatusPill dot={false}>Fictional design fixtures · no live data</StatusPill><StreamArtifacts artifacts={generativeFixtures} /></div>
+        <div className="max-w-[760px]"><StatusPill dot={false}>Fictional design fixtures · no live data</StatusPill><StreamArtifacts artifacts={designGenerativeFixtures} /></div>
         <div className="mt-8 grid max-w-[760px] gap-5 md:grid-cols-2">
           <Panel title="The run, while it works" description="One quiet status line. Rows appear as the evidence lands."><ToolChips busy thinking={[{ label: "Reading illustrative source rows" }]} tools={[
             { key: "ds-1", name: "get_leaders", label: "Fetching league statistical leaders", status: "ok", rows: 48, ms: 210 },
