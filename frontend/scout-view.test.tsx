@@ -121,14 +121,14 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.ok(netEdgeSection, "the net edge band renders");
     assert.match(netEdgeSection?.textContent ?? "", /119\.4 off · 113\.6 def/, "each endpoint carries its offense and defense context");
     assert.match(netEdgeSection?.textContent ?? "", /117\.8 off · 113\.9 def/, "the opponent endpoint carries its offense and defense context");
-    const comparisonScale = netEdgeSection?.querySelector('[role="img"][aria-label*="Net rating comparison"]');
-    assert.ok(comparisonScale, "the delta is anchored by a comparison scale spanning both endpoints");
-    assert.match(comparisonScale?.getAttribute("aria-label") ?? "", /BOS \+5\.8 and NYK \+3\.9/, "the comparison scale exposes both endpoint values to assistive tech");
+    assert.equal(netEdgeSection?.querySelector('[aria-label*="Net rating comparison"]'), null, "the redundant value-positioned scale is removed instead of fighting the endpoint order");
     assert.match(netEdgeSection?.textContent ?? "", /46-24/, "the team record renders inside the structured edge row");
     assert.match(netEdgeSection?.textContent ?? "", /43-27/, "the opponent record renders inside the structured edge row");
     assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 1, "the net rating appears once at its endpoint instead of repeating in a competing table");
     assert.equal(host.querySelector('[role="group"][aria-label*="Net rating comparison"]'), null, "the edge leads with the delta figure rather than a paired-bar group");
     assert.equal(host.querySelector('[role="meter"][aria-label*="net rating"]'), null, "absolute net ratings no longer render as same-shaped magnitude bars");
+    const edgeText = netEdgeSection?.textContent ?? "";
+    assert.ok(edgeText.indexOf("BOS+5.8") < edgeText.indexOf("NYK+3.9"), "hero endpoints keep the matchup's left-to-right team order");
     assert.doesNotMatch(host.textContent!, /Top unit margin/, "top-unit evidence no longer owns a primary comparison column");
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
@@ -136,9 +136,9 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /points per 100 possessions vs average · positive defense is good/);
     assert.match(host.textContent!, /\+4\.3/, "Floorprint renders signed at one decimal");
     assert.match(host.textContent!, /Off \+3\.0 · Def \+1\.2/, "the offense and defense split renders beside the total");
-    assert.match(host.textContent!, /Box component \+3\.8 · lineup component \+5\.1/, "the driver line names both blend components");
+    assert.match(host.textContent!, /box \+3\.8 · lineup \+5\.1/, "the driver line folds both blend components into the player metadata");
     assert.match(host.textContent!, /Low reliability 32%/, "low lineup reliability is visible");
-    assert.match(host.textContent!, /on\/off proxy, noisier than possession RAPM/, "the current-season proxy caveat is visible");
+    assert.match(host.textContent!, /on\/off proxy, noisier than possession RAPM/, "the lineup-input caveat is visible");
     assert.doesNotMatch(host.textContent!, /\+4\.26/, "Floorprint avoids false precision");
     assert.match(host.textContent!, /Recent form/);
     for (const title of ["Rotation shape", "Top lineups", "Shot profile", "Four factors"]) {
@@ -329,7 +329,7 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     const shotHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Shot profile");
     const shotSection = shotHeading?.closest("section");
     assert.ok(shotSection?.textContent?.includes("Share"), "shot frequency has an explicit column");
-    assert.ok(shotSection?.textContent?.includes("FG%"), "shot accuracy has an explicit column");
+    assert.ok(shotSection?.textContent?.includes("FG 62.0%"), "shot accuracy stays labeled inside secondary metadata");
     assert.ok(shotSection?.textContent?.includes("40.0%"), "zone share renders directly beside its label");
     assert.ok(shotSection?.textContent?.includes("62.0%"), "zone accuracy renders on narrow and wide layouts");
     assert.equal(shotSection?.querySelector("[style*='color-mix']"), null, "shot zones no longer use a ranked pastel color ramp");
@@ -339,12 +339,16 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     assert.match(shareMeter?.innerHTML ?? "", /background-color/, "shot frequency uses the opponent team hue as its data fill");
     const restrictedRow = Array.from(shotSection?.querySelectorAll("tr") ?? []).find((row) => row.textContent?.includes("Restricted area"));
     const midrangeRow = Array.from(shotSection?.querySelectorAll("tr") ?? []).find((row) => row.textContent?.includes("Mid-Range"));
-    assert.equal(restrictedRow?.querySelector("td:nth-last-child(2) span")?.className.includes("text-accent-ink"), false, "raw accuracy no longer wears an undecodable efficiency hue");
-    assert.equal(midrangeRow?.querySelector("td:nth-last-child(2) span")?.className.includes("text-orange"), false, "no zone accuracy collides with the opponent team hue");
     assert.ok(restrictedRow?.textContent?.includes("1.24"), "points per shot renders as a directly comparable value");
     assert.ok(midrangeRow?.textContent?.includes("0.68"), "two-point zone efficiency reads below the three-point zones without a key");
     assert.ok(shotSection?.textContent?.includes("Pts/shot"), "the efficiency column declares its units in the header");
-    assert.ok(shotSection?.textContent?.includes("120 FGA"), "attempt volume stays attached to efficiency as secondary metadata");
+    assert.ok(shotSection?.textContent?.includes("FG 62.0% · 120 FGA"), "attempt volume folds into accuracy as secondary metadata");
+    const restrictedCells = Array.from(restrictedRow?.querySelectorAll("td") ?? []);
+    const efficiencyParts = Array.from(restrictedCells[1]?.children ?? []);
+    assert.ok(efficiencyParts[0]?.className.includes("font-bold"), "points per shot owns the primary numeric emphasis");
+    assert.ok(!efficiencyParts[1]?.className.includes("font-bold"), "raw field-goal accuracy is demoted to secondary metadata");
+    assert.equal(efficiencyParts[1]?.className.includes("text-accent-ink"), false, "raw accuracy no longer wears an undecodable efficiency hue");
+    assert.equal(efficiencyParts[1]?.className.includes("text-orange"), false, "no zone accuracy collides with the opponent team hue");
     assert.doesNotMatch(shotSection?.textContent ?? "", /NaN|undefined/, "incomplete zone rows degrade to missing-value marks");
     assert.equal(shotSection?.querySelector('[role="img"]'), null, "the detached flat composition strip is gone in favor of row-integrated share bars");
     assert.ok(text.indexOf("Shot profile") < text.indexOf("Four factors"), "shot evidence leads the right rail when injuries are empty");
