@@ -70,18 +70,27 @@ async function clickBlankBoard(m: { host: ParentNode; dom: { window: { document:
   await click(button(m.dom.window.document.body, "Blank board"));
 }
 
-test("empty libraries use one board creation gallery", async () => {
+test("empty libraries put custom creation first and templates second", async () => {
   const m = await mount();
   try {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
     assert.doesNotMatch(m.host.textContent!, /Start from a template, or create a custom board/);
-    assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the unified header");
-    assert.equal(button(m.host, "Create custom board").dataset.variant, "secondary", "custom creation is the quiet expert escape hatch, not the main path");
-    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "accent");
+    assert.equal((m.host.textContent!.match(/Create custom board/g) ?? []).length, 1, "one creation call to action in the custom-board section");
+    assert.equal(button(m.host, "Create custom board").dataset.variant, "accent", "custom creation is the page-level primary action");
+    assert.equal(templateButton(m.host, "Scoring guards").dataset.variant, "quiet");
+    assert.match(m.host.textContent!, /Compare production, cost and efficiency across players, lineups and trades\./);
+    assert.match(m.host.textContent!, /No boards yet/);
+    assert.match(m.host.textContent!, /Player templates/);
+    const customBoard = m.host.querySelector("#custom-board-heading")!.closest("section")!;
+    const templates = m.host.querySelector("#board-templates-heading")!.closest("section")!;
+    assert.ok((customBoard.compareDocumentPosition(templates) & m.dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0, "the custom-board section precedes the template gallery");
+    assert.ok(customBoard.textContent!.includes("Create custom board"), "the empty library's primary action lives in the creation section");
+    assert.deepEqual([...m.host.querySelectorAll("article h3")].map(el => el.textContent), ["Scoring guards", "Playmakers", "Rim protectors", "Value contracts"], "offense templates sit together before defense and contract value");
+    assert.deepEqual([...m.host.querySelectorAll("article div span")].filter(el => ["Offense", "Defense", "Contract value"].includes(el.textContent ?? "")).map(el => el.textContent), ["Offense", "Offense", "Defense", "Contract value"], "each template names its question type without adding a chip");
     const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
-    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "accent"), "adopting the template is the card's one commitment, so the action carries filled button presence");
-    assert.ok(useTemplateButtons.every(el => el.className.includes("font-semibold")), "the action label keeps its weight inside the filled button");
+    assert.ok(useTemplateButtons.every(el => el.dataset.variant === "quiet"), "template adoption stays quiet so the single accent belongs to custom creation");
+    assert.ok(useTemplateButtons.every(el => !el.className.includes("font-semibold")), "template actions do not carry extra emphasis");
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
     assert.doesNotMatch(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Create custom board"));
@@ -124,9 +133,10 @@ test("empty libraries use one board creation gallery", async () => {
     assert.doesNotMatch(m.host.textContent!, /Points, TS%, Usage, Assist share, 3P%, 2026–27 salary/);
     const scoringCard = m.host.querySelector('[aria-label="Scoring guards template"]')!;
     const previewHeadshot = scoringCard.querySelector("img")!;
-    assert.ok(previewHeadshot.parentElement?.style.getPropertyValue("--headshot-bg").includes("color-mix"), "the fallback disc is tinted from the player's team color while the photo loads");
-    assert.ok(previewHeadshot.parentElement?.style.getPropertyValue("--headshot-bg-dark").includes("color-mix"), "the tint adapts to the dark theme");
-    assert.ok(previewHeadshot.parentElement?.style.getPropertyValue("--headshot-fg").includes("color-mix"), "the fallback initials carry the team hue instead of flat grey");
+    assert.equal(previewHeadshot.parentElement?.style.getPropertyValue("--headshot-bg"), "", "the fallback disc no longer carries a team tint");
+    assert.ok(previewHeadshot.parentElement?.className.includes("bg-inset"), "the fallback disc is neutral inset chrome");
+    assert.ok(previewHeadshot.parentElement?.className.includes("text-ink-3"), "fallback initials use neutral ink");
+    assert.ok(previewHeadshot.parentElement?.className.includes("ring-line-soft"), "the fallback ring stays neutral");
     assert.ok(previewHeadshot.className.includes("scale-125"), "headshots use one face-forward crop treatment");
     const headerLabel = (th: Element) => th.querySelector("span")?.textContent ?? "";
     const scoringHeaders = [...scoringCard.querySelectorAll("thead th")].slice(1);
@@ -187,6 +197,28 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(m.host.textContent!.includes("$16.9M"));
     assert.doesNotMatch(m.host.textContent!, /outplay their salaries|outrun what they cost|without wasting possessions|underpriced relative to salary/);
     assert.doesNotMatch(m.host.textContent!, /Saved boards|0 workspaces|No comparison workspaces yet|No saved boards yet/);
+  } finally { await m.cleanup(); }
+});
+
+
+test("populated libraries put existing boards before creation and templates", async () => {
+  const m = await mount();
+  try {
+    await act(async () => { saveBoard(newBoard()); await new Promise(resolve => setTimeout(resolve, 25)); });
+    const comparison = m.host.querySelector("#comparison-boards-heading")?.closest("section");
+    const saved = m.host.querySelector("#saved-boards-heading")?.closest("section");
+    const custom = m.host.querySelector("#custom-board-heading")?.closest("section");
+    const templates = m.host.querySelector("#board-templates-heading")?.closest("section");
+    assert.ok(comparison && saved && custom && templates);
+    const ordered = [comparison, saved, custom, templates];
+    for (let index = 0; index < ordered.length - 1; index += 1) {
+      assert.ok((ordered[index].compareDocumentPosition(ordered[index + 1]) & m.dom.window.Node.DOCUMENT_POSITION_FOLLOWING) !== 0, "existing boards, custom creation and templates keep their composition order");
+    }
+    assert.equal(m.host.querySelector("#comparison-boards-heading")?.textContent, "Comparison boards");
+    assert.equal(m.host.querySelector("#saved-boards-heading")?.textContent, "Player boards");
+    assert.ok(!m.host.querySelector("#comparison-boards-heading")?.className.includes("uppercase"));
+    assert.ok(!m.host.querySelector("#saved-boards-heading")?.className.includes("uppercase"));
+    assert.equal(m.host.querySelector("#custom-board-heading")?.textContent, "Build your own board");
   } finally { await m.cleanup(); }
 });
 
