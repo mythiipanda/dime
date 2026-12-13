@@ -611,10 +611,8 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const rows = [...document.querySelectorAll('[role="listitem"]')];
   assert.equal(rows.length, 4, "each factor renders exactly once");
   const laneText = (row: Element) => [...row.querySelectorAll("[aria-hidden] > div")].map(node => node.textContent);
-  assert.deepEqual(laneText(rows[0]), ["attack · defense", "BOSBOS attack+1.356.5% · 55.2%", "DETDET attack+1.754.8% · 53.1%"], "each lane names the winning side and magnitude once, with role labels carried by a single column header");
-  const roleRepetition = rows[0].textContent?.match(/Attack|Defense/g) ?? [];
-  assert.equal(roleRepetition.length, 0, "capitalized role labels no longer repeat inside every lane readout");
-  assert.ok(rows[0].querySelectorAll('span[style*="--lane-color"]').length >= 2, "each lane carries its team dot beside the value");
+  assert.deepEqual(laneText(rows[0]), ["Defense edge0Attack edgeattack · defense", "BOSBOS attack+1.356.5% · 55.2%", "DETDET attack+1.754.8% · 53.1%"], "each chart declares the axis polarity once, then each lane names the winning side and magnitude");
+  assert.equal(rows[0].querySelectorAll('span[style*="--lane-color"]').length, 2, "lane color is carried only by the outcome bar rather than a competing team dot");
   assert.equal(rows[0].textContent?.includes("56.5% off vs 55.2% def"), false, "the redundant off-versus-def caption is removed from the visual row");
   assert.match(rows[0].textContent ?? "", /BOS attack 56\.5% versus DET defense 55\.2%: BOS attack leads by 1\.3 percentage points\./, "screen readers receive the first pairing explicitly");
   assert.match(rows[0].textContent ?? "", /DET attack 54\.8% versus BOS defense 53\.1%: DET attack leads by 1\.7 percentage points\./, "screen readers receive the reverse pairing explicitly");
@@ -627,7 +625,7 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(bars.every(node => node.className.includes("h-[5px]")), true, "bars read as dense data strokes sitting on a visible track");
   const negativeBar = bars[2] as HTMLElement;
   assert.equal(parseFloat(negativeBar.style.left) < 50, true, "a negative edge extends left of the zero axis");
-  assert.ok(negativeBar.getAttribute("style")?.includes("hsl(145"), "a defensive win keeps the row team's color so team identity never flips inside a lane");
+  assert.ok(negativeBar.getAttribute("style")?.includes("hsl(350"), "a defensive win takes the defense team's color so winner, direction, and color agree");
   assert.equal(document.querySelectorAll('[role="listitem"] [class*="shadow-hairline"]').length, 0, "the heavy capsule track is gone");
   assert.equal(document.querySelectorAll('[role="listitem"] div[class*="h-8"]').length, 0, "no shared capsule lane remains");
   assert.equal(document.querySelectorAll('[role="listitem"] span[class*="w-[2px]"]').length, 8, "each lane carries a strengthened zero-axis spine rather than a capsule");
@@ -640,9 +638,9 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.doesNotMatch(sectionText, /Rates: attack \/ opponent defense|Left favors defense · right favors attack/, "slash punctuation and detached direction copy stay out of the visual");
   assert.match(sectionText, /shared ±7 pp scale/, "the shared numeric scale is declared compactly");
   assert.equal((sectionText.match(/\bpp\b/g) ?? []).length, 1, "the pp unit is declared once on the shared scale rather than repeating on every row");
-  assert.match(sectionText, /Offensive rebound %DET attack \+5\.7/, "the decisive-edge strip leads the section with the largest matchup edge");
-  assert.match(sectionText, /Free-throw rateDET attack \+4\.3/, "the strip ranks the second decisive edge beneath the first");
-  assert.ok(sectionText.indexOf("DET attack +5.7") < sectionText.indexOf("attack · defense"), "the ranked takeaway strip leads the raw lane matrix");
+  assert.match(sectionText, /Defense edge0Attack edge/, "the factor columns label the zero point and both polarities at the lane scale");
+  assert.equal((sectionText.match(/DET attack\+5\.7/g) ?? []).length, 1, "the largest edge appears once rather than repeating in a takeaway strip");
+  assert.doesNotMatch(sectionText, /Offensive rebound %DET attack \+5\.7/, "no ranked strip consumes the lead position above the factor charts");
   assert.equal(rows[0].querySelector('[aria-hidden] span[style*="calc("]'), null, "edge values occupy a fixed column rather than floating beyond the bar");
   dom.window.close();
   const partialHtml = renderToStaticMarkup(<MatchupDossierSections payload={{ team_a: "BOS", team_b: "DET", season: "2026-27" }} data={{ ...data, teamB: { ...data.teamB, scout: null, scoutError: "unavailable" } }} />);
@@ -695,12 +693,12 @@ test("Matchup dossier follows the selected game until compare is customized", as
     };
     assert.ok(customizeSummary(), "customization collapses into one quiet action outside compare mode");
     assert.equal(customizeDetails()?.open, false, "the selectors start closed in game mode");
-    assert.match(customizeSummary()?.textContent ?? "", /BOS vs DET · 2026-27/, "the closed disclosure leaves the active context legible");
+    assert.match(dossier(), /BOS vs DET · 2026-27/, "the active selection reads as metadata outside the customize control");
     assert.ok(customizeDetails()?.querySelector('button[aria-label="Team A"]'), "the disclosure owns the team controls");
     const switchTo = (away: string) => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-pressed") !== null && button.textContent?.includes(away));
     await act(async () => switchTo("NYK")!.click());
     assert.match(dossier(), /Season matchup evidence/);
-    assert.match(customizeSummary()?.textContent ?? "", /NYK vs LAL · 2026-27/, "the closed context follows the selected game");
+    assert.match(dossier(), /NYK vs LAL · 2026-27/, "the metadata follows the selected game");
     await openCustomize();
     assert.equal(customizeDetails()?.open, true, "the quiet action reveals the controls");
     await act(async () => host.querySelector<HTMLElement>('button[aria-label="Team A"]')!.click());
@@ -723,7 +721,7 @@ test("Matchup dossier follows the selected game until compare is customized", as
     assert.ok(reset);
     await act(async () => reset!.click());
     assert.match(dossier(), /Season matchup evidence/);
-    assert.match(customizeSummary()?.textContent ?? "", /BOS vs DET · 2026-27/, "resetting returns to the quiet game context");
+    assert.match(dossier(), /BOS vs DET · 2026-27/, "resetting returns to the game context metadata");
     await openCustomize();
     await act(async () => host.querySelector<HTMLElement>('button[aria-label="Season"]')!.click());
     const priorSeason = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("2025-26"));
@@ -734,7 +732,7 @@ test("Matchup dossier follows the selected game until compare is customized", as
     const resetSeason = [...host.querySelectorAll("button")].find(button => button.textContent === "Use selected game");
     assert.ok(resetSeason);
     await act(async () => resetSeason!.click());
-    assert.match(customizeSummary()?.textContent ?? "", /BOS vs DET · 2026-27/);
+    assert.match(dossier(), /BOS vs DET · 2026-27/);
   });
 });
 
@@ -832,8 +830,8 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     const headerRow = host.querySelector("#matchup-dossier-heading")?.parentElement?.parentElement;
     assert.ok(headerRow?.contains(askButtons[0] ?? null), "the game actions group with the section header they act on");
     assert.ok(headerRow?.contains(host.querySelector('button[aria-label="Matchup actions"]') ?? null), "save and share rides the same stable header position");
-    assert.equal(askButtons[0]?.getAttribute("data-variant"), "secondary", "the ask action stays secondary to the evidence-editing controls");
-    assert.equal(host.querySelector('button[aria-label="Matchup actions"]')?.getAttribute("data-variant"), "quiet", "save and share collapses to a quiet icon overflow");
+    assert.equal(askButtons[0]?.getAttribute("data-variant"), "primary", "the ask action is the header's primary action");
+    assert.equal(host.querySelector('button[aria-label="Matchup actions"]')?.getAttribute("data-variant"), "secondary", "object actions collapse into one bounded overflow button");
     assert.equal([...host.querySelectorAll("details")].some(node => node.textContent?.includes("Season ratings")), false, "the redundant season-ratings disclosure is removed from postgame evidence");
     assert.doesNotMatch(text, /Offensive rating|Defensive rating|Pace/, "the postgame verdict does not duplicate the season table already represented in the dossier");
     assert.equal(sqlRequests, 1);
