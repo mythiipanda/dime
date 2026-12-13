@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { performance } from "node:perf_hooks";
 import { canonicalArgsKey, createPiExecution } from "../dist/pi-execution.js";
 import { RunJournal, RunTraceRecorder } from "../dist/run-journal.js";
@@ -750,6 +751,177 @@ test("offline replay drill: wrong-column binder loop bare error versus exact can
             }
         };
         console.log(`SQL_HINT_LOOP_REPLAY ${JSON.stringify(measurement)}`);
+        assert.equal(measurement.savings.failed_turns_avoided, 2);
+        assert.equal(measurement.savings.bridge_executions_avoided, 2);
+        assert.ok(measurement.savings.context_carried_est_tokens > 0, JSON.stringify(measurement));
+        assert.equal(unguarded.sim.events.find(event => event.type === "answer")?.path, "submit");
+        assert.equal(guarded.sim.events.find(event => event.type === "answer")?.path, "submit");
+    }
+    finally {
+        cleanup(unguarded.sim);
+        cleanup(guarded.sim);
+    }
+});
+
+function drillBackendDir() {
+    return join(fileURLToPath(new URL(".", import.meta.url)), "..", "..");
+}
+
+function drillPython(backendDir) {
+    const venv = join(backendDir, ".venv", "bin", "python");
+    if (existsSync(venv))
+        return venv;
+    return "python3";
+}
+
+const DRILL_DRIVER = `import json, os, sys, tempfile
+import duckdb
+tmp = tempfile.mkdtemp(prefix="dime-drill-")
+db = os.path.join(tmp, "wh.duckdb")
+seed = duckdb.connect(db)
+seed.execute("CREATE TABLE silver_seed (a INTEGER)")
+seed.close()
+os.environ["DIME_WAREHOUSE"] = db
+sys.path.insert(0, os.environ["DIME_DRILL_BACKEND"])
+from shared.tools.shared import run_python
+res = run_python.invoke({"code": sys.stdin.read()})
+print(json.dumps(res))
+`;
+
+function realNameErrorPayload(code) {
+    const backendDir = drillBackendDir();
+    const driver = join(mkdtempSync(join(tmpdir(), "dime-drill-driver-")), "driver.py");
+    writeFileSync(driver, DRILL_DRIVER);
+    const raw = execFileSync(drillPython(backendDir), [driver], {
+        input: code,
+        env: { ...process.env, DIME_DRILL_BACKEND: backendDir },
+        stdio: ["pipe", "pipe", "pipe"],
+        timeout: 120000
+    }).toString();
+    return JSON.parse(raw);
+}
+
+const NAMEERROR_LOOP_CODE = [
+    "high_volume_df = players_df[players_df['fg3a_total'] >= 100].copy()",
+    "high_volume_df = players_df.loc[players_df['fg3a_total'] >= 100].copy()",
+    "subset = players_df.query('fg3a_total >= 100')"
+];
+const NAMEERROR_CORRECT_CODE = [
+    "rows = con.execute('select 1 as fg3a_total').fetchall()",
+    "players_df = pl.DataFrame({'fg3a_total': [r[0] for r in rows]})",
+    "high_volume_df = players_df",
+    "out = {'n': len(high_volume_df)}"
+].join("\n");
+
+function makeNameErrorBridge(guarded, errorPayloadText) {
+    const results = new Map();
+    const executions = [];
+    const runPython = {
+        name: "run_python",
+        async execute(callId, args) {
+            executions.push({ callId, args });
+            const ref = `py_${callId}`;
+            const code = String(args?.code ?? "");
+            const staleRead = code.includes("players_df") && !code.includes("players_df =");
+            let result;
+            let isError = false;
+            if (staleRead) {
+                isError = true;
+                result = JSON.parse(errorPayloadText);
+                if (!guarded)
+                    result.recovery_hint = "Check Python syntax, variable names, and warehouse column names via warehouse_schema.";
+            }
+            else {
+                result = { ok: true, tool: "run_python", rows: { printed: "", out: { n: 1 }, workspace_files: [] }, meta: { source: "warehouse" } };
+            }
+            const text = JSON.stringify(result);
+            const record = { ref, callId, tool: "run_python", response: { content: [{ type: "text", text }], structuredContent: result, isError } };
+            results.set(ref, record);
+            return {
+                content: [{ type: "text", text }],
+                structuredContent: { ref, tool: "run_python", result, isError },
+                isError
+            };
+        }
+    };
+    return {
+        tools: [runPython],
+        results,
+        executions,
+        pid: undefined,
+        closeCalls: 0,
+        async close() { this.closeCalls += 1; }
+    };
+}
+
+test("offline replay drill: run_python cross-call NameError loop bare hint versus namespace hint", async () => {
+    const realPayload = realNameErrorPayload(NAMEERROR_LOOP_CODE[0]);
+    assert.equal(realPayload.ok, false, `drill driver must reproduce a real production NameError payload: ${JSON.stringify(realPayload).slice(0, 200)}`);
+    assert.match(String(realPayload.recovery_hint ?? ""), /fresh namespace/, "production payload must carry the namespace recovery hint — the drill measures the real hint bytes");
+    const errorPayloadText = JSON.stringify(realPayload);
+    const runArm = async guarded => {
+        const visibleBytes = [];
+        const visibleTexts = [];
+        const capture = text => {
+            visibleBytes.push(text.length);
+            visibleTexts.push(text);
+        };
+        const wrongTurns = guarded ? 1 : NAMEERROR_LOOP_CODE.length;
+        const failures = NAMEERROR_LOOP_CODE.slice(0, wrongTurns).map(code => ({
+            tool: "run_python",
+            args: { code },
+            capture
+        }));
+        const sim = await simulate([
+            {
+                calls: [
+                    ...failures,
+                    { tool: "run_python", args: { code: NAMEERROR_CORRECT_CODE }, capture },
+                    submitCall(CLEAN_TEXT, { expect: /Answer submitted/ })
+                ]
+            }
+        ], { bridge: makeNameErrorBridge(guarded, errorPayloadText) });
+        return { sim, visibleBytes, visibleTexts, correctTurn: failures.length + 1 };
+    };
+    const unguarded = await runArm(false);
+    const guarded = await runArm(true);
+    try {
+        assert.equal(unguarded.sim.bridge.executions.length, 4);
+        assert.equal(guarded.sim.bridge.executions.length, 2);
+        assert.equal(unguarded.visibleTexts[0].includes("fresh namespace"), false);
+        assert.equal(guarded.visibleTexts[0].includes("fresh namespace"), true);
+        const measure = arm => {
+            const failedBytes = arm.visibleBytes.slice(0, arm.correctTurn - 1);
+            const contextBytes = failedBytes.reduce((total, bytes, index) => total + bytes * (failedBytes.length - index), 0);
+            return {
+                correct_turn: arm.correctTurn,
+                failed_turns_before_correct: arm.correctTurn - 1,
+                bridge_executions: arm.sim.bridge.executions.length,
+                failure_payload_bytes: failedBytes.reduce((total, bytes) => total + bytes, 0),
+                failure_payload_est_tokens: Math.ceil(failedBytes.reduce((total, bytes) => total + bytes, 0) / 4),
+                context_carried_bytes_to_correct_turn: contextBytes,
+                context_carried_est_tokens_to_correct_turn: Math.ceil(contextBytes / 4)
+            };
+        };
+        const unguardedMeasure = measure(unguarded);
+        const guardedMeasure = measure(guarded);
+        const measurement = {
+            drill: "run-python-cross-call-nameerror-loop",
+            replay_shape: "synthetic model behavior assumption grounded in archived dev-run recurrence (zr-cand-r2 task 10 looped 9 NameError recurrences after the generic hint): unguarded re-issues stale-variable code three times before inlining the pipeline; guarded reads the namespace hint and inlines on the next turn",
+            real_production_error_payload_bytes: errorPayloadText.length,
+            unguarded: unguardedMeasure,
+            guarded: guardedMeasure,
+            savings: {
+                failed_turns_avoided: unguardedMeasure.failed_turns_before_correct - guardedMeasure.failed_turns_before_correct,
+                correct_turn_reduction_pct: Number(((unguardedMeasure.correct_turn - guardedMeasure.correct_turn) / unguardedMeasure.correct_turn * 100).toFixed(1)),
+                bridge_executions_avoided: unguardedMeasure.bridge_executions - guardedMeasure.bridge_executions,
+                failure_payload_bytes: unguardedMeasure.failure_payload_bytes - guardedMeasure.failure_payload_bytes,
+                failure_payload_est_tokens: unguardedMeasure.failure_payload_est_tokens - guardedMeasure.failure_payload_est_tokens,
+                context_carried_bytes: unguardedMeasure.context_carried_bytes_to_correct_turn - guardedMeasure.context_carried_bytes_to_correct_turn,
+                context_carried_est_tokens: unguardedMeasure.context_carried_est_tokens_to_correct_turn - guardedMeasure.context_carried_est_tokens_to_correct_turn
+            }
+        };
+        console.log(`PY_NAMEERROR_LOOP_REPLAY ${JSON.stringify(measurement)}`);
         assert.equal(measurement.savings.failed_turns_avoided, 2);
         assert.equal(measurement.savings.bridge_executions_avoided, 2);
         assert.ok(measurement.savings.context_carried_est_tokens > 0, JSON.stringify(measurement));
