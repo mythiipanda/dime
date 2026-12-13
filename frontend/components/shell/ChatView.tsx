@@ -193,7 +193,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
       <StreamingResponse status={message.failure ? "error" : "complete"} showActions={false} announce={false} contentClassName="agent-response-content">
         <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
       </StreamingResponse>
-      {message.stopped && !message.failure ? <StoppedFrame partial={!emptyContent} emptyContent={emptyContent} onRetry={onRetry} onEditQuestion={onEditQuestion} /> : null}
+      {message.stopped && !message.failure ? <StoppedFrame emptyContent={emptyContent} onRetry={onRetry} onEditQuestion={onEditQuestion} /> : null}
       <div className="w-full min-w-0"><StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} /></div>
       <MessageFooter className="min-h-0 items-baseline justify-between gap-3 text-ui">
         <div className="min-w-0 grow">{emptyContent ? null : <AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} />}</div>
@@ -444,6 +444,11 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   };
   const pendingServerVisible = !!chat.pendingServerRun && !chat.live;
   const pendingQuestionMissing = pendingServerVisible && !chat.messages.some(message => message.role === "user" && message.text === chat.pendingServerRun?.question);
+  let lastAssistantIndex = -1;
+  for (let scan = chat.messages.length - 1; scan >= 0; scan -= 1) {
+    if (chat.messages[scan].role === "assistant" && !chat.messages[scan].superseded) { lastAssistantIndex = scan; break; }
+  }
+  const retryIdle = !busy && !chat.historyLoading;
   const conversationRows: ReactNode[] = [];
   for (let index = 0; index < chat.messages.length; index += 1) {
     const message = chat.messages[index];
@@ -454,7 +459,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
         if (chat.messages[back].role === "user") { userIndex = chat.messages[back].superseded ? -1 : back; break; }
       }
       const canEdit = userIndex >= 0 && !busy && !chat.historyLoading;
-      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={insertFollowUp} onRetry={() => chat.retry(index)} onEditQuestion={canEdit ? () => chat.beginEdit(userIndex) : undefined} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
+      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={insertFollowUp} onRetry={index === lastAssistantIndex && retryIdle ? () => chat.retry(index) : undefined} onEditQuestion={canEdit ? () => chat.beginEdit(userIndex) : undefined} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
       continue;
     }
     if (!message.superseded) {

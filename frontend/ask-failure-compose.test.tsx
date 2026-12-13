@@ -165,7 +165,6 @@ test("a stopped empty turn is a quiet note with a secondary retry, not a warning
   assert.equal(html.includes("The run stopped before readable prose or a visual completed"), false, "old amber copy retired");
   assert.equal(html.includes('data-tone="warning"'), false, "no warning frame for an intentional stop");
   assert.equal(html.includes('role="alert"'), false, "a stop is not an alert");
-  assert.equal(html.includes("partial answer stays visible"), false, "no partial claim when nothing rendered");
   assert.match(html, /Try again/, "a retry is offered");
   assert.equal((html.match(/Try again/g) ?? []).length, 1, "exactly one retry control");
 });
@@ -178,8 +177,8 @@ test("a stopped partial turn keeps the answer visible with the quiet note", () =
       prefix="fc-stop-partial-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
     />,
   );
-  assert.match(html, /Response stopped/);
-  assert.match(html, /partial answer stays visible/, "partial visibility is named");
+  assert.match(html, /Response stopped\./);
+  assert.equal(html.includes("partial answer stays visible"), false, "no positional claim — output may render below the note");
   assert.ok(html.includes("Gilgeous-Alexander averaged 32.7"), "the partial answer content still renders");
   assert.equal(html.includes('data-tone="warning"'), false, "no warning frame");
 });

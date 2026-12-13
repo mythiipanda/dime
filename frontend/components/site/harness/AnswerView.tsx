@@ -327,11 +327,11 @@ export function AnswerVerification({
   );
 }
 
-export function StoppedFrame({ partial = false, emptyContent = false, onRetry, onEditQuestion }: { partial?: boolean; emptyContent?: boolean; onRetry?: () => void; onEditQuestion?: () => void }) {
+export function StoppedFrame({ onRetry, onEditQuestion }: { emptyContent?: boolean; onRetry?: () => void; onEditQuestion?: () => void }) {
   return (
     <div role="note" className="turn-stopped mt-3 flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-3">
       <p className="min-w-0 grow leading-relaxed">
-        Response stopped.{partial ? " The partial answer stays visible above." : emptyContent ? " Nothing finished before the stop." : ""}
+        Response stopped.
       </p>
       {onEditQuestion ? <button type="button" className="min-h-8 font-semibold text-accent-ink underline-offset-3 transition-colors hover:underline" onClick={onEditQuestion}>Edit the question</button> : null}
       {onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}><RotateCcw width={12} height={12} aria-hidden="true" />Try again</Button> : null}
