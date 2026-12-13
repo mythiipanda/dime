@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { addRow, boardTemplates, getBoard, listBoards, newBoard, saveBoard, type BoardMetric } from "./lib/boards";
 
 const metricLabels: Record<string, string> = { ppg: "Points", ts_pct: "TS%", usg_pct: "Usage", ast_pct: "Assist share", fg3_pct: "3P%", salary_2026_27: "2026–27 salary", bpg: "Blocks", reb_pct: "Rebound share", def_rating: "Defensive rating", mpg: "Minutes", apg: "Assists", ast_to: "Assist / turnover", tov_pct: "Turnover rate", pie: "PIE", net_rating: "Net rating", gp: "Games played" };
-const metrics: BoardMetric[] = [...new Set(boardTemplates.flatMap(template => template.columns))].map((id) => ({ id, label: metricLabels[id] ?? id, category: "Scoring", unit: id === "salary_2026_27" ? "usd" : id.endsWith("_pct") || id === "pie" ? "pct" : id === "gp" ? "count" : id.includes("rating") || id === "ast_to" ? "rating" : "per_game", table: "silver_player_season", column: id.toUpperCase(), higher_is_better: id !== "def_rating", definition: `${id} definition` }));
+const metrics: BoardMetric[] = [...new Set(boardTemplates.flatMap(template => template.columns))].map((id) => ({ id, label: metricLabels[id] ?? id, category: "Scoring", unit: id === "salary_2026_27" ? "usd" : id.endsWith("_pct") || id === "pie" ? "pct" : id === "gp" ? "count" : id.includes("rating") || id === "ast_to" ? "rating" : "per_game", table: "silver_player_season", column: id.toUpperCase(), higher_is_better: !["def_rating", "tov_pct", "salary_2026_27"].includes(id), definition: `${id} definition` }));
 const players = { "201939": { name: "Stephen Curry", team: "GSW" }, "203999": { name: "Nikola Jokić", team: "DEN" }, "1629029": { name: "Luka Dončić", team: "DAL" }, "1628983": { name: "Shai Gilgeous-Alexander", team: "OKC" } };
 const requests: { path: string; body: Record<string, unknown> }[] = [];
 const asks: string[] = [];
@@ -109,6 +109,8 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(stephenName);
     assert.ok(stephenName.className.includes("truncate"), "player names truncate to one line so preview rows keep even heights, matching the main board");
     assert.equal(stephenName.getAttribute("title"), "Stephen Curry", "the full name stays available on hover");
+    assert.ok(stephenName.className.includes("text-body"), "player identity uses body scale rather than sitting below the metric numerals");
+    assert.equal(stephenName.closest("th")?.getAttribute("scope"), "row", "preview player identity is the row header rather than an anonymous first cell");
     const previewDot = stephenName.closest("article")?.querySelector('span[style*="box-shadow"]');
     assert.ok(previewDot);
     assert.ok(previewDot.className.includes("size-2"));
@@ -129,45 +131,45 @@ test("empty libraries use one board creation gallery", async () => {
     const headerLabel = (th: Element) => th.querySelector("span")?.textContent ?? "";
     const scoringHeaders = [...scoringCard.querySelectorAll("thead th")].slice(1);
     assert.deepEqual(scoringHeaders.map(headerLabel), ["PTS", "TS%", "USG%"], "preview headers use short single-line stat labels instead of wrapping phrases");
-    assert.ok(scoringHeaders.every(el => el.textContent!.includes("▲")), "higher-is-better columns carry a visible direction cue");
+    assert.ok(scoringHeaders.every(el => !el.textContent!.includes("▲") && !el.textContent!.includes("▼")), "static preview headers stay free of sort-like direction glyphs");
     const pointsHeader = scoringHeaders[0];
     assert.match(pointsHeader.textContent!, /per game/, "per-game counting stats declare their per-game basis in the header");
     const valueCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
-    assert.ok([...scoringHeaders, ...[...valueCard.querySelectorAll("thead th")].slice(1)].every(el => {
-      const lines = el.querySelectorAll(":scope > span");
-      return lines.length >= 2 && [...lines].every(span => span.className.includes("whitespace-nowrap"));
-    }), "every header line is nowrap so no label ever wraps raggedly");
+    assert.deepEqual([...scoringHeaders, ...[...valueCard.querySelectorAll("thead th")].slice(1)].map(el => el.querySelectorAll(":scope > span").length), [2, 1, 1, 1, 1, 1], "unit glosses appear only where the compact label does not already carry the unit");
+    assert.ok([...scoringHeaders, ...[...valueCard.querySelectorAll("thead th")].slice(1)].every(el => [...el.querySelectorAll(":scope > span")].every(span => span.className.includes("whitespace-nowrap"))), "every header line is nowrap so no label ever wraps raggedly");
     const previewRegion = valueCard.querySelector('[role="region"][aria-label="Value contracts preview"]');
     assert.ok(previewRegion);
     assert.ok(previewRegion.className.includes("overflow-x-auto"));
     const previewTable = previewRegion.querySelector("table")!;
     assert.ok(previewTable.className.includes("table-fixed"));
-    assert.ok(!previewTable.className.includes("w-full"), "the table right-sizes to its columns so no dead void pools between names and numbers");
+    assert.ok(previewTable.className.includes("w-full"), "the table fills its card so row rules and the numeric edge resolve together");
     const colWidths = [...previewTable.querySelectorAll("col")].map(col => col.style.width);
-    assert.equal(colWidths[0], "12rem", "the player column carries one fixed generous width so every card's table shares one measure");
-    assert.deepEqual(colWidths.slice(1), ["5.75rem", "5rem", "5rem"], "numeric columns keep fixed generous widths anchored beside the player column");
+    assert.equal(colWidths[0], "42%", "the player column flexes with the card instead of trapping names at a fixed measure");
+    assert.ok(colWidths.slice(1).every(width => width.endsWith("%") && Math.abs(parseFloat(width) - (58 / 3)) < 0.01), "numeric columns distribute the remaining table width evenly");
     assert.equal(previewTable.querySelectorAll("tbody tr").length, 3, "the preview renders three complete rows with no clipped continuation sliver");
     const scoringPreview = scoringCard.querySelector('[role="region"][aria-label="Scoring guards preview"] table')!;
     assert.equal(scoringPreview.querySelectorAll("tbody tr").length, 3);
     assert.ok(!scoringPreview.querySelector("span[class*='mask-image']"), "no clipped half-legible row sits inside the static preview");
     assert.doesNotMatch(scoringCard.textContent!, /Shai Gilgeous-Alexander/, "the fourth-ranked player stays out of the preview; the caption already communicates more rows");
-    assert.ok([...previewTable.querySelectorAll("thead th")].slice(1).every(el => el.className.includes("align-bottom")), "metric headers bottom-align so every two-line header shares one vertical rhythm");
+    assert.ok([...previewTable.querySelectorAll("thead th")].slice(1).every(el => el.className.includes("align-top")), "metric headers top-align so compact labels share one baseline whether or not they carry a unit gloss");
     assert.ok([...previewTable.querySelectorAll("tbody tr")].every(el => el.className.includes("hover:bg-hover")), "preview rows carry a hover scanability cue so the sample reads as a live instrument, not a spec sheet");
     const rimCard = m.host.querySelector('[aria-label="Rim protectors template"]')!;
     const rimHeaders = [...rimCard.querySelectorAll("thead th")].slice(1);
     const defRatingHeader = rimHeaders.find(el => el.getAttribute("aria-label")?.includes("Defensive rating"))!;
     assert.match(defRatingHeader.getAttribute("aria-label") ?? "", /lower is better/, "lower-is-better metrics declare their direction");
-    assert.ok(defRatingHeader.textContent!.includes("▼"), "the lower-is-better column carries a visible downward cue so the worst defender no longer reads as the biggest-is-best number");
+    assert.ok(!defRatingHeader.textContent!.includes("▼"), "the static lower-is-better column does not carry a sort-like glyph");
     assert.ok(defRatingHeader.textContent!.includes("per 100"), "the defensive rating header declares its per-100 basis");
     const reboundHeader = rimHeaders.find(el => el.getAttribute("aria-label")?.includes("Rebound share"))!;
     assert.match(reboundHeader.getAttribute("aria-label") ?? "", /higher is better/);
-    assert.ok(reboundHeader.textContent!.includes("▲"), "higher-is-better columns carry the matching upward cue");
+    assert.ok(!reboundHeader.textContent!.includes("▲"), "higher-is-better columns stay free of the matching static glyph");
     assert.deepEqual(rimHeaders.map(headerLabel), ["BLK", "REB%", "DEF RTG"], "rim protector headers share the same compact label rhythm");
     assert.ok(valueCard.className.includes("min-w-0"));
     const valueHeaders = [...valueCard.querySelectorAll("thead th")].map(headerLabel);
     assert.deepEqual(valueHeaders.slice(1), ["PIE / $1M", "PIE", "SALARY"], "the value card leads with the per-dollar ranking basis so the emphasis column agrees with the row order");
     const emphasisCell = valueCard.querySelector("tbody td:nth-child(2)")!;
     assert.match(emphasisCell.textContent!, /^\d+\.\d$/, "the per-dollar index renders at one deliberate decimal, not spreadsheet noise precision");
+    assert.ok(emphasisCell.className.includes("ds-data-lg"), "the ranking metric uses the data-large scale");
+    assert.ok(!emphasisCell.className.includes("text-2xl"), "the ranking metric no longer spikes to a display scale");
     const numericCells = [...valueCard.querySelectorAll("tbody td")].filter(el => el.className.includes("tabular-nums"));
     assert.ok(numericCells.length > 0);
     assert.ok(numericCells.every(el => el.className.includes("align-middle")), "numeric cells share the row's middle alignment with the two-line player cell");
@@ -176,6 +178,7 @@ test("empty libraries use one board creation gallery", async () => {
     assert.ok(definitionsButtons.every(el => el.textContent === "Definitions"), "the definitions affordance is labeled so it reads as a control, not decoration");
     assert.ok(definitionsButtons.every(el => el.querySelector("svg")), "the label keeps its leading info icon");
     await click(scoringCard.querySelector<HTMLButtonElement>('[aria-label="Metric definitions for the Scoring guards board"]')!);
+    assert.match(m.dom.window.document.body.textContent!, /Lower is better for 2026–27 salary\. Higher is better for the other metrics\./, "direction moves into the definitions popover as quiet text");
     assert.match(m.dom.window.document.body.textContent!, /TS%[\s\S]*ts_pct definition/);
     assert.match(m.dom.window.document.body.textContent!, /2026–27 salary[\s\S]*3P%|3P%[\s\S]*2026–27 salary/, "the popover carries the full column list");
     await click(valueTemplateCard.querySelector<HTMLButtonElement>('[aria-label="Metric definitions for the Value contracts board"]')!);
@@ -194,6 +197,8 @@ test("creates a template, fills real row ids, saves its cache and opens a source
     assert.ok(m.host.textContent?.includes("Stephen Curry"));
     assert.ok(m.host.textContent?.includes("25.5"));
     assert.equal(m.host.querySelector("thead th")!.textContent, "Player");
+    assert.ok([...m.host.querySelectorAll("thead th")].every(el => !el.textContent!.includes("▲") && !el.textContent!.includes("▼")), "the sortable board reserves directional arrows for actual sort state");
+    assert.ok(m.host.querySelector("thead")!.textContent!.includes("Higher is better"), "the sortable board keeps better-direction context available to assistive technology");
     assert.ok(m.host.querySelector('tbody th img[src*="cdn.nba.com/headshots"]'));
     assert.doesNotMatch(m.host.querySelector("tbody th")!.textContent!, /^1SC/);
     assert.doesNotMatch(m.host.textContent!, /Warehouse only|No model required/);
@@ -205,6 +210,16 @@ test("creates a template, fills real row ids, saves its cache and opens a source
     assert.match(m.dom.window.document.body.textContent!, /warehouse-test/);
     assert.match(m.dom.window.document.body.textContent!, /SELECT \* FROM silver_player_season/);
     assert.match(m.dom.window.document.body.textContent!, /2026-09-01/);
+  } finally { await m.cleanup(); }
+});
+
+test("live board headers use human unit copy rather than catalog enum strings", async () => {
+  const m = await mount();
+  try {
+    await click(templateButton(m.host, "Rim protectors"));
+    const unitText = [...m.host.querySelectorAll("thead th")].slice(1).map(el => el.querySelector(":scope > div > span")?.textContent ?? "");
+    assert.ok(unitText.some(text => text.includes("per 100")));
+    assert.ok(unitText.every(text => !text.includes("Unit not declared") && !text.startsWith("rating") && !text.startsWith("count")), "catalog enum strings never appear as header unit copy");
   } finally { await m.cleanup(); }
 });
 
