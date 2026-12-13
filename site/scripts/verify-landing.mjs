@@ -18,6 +18,12 @@ for (const url of urls) {
   await access(resolve(output, relative));
 }
 assert.match(html, /How far is Boston from the luxury tax/);
+assert.match(html, /Dime product views/);
+assert.match(html, /Jokić and Embiid/);
+assert.match(html, /Boston match up with New York/);
+for (const id of ["capabilities", "agent", "quickstart"]) {
+  assert.ok(html.includes(`id="${id}"`), "Missing landing section: " + id);
+}
 for (const amount of ["$190.9M", "$200.4M", "$9.5M", "$1.7M"]) {
   assert.ok(html.includes(amount), "Missing Boston payroll figure: " + amount);
 }

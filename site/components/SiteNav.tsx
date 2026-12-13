@@ -13,8 +13,8 @@ import {
 const REPO_URL = "https://github.com/mythiipanda/dime";
 
 const NAV_LINKS = [
-  { href: "#example", label: "Example" },
-  { href: "#agent", label: "Tools" },
+  { href: "#agent", label: "Agent" },
+  { href: "#capabilities", label: "Capabilities" },
   { href: "#quickstart", label: "Quickstart" },
 ] as const;
 
@@ -31,7 +31,7 @@ export function SiteNav() {
               aria-label="dime home"
               className="inline-flex min-h-11 items-center text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
             >
-              <span className="font-display text-[30px] font-bold leading-none tracking-[-0.035em]">
+              <span className="font-serif text-[30px] font-normal leading-none tracking-[-0.035em]">
                 dime
               </span>
             </a>

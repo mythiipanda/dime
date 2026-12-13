@@ -22,10 +22,10 @@ const PILLARS = [
     id: "notebooks",
     title: "Live notebooks",
     description:
-      "Rerun SQL beside your notes. Here, 2023–24 scoring leaders come straight from your local data.",
+      "Rerun SQL beside your notes. Here, 2023-24 scoring leaders come straight from your local data.",
     src: "/media/crop-notebooks.png",
     mobileSrc: "/media/crop-notebooks-mobile.png",
-    alt: "Dime notebook with executed SQL and 2023–24 scoring leaders, led by Luka Dončić at 33.9 points per game",
+    alt: "Dime notebook with executed SQL and 2023-24 scoring leaders, led by Luka Dončić at 33.9 points per game",
     backdrop: "editorial-backdrop-slate",
   },
   {
@@ -35,14 +35,14 @@ const PILLARS = [
       "Prepare the matchup with net rating, four factors, rotation shape, and injury reports in one brief.",
     src: "/media/crop-scout.png",
     mobileSrc: "/media/crop-scout-mobile.png",
-    alt: "Dime Boston–New York opponent prep showing Boston's 1.9 net-rating edge and New York's rotation",
+    alt: "Dime Boston and New York opponent prep showing Boston's 1.9 net-rating edge and New York's rotation",
     backdrop: "editorial-backdrop-bronze",
   },
   {
     id: "warehouse",
     title: "Local warehouse",
     description:
-      "Open the tables behind any answer and check the source rows yourself. Everything stays on your machine.",
+      "Open the tables behind any answer and check the source rows yourself.",
     src: "/clips/warehouse-zoom-poster.webp",
     mobileSrc: "/clips/warehouse-zoom-poster.webp",
     alt: "Dime warehouse explorer showing tables and source rows in the local database",
@@ -113,7 +113,7 @@ export function WorkspacesShowcase() {
                     />
                   )}
                   <span
-                    className={`block font-display text-[25px] font-bold leading-tight tracking-[-0.015em] transition-colors sm:text-[27px] ${
+                    className={`block font-serif text-[25px] font-normal leading-tight tracking-[-0.015em] transition-colors sm:text-[27px] ${
                       isActive
                         ? "text-ink"
                         : "text-ink-2 group-hover:text-ink"

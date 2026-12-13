@@ -58,9 +58,9 @@ otherwise it is template noise.
 | Plus Jakarta Sans (variable) | Headings, display | `--font-head` |
 | IBM Plex Sans (variable) | UI, body, code and tabular data | `--font-ui` |
 
-Use the same two locally bundled Fontsource families in the app and on the
-landing page. The legacy mono role aliases the UI family. Use tabular figures
-for numeric comparisons.
+Bundle fonts locally. The app’s legacy mono role aliases the UI family.
+Use tabular figures for numeric comparisons. The editorial landing page
+pairs Newsreader for headlines and the lowercase wordmark with IBM Plex Sans for text and data.
 
 ### Scale
 

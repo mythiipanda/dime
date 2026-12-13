@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource-variable/newsreader";
 import "@fontsource-variable/ibm-plex-sans";
 import "./globals.css";
 import { AgentationOverlay } from "../components/AgentationOverlay";
@@ -12,11 +12,11 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mythiipanda.github.io"),
-  title: "dime | NBA analysis with source rows",
+  title: "dime | The agent for NBA front offices",
   description:
     "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
   openGraph: {
-    title: "dime | NBA analysis with source rows",
+    title: "dime | The agent for NBA front offices",
     description:
       "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
     type: "website",
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "dime | NBA analysis with source rows",
+    title: "dime | The agent for NBA front offices",
     description:
       "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
     images: [publicAsset("/og.png")],

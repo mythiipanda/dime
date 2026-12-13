@@ -6,7 +6,8 @@
 
 :root,
 .dark {
-  --font-head: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
+  --font-head: var(--font-serif);
   --font-ui: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
 
   --page: #0a0a09;
@@ -84,7 +85,7 @@
   --color-green: var(--green);
   --color-red: var(--red);
 
-  --font-mono: var(--font-ui);
+  --font-serif: var(--font-serif);
   --font-display: var(--font-head);
   --font-sans: var(--font-ui);
   --font-heading: var(--font-head);
@@ -144,7 +145,11 @@ body {
 }
 
 h1,
-h2,
+h2 {
+  font-family: var(--font-serif);
+  text-wrap: balance;
+}
+
 h3,
 h4 {
   font-family: var(--font-head);
