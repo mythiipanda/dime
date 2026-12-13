@@ -556,7 +556,7 @@ test("season selection is explicit in the trajectory panel and mirrored across c
   }
 });
 
-test("repeated teams repeat as muted values in every row instead of a suppressed hole", async () => {
+test("a single-team career drops the zero-information team column", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView />));
@@ -566,17 +566,50 @@ test("repeated teams repeat as muted values in every row instead of a suppressed
     const rows = Array.from(region.querySelectorAll("tbody tr"));
     assert.equal(rows.length, 2, "both season rows render");
     for (const row of rows) {
-      assert.equal(row.querySelectorAll("td").length, 10, "every row carries its own team cell — no compressed hole");
+      assert.equal(row.querySelectorAll("td").length, 9, "a single-team career pays no column width for repeated zero-information cells");
     }
+    const headers = Array.from(region.querySelectorAll("thead th")).map((node) => node.textContent);
+    assert.ok(!headers.includes("Team"), "the team column is gone — the header team pill already carries the single team");
     assert.ok(!region.querySelector("td[rowspan]"), "no rowspan compression hides team values");
-    const teamText = (row: Element) => Array.from(row.querySelectorAll("td span.tabular-nums")).find((node) => node.textContent === "CHI");
-    assert.ok(teamText(rows[0]), "the first row states its team");
-    const continuation = teamText(rows[1]) as HTMLElement | undefined;
+    const cols = Array.from(region.querySelectorAll("colgroup col")) as HTMLElement[];
+    assert.equal(cols.length, 9, "the column architecture matches the header");
+    assert.equal(cols[1].style.width, "", "the numeric columns share the band inside the tightened table instead of leaving wide gutters");
+    const wrapper = region.parentElement?.parentElement;
+    assert.match(wrapper?.className ?? "", /max-w-\[42rem\]/, "the table region tightens toward its content instead of stretching to the card edge");
+  } finally {
+    await act(async () => root.unmount());
+    restore();
+  }
+});
+
+test("a multi-team career keeps compressed muted team values in every row", async () => {
+  const multiTeamCareer = {
+    ...careerPayload,
+    rows: [
+      { ...careerPayload.rows[0], team_abbreviation: "CHI" },
+      { ...careerPayload.rows[1], team_abbreviation: "WAS" },
+      { season: "2010-11", end_year: 2011, pts: 2.0, reb: 1.0, ast: 1.0, fg_pct: 0.4, fg3_pct: 0.3, min: 8.0, gp: 12, raptor: null, team_abbreviation: "WAS" },
+    ],
+  };
+  const { host, root, HistoryView, restore } = await boot(() => compsPayload, multiTeamCareer);
+  try {
+    await act(async () => root.render(<HistoryView />));
+    await flush();
+    const region = host.querySelector('[role="region"][aria-label="Jayson Tatum career season table"]');
+    assert.ok(region, "career table exposes a named scroll region");
+    const rows = Array.from(region.querySelectorAll("tbody tr"));
+    assert.equal(rows.length, 3, "all season rows render");
+    for (const row of rows) {
+      assert.equal(row.querySelectorAll("td").length, 10, "a multi-team career keeps its team cell in every row — no compressed hole");
+    }
+    const teamCell = (row: Element, team: string) => Array.from(row.querySelectorAll("td span.tabular-nums")).find((node) => node.textContent === team);
+    assert.ok(teamCell(rows[0], "CHI"), "the first row states its team");
+    const continuation = teamCell(rows[2], "WAS") as HTMLElement | undefined;
     assert.ok(continuation, "the continuation row repeats its team value");
     assert.match(continuation?.className ?? "", /text-ink-3/, "the repeated team is muted so the run reads as one deliberate group");
     const cols = Array.from(region.querySelectorAll("colgroup col")) as HTMLElement[];
-    assert.equal(cols.length, 10, "the column architecture matches the header");
-    assert.equal(cols[1].style.width, "3rem", "the team column is narrow-fixed — it can no longer swallow the horizontal slack");
+    assert.equal(cols.length, 10, "the multi-team column architecture matches the header");
+    assert.equal(cols[1].style.width, "3.25rem", "the team column is narrow-fixed — it can no longer swallow the horizontal slack");
     assert.equal(cols[2].style.width, "", "the numeric columns share the remaining width instead of leaving a dead gutter");
   } finally {
     await act(async () => root.unmount());
@@ -633,8 +666,8 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     const raptorYTickCount = raptor.querySelectorAll(".recharts-yAxis .recharts-cartesian-axis-tick").length;
     assert.ok(raptorYTickCount >= 3, `the zero baseline keeps its axis tick beside the labeled pair above it — filtering the colliding tick must spare zero, got ${raptorYTickCount}`);
     assert.doesNotMatch(raptorSvg, /discontinued/, "the peak annotation states only the peak fact — provenance never dangles off the callout");
-    assert.match(host.textContent ?? "", /RAPTOR was discontinued after the 2021-22 season\./, "discontinuation provenance lives in the small-print footnote layer as a plain statement");
-    assert.match(host.textContent ?? "", /RAPTOR \(FiveThirtyEight\): estimated total impact/, "the metric definition rides the same footnote layer instead of a ghost-icon popover");
+    assert.match(host.textContent ?? "", /RAPTOR \(FiveThirtyEight\): impact per 100 possessions vs league average, discontinued after 2021-22\./, "the metric definition and discontinuation compress into one caption line");
+    assert.doesNotMatch(host.textContent ?? "", /estimated total impact in points per 100 possessions/, "the legalistic multi-line methodology footnote is gone");
     assert.doesNotMatch(raptorSvg, /League average 0/, "the reference label does not restate the value the axis and line already show");
     assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career mean lives in the hero band, not duplicated in the chart");
     assert.match(raptorSvg, /Peak RAPTOR 5\.1/, "the impact peak names its metric in the point-anchored callout");
@@ -715,15 +748,15 @@ test("career hero keeps chrome quiet — switching lives in the identity cluster
       (switcher as HTMLElement).click();
     });
     await flush();
-    const askArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Ask about this arc");
+    const askArc = host.querySelector("button[aria-label='Ask about this arc']");
     assert.ok(askArc, "the ask affordance renders as a contextual question rather than a generic AI command");
     assert.equal((askArc as HTMLElement).dataset.variant, "quiet", "the ask affordance is demoted below the data it serves");
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.trim().startsWith("Shot chart"));
     assert.ok(shotChart, "shot chart action renders");
-    assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "the only navigational exit wears a stronger treatment than the quiet ask affordance");
+    assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "the only navigational exit wears the solid pill — the one primary action of the cluster");
     assert.ok(!(shotChart as HTMLElement).querySelector("svg"), "the in-app navigation control carries no redundant arrow — the button affordance already communicates clickability");
-    assert.ok(!(askArc as HTMLElement).querySelector("svg"), "the ask affordance stays text-only — it goes nowhere");
-    assert.equal((shotChart as HTMLElement).className.includes("h-8"), (askArc as HTMLElement).className.includes("h-8"), "the paired header actions share one size and height policy");
+    assert.ok((askArc as HTMLElement).querySelector("svg"), "the quiet ask affordance is an icon-button inside one consistent cluster system");
+    assert.equal((shotChart as HTMLElement).className.includes("h-8"), (askArc as HTMLElement).className.includes("size-8"), "the paired header actions share one size and height policy");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -795,9 +828,8 @@ test("a rounded peak tie is disclosed once and anchored independent of selection
     await flush();
     const raptor = host.querySelector('figure[aria-label="RAPTOR impact trajectory"]');
     assert.ok(raptor, "impact chart renders");
-    assert.match(raptor.textContent ?? "", /Peak RAPTOR 5\.5/, "the peak callout states the plain peak fact");
-    assert.doesNotMatch(raptor.textContent ?? "", /· tied/, "no telegraph-speak dangles off the peak annotation");
-    assert.match(host.textContent ?? "", /Peak RAPTOR tied across two seasons\./, "the tie count moves to the footnote layer as a plain statement");
+    assert.match(raptor.textContent ?? "", /Peak RAPTOR 5\.5, tied in 2019-20/, "the peak callout names the season it ties with");
+    assert.doesNotMatch(host.textContent ?? "", /Peak RAPTOR tied across two seasons\./, "the tie no longer strands a second footnote line below the charts");
     assert.equal((raptor.textContent?.match(/Peak RAPTOR 5\.5/g) ?? []).length, 1, "the peak callout still renders exactly once");
     const peakCss = raptor.parentElement?.querySelector("style")?.textContent ?? "";
     assert.match(peakCss, /data-point-index="1"/, "the first tied peak carries the data-encoding key marker");

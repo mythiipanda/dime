@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { ChevronsUpDown } from "lucide-react";
+import { ChevronsUpDown, MessageCircleQuestionMark } from "lucide-react";
+import { Tooltip } from "@/components/motion/tooltip";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
@@ -38,17 +39,20 @@ function PlayerSwitch({ name, onPlayer }: { name: string; onPlayer: (name: strin
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Switch player (currently ${name})`}
-          title="Switch player"
-          className="group -mx-1.5 -my-0.5 flex min-w-0 max-w-full items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left font-head text-title font-bold leading-none tracking-tight text-ink transition-colors duration-150 motion-reduce:transition-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent any-pointer-coarse:min-h-11"
-        >
-          <span className="min-w-0 truncate">{name}</span>
-          <ChevronsUpDown size={14} aria-hidden="true" className="shrink-0 text-ink-3 transition-colors duration-150 motion-reduce:transition-none group-hover:text-ink" />
-        </button>
-      </PopoverTrigger>
+      <Tooltip content="Switch player" side="bottom" align="start">
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Switch player (currently ${name})`}
+            className="group -mx-1.5 -my-0.5 flex min-w-0 max-w-full items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left font-head text-title font-bold leading-none tracking-tight text-ink transition-colors duration-150 motion-reduce:transition-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent any-pointer-coarse:min-h-11"
+          >
+            <span className="min-w-0 truncate">{name}</span>
+            <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-control border border-line bg-field text-ink-3 transition-colors duration-150 motion-reduce:transition-none group-hover:border-line-strong group-hover:text-ink">
+              <ChevronsUpDown size={12} />
+            </span>
+          </button>
+        </PopoverTrigger>
+      </Tooltip>
       <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
         <PlayerSearch
           id="history-player-search"
@@ -117,11 +121,13 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             </p>
           )}
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 max-md:ml-0">
           {onAsk && (
-            <Button variant="quiet" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11">
-              Ask about this arc
-            </Button>
+            <Tooltip content="Ask about this arc" side="bottom" align="end">
+              <Button variant="quiet" size="icon" onClick={analyzeArc} aria-label="Ask about this arc" className="size-8 max-md:size-11">
+                <MessageCircleQuestionMark size={16} aria-hidden="true" />
+              </Button>
+            </Tooltip>
           )}
           <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 max-md:h-11">
             Shot chart
@@ -135,13 +141,9 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
 function peakAnnotations(rows: ArcSeason[], key: "pts" | "raptor", prefix: string): { index: number; text: string }[] {
   const peak = metricPeak(rows, key);
   if (peak.index < 0) return [];
-  return [{ index: peak.index, text: `${prefix} ${fmt(peak.value)}` }];
-}
-
-function tieCountWord(count: number): string {
-  if (count === 2) return "two";
-  if (count === 3) return "three";
-  return String(count);
+  const tiedOthers = peak.indexes.filter((index) => index !== peak.index).map((index) => rows[index]?.season).filter(Boolean);
+  const tieClause = tiedOthers.length ? `, tied in ${tiedOthers.join(", ")}` : "";
+  return [{ index: peak.index, text: `${prefix} ${fmt(peak.value)}${tieClause}` }];
 }
 
 function peakMarkerCss(scopeClass: string, indexes: number[]): string {
@@ -249,13 +251,9 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   const lastRaptorRow = raptorRows.length ? raptorRows[raptorRows.length - 1] : null;
   const raptorEndsEarly = lastRaptorRow != null && arc.some((row) => row.raptor == null && row.end_year > lastRaptorRow.end_year);
   const raptorAnnotations = peakAnnotations(raptorRows, "raptor", "Peak RAPTOR");
-  const footnotes: string[] = [];
-  if (raptorRows.length > 0) {
-    footnotes.push("RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0).");
-    if (raptorEndsEarly) footnotes.push("RAPTOR was discontinued after the 2021-22 season.");
-  }
-  if (ptsPeak.indexes.length > 1) footnotes.push(`Career high tied across ${tieCountWord(ptsPeak.indexes.length)} seasons.`);
-  if (raptorPeak.indexes.length > 1) footnotes.push(`Peak RAPTOR tied across ${tieCountWord(raptorPeak.indexes.length)} seasons.`);
+  const caption = raptorRows.length
+    ? `RAPTOR (FiveThirtyEight): impact per 100 possessions vs league average${raptorEndsEarly ? ", discontinued after 2021-22" : ""}.`
+    : null;
   const selectPtsPoint = (index: number) => {
     const season = ptsRows[index]?.season;
     if (season) onSelectSeason(season);
@@ -322,12 +320,8 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
           </div>
         )}
       </div>
-      {footnotes.length > 0 && (
-        <div className="mt-3 space-y-0.5 text-meta leading-relaxed text-ink-3">
-          {footnotes.map((note) => (
-            <p key={note}>{note}</p>
-          ))}
-        </div>
+      {caption && (
+        <p className="mt-3 text-meta leading-relaxed text-ink-3">{caption}</p>
       )}
     </>
   );
@@ -372,10 +366,16 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
     const timer = window.setTimeout(measure, 350);
     return () => window.clearTimeout(timer);
   }, [arc]);
+  const teams = new Set(arc.map((row) => row.team_abbreviation).filter(Boolean));
+  const singleTeam = teams.size <= 1;
+  const hasRaptor = arc.some((row) => row.raptor != null);
+  const statHeaders = ["GP", "MIN", "PTS", "REB", "AST", "FG%", "3P%", ...(hasRaptor ? ["RAPTOR"] : [])];
+  const headers = ["Season", ...(singleTeam ? [] : ["Team"]), ...statHeaders];
   return (
     <>
-      <h3 className="text-ui font-semibold tracking-tight text-ink">Season log</h3>
-      <div className="relative mt-3">
+      <div className="mx-auto max-w-[42rem]">
+        <h3 className="text-ui font-semibold tracking-tight text-ink">Season log</h3>
+        <div className="relative mt-3">
         <div
           ref={setSeasonLogEl}
           role="region"
@@ -386,20 +386,15 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
         >
         <table className="w-full min-w-[32rem] table-fixed border-separate border-spacing-0 text-ui">
           <colgroup>
-            <col style={{ width: "4.75rem" }} />
-            <col style={{ width: "3rem" }} />
-            <col />
-            <col />
-            <col />
-            <col />
-            <col />
-            <col />
-            <col />
-            <col />
+            <col style={{ width: "5.25rem" }} />
+            {singleTeam ? null : <col style={{ width: "3.25rem" }} />}
+            {statHeaders.map((h) => (
+              <col key={h} />
+            ))}
           </colgroup>
           <thead>
             <tr>
-              {["Season", "Team", "GP", "MIN", "PTS", "REB", "AST", "FG%", "3P%", "RAPTOR"].map((h) => (
+              {headers.map((h) => (
                 <EvidenceTh numeric={h !== "Season" && h !== "Team"} key={h} className={`sticky top-0 ${h === "Season" ? "left-0 z-[10]" : "z-[5]"} border-b border-line bg-surface px-2 py-1.5 text-meta tracking-wide ${h === "PTS" || h === "RAPTOR" || h === "Season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
               ))}
             </tr>
@@ -424,11 +419,13 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
                 >
                   <span className="font-semibold">{row.season}</span>
                 </EvidenceTd>
-                <EvidenceTd className="whitespace-nowrap px-2 py-1.5">
-                  {row.team_abbreviation ? (
-                    <span className={`tabular-nums ${rowIndex > 0 && arc[rowIndex - 1]?.team_abbreviation === row.team_abbreviation ? "text-ink-3" : "text-ink-2"}`}>{row.team_abbreviation}</span>
-                  ) : "-"}
-                </EvidenceTd>
+                {singleTeam ? null : (
+                  <EvidenceTd className="whitespace-nowrap px-2 py-1.5">
+                    {row.team_abbreviation ? (
+                      <span className={`tabular-nums ${rowIndex > 0 && arc[rowIndex - 1]?.team_abbreviation === row.team_abbreviation ? "text-ink-3" : "text-ink-2"}`}>{row.team_abbreviation}</span>
+                    ) : "-"}
+                  </EvidenceTd>
+                )}
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{fmt(row.min)}</EvidenceTd>
                 <EvidenceTd numeric className=" px-2 py-1.5 font-semibold text-ink">{fmt(row.pts)}</EvidenceTd>
@@ -436,7 +433,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{fmt(row.ast)}</EvidenceTd>
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
                 <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
-                <EvidenceTd numeric className=" px-2 py-1.5 font-semibold text-ink">{fmt(row.raptor)}</EvidenceTd>
+                {hasRaptor ? <EvidenceTd numeric className=" px-2 py-1.5 font-semibold text-ink">{fmt(row.raptor)}</EvidenceTd> : null}
               </tr>
             ))}
           </tbody>
@@ -444,6 +441,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
         </div>
         <ContinuationFade edge="up" visible={seasonLogEdges.up} tone="surface" />
         <ContinuationFade edge="down" visible={seasonLogEdges.down} tone="surface" />
+        </div>
       </div>
     </>
   );
