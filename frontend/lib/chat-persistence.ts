@@ -66,6 +66,22 @@ export function loadPendingChatRun(thread: string): PendingChatRun | null {
   }
 }
 
+export function listPendingThreads(): string[] {
+  if (typeof window === "undefined") return [];
+  const prefix = PENDING_RUN_KEY("");
+  const out: string[] = [];
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key || !key.startsWith(prefix)) continue;
+      const thread = key.slice(prefix.length);
+      if (thread && loadPendingChatRun(thread)) out.push(thread);
+    }
+  } catch {
+  }
+  return out;
+}
+
 export function clearPendingChatRun(thread: string, question?: string): void {
   try {
     if (question) {

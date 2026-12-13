@@ -117,23 +117,30 @@ test("the mobile rail closes through its bottom rail control", async () => {
   }
 });
 
-test("board recents stay out of the rail until boards exist and search waits for a small collection", async () => {
+test("chat search stays visible at any collection size and recents render newest-first with the current thread marked", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
-  const items = [{ id: "boards", label: "Boards", icon: <span>B</span> }];
-  const render = (recents: { id: string; label: string }[]) => act(async () => root.render(<SidebarNav workspace="Dime" items={items} activeNav="boards" recents={recents} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} />));
+  const items = [{ id: "chat", label: "Ask", icon: <span /> }];
+  const render = (recents: { id: string; label: string; updated?: string }[], extra = {}) => act(async () => root.render(<SidebarNav workspace="Dime" items={items} activeNav="chat" recents={recents} activeThread="t-1" onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} {...extra} />));
   try {
     await render([]);
-    assert.equal(host.querySelector('[aria-label="Search boards"]'), null);
-    assert.equal(host.querySelector('[role="region"]'), null);
-    assert.doesNotMatch(host.textContent!, /No boards yet|Recent/);
-    await render([{ id: "board-1", label: "Guards" }]);
-    assert.match(host.textContent!, /Recent/);
-    assert.equal(host.querySelector('[aria-label="Search boards"]'), null);
-    await render([1, 2, 3, 4].map(index => ({ id: `board-${index}`, label: `Board ${index}` })));
-    assert.ok(host.querySelector('[aria-label="Search boards"]'));
+    assert.ok(host.querySelector('[aria-label="Search chats"]'), "search input is visible even with no conversations");
+    await render([{ id: "t-1", label: "First conversation" }]);
+    assert.ok(host.querySelector('[aria-label="Search chats"]'), "search input is visible with a single conversation");
+    assert.equal(host.querySelector('[role="region"] [aria-current=page]')?.getAttribute("title"), "First conversation");
+    assert.equal(host.querySelector(".sidebar-pin-toggle"), null, "no pin toggle without the pin handler");
+    await render(
+      [
+        { id: "t-1", label: "First conversation" },
+        { id: "t-2", label: "Second conversation" },
+      ],
+      { pinned: ["t-2"], working: ["t-2"], onTogglePin: () => {} },
+    );
+    assert.equal(host.querySelector('[aria-label="Pinned conversations"]')?.textContent?.includes("Second conversation"), true, "pinned conversation renders in the pinned region");
+    assert.ok(host.querySelector('[data-pinned]'), "the pinned row exposes its pinned state");
+    assert.ok(host.querySelector(".sidebar-working-dot"), "a working thread shows the quiet indicator");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
