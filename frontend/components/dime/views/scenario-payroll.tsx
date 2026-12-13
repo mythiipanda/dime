@@ -57,6 +57,13 @@ function zoneSegments(ordered: readonly ThresholdTick[], lo: number, hi: number,
   }).filter(segment => segment.width > 0.05);
 }
 
+export function nearestPayrollLineText(payroll: number, lines: { cap: number; tax: number; apron1: number; apron2: number }): string | null {
+  const ticks = thresholdTicks(lines).filter(tick => tick.value > 0);
+  if (!ticks.length || !Number.isFinite(payroll) || payroll <= 0) return null;
+  const nearest = nearestThreshold(payroll, ticks);
+  return nearest ? thresholdMarginText(nearest.margin, nearest.tick) : null;
+}
+
 export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { cap: number; tax: number; apron1: number; apron2: number }; team: string }) {
   const ticks = thresholdTicks(lines).filter(tick => tick.value > 0);
   if (!ticks.length || !Number.isFinite(payroll) || payroll <= 0) return null;

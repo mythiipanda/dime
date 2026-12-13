@@ -10,6 +10,7 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  ComboboxStatus,
 } from "@ui-sdk/react/combobox";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -37,6 +38,8 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
   const requestRef = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const reduce = useReducedMotion() ?? false;
   const canTouch = useTouchCapable();
   const activeLayoutId = useId();
@@ -49,22 +52,31 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
       requestRef.current += 1;
       resultsRef.current = [];
       setResults([]);
+      setStatus("idle");
+      setOpen(false);
       return;
     }
     const request = ++requestRef.current;
+    setStatus("loading");
+    setOpen(true);
     timer.current = setTimeout(() => {
       fetch(`${BACKEND}${apiPath(`/resolve?q=${encodeURIComponent(value.trim())}`)}`)
-        .then(response => response.json())
+        .then(response => {
+          if (!response.ok) throw new Error("player search failed");
+          return response.json();
+        })
         .then(payload => {
           if (request !== requestRef.current) return;
           const rows = (payload?.rows?.players ?? []).slice(0, 8) as ResolvedPlayer[];
           resultsRef.current = rows;
           setResults(rows);
+          setStatus("idle");
         })
         .catch(() => {
           if (request !== requestRef.current) return;
           resultsRef.current = [];
           setResults([]);
+          setStatus("error");
         });
     }, 250);
   };
@@ -76,16 +88,29 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
     if (timer.current) clearTimeout(timer.current);
     resultsRef.current = [];
     setResults([]);
+    setStatus("idle");
+    setOpen(false);
     setQuery("");
     onPick(player);
   };
+  const statusMessage = status === "loading" ? "Searching…" : status === "error" ? "Player search is unavailable." : null;
+  const emptyMessage = query.trim().length >= 2 && status === "idle" ? "No players found." : null;
   return (
     <div className={`grid gap-1 ${wide ? "w-full" : ""}`}>
       {label ? <label htmlFor={id} className="text-meta font-bold text-ink">{label}</label> : null}
       <Combobox
         value={null}
         query={query}
+        open={open}
+        status={status}
         onValueChange={pick}
+        onOpenChange={(nextOpen, details) => {
+          if (nextOpen && query.trim().length < 2) {
+            details.cancel();
+            return;
+          }
+          setOpen(nextOpen);
+        }}
         onQueryChange={(nextQuery, details) => {
           if (details.reason === "item-press") return;
           setQuery(nextQuery);
@@ -94,6 +119,8 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
             requestRef.current += 1;
             resultsRef.current = [];
             setResults([]);
+            setStatus("idle");
+            setOpen(false);
           }
         }}
         filter={false}
@@ -108,9 +135,8 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
             triggerRef.current?.querySelector("input")?.focus({ preventScroll: true });
           }}
           className={cn(
-            "relative z-20 flex h-10 w-full min-w-52 cursor-text items-center justify-between gap-3 rounded-full border border-line bg-transparent px-4 text-sm text-ink transition-[border-color] hover:border-(--color-line-strong)",
+            "relative z-20 flex h-10 w-full min-w-52 cursor-text items-center justify-between gap-3 rounded-control border border-line bg-field px-4 text-sm text-ink shadow-inset-field transition-[border-color] hover:border-(--color-line-strong)",
             "focus-within:ring-2 focus-within:ring-ink/20",
-            "rounded-2xl border-line bg-field shadow-inset-field",
             disabled && "pointer-events-none opacity-50",
             triggerClassName,
           )}
@@ -149,6 +175,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
             />
           )}
         >
+          <ComboboxStatus className={cn("block px-3 pb-1 pt-2 text-meta text-ink-3", !statusMessage && "hidden")}>{statusMessage}</ComboboxStatus>
           <ComboboxList
             aria-label={label ?? inputLabel ?? "Search players"}
             className="relative isolate max-h-64 overflow-y-auto overscroll-contain p-2 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden"
@@ -195,7 +222,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
                 )}
               </ComboboxItem>
             ))}
-            <ComboboxEmpty className="px-3 py-8 text-center text-sm text-ink-2">No players found.</ComboboxEmpty>
+            <ComboboxEmpty className={cn("px-3 py-8 text-center text-sm text-ink-2", !emptyMessage && "hidden")}>{emptyMessage}</ComboboxEmpty>
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
