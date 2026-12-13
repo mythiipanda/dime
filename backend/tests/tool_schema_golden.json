@@ -5130,6 +5130,7 @@
             "type": "string"
           },
           "title": {
+            "description": "Display title text to persist.",
             "title": "Title",
             "type": "string"
           },
