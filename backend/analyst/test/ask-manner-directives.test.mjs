@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { askClauses } from "../dist/verify-ask-coverage.js";
+
+test("manner-only verification directives are not asks — production rc5 case", () => {
+    const clauses = askClauses("Is it true that the Nets are over the second apron this season? Confirm with exact figures.");
+    assert.equal(clauses.length, 1);
+    assert.ok(clauses[0].includes("Nets"));
+});
+
+test("content-bearing confirm clauses survive", () => {
+    const clauses = askClauses("Confirm whether the Lakers can legally trade Austin Reaves this season.");
+    assert.ok(clauses.some(c => c.includes("Lakers")), JSON.stringify(clauses));
+});
+
+test("verify-the-numbers style bare manner clauses drop", () => {
+    const clauses = askClauses("What is the Warriors payroll? Verify the numbers.");
+    assert.equal(clauses.length, 1);
+});
+
+test("manner clause with numeric or entity content survives", () => {
+    const clauses = askClauses("Confirm the 2024-25 Celtics payroll against the second apron.");
+    assert.ok(clauses.length >= 1 && clauses.some(c => c.includes("Celtics")), JSON.stringify(clauses));
+});
