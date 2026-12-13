@@ -647,14 +647,21 @@ function validateHistogramBins(artifact: Record<string, unknown>, index: number)
             throw new Error(`Invalid histogram artifact at ${at}: count must be a non-negative integer or null for missing data.${retryHint("histogram")}`);
     });
     const sorted = [...bins].sort((a, b) => a.start - b.start || a.end - b.end);
-    const width = sorted[0].end - sorted[0].start;
-    const scale = Math.max(1, Math.abs(sorted[0].start), Math.abs(sorted[sorted.length - 1].end));
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    if (!first || !last)
+        throw new Error(`Invalid histogram artifact at artifacts[${index}]: bins must include finite numeric edges.${retryHint("histogram")}`);
+    const width = first.end - first.start;
+    const scale = Math.max(1, Math.abs(first.start), Math.abs(last.end));
     const tolerance = Math.max(scale * Number.EPSILON * 16, width * 1e-9);
     for (let binIndex = 0; binIndex < sorted.length; binIndex += 1) {
         const bin = sorted[binIndex];
+        if (!bin)
+            throw new Error(`Invalid histogram artifact at artifacts[${index}]: bins must include finite numeric edges.${retryHint("histogram")}`);
         if (Math.abs((bin.end - bin.start) - width) > tolerance)
             throw new Error(`Invalid histogram artifact at artifacts[${index}].bins[${binIndex}]: bins must use one equal width so counts stay comparable.${retryHint("histogram")}`);
-        if (binIndex > 0 && Math.abs(sorted[binIndex - 1].end - bin.start) > tolerance)
+        const previous = binIndex > 0 ? sorted[binIndex - 1] : undefined;
+        if (previous && Math.abs(previous.end - bin.start) > tolerance)
             throw new Error(`Invalid histogram artifact at artifacts[${index}].bins[${binIndex}]: bins must be contiguous without overlaps or missing edge intervals; use count null for an unavailable bin.${retryHint("histogram")}`);
     }
     return { ...artifact, bins: sorted };
