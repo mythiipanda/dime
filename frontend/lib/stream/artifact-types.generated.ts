@@ -21,6 +21,12 @@ export interface ChartAnnotation {
   text: string;
 }
 
+export interface HistogramBinPayload {
+  start: number;
+  end: number;
+  count: number | null;
+}
+
 export interface TimelineEventPayload {
   date: string;
   label: string;
@@ -152,6 +158,19 @@ export interface ChartArtifactPayload {
   marks?: Array<ChartMark>;
   annotations?: Array<ChartAnnotation>;
   labelValues?: boolean;
+}
+
+export interface HistogramArtifactPayload {
+  kind: "histogram";
+  title: string;
+  subtitle?: string;
+  source?: string;
+  provenance?: DimeProvenance;
+  bins: Array<HistogramBinPayload>;
+  unit?: string;
+  xLabel?: string;
+  yLabel?: string;
+  footnote?: string;
 }
 
 export interface ShotChartArtifactPayload {
@@ -295,6 +314,7 @@ export type DimeArtifact =
   | TableArtifactPayload
   | CompareArtifactPayload
   | ChartArtifactPayload
+  | HistogramArtifactPayload
   | ShotChartArtifactPayload
   | ScatterArtifactPayload
   | TimelineArtifactPayload

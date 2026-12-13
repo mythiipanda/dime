@@ -86,6 +86,32 @@
         ]
       }
     },
+    "histogram": {
+      "emission": "payload",
+      "typeboxSchema": true,
+      "summary": "Equal-width binned distribution with explicit bin edges, integer counts, nullable missing bins, units and source footnotes.",
+      "fields": {
+        "required": [
+          "kind",
+          "title",
+          "bins",
+          "bins[].start",
+          "bins[].end",
+          "bins[].count",
+          "sources[].ref"
+        ],
+        "optional": [
+          "subtitle",
+          "unit",
+          "xLabel",
+          "yLabel",
+          "footnote",
+          "sources",
+          "sources[].rows",
+          "sources[].columns"
+        ]
+      }
+    },
     "shot_chart": {
       "emission": "payload",
       "typeboxSchema": true,

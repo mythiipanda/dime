@@ -13,6 +13,8 @@ export type {
   EvidenceGapNote,
   FailureEvent,
   FinalEvent,
+  HistogramArtifactPayload,
+  HistogramBinPayload,
   MemoAnchor,
   MemoArtifactPayload,
   MemoSectionPayload,

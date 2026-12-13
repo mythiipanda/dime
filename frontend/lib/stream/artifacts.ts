@@ -1,4 +1,6 @@
 import { mergeProvenance, parseProvenance, provenanceSource } from "./provenance";
+import { resolveHistogram } from "./histogram";
+import { finiteNumber } from "./values";
 import type {
   ChartArtifactPayload,
   ChartSeriesPayload,
@@ -42,10 +44,6 @@ const VALID_CHART_TONES: ReadonlySet<ChartTone> = new Set([
   "good",
   "warn",
 ]);
-
-function finiteNumber(raw: unknown): number | undefined {
-  return typeof raw === "number" && Number.isFinite(raw) ? raw : undefined;
-}
 
 function parseChartTone(raw: unknown): ChartTone | undefined {
   return typeof raw === "string" && VALID_CHART_TONES.has(raw as ChartTone)
@@ -814,6 +812,7 @@ const ARTIFACT_RESOLVERS: Record<string, ArtifactResolver> = {
   report_link: resolveReportLink,
   notebook_link: resolveNotebookLink,
   chart: resolveChart,
+  histogram: resolveHistogram,
   shot_chart: resolveShotChart,
   table: resolveTable,
   compare: resolveCompare,

@@ -788,7 +788,7 @@ test("unauditedGapDisclosures narrates unsupported figures and skips acknowledge
 test("artifactKindSkeletons map demand tokens to validator-passing skeletons", async () => {
   const { artifactKindSkeletons } = await import("./dist/verify-answer.js");
   const { artifactRejectionReason } = await import("./dist/submit-tool.js");
-  for (const token of ["table", "compare", "chart", "scatter", "timeline", "shot_chart", "memo", "card"]) {
+  for (const token of ["table", "compare", "chart", "histogram", "scatter", "timeline", "shot_chart", "memo", "card"]) {
     const skeletons = artifactKindSkeletons([token]);
     assert.ok(skeletons.length === 1, `${token} yields one skeleton`);
     assert.equal(artifactRejectionReason(JSON.parse(skeletons[0])), null, `${token} skeleton passes artifact validation`);
@@ -798,7 +798,7 @@ test("artifactKindSkeletons map demand tokens to validator-passing skeletons", a
 test("artifactKindSkeletons ignores non-kind noise tokens and caps at three", async () => {
   const { artifactKindSkeletons } = await import("./dist/verify-answer.js");
   assert.deepEqual(artifactKindSkeletons(["visualization", "payload", "deliverable"]), []);
-  assert.ok(artifactKindSkeletons(["table", "compare", "chart", "scatter"]).length === 3);
+  assert.ok(artifactKindSkeletons(["table", "compare", "chart", "histogram", "scatter"]).length === 3);
 });
 
 test("surrender audit fires on blanket inability claims when the run holds non-empty results", async () => {

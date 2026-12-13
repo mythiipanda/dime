@@ -1,5 +1,6 @@
 import type { DimeArtifact, DimeProvenance } from "./dime-stream";
 import { sharedDate } from "./shared-date";
+import { formatHistogramAdaptive, histogramEdgeDecimalPlaces } from "./histogram-format";
 
 export interface ExportBlock {
   heading: string;
@@ -52,6 +53,15 @@ export function artifactBlocks(artifact: DimeArtifact): ExportBlock[] {
     const lines = artifact.series.map(series => `${series.name}: ${series.values.map(num).join(", ")}${artifact.unit ? ` ${artifact.unit}` : ""}`);
     if (artifact.footnote) lines.push(artifact.footnote);
     return [{ heading: artifact.title, lines }];
+  }
+  if (artifact.kind === "histogram") {
+    const places = histogramEdgeDecimalPlaces(artifact.bins);
+    const edge = (value: number) => formatHistogramAdaptive(value, places);
+    const rows = artifact.bins.map(bin => [edge(bin.start), edge(bin.end), bin.count === null ? "-" : num(bin.count)]);
+    const lines = artifact.footnote ? [artifact.footnote] : [];
+    if (artifact.unit) lines.unshift(`Horizontal axis unit: ${artifact.unit}`);
+    const unitSuffix = artifact.unit ? ` (${artifact.unit})` : "";
+    return [{ heading: artifact.title, table: { columns: [`Bin start${unitSuffix}`, `Bin end${unitSuffix}`, artifact.yLabel ?? "Count"], rows }, lines }];
   }
   if (artifact.kind === "scatter") {
     const lines = artifact.points.map(point => `${point.label}: ${num(point.x)} ${artifact.xLabel}, ${num(point.y)} ${artifact.yLabel}`);

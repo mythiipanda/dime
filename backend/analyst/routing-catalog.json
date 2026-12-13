@@ -279,13 +279,13 @@
     },
     {
       "chunks": [
-        "- submit_answer artifacts carry structured visuals ('compare', 'table', 'chart', 'shot_chart', 'scatter', 'timeline', 'player_card', 'team_card', 'memo', 'trade_verdict', 'cap_summary') alongside the prose blocks. Load visual-artifacts for the component catalog; player_card and team_card select source rows and the host supplies their values and declared unit",
+        "- submit_answer artifacts carry structured visuals ('compare', 'table', 'chart', 'histogram', 'shot_chart', 'scatter', 'timeline', 'player_card', 'team_card', 'memo', 'trade_verdict', 'cap_summary') alongside the prose blocks. Load visual-artifacts for the component catalog; player_card and team_card select source rows and the host supplies their values and declared unit",
         "s. Before submitting, map every explicit ask to an output — every requested metric for every named entity, every required artifact field, one interpretation sentence per comparison — and query or derive any requested figure still missing."
       ]
     },
     {
       "chunks": [
-        "- Match the artifact to the ask's shape even when the ask never names a kind: a ranked list, leaderboard, top-N board, roster or any multi-row result carries a 'table'; a head-to-head or X-vs-Y ask carries a 'compare'; a trend, season path or progression carries a 'chart'; a dated rarity/record enumeration carries a 'timeline'; a court-location or shot-diet ",
+        "- Match the artifact to the ask's shape even when the ask never names a kind: a ranked list, leaderboard, top-N board, roster or any multi-row result carries a 'table'; a head-to-head or X-vs-Y ask carries a 'compare'; a trend, season path or progression carries a 'chart'; a distribution or spread ask carries a 'histogram'; a dated rarity/record enumeration carries a 'timeline'; a court-location or shot-diet ",
         "ask carries a 'shot_chart'. Data you already hold belongs in the artifact payload, not prose alone."
       ]
     },
@@ -319,7 +319,8 @@
     },
     {
       "chunks": [
-        "- Artifact shapes: 'compare' ({ kind: 'compare', title, aName, bName, rows: [{ label, a, b }] }), 'table' ({ kind: 'table', title, columns: [{ key, label, numeric? }], rows }), 'chart' ({ kind: 'chart', title, series: [{ name, values, tone?: 'accent' | 'good' | 'warn' }], unit?, xLabels?, footnote? }), 'shot_chart' ({ kind: 'shot_chart', title, zones: [{ x, ",
+        "- Artifact shapes: 'compare' ({ kind: 'compare', title, aName, bName, rows: [{ label, a, b }] }), 'table' ({ kind: 'table', title, columns: [{ key, label, numeric? }], rows }), 'chart' ({ kind: 'chart', title, series: [{ name, values, tone?: 'accent' | 'good' | 'warn' }], unit?, xLabels?, footnote? }),",
+        " 'histogram' ({ kind: 'histogram', title, bins: [{ start, end, count }], unit?, xLabel?, yLabel?, footnote? } with equal-width contiguous bins; count is a non-negative integer or null for missing data, never zero-filled), 'shot_chart' ({ kind: 'shot_chart', title, zones: [{ x, ",
         "y, att, pct, label?, makes?, delta? }], footnote? } with pct on 0-100 scale and optional delta as FG% points vs league; fill zones from get_shot_chart), 'timeline' ({ kind: 'timeline', title, events: [{ date, label, value?, valueLabel?, detail?, highlight? }], xLabel?, yLabel?, footnote? } with every matched dated event, never a truncated selection), 'scatte",
         "r' ({ kind: 'scatter', title, xLabel, yLabel, points: [{ label, x, y, highlight? }], xMid?, yMid?, footnote? }), and 'memo' ({ kind: 'memo', title, sections: [{ heading, body, anchors? }], subtitle?, footnote? })."
       ]

@@ -4,6 +4,7 @@ import test from "node:test";
 import type {
   ChartArtifactPayload,
   DimeArtifact,
+  HistogramArtifactPayload,
   TableArtifactPayload,
   TradeVerdictArtifactPayload,
 } from "./stream/types";
@@ -28,8 +29,15 @@ test("frontend stream types are generated artifact payload types", () => {
     teams: [{ team: "BOS", playersOut: [], playersIn: [] }],
     sourceRef: "trade:1",
   };
-  const artifacts: DimeArtifact[] = [table, chart, verdict];
-  assert.deepEqual(artifacts.map(artifact => artifact.kind), ["table", "chart", "trade_verdict"]);
+  const histogram: HistogramArtifactPayload = {
+    kind: "histogram",
+    title: "Generated distribution",
+    bins: [{ start: 0, end: 1, count: 4 }, { start: 1, end: 2, count: null }],
+    xLabel: "Points per game",
+    yLabel: "Players",
+  };
+  const artifacts: DimeArtifact[] = [table, chart, histogram, verdict];
+  assert.deepEqual(artifacts.map(artifact => artifact.kind), ["table", "chart", "histogram", "trade_verdict"]);
   const streamTypes = readFileSync(new URL("./stream/types.ts", import.meta.url), "utf8");
   assert.equal(streamTypes.includes("export interface TableArtifactPayload"), false);
   assert.match(streamTypes, /from "\.\/artifact-types\.generated";/);

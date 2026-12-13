@@ -10,7 +10,7 @@ import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { formatMeasure, measureColumnProfile, measureHeaderLabel, parseMeasure } from "@/lib/numeric-semantics";
 
-export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean };
+export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean; sortable?: boolean };
 
 const TEAM_NAME_TO_ABBR: Record<string, string> = {
   "atlanta hawks": "ATL", "boston celtics": "BOS", "brooklyn nets": "BKN",
@@ -85,6 +85,7 @@ export default function ArtifactTable<T extends (string | number | null | number
   title = "Evidence table",
   footnote,
   registerExport,
+  numericBars = true,
 }: {
   columns: ArtifactColumn[];
   rows: T[];
@@ -92,6 +93,7 @@ export default function ArtifactTable<T extends (string | number | null | number
   title?: string;
   footnote?: string;
   registerExport?: (exportCsv: (() => void) | null) => void;
+  numericBars?: boolean;
 }) {
   const profiles = useMemo(() => rawColumns.map((column, i) => measureColumnProfile(rows.map(row => row[i]), column.key, column.label, column.numeric === true)), [rawColumns, rows]);
   const columns = useMemo(() => rawColumns.map((column, i) => {
@@ -220,10 +222,11 @@ export default function ArtifactTable<T extends (string | number | null | number
   const isIdKey = (key: string | undefined) => /(^|_)id$/i.test((key ?? "").trim());
   const isOrdinalColumn = (column: ArtifactColumn) => /(^|_)(rank|order)$/i.test((column.key ?? "").trim()) || /^(rank|order)$/i.test((column.label ?? "").trim());
   const hasOrdinalColumn = columns.some(isOrdinalColumn);
-  const primaryNumericCol = useMemo(() => columns.findIndex((column, i) => column.numeric && !isIdKey(column.key) && !isOrdinalColumn(column) && rangeByColumn[i]), [columns, rangeByColumn]);
+  const detectedPrimaryNumericCol = useMemo(() => columns.findIndex((column, i) => column.numeric && !isIdKey(column.key) && !isOrdinalColumn(column) && rangeByColumn[i]), [columns, rangeByColumn]);
+  const primaryNumericCol = numericBars ? detectedPrimaryNumericCol : -1;
 
   const showRank = sorted.length >= 10 && !hasOrdinalColumn;
-  const emphasisCol = sort?.col ?? (primaryNumericCol >= 0 ? primaryNumericCol : -1);
+  const emphasisCol = numericBars ? sort?.col ?? (primaryNumericCol >= 0 ? primaryNumericCol : -1) : -1;
 
   const emphasisBarScale = useMemo(() => {
     if (emphasisCol < 0) return null;
@@ -395,7 +398,9 @@ export default function ArtifactTable<T extends (string | number | null | number
           {showRank ? <th scope="col" aria-label="Rank" className="w-8 p-0 pr-1 text-right text-meta font-normal text-ink-3" /> : null}
           {visibleColIdx.map((i, vi) => { const c = columns[i]; return (
             <EvidenceTh numeric={c.numeric} key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${vi === 0 ? "pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}`}>
-              <Button
+              {c.sortable === false ? <span className={`flex min-h-11 w-full items-center whitespace-normal px-0 py-2 md:min-h-8 ${c.numeric ? "justify-end tabular-nums" : "justify-start"} ${i === emphasisCol ? "text-ink" : "text-ink-2"}`}>
+                <span className="min-w-0 break-words">{columnLabels[i]}</span>
+              </span> : <Button
                 variant="quiet" size="sm"
                 onClick={() => toggle(i)}
                 className={`h-auto min-h-11 w-full gap-1 whitespace-normal rounded-none px-0 py-2 md:min-h-8 ${
@@ -405,7 +410,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                 {sort?.col === i && c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
                 <span className="min-w-0 break-words">{columnLabels[i]}</span>
                 {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
-              </Button>
+              </Button>}
               {i === emphasisCol && emphasisBarScale ? (() => {
                 const span = emphasisBarScale.hi - emphasisBarScale.lo;
                 const tickDecimals = span < 2 ? 2 : span < 20 ? 1 : 0;
