@@ -4,8 +4,8 @@ import { useEffect, useRef, type RefObject } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
-import { AskAction } from "../AskAction";
 import { SyncStatus } from "@/components/ds/SyncStatus";
+import { sendToAsk } from "@/lib/ask-handoff";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { MintedLink } from "@/components/dime/MintedLink";
 import {
@@ -178,23 +178,30 @@ function ScenarioActions({
   vm,
   sheet,
   team,
-  onAsk,
 }: {
   vm: CapScenarioView;
   sheet: CapSheetResponse;
   team: string;
-  onAsk?: (text: string, context?: ViewContext) => void;
 }) {
   const { moves, share } = vm;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-      <AskAction
-        onAsk={onAsk}
+      <Button
+        size="sm"
+        variant="secondary"
         className="rounded-full"
-        label="Ask Dime about this scenario"
-        text={serializeScenario(vm, sheet, team)}
-        context={scenarioContext(vm, sheet, team)}
-      />
+        data-testid="send-to-ask"
+        title="Stage this scenario as an editable question in your Ask chat"
+        onClick={() =>
+          sendToAsk({
+            text: serializeScenario(vm, sheet, team),
+            source: "cap scenario",
+            context: scenarioContext(vm, sheet, team),
+          })
+        }
+      >
+        Send to Ask
+      </Button>
       <Button
         size="sm"
         variant="quiet"
@@ -262,14 +269,12 @@ export function ScenarioWorkspace({
   team,
   signingOpen,
   onCloseSigning,
-  onAsk,
 }: {
   vm: CapScenarioView;
   sheet: CapSheetResponse;
   team: string;
   signingOpen: boolean;
   onCloseSigning: () => void;
-  onAsk?: (text: string, context?: ViewContext) => void;
 }) {
   const { moves } = vm;
   const restrictions = vm.scenario?.restrictions ?? [];
@@ -312,7 +317,7 @@ export function ScenarioWorkspace({
       {moves.length > 0 && (
         <div className="mt-2">
           <ScenarioMovesBlock vm={vm} />
-          <ScenarioActions vm={vm} sheet={sheet} team={team} onAsk={onAsk} />
+          <ScenarioActions vm={vm} sheet={sheet} team={team} />
           {restrictions.length > 0 && (
             <div className="mt-3 border-t border-material-line pt-3">
               <RestrictionList restrictions={restrictions} />
