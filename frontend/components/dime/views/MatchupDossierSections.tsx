@@ -140,25 +140,24 @@ function factorEdge(attack: FactorSnapshot | null, defense: FactorSnapshot | nul
 
 function laneBar(edge: number | null, domain: readonly [number, number]) {
   const points = finiteEdgePoints(edge);
-  if (points == null || Math.abs(points) < 0.05) return null;
+  if (points == null) return null;
   const [min, max] = domain;
   const span = max - min;
   const zero = ((0 - min) / span) * 100;
   const clamped = Math.min(max, Math.max(min, points));
   const end = ((clamped - min) / span) * 100;
-  return { left: Math.min(zero, end), width: Math.abs(end - zero) };
+  return { left: Math.min(zero, end), width: Math.abs(end - zero), end };
 }
 
-function edgeOutcome(edge: number | null, attackAbbr: string, defenseAbbr: string): { side: string; value: string; neutral: boolean; winner: "attack" | "defense" | null } {
+function edgeOutcome(edge: number | null, attackAbbr: string, defenseAbbr: string): { side: string; value: string; neutral: boolean } {
   const points = finiteEdgePoints(edge);
-  if (points == null) return { side: "", value: "-", neutral: true, winner: null };
-  if (Math.abs(points) < 0.05) return { side: "", value: "Even", neutral: true, winner: null };
+  if (points == null) return { side: "", value: "-", neutral: true };
+  if (Math.abs(points) < 0.05) return { side: "", value: "Even", neutral: true };
   const attackWon = points > 0;
   return {
     side: attackWon ? `${attackAbbr} attack` : `${defenseAbbr} defense`,
     value: `+${Math.abs(points).toFixed(1)}`,
     neutral: false,
-    winner: attackWon ? "attack" : "defense",
   };
 }
 
@@ -186,35 +185,41 @@ function laneColorStyle(color: string | null, left?: number, width?: number): CS
 
 type FactorLane = {
   edge: number | null;
-  attackColor: string | null;
-  defenseColor: string | null;
+  teamColor: string | null;
   abbr: string;
   opponentAbbr: string;
   attack: string;
   defense: string;
 };
 
-const factorLaneGridClasses = "w-full grid-cols-[32px_minmax(72px,1fr)_128px] items-center gap-x-2 py-1.5 sm:grid-cols-[34px_minmax(88px,1fr)_140px]";
+const factorLaneGridClasses = "w-full grid-cols-[28px_minmax(72px,1fr)_108px] items-center gap-x-2 py-1 sm:grid-cols-[34px_minmax(88px,1fr)_140px]";
 
 function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [number, number] }) {
   const bar = laneBar(lane.edge, domain);
   const outcome = edgeOutcome(lane.edge, lane.abbr, lane.opponentAbbr);
   const zero = zeroPercent(domain);
-  const barColor = outcome.winner === "attack" ? lane.attackColor : outcome.winner === "defense" ? lane.defenseColor : null;
   return (
     <div className={`grid ${factorLaneGridClasses}`}>
       <span className="shrink-0 self-start pt-1 text-meta font-medium leading-none text-ink-3">{lane.abbr}</span>
-      <span className="relative h-11 min-w-0">
-        <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line" />
-        <span aria-hidden className="absolute left-0 top-1/2 h-2.5 w-px -translate-y-1/2 bg-line-strong" />
-        <span aria-hidden className="absolute right-0 top-1/2 h-2.5 w-px -translate-y-1/2 bg-line-strong" />
-        <span aria-hidden className="absolute top-1/2 h-4 w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-3" style={{ left: `${zero}%` }} />
-        {bar ? (
-          <span
-            className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
-            style={laneColorStyle(barColor, bar.left, bar.width)}
-          />
-        ) : null}
+      <span className="relative h-8 min-w-0">
+        <span className="absolute inset-x-2 inset-y-0">
+          <span aria-hidden className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-line" />
+          <span aria-hidden className="absolute top-1/2 h-3.5 w-px -translate-x-1/2 -translate-y-1/2 bg-ink-3/50" style={{ left: `${zero}%` }} />
+          {bar ? (
+            <>
+              {bar.width > 0 ? (
+                <span
+                  className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
+                  style={laneColorStyle(lane.teamColor, bar.left, bar.width)}
+                />
+              ) : null}
+              <span
+                className="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
+                style={laneColorStyle(lane.teamColor, bar.end)}
+              />
+            </>
+          ) : null}
+        </span>
       </span>
       <span className="min-w-0 self-start text-right">
         <span className="flex items-baseline justify-end gap-x-1.5">
@@ -229,18 +234,18 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
   );
 }
 
-function FactorEdgeLanes({ lanes, domain, scale = "none" }: { lanes: FactorLane[]; domain: readonly [number, number]; scale?: "always" | "desktop" | "none" }) {
+function FactorEdgeLanes({ lanes, domain, showScale = false }: { lanes: FactorLane[]; domain: readonly [number, number]; showScale?: boolean }) {
   return (
     <div aria-hidden className="w-full max-w-[520px]">
-      {scale !== "none" ? (
-        <div className={`${scale === "desktop" ? "hidden xl:grid" : "grid"} ${factorLaneGridClasses} pb-0.5`}>
+      {showScale ? (
+        <div className={`grid ${factorLaneGridClasses} pb-0.5`}>
           <span />
-          <span className="relative h-8 min-w-0 text-meta leading-[1.15] text-ink-3 sm:h-4">
-            <span className="absolute left-0 top-0 max-sm:w-12 sm:whitespace-nowrap">Defense edge</span>
-            <span className="absolute top-0 -translate-x-1/2 tabular-nums" style={{ left: `${zeroPercent(domain)}%` }}>0</span>
-            <span className="absolute right-0 top-0 text-right max-sm:w-12 sm:whitespace-nowrap">Attack edge</span>
+          <span className="relative h-4 min-w-0 text-meta leading-none text-ink-3">
+            <span className="absolute inset-x-2 inset-y-0">
+              <span className="absolute left-0 top-0 whitespace-nowrap">Defense</span>
+              <span className="absolute right-0 top-0 whitespace-nowrap text-right">Attack</span>
+            </span>
           </span>
-          <span className="self-start text-right text-meta leading-none text-ink-3">attack · defense</span>
         </div>
       ) : null}
       {lanes.map(lane => <TeamFactorLane key={lane.abbr} lane={lane} domain={domain} />)}
@@ -272,14 +277,14 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
             const attackB = factorValue(b, "offense", key);
             const defenseB = factorValue(a, "defense", key);
             const lanes = [
-              { edge: edgeA, attackColor: colors.away, defenseColor: colors.home, abbr: payload.team_a, opponentAbbr: payload.team_b, attack: attackA, defense: defenseA },
-              { edge: edgeB, attackColor: colors.home, defenseColor: colors.away, abbr: payload.team_b, opponentAbbr: payload.team_a, attack: attackB, defense: defenseB },
+              { edge: edgeA, teamColor: colors.away, abbr: payload.team_a, opponentAbbr: payload.team_b, attack: attackA, defense: defenseA },
+              { edge: edgeB, teamColor: colors.home, abbr: payload.team_b, opponentAbbr: payload.team_a, attack: attackB, defense: defenseB },
             ];
             return (
               <div key={key} role="listitem" className="min-w-0 border-t border-line pt-3">
                 <h3 className="text-body font-medium leading-snug text-ink-2">{label}{key === "tov_pct" ? <span className="block text-meta font-normal text-ink-3 sm:inline"><span aria-hidden className="max-sm:hidden"> · </span>lower is better for the attack</span> : null}</h3>
                 <div className="mt-1.5">
-                  <FactorEdgeLanes lanes={lanes} domain={domain} scale={index === 0 ? "always" : index === 1 ? "desktop" : "none"} />
+                  <FactorEdgeLanes lanes={lanes} domain={domain} showScale={index === 0} />
                 </div>
                 <span className="sr-only">
                   {payload.team_a} attack {attackA} versus {payload.team_b} defense {defenseA}: {accessibleEdge(edgeA, payload.team_a, payload.team_b)}. {payload.team_b} attack {attackB} versus {payload.team_a} defense {defenseB}: {accessibleEdge(edgeB, payload.team_b, payload.team_a)}.
