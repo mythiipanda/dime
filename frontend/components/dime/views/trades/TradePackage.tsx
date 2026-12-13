@@ -56,71 +56,65 @@ export function TradePackage({
       role="group"
       aria-label={`${abbr} outgoing package`}
       data-drop-target
-      className="@container flex min-h-10 min-w-0 flex-1 items-center gap-1 px-2 py-0.5"
+      className="@container flex min-h-10 min-w-0 flex-1 items-center gap-1 px-2 py-1"
     >
       {mirrored ? null : accessory}
       <div
         data-package-well
-        className={`flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-control border px-2.5 py-0.5 transition-[border-color,background-color,box-shadow] duration-150 motion-reduce:transition-none ${
+        className={`flex min-h-12 min-w-0 flex-1 items-center gap-2 self-stretch rounded-control border px-3 py-1.5 transition-[border-color,background-color,box-shadow] duration-150 motion-reduce:transition-none ${
           active
             ? "border-accent border-dashed bg-accent-tint shadow-inset-field"
             : isEmpty
               ? "border-material-line-strong border-dashed bg-material-inset shadow-inset-field"
-              : "border-material-line bg-material-inset"
+              : "border-material-line-strong bg-material-raised"
         }`}
       >
         <DirectionLabel abbr={abbr} side={side} className={mirrored ? "order-3" : "order-1"} />
         {isEmpty ? (
-          <span className="order-2 min-w-0 flex-1 truncate text-center text-meta text-ink-3">
+          <span className="order-2 min-w-0 flex-1 truncate text-center text-ui text-ink-3">
             Drop players or picks here
           </span>
         ) : (
-          <>
-            <div
-              role="group"
-              aria-label={`${abbr} outgoing assets`}
-              className="order-2 min-w-0 flex-1"
-            >
-              <div className={`flex flex-wrap items-center gap-1.5 ${mirrored ? "justify-end pl-1" : "pr-1"}`}>
-                {pkg.players.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    className={`${packageChip} inline-flex items-center gap-1.5 pl-1`}
-                    onClick={() => removeItem(side, "player", name)}
-                    aria-label={`Remove ${name}`}
-                    title={`Remove ${name}`}
-                  >
-                    <Headshot id={playerIds[normalizePlayerName(name)]} name={name} team={abbr} shape="chip" />
-                    <span className="min-w-0 max-w-40 truncate">{name}</span>
-                    ×
-                  </button>
-                ))}
-                {pkg.picks.map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={packageChip}
-                    onClick={() => removeItem(side, "pick", id)}
-                    aria-label={`Remove ${pickIdLabel(id)}`}
-                    title={pickIdLabel(id)}
-                  >
-                    {pickIdLabel(id)} ×
-                  </button>
-                ))}
-              </div>
+          <div
+            role="group"
+            aria-label={`${abbr} outgoing assets`}
+            className="order-2 min-w-0 flex-1"
+          >
+            <div className={`flex flex-wrap items-center gap-1.5 ${mirrored ? "justify-end pl-1" : "pr-1"}`}>
+              {pkg.players.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  className={`${packageChip} inline-flex items-center gap-1.5 pl-1`}
+                  onClick={() => removeItem(side, "player", name)}
+                  aria-label={`Remove ${name}`}
+                  title={`Remove ${name}`}
+                >
+                  <Headshot id={playerIds[normalizePlayerName(name)]} name={name} team={abbr} shape="chip" />
+                  <span className="min-w-0 max-w-40 truncate">{name}</span>
+                  ×
+                </button>
+              ))}
+              {pkg.picks.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={packageChip}
+                  onClick={() => removeItem(side, "pick", id)}
+                  aria-label={`Remove ${pickIdLabel(id)}`}
+                  title={pickIdLabel(id)}
+                >
+                  {pickIdLabel(id)} ×
+                </button>
+              ))}
             </div>
-            {salary > 0 ? (
-              <>
-                <span className="sr-only">Outgoing salary {money(salary)}</span>
-                <span aria-hidden="true" className={`flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-meta leading-none text-ink-3 @max-[26rem]:hidden ${mirrored ? "order-1" : "order-3"}`}>
-                  <span>Outgoing salary</span>
-                  <span className="ds-data-sm text-ink-2">{money(salary)}</span>
-                </span>
-              </>
-            ) : null}
-          </>
+          </div>
         )}
+        <span className="sr-only">Outgoing salary {money(salary)}</span>
+        <span aria-hidden="true" className={`flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-meta leading-none text-ink-3 @max-[26rem]:hidden ${mirrored ? "order-1" : "order-3"}`}>
+          <span>Outgoing</span>
+          <span className={`ds-data-sm ${isEmpty ? "text-ink-3" : "font-semibold text-ink"}`}>{money(salary)}</span>
+        </span>
       </div>
       {mirrored ? accessory : null}
     </div>
