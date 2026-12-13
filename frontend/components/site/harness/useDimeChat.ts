@@ -288,7 +288,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   const canSubmit = () => !live && !historyLoading && (options?.replay || model === AUTO_MODEL_ID || modelOptions.some(item => item.id === model && item.available !== false));
 
-  const [pending, setPending] = useState<string | null>(null);
+  type QueuedMessage = { text: string; context?: ViewContext; seed?: { start: number; end: number; text: string } | null };
+  const [pending, setPending] = useState<QueuedMessage | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
 
   const focusComposerEnd = () => {
@@ -354,16 +355,18 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     return true;
   };
 
-  const submit = (raw?: string, context?: ViewContext) => {
+  const submit = (raw?: string, context?: ViewContext, queueMeta?: { seed?: { start: number; end: number; text: string } | null }): boolean => {
     const q = (raw ?? draft).trim();
-    if (!q) return;
+    if (!q) return false;
     if (!canSubmit()) {
       if (live && !historyLoading && !pending) {
-        setPending(q);
+        setPending({ text: raw ?? draft, context: context ?? editTarget?.context ?? undefined, seed: queueMeta?.seed ?? null });
+        setEditTarget(null);
         setDraftState("");
         clearChatDraft(options?.thread ?? "");
+        return true;
       }
-      return;
+      return false;
     }
     options?.onSubmit?.(q);
     const tabId = thread ?? activeTab;
@@ -379,15 +382,29 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     setFollowing(true);
     setDraftState("");
     clearChatDraft(options?.thread ?? "");
+    return true;
   };
 
   useEffect(() => {
     if (!live && pending) {
-      const q = pending;
+      const item = pending;
       setPending(null);
-      submit(q);
+      const text = item.text.trim();
+      options?.onSubmit?.(text);
+      const tabId = thread ?? activeTab;
+      const turnText = item.context ? serializeViewContext(item.context, text) : text;
+      appendMessage(tabId, { role: "user", text: turnText });
+      runSubmission(text, item.context, tabId);
+      setFollowing(true);
     }
   }, [live, pending]);
+
+  const cancelPending = (): QueuedMessage | null => {
+    if (!pending) return null;
+    const item = pending;
+    setPending(null);
+    return item;
+  };
 
   const retry = (index: number) => {
     const tabId = thread ?? activeTab;
@@ -551,6 +568,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     showReference,
     live,
     pending,
+    cancelPending,
     pendingServerRun,
     pendingRunChecking,
     refreshPendingRun: () => setPendingRunCheck(value => value + 1),

@@ -167,6 +167,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .composer-edit { display: flex; align-items: center; gap: 8px; margin: 0 auto 6px; max-width: 760px; padding: 0 4px; font-size: var(--type-meta); }
 .composer-edit span { color: var(--ink-2); font-weight: 700; }
 .composer-edit button { min-height: 28px; padding: 2px 8px; border-radius: 999px; color: var(--accent-ink); font-size: var(--type-meta); font-weight: 700; transition: background-color 120ms var(--ease-out-strong); }
+.composer-edit button.queued-cancel { min-height: 44px; min-width: 44px; padding: 8px 14px; }
+.queued-edit { justify-content: flex-end; }
 .composer-edit button:hover { background: var(--hover); }
 .user-turn-wrap { position: relative; min-width: 0; padding-right: 40px; }
 .user-edit { position: absolute; top: -3px; right: 0; opacity: 0; transition: opacity 120ms var(--ease-out-strong), background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }

@@ -1,0 +1,311 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { JSDOM } from "jsdom";
+
+let sharedStorage: Storage | null = null;
+
+type Gate = { release: () => void; opened: boolean };
+
+async function boot(thread: string) {
+  const dom = new JSDOM("<div id='root'></div>", { url: `http://localhost/?tab=chat&thread=${thread}` });
+  if (!sharedStorage) sharedStorage = dom.window.localStorage;
+  Object.defineProperty(dom.window, "localStorage", { value: sharedStorage, configurable: true });
+  const proto = dom.window.HTMLElement.prototype as unknown as { attachEvent?: () => void; detachEvent?: () => void };
+  if (!proto.attachEvent) {
+    proto.attachEvent = () => {};
+    proto.detachEvent = () => {};
+  }
+  Object.assign(globalThis, {
+    window: dom.window,
+    document: dom.window.document,
+    HTMLElement: dom.window.HTMLElement,
+    SVGElement: dom.window.SVGElement,
+    Element: dom.window.Element,
+    Node: dom.window.Node,
+    localStorage: sharedStorage,
+    sessionStorage: dom.window.sessionStorage,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const previousFetch = globalThis.fetch;
+  const posted: { url: string; body?: Record<string, unknown> }[] = [];
+  const gates: Gate[] = [];
+  let callIndex = -1;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes("/api/v2/chat/stream") && init?.method === "POST") {
+      callIndex += 1;
+      const mine = callIndex;
+      try {
+        posted.push({ url, ...(typeof init.body === "string" ? { body: JSON.parse(init.body as string) as Record<string, unknown> } : {}) });
+      } catch {
+        posted.push({ url });
+      }
+      const encoder = new TextEncoder();
+      const gate: Gate = { release: () => {}, opened: false };
+      gates.push(gate);
+      const stream = new ReadableStream({
+        start(controller) {
+          if (mine > 0) {
+            controller.enqueue(encoder.encode(`event: final_answer\ndata: ${JSON.stringify({ text: "queued answer" })}\n\nevent: graph_end\ndata: {}\n\n`));
+            controller.close();
+            return;
+          }
+          gate.release = () => {
+            if (gate.opened) return;
+            gate.opened = true;
+            controller.enqueue(encoder.encode(`event: final_answer\ndata: ${JSON.stringify({ text: "first answer" })}\n\nevent: graph_end\ndata: {}\n\n`));
+            controller.close();
+          };
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    }
+    if (url.includes("/models")) return Response.json({ ok: true, models: [{ id: "test:model", label: "Test model", available: true }], providers: ["test"] });
+    if (url.includes("/threads") || url.includes("/runs")) return Response.json({ ok: true, runs: [], threads: [] });
+    return Response.json({ ok: true });
+  };
+  const { ChatView } = await import("./components/shell/ChatView");
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  return { dom, host, root, ChatView, posted, gates, restore: () => { globalThis.fetch = previousFetch; } };
+}
+
+async function flush(ms = 60) {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+}
+
+function typeTextarea(dom: JSDOM, textarea: HTMLTextAreaElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value")!.set!;
+  textarea.focus();
+  setter.call(textarea, value);
+  textarea.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  textarea.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: "x", bubbles: true }));
+}
+
+
+function ta(host: HTMLElement): HTMLTextAreaElement {
+  return host.querySelector("textarea") as HTMLTextAreaElement;
+}
+
+async function pressEnter(dom: JSDOM, textarea: HTMLTextAreaElement) {
+  await act(async () => {
+    textarea.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+}
+
+test("a message queued during streaming keeps its staged context, sends exactly once, and the next draft survives", async () => {
+  const thread = "thread-queue-keep";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(session.posted.length, 1, "first message streams");
+
+    const csv = "player,minutes,points\nalpha,12,8\nbeta,9,5";
+    const pasteEvent = new session.dom.window.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { files: [], getData: () => csv } });
+    await act(async () => { ta(session.host).dispatchEvent(pasteEvent); });
+    await flush();
+    assert.ok(session.host.textContent!.includes("Pasted data"), "csv paste stages an attachment chip");
+    await act(async () => typeTextarea(session.dom, ta(session.host), "queued comparison question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(session.posted.length, 1, "queueing sends nothing yet");
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "queued message shows a cancel control");
+    assert.equal(ta(session.host).value, "", "composer cleared of the accepted content");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "a brand new draft"));
+    assert.equal(session.posted.length, 1);
+
+    await act(async () => session.gates[0].release());
+    await flush(160);
+    assert.equal(session.posted.length, 2, "the queued message sends exactly once when the stream ends");
+    const queuedPost = session.posted[1].body!;
+    assert.equal(queuedPost.q ?? "", "queued comparison question");
+    const ctx = queuedPost.context as { entities?: { user_files?: { name: string; content?: string }[] } } | undefined;
+    assert.ok(ctx?.entities?.user_files?.some(file => String(file.content ?? "").includes("alpha,12,8")), "staged attachment content survives the queue");
+    assert.equal(ta(session.host).value, "a brand new draft", "the newer draft survives the queued send");
+    await flush(160);
+    assert.equal(session.posted.length, 2, "no duplicate send");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+
+test("a full queue drops nothing — files and context survive the rejected Enter", async () => {
+  const thread = "thread-queue-full";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(session.posted.length, 1);
+    await act(async () => typeTextarea(session.dom, ta(session.host), "queued follow-up"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "first queue accepted");
+
+    const csv = "player,minutes,points\nalpha,12,8\nbeta,9,5";
+    const pasteEvent = new session.dom.window.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { files: [], getData: () => csv } });
+    await act(async () => { ta(session.host).dispatchEvent(pasteEvent); });
+    await flush();
+    assert.ok(session.host.textContent!.includes("Pasted data"), "attachment staged for the newer draft");
+    await act(async () => typeTextarea(session.dom, ta(session.host), "second message with csv"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(ta(session.host).value, "second message with csv", "rejected Enter never clears the newer draft text");
+    assert.ok(session.host.querySelector(".prompt-bar")!.textContent!.includes("Pasted data"), "rejected Enter never drops the newer attachments");
+    assert.equal(session.posted.length, 1, "no send fired");
+
+    await act(async () => session.gates[0].release());
+    await flush(200);
+    assert.equal(session.posted.length, 2, "only the accepted queue drains");
+    assert.equal((session.posted[1].body as { q?: string }).q, "queued follow-up");
+    assert.equal(ta(session.host).value, "second message with csv", "the rejected message still survives the drain");
+    assert.ok(session.host.querySelector(".prompt-bar")!.textContent!.includes("Pasted data"), "attachments still intact after the drain");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("cancel restores attachments and staged context only into a completely empty composer", async () => {
+  const thread = "thread-queue-restore";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+
+    const csv = "player,minutes,points\nalpha,12,8\nbeta,9,5";
+    const pasteEvent = new session.dom.window.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { files: [], getData: () => csv } });
+    await act(async () => { ta(session.host).dispatchEvent(pasteEvent); });
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "compare with data"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(ta(session.host).value, "", "accepted queue clears the composer");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "newer draft in progress"));
+    await act(async () => (session.host.querySelector('[aria-label="Cancel queued message"]') as HTMLButtonElement).click());
+    await flush();
+    assert.equal(ta(session.host).value, "newer draft in progress", "cancel never overwrites a newer draft");
+    assert.ok(!session.host.textContent!.includes("Pasted data"), "attachments are not restored over newer content");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+
+test("leading spaces survive queue and cancel so the seed range stays valid", async () => {
+  const thread = "thread-queue-spaces";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "   spaced follow-up"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "queued");
+    await act(async () => (session.host.querySelector('[aria-label="Cancel queued message"]') as HTMLButtonElement).click());
+    await flush();
+    assert.equal(ta(session.host).value, "   spaced follow-up", "cancel restores the untrimmed draft exactly");
+    await act(async () => session.gates[0].release());
+    await flush(160);
+    assert.equal(session.posted.length, 1, "cancelled queue never sends");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("a queued send trims only at the wire, never in the stored restore copy", async () => {
+  const thread = "thread-queue-trimsend";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "   spaced follow-up"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    await act(async () => session.gates[0].release());
+    await flush(200);
+    assert.equal(session.posted.length, 2, "queued message drains");
+    assert.equal((session.posted[1].body as { q?: string }).q, "spaced follow-up", "wire payload is trimmed");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("cancel discards the queued message and restores its text to an empty composer", async () => {
+  const thread = "thread-queue-cancel";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    const csv = "player,minutes,points\nalpha,12,8\nbeta,9,5";
+    const pasteEvent = new session.dom.window.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { files: [], getData: () => csv } });
+    await act(async () => { ta(session.host).dispatchEvent(pasteEvent); });
+    await flush();
+    assert.ok(session.host.textContent!.includes("Pasted data"), "csv staged before queueing");
+    await act(async () => typeTextarea(session.dom, ta(session.host), "queued follow-up"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "cancel control renders");
+    assert.ok(!session.host.querySelector(".prompt-bar")!.textContent!.includes("Pasted data"), "accepted queue takes the attachment out of the composer");
+    await act(async () => (session.host.querySelector('[aria-label="Cancel queued message"]') as HTMLButtonElement).click());
+    await flush();
+    assert.equal(ta(session.host).value, "queued follow-up", "cancel restores the text to the empty composer");
+    assert.ok(session.host.textContent!.includes("Pasted data"), "cancel restores the csv attachment alongside the text");
+    await act(async () => session.gates[0].release());
+    await flush(160);
+    assert.equal(session.posted.length, 1, "cancelled queue never sends");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
