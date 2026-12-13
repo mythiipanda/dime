@@ -204,9 +204,13 @@ test("scout rotation renders per-game points rather than season totals", async (
     const sourcesButton = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Sources");
     assert.ok(sourcesButton, "the edge strip owns the source action");
     await act(async () => sourcesButton.click());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const panel = dom.window.document.querySelector('[aria-label="Sources for opponent prep"]');
+      if (panel?.querySelector(":scope > dl")?.textContent) break;
+    }
     const sourcePanel = dom.window.document.querySelector('[aria-label="Sources for opponent prep"]');
     const sourceText = sourcePanel?.querySelector(":scope > dl")?.textContent ?? "";
     assert.match(sourceText, /Rotation/, "source rows use basketball-section language");
