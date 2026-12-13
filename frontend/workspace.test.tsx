@@ -612,7 +612,9 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const rows = [...document.querySelectorAll('[role="listitem"]')];
   assert.equal(rows.length, 4, "each factor renders exactly once");
   const laneText = (row: Element) => [...row.querySelectorAll("[aria-hidden] > div")].map(node => node.textContent);
-  assert.deepEqual(laneText(rows[0]), ["BOSBOS attack+1.3ppAttack 56.5%Defense 55.2%", "DETDET attack+1.7ppAttack 54.8%Defense 53.1%"], "each lane names the winning side and role, the pp edge, and the paired season rates");
+  assert.deepEqual(laneText(rows[0]), ["attack · defense", "BOSBOS attack+1.356.5% · 55.2%", "DETDET attack+1.754.8% · 53.1%"], "each lane names the winning side and magnitude once, with role labels carried by a single column header");
+  const roleRepetition = rows[0].textContent?.match(/Attack|Defense/g) ?? [];
+  assert.equal(roleRepetition.length, 0, "capitalized role labels no longer repeat inside every lane readout");
   assert.ok(rows[0].querySelectorAll('span[style*="--lane-color"]').length >= 2, "each lane carries its team dot beside the value");
   assert.equal(rows[0].textContent?.includes("56.5% off vs 55.2% def"), false, "the redundant off-versus-def caption is removed from the visual row");
   assert.match(rows[0].textContent ?? "", /BOS attack 56\.5% versus DET defense 55\.2%: BOS attack leads by 1\.3 percentage points\./, "screen readers receive the first pairing explicitly");
@@ -626,6 +628,7 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(bars.every(node => node.className.includes("h-[5px]")), true, "bars read as dense data strokes sitting on a visible track");
   const negativeBar = bars[2] as HTMLElement;
   assert.equal(parseFloat(negativeBar.style.left) < 50, true, "a negative edge extends left of the zero axis");
+  assert.ok(negativeBar.getAttribute("style")?.includes("hsl(145"), "a defensive win keeps the row team's color so team identity never flips inside a lane");
   assert.equal(document.querySelectorAll('[role="listitem"] [class*="shadow-hairline"]').length, 0, "the heavy capsule track is gone");
   assert.equal(document.querySelectorAll('[role="listitem"] div[class*="h-8"]').length, 0, "no shared capsule lane remains");
   assert.equal(document.querySelectorAll('[role="listitem"] span[class*="w-[2px]"]').length, 8, "each lane carries a strengthened zero-axis spine rather than a capsule");
@@ -637,6 +640,10 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.match(rows[0].className, /border-t/, "each factor forms one bounded row-level evidence unit");
   assert.doesNotMatch(sectionText, /Rates: attack \/ opponent defense|Left favors defense · right favors attack/, "slash punctuation and detached direction copy stay out of the visual");
   assert.match(sectionText, /shared ±7 pp scale/, "the shared numeric scale is declared compactly");
+  assert.equal((sectionText.match(/\bpp\b/g) ?? []).length, 1, "the pp unit is declared once on the shared scale rather than repeating on every row");
+  assert.match(sectionText, /Offensive rebound %DET attack \+5\.7/, "the decisive-edge strip leads the section with the largest matchup edge");
+  assert.match(sectionText, /Free-throw rateDET attack \+4\.3/, "the strip ranks the second decisive edge beneath the first");
+  assert.ok(sectionText.indexOf("DET attack +5.7") < sectionText.indexOf("attack · defense"), "the ranked takeaway strip leads the raw lane matrix");
   assert.equal(rows[0].querySelector('[aria-hidden] span[style*="calc("]'), null, "edge values occupy a fixed column rather than floating beyond the bar");
   dom.window.close();
   const partialHtml = renderToStaticMarkup(<MatchupDossierSections payload={{ team_a: "BOS", team_b: "DET", season: "2026-27" }} data={{ ...data, teamB: { ...data.teamB, scout: null, scoutError: "unavailable" } }} />);
@@ -834,7 +841,7 @@ test("Final matchup leads with verified game evidence and a structurally framed 
   });
 });
 
-test("Final matchup without detailed evidence demotes the gap to inline provenance", async () => {
+test("Final matchup without detailed evidence names the gap in a compact band", async () => {
   const team = (abbr: string) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries: null });
   await mount(<MatchupsView onAsk={() => {}} />, async (input) => {
     const url = String(input);
@@ -847,22 +854,22 @@ test("Final matchup without detailed evidence demotes the gap to inline provenan
     assert.doesNotMatch(host.textContent!, /Detailed statistics from this game are not yet available|What decided it\?|Did the season evidence hold\?/);
     assert.doesNotMatch(host.textContent!, /Detailed final-game statistics are unavailable\. The comparison uses the verified final score only\./);
     assert.doesNotMatch(host.textContent!, /Season net-rating edgeBOS \+3\.0per 100/, "the masthead no longer substitutes season evidence for missing final-game detail");
-    const absenceNote = [...host.querySelectorAll("span")].find(node => node.textContent === "Box score unavailable");
-    assert.ok(absenceNote);
-    assert.match(absenceNote.className, /rounded-full border border-line/, "the absence compresses to a compact provenance chip");
+    assert.equal([...host.querySelectorAll("span")].some(node => node.textContent === "Box score unavailable"), false, "the buried masthead chip is gone in favor of an explicit band");
+    assert.match(host.textContent!, /Final-game detail is unavailable\./, "the evidence band names the missing final detail explicitly");
+    assert.match(host.textContent!, /Season evidence is shown instead\./, "the band declares that season context carries the page instead");
     const finalMasthead = host.querySelector('[role="group"][aria-label="BOS Team at DET Team"]');
-    assert.ok(finalMasthead?.contains(absenceNote) ?? false, "the chip rides inside the masthead rather than owning the evidence band");
-    assert.equal(absenceNote.parentElement?.className.includes("border-t") ?? false, false, "the notice carries no framing hairlines or section band");
+    assert.ok(finalMasthead);
+    assert.ok((finalMasthead?.textContent?.length ?? 0) > 0, "the masthead still carries the verified score");
     const transition = host.querySelector('section[aria-label="Final result against season expectation"]');
-    assert.equal(transition, null, "the absent detail no longer owns a separate transition band before the season dossier");
+    assert.equal(transition, null, "the absent detail owns no hollow evidence skeleton");
     assert.doesNotMatch(host.textContent!, /BOS won by 14\./);
     assert.doesNotMatch(host.textContent!, /Season net edge|Margin vs season edge/, "no derived arithmetic strip survives without detailed evidence");
     assert.doesNotMatch(host.textContent!, /ExpectationNew edge/, "a matchup with no season edge spends no summary slot on a vacuous verdict");
     const outcomeRow = [...host.querySelectorAll("tbody tr")].find(node => node.textContent?.includes("Game result"));
     assert.equal(outcomeRow, undefined, "a lone game-result row collapses into the verdict band rather than a one-row table");
     assert.doesNotMatch(host.textContent!, /Season ratings before tip-off|What was expected\?/);
-    assert.ok(host.textContent!.indexOf("Box score unavailable") < host.textContent!.indexOf("Season matchup evidence"), "the evidence gap is disclosed before the dossier");
-    assert.doesNotMatch(host.textContent!, /Final-game detail unavailable|Season context follows/, "the season dossier itself follows the compact availability note");
+    assert.ok(host.textContent!.indexOf("Final-game detail is unavailable.") > -1, "the band renders");
+    assert.ok(host.textContent!.indexOf("Final-game detail is unavailable.") < host.textContent!.indexOf("Season matchup evidence"), "the evidence gap is disclosed directly under the masthead before the dossier");
     assert.equal([...host.querySelectorAll('th[scope="row"]')].some(node => node.textContent === "Net rating"), false, "the redundant season table is absent");
   });
 });

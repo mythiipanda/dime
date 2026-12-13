@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { DataState } from "@/components/ds/DataState";
+import { Skeleton } from "@/components/ds/Skeleton";
 import { Select } from "@/components/ds/Select";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -387,19 +388,41 @@ function DossierContent({ payload, data, loading, error, validPair }: {
   error: string | null;
   validPair: boolean;
 }) {
-  if (loading) return <div role="status" className="rounded-2xl bg-material-inset p-6 text-ui text-ink-2 shadow-inset-field">Loading matchup…</div>;
+  if (loading) return (
+    <div role="status" aria-label="Loading matchup evidence" className="space-y-5">
+      <div>
+        <Skeleton className="h-4 w-28" />
+        <div className="mt-3 space-y-2.5">
+          <Skeleton className="h-3 w-3/5" />
+          <Skeleton className="h-3 w-2/5" />
+        </div>
+      </div>
+      <div className="grid gap-x-8 gap-y-4 xl:grid-cols-2">
+        {[0, 1].map(index => (
+          <div key={index}>
+            <Skeleton className="h-3.5 w-36" />
+            <Skeleton className="mt-2.5 h-8 w-full max-w-[420px]" />
+            <Skeleton className="mt-2 h-8 w-full max-w-[420px]" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
   if (error && !data) return <DataState tone="error" label="This matchup cannot be loaded right now." detail={error} />;
   if (data) return <MatchupDossierSections payload={payload} data={data} />;
   if (validPair) return <DataState tone="absent" label="No matchup is available yet." detail="Choose two teams to assemble their season-long scouting evidence." />
   return null;
 }
 
-function dossierAskText(mode: WorkspaceMode, payload: MatchupDossierPayload, selectedGame?: SelectedGameContext) {
+function dossierAskText(mode: WorkspaceMode, payload: MatchupDossierPayload, selectedGame?: SelectedGameContext, finalDetailUnavailable = false) {
   const pair = `${payload.team_a} vs ${payload.team_b}`;
   if (mode === "postgame") {
     const result = selectedGame?.awayScore != null && selectedGame.homeScore != null
       ? ` The verified final was ${selectedGame.awayScore}–${selectedGame.homeScore} on ${gameDateLabel(selectedGame.date)}.`
       : "";
+    if (finalDetailUnavailable) {
+      return `Analyze what decided ${pair} in ${payload.season}.${result} The final box score is unavailable for this game, so build the answer on season-long matchup evidence: four factors, rotation and lineup mismatches, shot-zone mismatches and key-player scouting. State clearly that final-game detail is missing rather than implying it.`;
+    }
     return `Analyze what decided ${pair} in ${payload.season}.${result} Lead with verified final-game evidence, including the decisive statistics, scoring runs and turning points, then use season-long matchup context only to explain whether the result confirmed or challenged the broader evidence.`;
   }
   if (mode === "live") {
@@ -411,7 +434,7 @@ function dossierAskText(mode: WorkspaceMode, payload: MatchupDossierPayload, sel
   return `Prepare a game-prep matchup brief for ${pair} in ${payload.season}. Focus on four factors, lineup and rotation mismatches, shot-zone mismatches, key-player scouting and honest data gaps.`;
 }
 
-export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSeason, initialMode = "prep", selectedGame, masthead, evidence, onAsk }: {
+export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSeason, initialMode = "prep", selectedGame, masthead, evidence, finalDetailUnavailable = false, onAsk }: {
   initialTeamA: string;
   initialTeamB: string;
   initialSeason: string;
@@ -419,6 +442,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
   selectedGame?: SelectedGameContext;
   masthead?: ReactNode;
   evidence?: ReactNode;
+  finalDetailUnavailable?: boolean;
   onAsk?: (text: string, context?: ViewContext) => void;
 }) {
   const workspace = useDossierState(initialTeamA, initialTeamB, initialSeason);
@@ -464,7 +488,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
       saveState={workspace.saveState}
       shareState={workspace.shareState}
       onAsk={onAsk}
-      askText={dossierAskText(mode, payload, activeGameContext)}
+      askText={dossierAskText(mode, payload, activeGameContext, finalDetailUnavailable)}
       askContext={provenanceContext}
       persist={actions.persist}
       share={actions.share}
