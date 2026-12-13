@@ -105,6 +105,16 @@ def player_contract_tail(con, player: str, team: str, season: str) -> dict[str, 
     }
 
 
+def integer_installments(pool: int | float, years: int) -> list[int]:
+    count = int(years)
+    if count <= 0:
+        return []
+    base, remainder = divmod(max(0, int(round(float(pool)))), count)
+    first_extra = count - remainder
+    return [base + (1 if index >= first_extra else 0)
+            for index in range(count)]
+
+
 def waiver_dead_money(salary: int | float, guaranteed: int | float | None,
                       years_remaining: int | None, stretch: bool = False,
                       future_years_remaining: int | None = None,
@@ -140,6 +150,9 @@ def waiver_dead_money(salary: int | float, guaranteed: int | float | None,
         stretch_pool = 0.0
         installment = 0.0
         dead_cap = min(salary_amount, int(round(guaranteed_amount)))
+    installments = integer_installments(stretch_pool, stretch_years) if stretch else []
+    if stretch and not post_september and installments:
+        dead_cap = min(salary_amount, installments[0])
     return {
         "dead_cap": dead_cap,
         "relief": salary_amount - dead_cap,
@@ -148,6 +161,7 @@ def waiver_dead_money(salary: int | float, guaranteed: int | float | None,
         "stretch": bool(stretch),
         "stretched_amount": int(round(stretch_pool)),
         "stretched_dead_cap": int(round(installment)),
+        "stretched_installments": installments,
         "waiver_window": waiver_window,
     }
 
@@ -198,6 +212,7 @@ def waiver_move(con, team: str, player: str, salary: int, season: str,
         "stretch_years": int(amounts["stretch_years"]),
         "stretched_amount": int(amounts["stretched_amount"]),
         "stretched_dead_cap": int(amounts["stretched_dead_cap"]),
+        "stretched_installments": list(amounts["stretched_installments"]),
         "waiver_window": window,
         "waiver_date": timing.get("date"),
         "waiver_date_defaulted": bool(timing.get("defaulted")),

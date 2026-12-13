@@ -675,7 +675,8 @@ def scenario_trace(pay_before: int, moves: list[dict[str, Any]],
                "detail": str(move.get("detail") or move.get("label") or ""),
                "delta": delta, "payroll": pay}
         for key in ("player", "dead_cap", "guaranteed", "stretch_years",
-                    "stretched_amount", "stretched_dead_cap", "waiver_window",
+                    "stretched_amount", "stretched_dead_cap", "stretched_installments",
+                    "waiver_window",
                     "waiver_date", "waiver_date_defaulted", "estimate_basis",
                     "validation"):
             if key in move:

@@ -2,7 +2,7 @@ from typing import Any
 
 from ...contracts import canonical_team_abbr, normalize_name
 from ..signing_rules import EXCEPTION_RULES
-from .cap_projection_rules import (compensation_map, equal_installments,
+from .cap_projection_rules import (compensation_map,
                                    extension_maximum, normalize_protection_schedule,
                                    protection_allocation, row_protection_schedule,
                                    service_years_at_termination, setoff_amount)
@@ -81,9 +81,9 @@ def _stretch_installment_effects(name: str, index: int, target: str, seasons: li
         current = 0
     if not stretch_years:
         return [], current
-    installment = equal_installments(pool, stretch_years)
+    shares = _installment_shares(pool, stretch_years)
     effects = []
-    first_delta = installment if window != "post_sep1" else current
+    first_delta = shares[0] if window != "post_sep1" else current
     if first_delta:
         effects.append({"move": index, "kind": "waive", "detail": f"{name} stretched dead money",
                         "delta": first_delta, "roster_delta": 0,
@@ -91,10 +91,11 @@ def _stretch_installment_effects(name: str, index: int, target: str, seasons: li
                         "disclosure": disclosure})
     remaining_count = stretch_years - (1 if window != "post_sep1" else 0)
     spread = [season for season in seasons if season > target][:remaining_count]
-    for season in spread:
+    future_shares = shares[1:] if window != "post_sep1" else shares
+    for season, share in zip(spread, future_shares):
         effects.append({"move": index, "kind": "waive_stretch",
                         "detail": f"{name} stretched installment",
-                        "delta": installment, "roster_delta": 0,
+                        "delta": share, "roster_delta": 0,
                         "exactness": exactness, "season": season,
                         "disclosure": disclosure})
     return effects, remaining_count - len(spread)
