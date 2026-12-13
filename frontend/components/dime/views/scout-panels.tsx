@@ -1,6 +1,6 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { ChevronDown, Clock } from "lucide-react";
-import { DataBar, DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
+import { DataBar, type DataBarDomain } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
@@ -251,7 +251,33 @@ function topUnitStats(side: PackTeam): TopUnitStats | null {
 
 const ROTATION_CORE_ROWS = 9;
 
-function RotationRow({ player, mpgDomain, diffDomain }: { player: RotationPlayer; mpgDomain: DataBarDomain; diffDomain: DataBarDomain }) {
+function BarColumnHeader({ min, max, label, unit, gridClassName }: { min: string; max: string; label: ReactNode; unit?: string; gridClassName: string }) {
+  const axis = (
+    <span aria-hidden="true" className="flex justify-between whitespace-nowrap font-normal tabular-nums leading-none text-ink-3">
+      <span>{min}</span>
+      <span>{max}</span>
+    </span>
+  );
+  if (unit) {
+    return (
+      <span className="block">
+        <span className="block whitespace-nowrap text-right">{label} <span className="font-normal">{unit}</span></span>
+        <span className={cx("mt-1 grid items-end gap-2", gridClassName)}>
+          {axis}
+          <span aria-hidden="true" />
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className={cx("grid items-end gap-2", gridClassName)}>
+      {axis}
+      <span className="text-right">{label}</span>
+    </span>
+  );
+}
+
+function RotationRow({ player, diffDomain }: { player: RotationPlayer; diffDomain: DataBarDomain }) {
   const name = String(player.PLAYER ?? "?");
   const mpg = rotationNumber(player.MPG);
   const pts = rotationNumber(player.PPG);
@@ -259,25 +285,10 @@ function RotationRow({ player, mpgDomain, diffDomain }: { player: RotationPlayer
   return (
     <tr>
       <th scope="row" className={cx(tableCell, "min-w-0 break-words font-normal leading-5 text-ink")}>{name}</th>
-      <td className={tableNumeric}>
-        <span className="grid grid-cols-[minmax(1rem,1fr)_4.5ch] items-center gap-2">
-          {mpg == null ? <span aria-hidden="true" /> : (
-            <DataBar
-              value={mpg}
-              domain={mpgDomain}
-              tone="ink"
-              trackClassName="h-1.5 bg-line"
-              labelPosition="hidden"
-              className="w-full"
-              ariaLabel={`Minutes per game, ${mpg.toFixed(1)}`}
-            />
-          )}
-          <span className="text-right">{mpg == null ? "-" : mpg.toFixed(1)}</span>
-        </span>
-      </td>
+      <td className={tableNumeric}>{mpg == null ? "-" : mpg.toFixed(1)}</td>
       <td className={cx(tableCell, "text-right tabular-nums text-ink-2")}>{pts == null ? "-" : pts.toFixed(1)}</td>
       <td className={tableNumeric}>
-        <span className="grid grid-cols-[minmax(1rem,1fr)_5ch] items-center gap-2">
+        <span className="grid grid-cols-[minmax(1rem,1fr)_2.5rem] items-center gap-2">
           {diff == null ? <span aria-hidden="true" /> : (
             <DataBar
               value={diff}
@@ -331,9 +342,6 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
   const hiddenCount = all.length - visible.length;
   const collapsible = hiddenCount > 0 || expanded;
   const rowKey = (player: RotationPlayer, index: number) => `${String(player.PLAYER ?? "?")}-${index}`;
-  const mpgValues = all.map((player) => rotationNumber(player.MPG)).filter((value): value is number => value != null);
-  const mpgCeiling = Math.max(10, Math.ceil((Math.max(...mpgValues, 0) * 1.05) / 5) * 5);
-  const mpgDomain: DataBarDomain = [0, mpgCeiling];
   const diffMaxAbs = all.reduce((largest, player) => {
     const diff = rotationNumber(player.DIFF);
     return diff == null ? largest : Math.max(largest, Math.abs(diff));
@@ -346,9 +354,9 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
       <DataTable label={`${all.length} player rotation rows`} className="min-w-80 table-fixed">
         <colgroup>
           <col />
-          <col className="w-[4.75rem] sm:w-28" />
           <col className="w-10 sm:w-12" />
-          <col className="w-[4.75rem] sm:w-28" />
+          <col className="w-10 sm:w-12" />
+          <col className="w-20 sm:w-32" />
         </colgroup>
         <thead>
           <tr>
@@ -356,20 +364,25 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
             <th scope="col" className={tableHeadNumeric}>MPG</th>
             <th scope="col" className={tableHeadNumeric}>PPG</th>
             <th scope="col" className={tableHeadNumeric}>
-              <span className="block whitespace-nowrap">On/off</span>
-              <span className="block whitespace-nowrap font-normal">per 100</span>
+              <BarColumnHeader
+                min={formatSignedNumber(-diffLimit, 0)}
+                max={formatSignedNumber(diffLimit, 0)}
+                gridClassName="grid-cols-[minmax(1rem,1fr)_2.5rem]"
+                label="On/off"
+                unit="per 100"
+              />
             </th>
           </tr>
         </thead>
         <tbody>
           {(tiered ? core : visible).map((player, index) => (
-            <RotationRow key={rowKey(player, index)} player={player} mpgDomain={mpgDomain} diffDomain={diffDomain} />
+            <RotationRow key={rowKey(player, index)} player={player} diffDomain={diffDomain} />
           ))}
           {grouped.map((group) => (
             <Fragment key={group.label}>
               <TierLabelRow label={group.label} />
               {group.players.map((player, index) => (
-                <RotationRow key={`${group.label}-${rowKey(player, index)}`} player={player} mpgDomain={mpgDomain} diffDomain={diffDomain} />
+                <RotationRow key={`${group.label}-${rowKey(player, index)}`} player={player} diffDomain={diffDomain} />
               ))}
             </Fragment>
           ))}
@@ -500,10 +513,12 @@ function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
         <tr>
           <th scope="col" className={tableHeadCell}>Zone</th>
           <th scope="col" className={tableHeadNumeric}>
-            <span className="grid grid-cols-[minmax(1.5rem,1fr)_4.5ch] items-end gap-2 sm:grid-cols-[minmax(2.5rem,1fr)_5.5ch] sm:gap-3">
-              <DataBarScale domain={shareDomain} format={shareScale} showMidpoint={false} className="w-full" />
-              <span className="text-right leading-none">Share</span>
-            </span>
+            <BarColumnHeader
+              min={shareScale(shareDomain[0])}
+              max={shareScale(shareDomain[1])}
+              gridClassName="grid-cols-[minmax(1.5rem,1fr)_2.75rem] sm:grid-cols-[minmax(2.5rem,1fr)_2.75rem] sm:gap-3"
+              label="Share"
+            />
           </th>
           <th scope="col" className={tableHeadNumeric}>
             <span className="block whitespace-nowrap">Pts/shot</span>
@@ -517,7 +532,7 @@ function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
             <tr key={zone.zone}>
               <th scope="row" className={cx(tableCell, "font-normal leading-5 text-ink")} title={zoneLabel(zone.zone) === zone.zone ? undefined : zone.zone}>{zoneLabel(zone.zone)}</th>
               <td className={tableNumeric}>
-                <span className="grid grid-cols-[minmax(1.5rem,1fr)_4.5ch] items-center gap-2 sm:grid-cols-[minmax(2.5rem,1fr)_5.5ch] sm:gap-3">
+                <span className="grid grid-cols-[minmax(1.5rem,1fr)_2.75rem] items-center gap-2 sm:grid-cols-[minmax(2.5rem,1fr)_2.75rem] sm:gap-3">
                   <DataBar
                     value={Number.isFinite(zone.share) ? zone.share : null}
                     domain={shareDomain}
@@ -860,8 +875,13 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
       <div className="grid items-start gap-y-12 xl:col-span-6 xl:border-r xl:border-line xl:pr-8">
         <SectionShell title="Rotation shape" {...freshness("rotation")} failure={sectionFailure(sections.rotation, model.rotationPlayers.length === 0)}>
           <RotationTable key={shownOpponent} tiers={model.rotationTiers} />
-          <RotationImpactPanel tiers={model.rotationTiers} />
         </SectionShell>
+
+        {[...model.rotationTiers.core, ...model.rotationTiers.bench, ...model.rotationTiers.fringe].some((player) => rotationNumber(player.floorprint) != null) ? (
+          <SectionShell title="Floorprint" {...freshness("rotation")}>
+            <RotationImpactPanel tiers={model.rotationTiers} />
+          </SectionShell>
+        ) : null}
 
         <SectionShell title="Top lineups" {...freshness("top_lineups")} failure={sectionFailure(sections.top_lineups, model.lineups.length === 0)}>
           <LineupTable lineups={model.lineups} />
