@@ -97,7 +97,7 @@ test("sample controls keep provenance quiet and units attached to plain-language
     assert.ok(host.querySelector('input[aria-label="Filter rows"]'), "the grid owns a quiet row filter");
     const columnsButton = host.querySelector<HTMLElement>('button[aria-label^="Columns,"]');
     assert.ok(columnsButton);
-    assert.equal(columnsButton.dataset.variant, "secondary", "columns renders as a discrete secondary control");
+    assert.equal(columnsButton.dataset.variant, "quiet", "columns sits at the same quiet weight as the rest of the filter bar");
     assert.equal(columnsButton.textContent?.includes("9/9"), false, "the columns count stays inside the popover instead of crowding the trigger");
     assert.equal(host.querySelector(".bg-inset"), null, "filter controls no longer sit inside one inset lozenge");
     const checkbox = host.querySelector('input[type="checkbox"]');
@@ -115,10 +115,10 @@ test("sample controls keep provenance quiet and units attached to plain-language
     assert.ok(headerNamed("True Shooting"), "shooting expansions no longer hide behind tooltips");
     assert.ok(headerNamed("Usage Rate"), "usage uses a plain-language label");
     assert.doesNotMatch(headerNamed("Net Rating")?.className ?? "", /bg-surface/, "the analytical key does not fill the header");
-    assert.ok([...host.querySelectorAll<HTMLElement>("thead th")].some(cell => cell.className.includes("border-l")), "scale-family transitions carry vertical boundaries");
+    assert.equal([...host.querySelectorAll<HTMLElement>("thead th")].some(cell => /\bborder-l\b/.test(cell.className)), false, "the header reserves ink for its own rule, not vertical ticks");
     const firstBodyCells = host.querySelectorAll("tbody tr:first-child td");
     assert.equal([...firstBodyCells].some(cell => cell.className.includes("bg-surface")), false, "sorted priority never paints a body-column slab");
-    assert.ok([...firstBodyCells].some(cell => cell.className.split(/\s+/).includes("border-l")), "body cells continue the same vertical scale boundaries");
+    assert.equal([...firstBodyCells].some(cell => cell.className.split(/\s+/).includes("border-l")), false, "body rows scan horizontally without vertical rules");
     assert.equal(host.querySelector("tbody tr:first-child td:first-child")?.textContent, "1", "rows carry ordinal positions");
   } finally {
     await act(async () => root.unmount());

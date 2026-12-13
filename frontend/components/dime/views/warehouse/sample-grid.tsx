@@ -354,12 +354,12 @@ function isSignedMetricColumn(name: string): boolean {
   return /plus_?minus|net_?rating|netrtg/i.test(name) || /(^|_)diff(erence)?$/i.test(name) || /^floorprint(?:_|$)/i.test(name);
 }
 
-function signedTone(value: number): string {
-  if (value < 0) return "text-red";
-  return "text-ink";
+function metricTierTone(name: string): string {
+  const group = analyticalColumnGroup(name);
+  if (group === "context") return "text-ink-3";
+  if (group === "rating" || group === "production") return "text-ink";
+  return "text-ink-2";
 }
-
-const CONTEXT_COLUMN_RE = /^(gp|g|gs|games|games_played|games_started|min|mpg|minutes|minutes_per_game|age|w|l|wins|losses)$/i;
 
 function cellContent(raw: unknown, column: WarehouseColumn, shape: SampleShape, numeric: boolean, precision: number | null, lowSample: boolean): React.ReactNode {
   if (raw == null) return <span className="text-ink-3">-</span>;
@@ -371,7 +371,7 @@ function cellContent(raw: unknown, column: WarehouseColumn, shape: SampleShape, 
     const signed = isSignedMetricColumn(column.name);
     const formatted = fmtCell(display.value, isIdColumn(column.name) ? null : display.precision);
     const text = signed && display.value > 0 ? `+${formatted}` : formatted;
-    const tone = lowSample ? "text-ink-3" : signed ? signedTone(display.value) : CONTEXT_COLUMN_RE.test(column.name) ? "text-ink-2" : "text-ink";
+    const tone = lowSample ? "text-ink-3" : signed && display.value < 0 ? "text-red" : metricTierTone(column.name);
     return <span className={`tabular-nums ${tone}`}>{text}</span>;
   }
   return fmtCell(raw);
@@ -565,7 +565,10 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   {actionError ? <p role="alert" className="mb-1 text-meta text-red">{actionError}</p> : null}
   <TableScrollRegion label="Table rows" maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} compact bottomReserve={0}>
       <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-ui ${useFitted ? "table-fixed" : "w-max"}`}>
-      <colgroup><col style={widthStyle(ORDINAL_WIDTH)} />{columns.map(column => <col key={column.name} style={widthStyle(widths.get(column.name))} />)}</colgroup>
+      <colgroup><col style={widthStyle(ORDINAL_WIDTH)} />{columns.map(column => {
+        const sortedColumn = sortable && sorting.some(entry => entry.id === column.name);
+        return <col key={column.name} style={widthStyle(widths.get(column.name))} className={sortedColumn ? "bg-accent-tint/35 dark:bg-accent-tint/10" : undefined} />;
+      })}</colgroup>
       <thead className="sticky top-0 z-20 bg-page">
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>
         <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-line-strong px-1 py-1.5 text-center align-bottom font-head text-meta font-semibold text-ink-3"><span aria-hidden="true">#</span></th>
@@ -595,9 +598,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
           {labelContent}
         </button>;
         const headRule = sorted ? "border-accent-ink" : "border-line-strong";
-        const previous = columnIndex > 0 ? columns[columnIndex - 1] : null;
-        const boundary = previous != null && (analyticalColumnGroup(previous.name) !== analyticalColumnGroup(column.name) || columnScaleHint(previous) !== columnScaleHint(column));
-        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b ${headRule} px-2 py-1.5 align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${boundary ? "border-l border-line" : ""} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b ${headRule} px-2 py-1.5 align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? tooltip ? <Tooltip content={tooltip} side="bottom" align={numeric ? "end" : "start"} sideOffset={5}>{sortControl}</Tooltip> : sortControl : labelContent}
         </th>;
       })}</tr>)}</thead>
@@ -635,9 +636,8 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const pinnedColumn = columnIndex === 0 && !useFitted;
         const precision = precisionByColumn.get(column.name) ?? null;
         const titled = numeric && typeof raw === "number" ? fmtCell(displayNumber(raw, column, precision).value, displayNumber(raw, column, precision).precision) : fmtCell(raw);
-        const previous = columnIndex > 0 ? columns[columnIndex - 1] : null;
-        const boundary = previous != null && (analyticalColumnGroup(previous.name) !== analyticalColumnGroup(column.name) || columnScaleHint(previous) !== columnScaleHint(column));
-        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinnedColumn ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${boundary ? "border-l" : ""} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
+        const sortedColumn = sortable && sorting.some(entry => entry.id === column.name);
+        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinnedColumn ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${sortedColumn && numeric ? "font-medium" : ""} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample)}</span>
         </td>;
       })}</tr>;
