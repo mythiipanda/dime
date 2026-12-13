@@ -1784,12 +1784,38 @@ test("reasoning events accumulate into the snapshot reasoning trace in order", (
     ["reasoning", { text: "First I check the season evidence" }],
     ["reasoning", { text: " and compare it against the league." }],
     ["tool_call", { name: "sql_exec", event_id: "r:1" }],
-    ["reasoning", { text: "The rows are back, now composing." }],
+    ["reasoning", { text: " The rows are back, now composing." }],
   ]);
+  stream.finish();
   const snap = stream.snapshot();
-  assert.equal(snap.reasoning, "First I check the season evidence and compare it against the league.The rows are back, now composing.");
+  assert.equal(snap.reasoning, "First I check the season evidence and compare it against the league. The rows are back, now composing.");
   assert.ok(snap.reasoningMs !== undefined && snap.reasoningMs >= 0);
   assert.equal(snap.thinking.length, 0);
+});
+
+test("mid-stream reasoning coalesces to word boundaries and finish flushes the tail", () => {
+  const stream = streamed([
+    ["reasoning", { text: "The user wants payroll. Let me che" }],
+  ]);
+  assert.equal(stream.snapshot().reasoning, "The user wants payroll. Let me ");
+  stream.handle("reasoning", { text: "ck the cap ledger for det" });
+  assert.equal(stream.snapshot().reasoning, "The user wants payroll. Let me check the cap ledger for ");
+  stream.finish();
+  assert.equal(stream.snapshot().reasoning, "The user wants payroll. Let me check the cap ledger for det");
+});
+
+test("reasoning coalescing flushes long unbroken token runs instead of freezing", () => {
+  const stream = streamed([
+    ["reasoning", { text: "start " + "x".repeat(48) }],
+  ]);
+  assert.equal(stream.snapshot().reasoning, "start " + "x".repeat(48));
+});
+
+test("reasoning coalescing treats newlines as word boundaries", () => {
+  const stream = streamed([
+    ["reasoning", { text: "line one done\nline two star" }],
+  ]);
+  assert.equal(stream.snapshot().reasoning, "line one done\nline two ");
 });
 
 test("turns without reasoning events carry an empty trace and no timing", () => {
