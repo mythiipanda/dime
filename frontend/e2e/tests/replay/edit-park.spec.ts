@@ -93,6 +93,66 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     }
   });
 
+
+  test(`an edit-only csv never leaks into the restored draft — cancel and escape ${entry.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    const probe = await probeStreams(page);
+    await page.goto(`/?tab=chat&thread=${THREAD}-leak-${entry.name}`);
+    const composer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(composer).toBeVisible({ timeout: 15_000 });
+    await composer.fill("text-only draft in progress");
+
+    for (const cancelKind of ["escape", "cancel-button"]) {
+      await page.getByRole("button", { name: "Edit question" }).first().click();
+      await expect(composer).toHaveValue("How deep is Boston over the cap?");
+      await fileInputSet(page);
+      expect(await page.locator(".prompt-bar").first().textContent(), "csv attaches during the edit").toContain("rotations.csv");
+      if (cancelKind === "escape") await composer.press("Escape");
+      else await page.getByRole("button", { name: "Cancel" }).first().click();
+      await expect(composer, `${cancelKind} restores the text-only draft`).toHaveValue("text-only draft in progress");
+      expect(await page.locator(".prompt-bar").first().textContent(), `${cancelKind} drops the edit-only csv`).not.toContain("rotations.csv");
+    }
+
+    await composer.press("Enter");
+    await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
+    const sent = probe.bodies()[0] as { context?: { entities?: { user_files?: unknown[] } } };
+    expect(sent.context?.entities?.user_files?.length ?? 0, "the restored draft sends with no attachment").toBe(0);
+  });
+
+  test(`leaving ask mid-edit restores the parked draft as a cancel ${entry.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    const probe = await probeStreams(page);
+    await seedComparisonHandoff(page);
+    await page.goto(`/?tab=chat&thread=${THREAD}-remount-${entry.name}`);
+    const composer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(composer).toBeVisible({ timeout: 15_000 });
+    await expect(composer).toHaveValue(/comparison hold up/, { timeout: 10_000 });
+    await fileInputSet(page);
+    await composer.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(7, 7));
+
+    for (const leaveKind of ["tab-switch", "reload"]) {
+      await page.getByRole("button", { name: "Edit question" }).first().click();
+      await expect(composer).toHaveValue("How deep is Boston over the cap?");
+      if (leaveKind === "tab-switch") {
+        await page.goto(`/?tab=data`);
+        await page.goto(`/?tab=chat&thread=${THREAD}-remount-${entry.name}`);
+      } else {
+        await page.reload();
+      }
+      const back = page.getByRole("textbox", { name: "Message Dime" });
+      await expect(back, `${leaveKind}: parked draft restored`).toHaveValue(/comparison hold up/, { timeout: 15_000 });
+      await expect(page.getByText("Staged comparison"), `${leaveKind}: comparison chip restored`).toBeVisible();
+      expect(await page.locator(".prompt-bar").first().textContent(), `${leaveKind}: csv restored`).toContain("rotations.csv");
+      const caret = await back.evaluate((el: HTMLTextAreaElement) => el.selectionStart);
+      expect(caret, `${leaveKind}: caret restored`).toBe(7);
+      expect(probe.count(), `${leaveKind}: restoring sends nothing`).toBe(0);
+    }
+  });
+
   test(`cancelling the edit restores the parked draft, csv and comparison ${entry.name}`, async ({ page }) => {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
