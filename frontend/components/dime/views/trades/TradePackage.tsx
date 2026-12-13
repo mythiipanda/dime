@@ -1,5 +1,4 @@
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { nbaTeams } from "@/lib/dime-data-trades";
 import { Headshot } from "./Headshot";
 import type { Assets, Package } from "./trade-types";
 import {
@@ -8,13 +7,6 @@ import {
   packageChip,
 } from "./trade-utils";
 import { pickIdLabel } from "./pick-utils";
-
-function teamPlaceLabel(abbr: string) {
-  const name = nbaTeams.find((team) => team.abbr === abbr)?.name;
-  if (!name) return abbr;
-  if (name.endsWith("Trail Blazers")) return "Portland";
-  return name.replace(/\s+\S+$/, "");
-}
 
 type TradePackageProps = {
   side: number;
@@ -73,13 +65,13 @@ export function TradePackage({
           active
             ? "border-accent border-dashed bg-accent-tint shadow-inset-field"
             : isEmpty
-              ? "border-material-line bg-material-inset"
+              ? "border-dashed border-material-line-strong bg-material-inset"
               : "border-material-line-strong bg-material-raised"
         }`}
       >
         {isEmpty ? (
-          <span className={`order-2 min-w-0 flex-1 truncate text-meta text-ink-3 ${mirrored ? "text-right" : "text-left"}`}>
-            {teamPlaceLabel(abbr)} sends
+          <span className="order-2 min-w-0 flex-1 truncate text-center text-meta text-ink-2">
+            Drag players or picks here to build the package
           </span>
         ) : (
           <div
@@ -117,7 +109,7 @@ export function TradePackage({
             </div>
           </div>
         )}
-        {!isEmpty ? flow : null}
+        {flow}
       </div>
     </div>
   );
