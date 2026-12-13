@@ -587,3 +587,25 @@ test("watchdog: server budget above the fallback extends the ceiling", async (t)
     delete (globalThis as Record<string, unknown>).fetch;
   }
 });
+
+test("searchThreads encodes the phrase in the query param", async () => {
+  installLocalStorage();
+  const seen: string[] = [];
+  (globalThis as Record<string, unknown>).fetch = async (url: string) => {
+    seen.push(String(url));
+    return {
+      ok: true,
+      json: async () => ({ threads: [{ id: "t-1", title: "Cap sheet questions", updated: "2026-12-01T10:00:00Z", turns: 2 }] }),
+    };
+  };
+  try {
+    const { searchThreads } = await import("./api");
+    const rows = await searchThreads("stealth taxation window");
+    assert.equal(rows?.length, 1);
+    assert.match(seen[0], /\/threads\?client=[^&]*&query=stealth%20taxation%20window/);
+    const empty = await searchThreads("   ");
+    assert.equal(empty, null);
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+});

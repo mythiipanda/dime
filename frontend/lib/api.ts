@@ -415,6 +415,18 @@ export async function getThreads(options?: { withStatus: true }): Promise<Thread
   return options?.withStatus ? result : result.rows;
 }
 
+export async function searchThreads(query: string): Promise<ThreadInfo[] | null> {
+  const phrase = query.trim().slice(0, 120);
+  if (!phrase) return null;
+  try {
+    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&query=${encodeURIComponent(phrase)}`)}`);
+    if (!res.ok) return null;
+    return (((await res.json()).threads || []) as ThreadInfo[]);
+  } catch {
+    return null;
+  }
+}
+
 export interface RunInfo {
   id?: string;
   question: string;
