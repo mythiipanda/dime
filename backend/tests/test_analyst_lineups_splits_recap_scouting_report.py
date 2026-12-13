@@ -476,7 +476,8 @@ def test_import_does_not_pollute_process_env():
         "import analyst.python_tools;"
         "assert 'DIME_LIVE_ATTEMPTS' not in os.environ"
     )
-    proc = subprocess.run([sys.executable, "-c", code], cwd=str(BACKEND),
+    executable = os.path.abspath(sys.executable)
+    proc = subprocess.run([executable, "-c", code], cwd=str(BACKEND),
                           capture_output=True, text=True)
 
     assert proc.returncode == 0, proc.stderr
