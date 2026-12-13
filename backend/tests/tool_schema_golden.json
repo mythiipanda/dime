@@ -5103,6 +5103,12 @@
             "description": "Owner key for the record.",
             "title": "Owner",
             "type": "string"
+          },
+          "query": {
+            "default": "",
+            "description": "Free-text name or identifier to resolve. Default: ''.",
+            "title": "Query",
+            "type": "string"
           }
         },
         "required": [
