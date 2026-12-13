@@ -571,7 +571,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     if (!lineYScale || !lineInlineMarkLabels) return lineYScale?.ticks;
     const markValues = (marks ?? []).map(mark => mark.value);
     if (!markValues.length) return lineYScale.ticks;
-    const filtered = lineYScale.ticks.filter(tick => !markValues.some(value => Math.abs(value - tick) < 1e-9));
+    const filtered = lineYScale.ticks.filter(tick => tick === 0 || !markValues.some(value => Math.abs(value - tick) < 1e-9));
     return filtered.length ? filtered : lineYScale.ticks;
   })();
   const lineYDomain = lineYScale?.domain ?? null;

@@ -129,7 +129,7 @@ function displayStatLabel(stat: string): string {
   const key = stat.trim().toLowerCase();
   const known = STAT_DISPLAY_LABELS[key];
   if (known) return known;
-  return stat.length > 0 ? stat[0].toUpperCase() + stat.slice(1) : stat;
+  return stat.trim().split(/\s+/).map((token) => token.endsWith("%") ? token.toUpperCase() : token.length > 0 ? token[0].toUpperCase() + token.slice(1) : token).join(" ");
 }
 
 function formatMetricValue(stat: string, rawValue: number | string): string {
@@ -140,10 +140,6 @@ function formatMetricValue(stat: string, rawValue: number | string): string {
   const key = stat.trim().toLowerCase();
   if (key === "net rating" || key.includes("jump")) return `${formatSignedNumber(scaled, 1)}${percent ? "%" : ""}`;
   return `${scaled.toFixed(1)}${percent ? "%" : ""}`;
-}
-
-function driverParts(driver: Driver): { value: string; label: string } {
-  return { value: formatMetricValue(driver.stat, driver.value), label: displayStatLabel(driver.stat) };
 }
 
 function PlayerAvatar({ playerId, name, size }: { playerId?: number | null; name: string; size: number }) {
@@ -201,17 +197,7 @@ function TeamTag({ team }: { team: string }) {
   );
 }
 
-function PlayerTeamLine({ candidate, leader = false, compactIdentity = false }: { candidate: Candidate; leader?: boolean; compactIdentity?: boolean }) {
-  if (compactIdentity) {
-    return (
-      <span
-        className="block min-w-0 whitespace-normal font-semibold leading-snug text-ui text-ink [overflow-wrap:anywhere]"
-        title={`${candidate.player} · ${candidate.team}`}
-      >
-        {candidate.player}
-      </span>
-    );
-  }
+function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; leader?: boolean }) {
   return (
     <span
       className="block min-w-0 whitespace-normal leading-snug [overflow-wrap:anywhere]"
@@ -256,8 +242,8 @@ function RankNumber({ rank, tied, leader }: { rank: number; tied?: boolean; lead
   );
 }
 
-const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(15rem,19rem)_minmax(18.75rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,20rem)_minmax(9rem,13rem)_7.75rem]";
-const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_7.75rem]";
+const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(15rem,19rem)_minmax(19rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(19rem,20rem)_minmax(9rem,13rem)_7.75rem]";
+const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(19rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(19rem,1fr)_7.75rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
   const direction = z === 0 ? "at" : z > 0 ? "above" : "below";
@@ -268,7 +254,7 @@ function DriverMagnitude({ z, label }: { z: number; label: string }) {
       signed
       tone="ink"
       trackless
-      ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the pool average`}
+      ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the field average`}
       className="w-full"
       trackClassName="h-3 min-w-0 overflow-hidden rounded-sm bg-line-strong"
       baselineClassName="bg-ink"
@@ -281,44 +267,21 @@ function DriverUnit({ driver }: { driver: Driver }) {
   const label = displayStatLabel(driver.stat);
   const z = typeof driver.z === "number" && Number.isFinite(driver.z) ? driver.z : null;
   return (
-    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-      <span className="w-[3.25rem] shrink-0 truncate text-meta leading-none text-ink-3 lg:hidden">{label}</span>
-      <span className="flex w-24 shrink-0 items-center">
-        <span className="w-11 shrink-0 text-right tabular-nums text-ui leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
-        <span className="ml-1 flex w-12 shrink-0">{z !== null ? <DriverMagnitude z={z} label={label} /> : null}</span>
+    <span className="flex min-w-[5.75rem] max-w-28 flex-1 flex-col gap-1 whitespace-nowrap" aria-label={`${label} evidence`}>
+      <span className="flex min-w-0 items-baseline justify-between gap-1.5">
+        <span className="min-w-0 truncate text-meta leading-none text-ink-3">{label}</span>
+        <span className="shrink-0 text-right tabular-nums text-ui leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
       </span>
+      <span className="flex min-w-0">{z !== null ? <DriverMagnitude z={z} label={label} /> : null}</span>
     </span>
   );
 }
 
-function boardDriverColumns(candidates: Candidate[]): string[] {
-  const weightByStat = new Map<string, number>();
-  const firstSeenByStat = new Map<string, number>();
-  let position = 0;
-  candidates.forEach((candidate, rowIndex) => {
-    const seenInRow = new Set<string>();
-    for (const driver of candidateDrivers(candidate)) {
-      const key = driver.stat.trim().toLowerCase();
-      if (!key) continue;
-      if (!firstSeenByStat.has(key)) firstSeenByStat.set(key, position++);
-      if (seenInRow.has(key)) continue;
-      seenInRow.add(key);
-      weightByStat.set(key, (weightByStat.get(key) ?? 0) + (candidates.length - rowIndex));
-    }
-  });
-  return [...weightByStat.keys()]
-    .sort((a, b) =>
-      (weightByStat.get(b) ?? 0) - (weightByStat.get(a) ?? 0)
-      || (firstSeenByStat.get(a) ?? 0) - (firstSeenByStat.get(b) ?? 0)
-    )
-    .slice(0, 3);
-}
-
 function caseQualifierLabel(qualifier: string): string {
-  if (qualifier === "best in pool") return "Pool best";
-  if (qualifier === "strongest edge") return "Top strength";
-  if (qualifier === "key driver") return "Key driver";
-  if (qualifier === "weakest edge") return "Weakest edge";
+  if (qualifier === "best in pool") return "Leads field";
+  if (qualifier === "strongest edge") return "Strength";
+  if (qualifier === "key driver") return "Strength";
+  if (qualifier === "weakest edge") return "Concern";
   return qualifier;
 }
 
@@ -330,21 +293,31 @@ function CaseFragmentView({ fragment, suppressValue = false }: { fragment: CaseF
   return (
     <span className="flex min-w-0 flex-col whitespace-normal" style={{ wordSpacing: "0.14em" }}>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
-        <span className="shrink-0 text-ink-3">{caseQualifierLabel(fragment.qualifier)}</span>
+        <span className="shrink-0 text-ink-3">{caseQualifierLabel(fragment.qualifier)}:</span>
         <span className="min-w-0 font-medium tabular-nums text-ink">{displayStatLabel(fragment.stat)}{value && !suppressValue ? ` ${value}` : ""}</span>
       </span>
-      {detail ? <span className="min-w-0 truncate text-ink-3">pool average {detail}</span> : null}
+      {detail ? <span className="min-w-0 truncate text-ink-3">field average {detail}</span> : null}
     </span>
   );
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function humanizeFallbackCase(text: string): string {
-  return text
-    .replace(/^leads the pool in /, "Pool best ")
-    .replace(/^strongest edge is /, "Top strength ")
-    .replace(/^weakest edge is /, "Relative weakness ")
-    .replace(/\s*\(z [^)]+\)/, "")
-    .replace(/vs pool avg /, "vs pool average ");
+  let cleaned = text
+    .replace(/^leads the pool in /i, "Leads field in ")
+    .replace(/^strongest edge is /i, "Strength ")
+    .replace(/^weakest edge is /i, "Concern ")
+    .replace(/\s*\(z [^)]+\)/i, "")
+    .replace(/pool avg /gi, "field average ")
+    .replace(/pool average /gi, "field average ")
+    .replace(/\bpool\b/gi, "field");
+  for (const [stat, label] of Object.entries(STAT_DISPLAY_LABELS)) {
+    cleaned = cleaned.replace(new RegExp(`(^|\\s)${escapeRegExp(stat)}(?=\\s|$|[),.:;])`, "gi"), `$1${label}`);
+  }
+  return cleaned.length > 0 ? cleaned[0].toUpperCase() + cleaned.slice(1) : cleaned;
 }
 
 type CaseEdge =
@@ -357,13 +330,41 @@ function caseEdgeKey(edge: CaseEdge): string {
     : `noise:${edge.text.trim().toLowerCase()}`;
 }
 
-function candidateDrivers(candidate: Candidate): Driver[] {
-  if (!Array.isArray(candidate.drivers)) return [];
-  return candidate.drivers.filter((driver) => driver && typeof driver.stat === "string" && driver.stat.trim().length > 0);
+function finiteMetricInput(value: unknown): boolean {
+  if (typeof value === "number") return Number.isFinite(value);
+  return typeof value === "string" && value.trim().length > 0 && Number.isFinite(Number(value));
 }
 
-function hiddenDriverEdge(candidate: Candidate, columns: string[]): CaseEdge | null {
-  const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
+function candidateDrivers(candidate: Candidate): Driver[] {
+  if (!Array.isArray(candidate.drivers)) return [];
+  return candidate.drivers.filter((driver) =>
+    driver
+    && typeof driver.stat === "string"
+    && driver.stat.trim().length > 0
+    && finiteMetricInput(driver.value)
+  );
+}
+
+function candidateEvidenceDrivers(candidate: Candidate): Driver[] {
+  const uniqueDrivers: Driver[] = [];
+  const seenStats = new Set<string>();
+  for (const driver of candidateDrivers(candidate)) {
+    const key = driver.stat.trim().toLowerCase();
+    if (seenStats.has(key)) continue;
+    seenStats.add(key);
+    uniqueDrivers.push(driver);
+  }
+  return uniqueDrivers
+    .sort((a, b) => (Number.isFinite(b.z) ? b.z : -Infinity) - (Number.isFinite(a.z) ? a.z : -Infinity))
+    .slice(0, 3);
+}
+
+function evidenceStatKeys(candidate: Candidate): Set<string> {
+  return new Set(candidateEvidenceDrivers(candidate).map((driver) => driver.stat.trim().toLowerCase()));
+}
+
+function hiddenDriverEdge(candidate: Candidate): CaseEdge | null {
+  const visibleStats = evidenceStatKeys(candidate);
   for (const driver of candidateDrivers(candidate)) {
     if (!visibleStats.has(driver.stat.trim().toLowerCase())) {
       return { kind: "fragment", fragment: { stat: driver.stat, value: driver.value, qualifier: "key driver" } };
@@ -372,8 +373,8 @@ function hiddenDriverEdge(candidate: Candidate, columns: string[]): CaseEdge | n
   return null;
 }
 
-function caseChoices(candidate: Candidate, columns: string[]): CaseEdge[] {
-  const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
+function caseChoices(candidate: Candidate): CaseEdge[] {
+  const visibleStats = evidenceStatKeys(candidate);
   const caseFor = typeof candidate.case_for === "string" ? candidate.case_for : "";
   const caseAgainst = typeof candidate.case_against === "string" ? candidate.case_against : "";
   const leaderStat = caseFor.match(/^leads the pool in (.+?) at /)?.[1];
@@ -396,7 +397,7 @@ function caseChoices(candidate: Candidate, columns: string[]): CaseEdge[] {
   if (parsedAgainst?.qualifier === "weakest edge") add({ kind: "fragment", fragment: parsedAgainst });
   if (noiseFor) add({ kind: "noise", text: noiseFor });
   if (noiseAgainst) add({ kind: "noise", text: noiseAgainst });
-  add(hiddenDriverEdge(candidate, columns));
+  add(hiddenDriverEdge(candidate));
   return choices;
 }
 
@@ -408,8 +409,8 @@ function renderableCaseEdge(edge: CaseEdge | null | undefined): boolean {
   return fragment.value !== undefined || fragment.detail !== undefined;
 }
 
-function selectCaseEdges(candidates: Candidate[], columns: string[]): Map<Candidate, CaseEdge> {
-  const choicesByCandidate = new Map(candidates.map((candidate) => [candidate, caseChoices(candidate, columns)]));
+function selectCaseEdges(candidates: Candidate[]): Map<Candidate, CaseEdge> {
+  const choicesByCandidate = new Map(candidates.map((candidate) => [candidate, caseChoices(candidate)]));
   const firstChoiceCounts = new Map<string, number>();
   for (const choices of choicesByCandidate.values()) {
     const first = choices[0];
@@ -430,10 +431,10 @@ function selectCaseEdges(candidates: Candidate[], columns: string[]): Map<Candid
   return selected;
 }
 
-function CaseLine({ edge, columns, caseColumn }: { edge: CaseEdge | null; columns: string[]; caseColumn: boolean }) {
+function CaseLine({ edge, candidate, caseColumn }: { edge: CaseEdge | null; candidate: Candidate; caseColumn: boolean }) {
   const placement = caseColumn
-    ? "col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:col-start-5 xl:col-end-6 xl:row-start-1 xl:mt-0 xl:self-center"
-    : "col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2";
+    ? "col-span-full row-start-3 lg:col-start-4 lg:col-end-6 lg:row-start-2 xl:col-start-5 xl:col-end-6 xl:row-start-1 xl:mt-0 xl:self-center"
+    : "col-span-full row-start-3 lg:col-start-4 lg:col-end-6 lg:row-start-2";
   if (!edge || !renderableCaseEdge(edge)) {
     if (!caseColumn) return null;
     return (
@@ -443,7 +444,7 @@ function CaseLine({ edge, columns, caseColumn }: { edge: CaseEdge | null; column
       </div>
     );
   }
-  const visibleStats = new Set(columns.map((stat) => stat.trim().toLowerCase()));
+  const visibleStats = evidenceStatKeys(candidate);
   return (
     <div className={`mt-0.5 flex min-w-0 whitespace-normal text-meta leading-4 text-ink-2 ${placement}`}>
       {edge.kind === "fragment" ? <CaseFragmentView fragment={edge.fragment} suppressValue={visibleStats.has(edge.fragment.stat.trim().toLowerCase())} /> : <span className="min-w-0 line-clamp-2">{edge.text}</span>}
@@ -451,38 +452,20 @@ function CaseLine({ edge, columns, caseColumn }: { edge: CaseEdge | null; column
   );
 }
 
-function MissingDriverCell({ stat, player }: { stat: string; player: string }) {
-  const label = displayStatLabel(stat);
-  return (
-    <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
-      <span className="w-[3.25rem] shrink-0 truncate text-meta leading-none text-ink-3 lg:hidden">{label}</span>
-      <span className="flex w-24 shrink-0 items-center">
-        <span aria-hidden="true" className="w-11 shrink-0 text-right text-meta leading-none text-ink-3">—</span>
-      </span>
-      <span className="sr-only">{label} is not among {player}&apos;s three strongest drivers</span>
-    </span>
-  );
-}
-
-function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseColumn, caseEdge, floorprintMode }: {
+function LadderRow({ candidate, leader, displayRank, tied, grid, caseColumn, caseEdge, floorprintMode }: {
   candidate: Candidate;
   leader?: boolean;
   displayRank?: number;
   tied?: boolean;
-  columns: string[];
   grid: string;
   caseColumn: boolean;
   caseEdge: CaseEdge | null;
   floorprintMode: boolean;
 }) {
-  const driverByStat = new Map<string, Driver>();
-  for (const driver of candidateDrivers(candidate)) {
-    const key = driver.stat.trim().toLowerCase();
-    if (!driverByStat.has(key)) driverByStat.set(key, driver);
-  }
+  const evidence = candidateEvidenceDrivers(candidate);
   return (
     <div
-      className={`grid grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-5 lg:py-7" : "border-b border-line py-3 lg:py-5"}`}
+      className={`grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_4.75rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-5 lg:py-7" : "border-b border-line py-3 lg:py-5"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
@@ -497,15 +480,10 @@ function LadderRow({ candidate, leader, displayRank, tied, columns, grid, caseCo
         : "col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center"}>
         <ImpactEvidence candidate={candidate} leader={leader} floorprintMode={floorprintMode} />
       </div>
-      <div className="col-span-full row-start-2 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] items-center gap-x-3 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:grid-cols-3 lg:self-center lg:pt-0">
-        {columns.map((stat) => {
-          const driver = driverByStat.get(stat);
-          return driver
-            ? <DriverUnit key={stat} driver={driver} />
-            : <MissingDriverCell key={stat} stat={stat} player={candidate.player} />;
-        })}
+      <div className="col-span-full row-start-2 flex flex-wrap items-center gap-x-1.5 gap-y-2 pt-1.5 lg:col-span-1 justify-between lg:col-start-4 lg:row-start-1 lg:self-center lg:pt-0">
+        {evidence.map((driver) => <DriverUnit key={`${driver.stat}-${driver.value}`} driver={driver} />)}
       </div>
-      <CaseLine edge={caseEdge} columns={columns} caseColumn={caseColumn} />
+      <CaseLine edge={caseEdge} candidate={candidate} caseColumn={caseColumn} />
     </div>
   );
 }
@@ -514,69 +492,34 @@ function rankedCandidates(board: AwardBoard): Candidate[] {
   return [...board.candidates].sort((a, b) => a.rank - b.rank);
 }
 
-function IndexContenderRow({ candidate, leader, displayRank, tied }: { candidate: Candidate; leader?: boolean; displayRank?: number; tied?: boolean }) {
-  const edge = [...candidateDrivers(candidate)].sort((a, b) => b.z - a.z)[0];
-  const edgeParts = edge ? driverParts(edge) : null;
-  return (
-    <div className={`grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 border-t px-2 py-2 ${leader ? "border-line-strong" : "border-line"}`}>
-      <span className={`row-span-2 self-center whitespace-nowrap text-meta tabular-nums ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{tied ? `T-${displayRank ?? candidate.rank}` : displayRank ?? candidate.rank}</span>
-      <div className="col-start-2 row-start-1 min-w-0 self-center">
-        <PlayerTeamLine candidate={candidate} compactIdentity />
-      </div>
-      <div className={`col-start-3 row-start-1 self-center text-right text-ui tabular-nums leading-tight ${leader ? "font-bold text-accent-ink" : "text-ink-2"}`}>{scoreSigma(candidate.score)}</div>
-      <span className="col-start-2 col-end-4 row-start-2 mt-0.5 flex min-w-0 items-baseline gap-1.5 overflow-hidden whitespace-nowrap">
-        <TeamTag team={candidate.team} />
-        {edge && edgeParts ? (
-          <>
-            <span className="shrink-0 text-ui font-medium tabular-nums text-ink">{edgeParts.value}</span>
-            <span className="min-w-0 truncate text-ui text-ink-2">{edgeParts.label}</span>
-          </>
-        ) : null}
-      </span>
-    </div>
-  );
-}
-
-function raceIndexGroups(boards: AwardBoard[], activeAward: string): { board: AwardBoard; candidates: Candidate[] }[] {
+function raceIndexGroups(boards: AwardBoard[], activeAward: string): { board: AwardBoard; leader: Candidate }[] {
   return boards
     .filter((board) => board.award !== activeAward && board.ok && board.candidates.length > 0)
-    .map((board) => ({ board, candidates: rankedCandidates(board).slice(0, 3) }))
-    .filter((group) => group.candidates.length > 0);
+    .flatMap((board) => {
+      const leader = rankedCandidates(board)[0];
+      return leader ? [{ board, leader }] : [];
+    });
 }
 
-function AwardRaceIndex({ groups, rail = false }: { groups: { board: AwardBoard; candidates: Candidate[] }[]; rail?: boolean }) {
+function AwardRaceIndex({ groups }: { groups: { board: AwardBoard; leader: Candidate }[] }) {
   if (groups.length === 0) return null;
   return (
     <section aria-label="Other award races">
-      <div className="px-1 pb-2 xl:px-0">
-        <h2 className="font-head text-ui font-bold leading-5 tracking-tight text-ink">Leaders across the other awards</h2>
-        <p className="mt-0.5 whitespace-nowrap text-right text-meta leading-4 text-ink-3">σ vs pool average</p>
+      <div className="flex items-baseline justify-between gap-3 px-1 pb-2 xl:px-0">
+        <h2 className="text-ui font-semibold leading-5 text-ink">Other award leaders</h2>
+        <p className="shrink-0 text-meta leading-4 text-ink-3">Index vs field average</p>
       </div>
-      <div className={`grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2 ${rail ? "@min-[81rem]:grid-cols-1" : ""} @min-[81rem]:gap-y-7`}>
-        {groups.map(({ board, candidates }) => {
-          const presentation = scorePresentation(candidates);
-          const topScore = candidates[0]?.score;
-          return (
-            <section
-              key={board.award}
-              aria-label={`${AWARD_LABELS[board.award] ?? board.award} race`}
-              className="min-w-0"
-            >
-              <div className="flex items-baseline justify-between gap-2 px-2 pb-1.5">
-                <h3 className="min-w-0 truncate font-head text-ui font-bold tracking-tight text-ink">{AWARD_LABELS[board.award] ?? board.award}</h3>
-              </div>
-              {candidates.map((candidate) => (
-                <IndexContenderRow
-                  key={candidate.player}
-                  candidate={candidate}
-                  leader={candidate.score === topScore}
-                  displayRank={presentation.rankFor(candidate)}
-                  tied={presentation.tied(candidate)}
-                />
-              ))}
-            </section>
-          );
-        })}
+      <div className="border-t border-line-strong">
+        {groups.map(({ board, leader }) => (
+          <div key={board.award} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 border-b border-line px-2 py-2.5">
+            <span className="min-w-0 text-meta leading-4 text-ink-3">{AWARD_LABELS[board.award] ?? board.award}</span>
+            <span className="self-start text-right text-ui tabular-nums leading-tight text-ink-2">{scoreSigma(leader.score)}</span>
+            <span className="col-span-2 mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className="min-w-0 whitespace-normal font-medium leading-snug text-ui text-ink [overflow-wrap:anywhere]" title={`${leader.player} · ${leader.team}`}>{leader.player}</span>
+              <TeamTag team={leader.team} />
+            </span>
+          </div>
+        ))}
       </div>
     </section>
   );
@@ -593,16 +536,16 @@ function LadderInfoPopover() {
       </PopoverTrigger>
       <PopoverContent align="end" className="text-meta leading-5">
         <p className="text-ink-2">
-          Each bar is a z-score: how far that stat sits from the pool average, in standard deviations. Bars extend right above the pool average and left below it, capped at 3σ.
+          Each bar measures how far that statistic sits from the field average, in standard deviations. Bars extend right above the field average and left below it, capped at 3σ.
         </p>
         <p className="text-ink-2">
-          Only each player's three strongest drivers are shown.
+          Each row shows up to three of the player's strongest statistical measures, ordered from strongest to weakest.
         </p>
         <p className="text-ink-2">
-          Floorprint estimates how many points per 100 possessions a player adds relative to an average player, blending lineup outcomes with box-score and play-by-play evidence. Positive values are better on offense and defense; low-reliability rows lean more heavily on the box-score component.
+          Impact estimates how many points per 100 possessions a player adds relative to an average player, blending lineup outcomes with box-score and play-by-play evidence. Positive values are better on offense and defense; low-reliability rows lean more heavily on the box-score component.
         </p>
         <p className="text-ink-2">
-          The award index combines the drivers into one number. Candidates with exactly equal index scores share a rank, marked with a T.
+          The award index combines these measures into one number. Candidates with exactly equal index scores share a rank, marked with a T.
         </p>
       </PopoverContent>
     </Popover>
@@ -621,8 +564,7 @@ function Board({ board }: { board: AwardBoard }) {
   const leader = ranked[0];
   const chase = ranked.slice(1);
   const presentation = scorePresentation(ranked);
-  const columns = boardDriverColumns(ranked);
-  const caseEdges = selectCaseEdges(ranked, columns);
+  const caseEdges = selectCaseEdges(ranked);
   const casedRows = ranked.filter((candidate) => renderableCaseEdge(caseEdges.get(candidate))).length;
   const caseColumn = casedRows * 2 > ranked.length;
   const grid = caseColumn ? LADDER_GRID_CASE : LADDER_GRID_PLAIN;
@@ -635,25 +577,19 @@ function Board({ board }: { board: AwardBoard }) {
             <span />
             <span />
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
-            <span className="grid min-w-0 grid-cols-3 items-end gap-x-3 self-end">
-              {columns.map((stat) => (
-                <span key={stat} className="flex min-w-0 items-end">
-                  <span className="w-11 shrink-0 whitespace-nowrap text-right text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
-                </span>
-              ))}
-            </span>
+            <span className="self-end text-meta font-bold text-ink-2">Strongest evidence</span>
             {caseColumn ? <span className="max-xl:hidden self-end text-meta font-bold text-ink-2">Case</span> : null}
             <span className="flex min-w-0 flex-col items-end self-end text-right leading-tight">
               <span className="flex items-center gap-1 text-meta font-bold text-ink-2">
                 Award index
                 <LadderInfoPopover />
               </span>
-              <span className="text-meta font-normal leading-4 text-ink-3">vs pool average</span>
+              <span className="text-meta font-normal leading-4 text-ink-3">vs field average</span>
             </span>
           </div>
           <div className="flex items-center justify-end gap-1.5 px-1 py-0.5 lg:hidden">
             <span className="text-meta text-ink-3">
-              <span className="font-bold text-ink-2">Award index</span> vs pool average
+              <span className="font-bold text-ink-2">Award index</span> vs field average
             </span>
             <LadderInfoPopover />
           </div>
@@ -662,7 +598,6 @@ function Board({ board }: { board: AwardBoard }) {
             leader
             displayRank={presentation.rankFor(leader)}
             tied={presentation.tied(leader)}
-            columns={columns}
             grid={grid}
             caseColumn={caseColumn}
             caseEdge={caseEdges.get(leader) ?? null}
@@ -676,7 +611,6 @@ function Board({ board }: { board: AwardBoard }) {
                 leader={candidate.score === leader.score}
                 displayRank={presentation.rankFor(candidate)}
                 tied={presentation.tied(candidate)}
-                columns={columns}
                 grid={grid}
                 caseColumn={caseColumn}
                 caseEdge={caseEdges.get(candidate) ?? null}
@@ -823,7 +757,7 @@ function AwardsLoading() {
 function AwardsResult({ active, activeWinners, otherRaces, useContextRail }: {
   active: AwardBoard;
   activeWinners: WinnerReference[];
-  otherRaces: { board: AwardBoard; candidates: Candidate[] }[];
+  otherRaces: { board: AwardBoard; leader: Candidate }[];
   useContextRail: boolean;
 }) {
   return (
@@ -841,7 +775,7 @@ function AwardsResult({ active, activeWinners, otherRaces, useContextRail }: {
           </div>
           {useContextRail ? (
             <aside aria-label="Award context" className="mt-6 flex min-w-0 flex-col gap-6 @min-[81rem]:mt-0 @min-[81rem]:border-l @min-[81rem]:border-line @min-[81rem]:pl-4">
-              <AwardRaceIndex groups={otherRaces} rail />
+              <AwardRaceIndex groups={otherRaces} />
             </aside>
           ) : null}
         </div>
@@ -941,7 +875,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
           compact
           level={2}
           title="Award projections couldn't be loaded"
-          detail="The live projection service did not respond."
+          detail="Check back shortly."
           onRetry={() => setAttempt(current => current + 1)}
         />
       ) : null}

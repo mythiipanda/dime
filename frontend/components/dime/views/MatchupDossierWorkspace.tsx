@@ -263,8 +263,8 @@ function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState
 }) {
   return (
     <div className="flex items-center gap-1.5">
-      <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="secondary" className="min-h-11 sm:min-h-8" />
-      <OverflowMenu label="Matchup actions">
+      <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="primary" className="min-h-11 sm:min-h-8" />
+      <OverflowMenu label="Matchup actions" variant="secondary" size="icon">
         <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair || Boolean(objectId && !dirty)}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
         <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
         <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>Print / PDF</OverflowMenuItem>
@@ -329,11 +329,8 @@ function WorkspaceHeader({ payload, mode, loading, dirty, objectId, baselineSeas
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
         <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>
-        <QuietDetails
-          subtle
-          className="mt-2"
-          label={<span>Customize matchup <span className="font-normal text-ink-3 group-open:hidden"><span aria-hidden>· </span>{payload.team_a} vs {payload.team_b} · {payload.season}</span></span>}
-        >
+        <p className="mt-1 text-meta leading-snug text-ink-3">{payload.team_a} vs {payload.team_b} · {payload.season}</p>
+        <QuietDetails className="mt-2" label="Customize matchup">
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pt-1">
             {controls}
             {status ? <span className="pl-1 text-meta leading-snug text-ink-3">{status}</span> : null}
@@ -359,11 +356,11 @@ function WorkspaceNotices({ validPair, saveState, shareState, shareUrl, copied, 
   return (
     <>
       {!validPair && <DataState tone="absent" label="Choose two different teams." detail="A team cannot be scouted against itself." />}
-      {saveState === "error" && <DataState tone="error" label="The workspace could not be saved." detail="The matchup remains visible, but no durable object was updated." />}
+      {saveState === "error" && <DataState tone="error" label="The workspace could not be saved." detail="The matchup remains visible. Try saving again." />}
       {shareState === "error" && <DataState tone="error" label="The share link could not be prepared." detail="Your saved workspace is unchanged. Try again in a moment." />}
       {shareState === "ready" && shareUrl && (
         <div className="mt-3">
-          <MintedLink link={shareUrl} copied={copied} onCopy={link => copyToClipboard(link, onCopied)} note="Anyone with this link gets a read-only snapshot of the durable workspace and can fork their own copy." />
+          <MintedLink link={shareUrl} copied={copied} onCopy={link => copyToClipboard(link, onCopied)} note="Anyone with this link can view a read-only copy and fork it." />
         </div>
       )}
       {savedObjects.length > 0 && (
@@ -410,7 +407,7 @@ function DossierContent({ payload, data, loading, error, validPair }: {
   );
   if (error && !data) return <DataState tone="error" label="This matchup cannot be loaded right now." detail={error} />;
   if (data) return <MatchupDossierSections payload={payload} data={data} />;
-  if (validPair) return <DataState tone="absent" label="No matchup is available yet." detail="Choose two teams to assemble their season-long scouting evidence." />
+  if (validPair) return <DataState tone="absent" label="No matchup evidence is available." detail="Try another team pair or season." />
   return null;
 }
 

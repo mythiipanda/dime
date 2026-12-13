@@ -155,7 +155,7 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
     assert.doesNotMatch(host.textContent!, /hidden-value/);
     assert.doesNotMatch(host.textContent!, /C9/);
     const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
-    assert.ok(tableWidth < 899, `fitted grid leaves unused slack outside the table instead of inflating text columns (got ${tableWidth})`);
+    assert.ok(Math.abs(tableWidth - 899) < 2, `fitted grid distributes slack across its columns so the rows resolve to the container edge (got ${tableWidth})`);
     assert.ok(host.querySelector("tbody tr:first-child td")?.className.includes("border-b"), "dense rows carry hairline horizontal separators");
     assert.equal(host.querySelector("thead th button > span:first-child")?.childElementCount, 1, "headers without any scale hint stay on one compact line");
   });
@@ -268,10 +268,11 @@ test("Warehouse sample grid applies full metric scales with analytical width hie
     const minutesWidth = allWidths[3];
     const pointsWidth = allWidths[4];
     const ratingWidth = allWidths[5];
-    assert.ok(gpWidth < 72, `games played stays compact (got GP ${gpWidth})`);
-    assert.ok(minutesWidth >= 68 && minutesWidth <= 78, `minutes width fits the complete per-game label without an ellipsis (got ${minutesWidth})`);
-    assert.ok(ratingWidth >= 88 && ratingWidth > pointsWidth, `the key rating column carries more analytical territory than production counts (got PTS ${pointsWidth}, NET ${ratingWidth})`);
-    assert.ok(playerWidth < 130, `player column stays near its content width instead of absorbing surplus (got ${playerWidth})`);
+    assert.ok(gpWidth < minutesWidth && gpWidth < ratingWidth, `games played stays the most compact rhythm in the row (got GP ${gpWidth}, MIN ${minutesWidth}, NET ${ratingWidth})`);
+    assert.ok(ratingWidth > pointsWidth, `the key rating column carries more analytical territory than production counts (got PTS ${pointsWidth}, NET ${ratingWidth})`);
+    assert.ok(playerWidth > ratingWidth, `the identity column keeps the largest share of distributed slack (got player ${playerWidth}, NET ${ratingWidth})`);
+    const filledWidth = allWidths.reduce((sum, width) => sum + width, 0);
+    assert.ok(Math.abs(filledWidth - 759) < 2, `distributed slack resolves the grid to the container edge instead of stopping midair (got ${filledWidth})`);
   });
 });
 test("Warehouse compressed grid surrenders text slack before numeric pitch", async () => {
@@ -611,10 +612,8 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const rows = [...document.querySelectorAll('[role="listitem"]')];
   assert.equal(rows.length, 4, "each factor renders exactly once");
   const laneText = (row: Element) => [...row.querySelectorAll("[aria-hidden] > div")].map(node => node.textContent);
-  assert.deepEqual(laneText(rows[0]), ["attack · defense", "BOSBOS attack+1.356.5% · 55.2%", "DETDET attack+1.754.8% · 53.1%"], "each lane names the winning side and magnitude once, with role labels carried by a single column header");
-  const roleRepetition = rows[0].textContent?.match(/Attack|Defense/g) ?? [];
-  assert.equal(roleRepetition.length, 0, "capitalized role labels no longer repeat inside every lane readout");
-  assert.ok(rows[0].querySelectorAll('span[style*="--lane-color"]').length >= 2, "each lane carries its team dot beside the value");
+  assert.deepEqual(laneText(rows[0]), ["Defense edge0Attack edgeattack · defense", "BOSBOS attack+1.356.5% · 55.2%", "DETDET attack+1.754.8% · 53.1%"], "each chart declares the axis polarity once, then each lane names the winning side and magnitude");
+  assert.equal(rows[0].querySelectorAll('span[style*="--lane-color"]').length, 2, "lane color is carried only by the outcome bar rather than a competing team dot");
   assert.equal(rows[0].textContent?.includes("56.5% off vs 55.2% def"), false, "the redundant off-versus-def caption is removed from the visual row");
   assert.match(rows[0].textContent ?? "", /BOS attack 56\.5% versus DET defense 55\.2%: BOS attack leads by 1\.3 percentage points\./, "screen readers receive the first pairing explicitly");
   assert.match(rows[0].textContent ?? "", /DET attack 54\.8% versus BOS defense 53\.1%: DET attack leads by 1\.7 percentage points\./, "screen readers receive the reverse pairing explicitly");
@@ -627,7 +626,7 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(bars.every(node => node.className.includes("h-[5px]")), true, "bars read as dense data strokes sitting on a visible track");
   const negativeBar = bars[2] as HTMLElement;
   assert.equal(parseFloat(negativeBar.style.left) < 50, true, "a negative edge extends left of the zero axis");
-  assert.ok(negativeBar.getAttribute("style")?.includes("hsl(145"), "a defensive win keeps the row team's color so team identity never flips inside a lane");
+  assert.ok(negativeBar.getAttribute("style")?.includes("hsl(350"), "a defensive win takes the defense team's color so winner, direction, and color agree");
   assert.equal(document.querySelectorAll('[role="listitem"] [class*="shadow-hairline"]').length, 0, "the heavy capsule track is gone");
   assert.equal(document.querySelectorAll('[role="listitem"] div[class*="h-8"]').length, 0, "no shared capsule lane remains");
   assert.equal(document.querySelectorAll('[role="listitem"] span[class*="w-[2px]"]').length, 8, "each lane carries a strengthened zero-axis spine rather than a capsule");
@@ -640,9 +639,9 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.doesNotMatch(sectionText, /Rates: attack \/ opponent defense|Left favors defense · right favors attack/, "slash punctuation and detached direction copy stay out of the visual");
   assert.match(sectionText, /shared ±7 pp scale/, "the shared numeric scale is declared compactly");
   assert.equal((sectionText.match(/\bpp\b/g) ?? []).length, 1, "the pp unit is declared once on the shared scale rather than repeating on every row");
-  assert.match(sectionText, /Offensive rebound %DET attack \+5\.7/, "the decisive-edge strip leads the section with the largest matchup edge");
-  assert.match(sectionText, /Free-throw rateDET attack \+4\.3/, "the strip ranks the second decisive edge beneath the first");
-  assert.ok(sectionText.indexOf("DET attack +5.7") < sectionText.indexOf("attack · defense"), "the ranked takeaway strip leads the raw lane matrix");
+  assert.match(sectionText, /Defense edge0Attack edge/, "the factor columns label the zero point and both polarities at the lane scale");
+  assert.equal((sectionText.match(/DET attack\+5\.7/g) ?? []).length, 1, "the largest edge appears once rather than repeating in a takeaway strip");
+  assert.doesNotMatch(sectionText, /Offensive rebound %DET attack \+5\.7/, "no ranked strip consumes the lead position above the factor charts");
   assert.equal(rows[0].querySelector('[aria-hidden] span[style*="calc("]'), null, "edge values occupy a fixed column rather than floating beyond the bar");
   dom.window.close();
   const partialHtml = renderToStaticMarkup(<MatchupDossierSections payload={{ team_a: "BOS", team_b: "DET", season: "2026-27" }} data={{ ...data, teamB: { ...data.teamB, scout: null, scoutError: "unavailable" } }} />);
@@ -695,12 +694,12 @@ test("Matchup dossier follows the selected game until compare is customized", as
     };
     assert.ok(customizeSummary(), "customization collapses into one quiet action outside compare mode");
     assert.equal(customizeDetails()?.open, false, "the selectors start closed in game mode");
-    assert.match(customizeSummary()?.textContent ?? "", /BOS vs DET · 2026-27/, "the closed disclosure leaves the active context legible");
+    assert.match(dossier(), /BOS vs DET · 2026-27/, "the active selection reads as metadata outside the customize control");
     assert.ok(customizeDetails()?.querySelector('button[aria-label="Team A"]'), "the disclosure owns the team controls");
     const switchTo = (away: string) => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-pressed") !== null && button.textContent?.includes(away));
     await act(async () => switchTo("NYK")!.click());
     assert.match(dossier(), /Season matchup evidence/);
-    assert.match(customizeSummary()?.textContent ?? "", /NYK vs LAL · 2026-27/, "the closed context follows the selected game");
+    assert.match(dossier(), /NYK vs LAL · 2026-27/, "the metadata follows the selected game");
     await openCustomize();
     assert.equal(customizeDetails()?.open, true, "the quiet action reveals the controls");
     await act(async () => host.querySelector<HTMLElement>('button[aria-label="Team A"]')!.click());
@@ -723,7 +722,7 @@ test("Matchup dossier follows the selected game until compare is customized", as
     assert.ok(reset);
     await act(async () => reset!.click());
     assert.match(dossier(), /Season matchup evidence/);
-    assert.match(customizeSummary()?.textContent ?? "", /BOS vs DET · 2026-27/, "resetting returns to the quiet game context");
+    assert.match(dossier(), /BOS vs DET · 2026-27/, "resetting returns to the game context metadata");
     await openCustomize();
     await act(async () => host.querySelector<HTMLElement>('button[aria-label="Season"]')!.click());
     const priorSeason = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("2025-26"));
@@ -734,7 +733,7 @@ test("Matchup dossier follows the selected game until compare is customized", as
     const resetSeason = [...host.querySelectorAll("button")].find(button => button.textContent === "Use selected game");
     assert.ok(resetSeason);
     await act(async () => resetSeason!.click());
-    assert.match(customizeSummary()?.textContent ?? "", /BOS vs DET · 2026-27/);
+    assert.match(dossier(), /BOS vs DET · 2026-27/);
   });
 });
 
@@ -832,8 +831,8 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     const headerRow = host.querySelector("#matchup-dossier-heading")?.parentElement?.parentElement;
     assert.ok(headerRow?.contains(askButtons[0] ?? null), "the game actions group with the section header they act on");
     assert.ok(headerRow?.contains(host.querySelector('button[aria-label="Matchup actions"]') ?? null), "save and share rides the same stable header position");
-    assert.equal(askButtons[0]?.getAttribute("data-variant"), "secondary", "the ask action stays secondary to the evidence-editing controls");
-    assert.equal(host.querySelector('button[aria-label="Matchup actions"]')?.getAttribute("data-variant"), "quiet", "save and share collapses to a quiet icon overflow");
+    assert.equal(askButtons[0]?.getAttribute("data-variant"), "primary", "the ask action is the header's primary action");
+    assert.equal(host.querySelector('button[aria-label="Matchup actions"]')?.getAttribute("data-variant"), "secondary", "object actions collapse into one bounded overflow button");
     assert.equal([...host.querySelectorAll("details")].some(node => node.textContent?.includes("Season ratings")), false, "the redundant season-ratings disclosure is removed from postgame evidence");
     assert.doesNotMatch(text, /Offensive rating|Defensive rating|Pace/, "the postgame verdict does not duplicate the season table already represented in the dossier");
     assert.equal(sqlRequests, 1);
@@ -1026,8 +1025,8 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(railRows.filter(row => row.children[2]?.textContent === "vs").length, 4, "each row carries exactly one central versus axis");
     const leftIdentity = firstExample?.children[0];
     const rightIdentity = firstExample?.children[4];
-    assert.match(leftIdentity?.className ?? "", /justify-end/, "the left identity packs inward so the name hugs its own stat column");
-    assert.match(rightIdentity?.className ?? "", /justify-start/, "the right identity packs inward so the name hugs its own stat column");
+    assert.match(leftIdentity?.className ?? "", /justify-start/, "the left identity anchors to the row's left edge so the pairing reads as a broadcast matchup");
+    assert.match(rightIdentity?.className ?? "", /justify-end/, "the right identity anchors to the row's right edge so both ends stay flush");
     assert.match(firstExample?.children[3]?.textContent ?? "", /^26\.9/, "the right PTS opens its own fixed numeric column");
     assert.match(firstExample?.children[3]?.textContent ?? "", /\+8\.1/, "the trailing scorer can still lead the impact signal");
     assert.match(firstExample?.children[4]?.textContent ?? "", /^Embiid/, "the right identity column holds only the short athlete form");
@@ -1050,11 +1049,11 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.equal(searchInput?.closest("section")?.getAttribute("aria-labelledby"), "compare-composer-title", "the search input is part of the composer section the page title labels");
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.ok(compareButton, "the terminal action is persistent instead of appearing only after two picks");
-    assert.equal(compareButton?.disabled, true, "the persistent action is disabled until two picks exist");
+    assert.equal(compareButton?.disabled, false, "the terminal action stays enabled and validates on click");
     assert.equal(compareButton?.textContent, "Compare", "the terminal action keeps one stable label across states");
-    assert.equal(compareButton?.getAttribute("data-variant"), "secondary", "the unavailable action stays quiet until two picks light it up");
-    assert.match(host.textContent!, /Pick two players/, "the requirement rides as supporting copy beside the quiet disabled action");
-    assert.equal(compareButton?.classList.contains("w-full"), false, "the disabled action does not wear the full-width slab of a third field");
+    assert.equal(compareButton?.getAttribute("data-variant"), "accent", "the primary action carries the accent treatment instead of a dead gray slab");
+    assert.doesNotMatch(host.textContent!, /Pick two players|Pick one more player/, "no standing helper restates what the input placeholders already say");
+    assert.equal(host.querySelector("[role='alert']")?.textContent == null || !/Add two players/.test(host.querySelector("[role='alert']")?.textContent ?? ""), true, "the validation copy appears only after a click attempt");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
@@ -1284,8 +1283,9 @@ test("Draft fit lead selects by measured severity and keeps the coverage caveat 
     },
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
-    assert.equal(host.querySelector("#draft-fit-headline")?.textContent, "Offense is the best available lever");
-    assert.match(host.textContent!, /Shooting ranks deeper, 358th of 360, but has no viable targets\./, "the lead states the severity-versus-actionability logic with the rank as evidence");
+    assert.equal(host.querySelector("#draft-fit-headline")?.textContent, "Offense is the deepest gap with viable targets");
+    assert.doesNotMatch(host.textContent!, /ranks deeper.*but has no viable targets/, "the deeper-gap caveat lives only on the shooting ledger row instead of repeating under the headline");
+    assert.match(host.textContent!, /Top target: Trae Young · 25\.4 PPG/, "the headline detail reinvests in the next decision with the best-proven target");
     const caveat = [...host.querySelectorAll("p")].find(element => element.textContent === "No viable targets");
     assert.match(caveat?.closest("div.border-t")?.textContent ?? "", /^Shooting/, "the viability caveat is attached to the shooting gap row");
     const ledger = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!.parentElement!.parentElement!;
@@ -1331,6 +1331,40 @@ test("Draft fit promotes discriminating context stats and suppresses flat ones",
     assert.equal(cells[3].textContent, "70", "the games-played column carries the compact sample size");
     assert.doesNotMatch(fitRegion.textContent!, /APG/, "a flat assist range does not repeat as metadata noise");
     assert.equal(fitRegion.querySelector("[class*='team-dot']"), null, "target rows do not duplicate team color beside team abbreviations");
+  });
+});
+
+test("Draft fit groups small-sample targets below a labeled divider with dimmed production", async () => {
+  const target = (name: string, ppg: number, gp: number | null) => ({
+    name, team: "ATL", fa_type: "ufa", prior_salary: 20000000, cap_hold: 30000000,
+    ppg, rpg: 4.0, apg: 5.0, spg: 1.0, bpg: 0.5, fg3_pct: 0.37, gp,
+  });
+  const fixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
+    fit: { ...draftFixture.blocks.fit,
+      gaps: [],
+      targets: [target("Small Sample Wing", 24.1, 9), target("Proven Wing", 18.2, 64), target("Unsampled Guard", 21.0, null)],
+    },
+  } };
+  await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
+    const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
+    assert.doesNotMatch(fitRegion.textContent!, /lack a 20-game sample|production figures are unproven/, "the sample caveat is encoded in the rows instead of a detached footnote");
+    const divider = [...fitRegion.querySelectorAll("th")].find(cell => cell.textContent === "Small sample · under 20 games");
+    assert.ok(divider, "insufficient samples are grouped under an inline label");
+    const rows = [...fitRegion.querySelectorAll("tbody tr")];
+    const provenIndex = rows.findIndex(row => row.textContent?.includes("Proven Wing"));
+    const dividerIndex = rows.findIndex(row => row.textContent?.includes("Small sample · under 20 games"));
+    const smallIndex = rows.findIndex(row => row.textContent?.includes("Small Sample Wing"));
+    const unsampledIndex = rows.findIndex(row => row.textContent?.includes("Unsampled Guard"));
+    assert.ok(provenIndex < dividerIndex, "proven samples rank ahead of the divider");
+    assert.ok(dividerIndex < smallIndex && dividerIndex < unsampledIndex, "small and missing samples fall below the divider");
+    const keyIndex = [...fitRegion.querySelectorAll("thead th")].findIndex(cell => cell.textContent === "PPG");
+    assert.ok(keyIndex > 0, "the keyed production column is present");
+    const smallRow = rows[smallIndex];
+    const keyCell = [...smallRow.querySelectorAll("td")][keyIndex];
+    assert.match(keyCell.textContent ?? "", /24\.1/, "the keyed stat keeps its value");
+    assert.match(keyCell.querySelector("span")?.className ?? "", /text-ink-3/, "the keyed stat is de-emphasized for small samples");
+    const provenRow = rows[provenIndex];
+    assert.match([...provenRow.querySelectorAll("td")][keyIndex].querySelector("span")?.className ?? "", /text-ink\b/, "proven samples keep full-weight production");
   });
 });
 

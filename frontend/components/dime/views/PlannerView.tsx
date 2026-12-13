@@ -41,6 +41,55 @@ const TEAM_OPTIONS = NBA_TEAM_ABBRS.map((abbr) => ({
   ),
 }));
 
+function PlannerLoadingSkeleton({ team }: { team: string }) {
+  return (
+    <div className="mt-5 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-x-7" role="status" aria-label={`Projecting ${team} across four seasons`}>
+      <div className="min-w-0">
+        <div className="space-y-5 border-b border-line/70 pb-5">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="grid grid-cols-[4.8rem_minmax(0,1fr)_4.5rem] items-center gap-x-4">
+              <Skeleton className="h-4 w-14" />
+              <Skeleton className="h-2" />
+              <Skeleton className="h-5 w-16 justify-self-end" />
+            </div>
+          ))}
+        </div>
+        <div className="mt-8">
+          <Skeleton className="h-6 w-36" />
+          <div className="mt-3 border-y border-line">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="flex items-center gap-4 border-t border-line/70 py-3 first:border-t-0">
+                <Skeleton className="h-4 w-28" />
+                <div className="ml-auto flex items-center gap-5">
+                  <Skeleton className="h-3.5 w-12" />
+                  <Skeleton className="hidden h-3.5 w-12 sm:block" />
+                  <Skeleton className="hidden h-3.5 w-12 md:block" />
+                  <Skeleton className="hidden h-3.5 w-12 lg:block" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="mt-8 min-w-0 xl:mt-0 xl:border-l xl:border-line-soft xl:pl-6">
+        <Skeleton className="h-4 w-16" />
+        <Skeleton className="mt-3 h-8 w-32" />
+        <div className="mt-8 border-t border-line-soft pt-4">
+          <Skeleton className="h-4 w-20" />
+          <div className="mt-3 space-y-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="flex items-center justify-between gap-4">
+                <Skeleton className="h-3.5 w-20" />
+                <Skeleton className="h-3.5 w-24" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PlannerView() {
   const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
   const [moves, setMoves] = useState<ScenarioMove[]>([]);
@@ -188,18 +237,7 @@ export default function PlannerView() {
         )}
       </div>
 
-      {loading && (
-        <div className="mt-4" role="status" aria-label={`Projecting ${team} across four seasons`}>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, index) => <Skeleton key={index} className="h-[108px] rounded-control" />)}
-          </div>
-          <Skeleton className="mt-6 h-[360px] rounded-control" />
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Skeleton className="h-[150px] rounded-control" />
-            <Skeleton className="h-[150px] rounded-control" />
-          </div>
-        </div>
-      )}
+      {loading && <PlannerLoadingSkeleton team={team} />}
 
       {failed && !loading && (
         <ErrorSurface
@@ -250,7 +288,7 @@ export default function PlannerView() {
 
             <aside aria-label="Scenario and cap availability" className="mt-7 min-w-0 xl:mt-0 xl:border-l xl:border-line-soft xl:pl-6">
               <div className="xl:sticky xl:top-5">
-                <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} seasons={projection.seasons} onChange={applyMoves} share={share} setShare={setShare} />
+                <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} onChange={applyMoves} share={share} setShare={setShare} />
 
                 <ExceptionsTable seasons={projection.seasons} />
 

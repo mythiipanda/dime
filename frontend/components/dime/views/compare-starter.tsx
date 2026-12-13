@@ -112,7 +112,7 @@ function ExampleIdentity({ player, index, side }: { player: ExampleMatchup["play
     </span>
   );
   return (
-    <span className={`flex min-w-0 items-center gap-1.5 ${side === "left" ? "justify-end text-right" : "justify-start text-left"}`}>
+    <span className={`flex min-w-0 items-center gap-1.5 ${side === "left" ? "justify-start text-left" : "justify-end text-right"}`}>
       {side === "left" ? <>{headshot}{name}</> : <>{name}{headshot}</>}
     </span>
   );
@@ -186,41 +186,6 @@ function ExampleRail({ teasers, starterLoading, onLoadExample }: { teasers: Reco
   );
 }
 
-const QUICK_ADD_PLAYERS: { id: number; name: string; team: string }[] = [
-  { id: 2544, name: "LeBron James", team: "LAL" },
-  { id: 201939, name: "Stephen Curry", team: "GSW" },
-  { id: 201142, name: "Kevin Durant", team: "HOU" },
-  { id: 203507, name: "Giannis Antetokounmpo", team: "MIL" },
-  { id: 1628973, name: "Jalen Brunson", team: "NYK" },
-  { id: 1630169, name: "Tyrese Haliburton", team: "IND" },
-];
-
-function QuickAddRail({ picks, picksFull, onAdd }: { picks: Pick[]; picksFull: boolean; onAdd: (player: ResolvePlayer) => void }) {
-  if (picksFull) return null;
-  const pickedIds = new Set(picks.map(pick => pick.id));
-  const available = QUICK_ADD_PLAYERS.filter(player => !pickedIds.has(player.id));
-  if (!available.length) return null;
-  return (
-    <div className="mt-4">
-      <p className="text-meta font-medium text-ink-3">Quick add</p>
-      <div className="mt-1.5 flex flex-wrap gap-1.5">
-        {available.map(player => (
-          <button
-            key={player.id}
-            type="button"
-            aria-label={`Add ${player.name}`}
-            onClick={() => onAdd({ id: player.id, full_name: player.name, is_active: true })}
-            className="flex h-8 min-w-0 max-w-36 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface py-1 pl-1 pr-2.5 text-meta font-medium text-ink-2 transition-[border-color,color,background-color] duration-150 hover:border-ink-3 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink active:bg-inset any-pointer-coarse:h-11 any-pointer-coarse:max-w-44 any-pointer-coarse:pr-3.5"
-          >
-            <CompareHeadshot id={player.id} name={player.name} team={player.team} className="size-6 shrink-0 rounded-full" />
-            <span className="min-w-0 truncate">{shortPlayerName(player.name)}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 const SLOT_LABELS = ["Player 1", "Player 2", "Player 3", "Player 4"];
 const SLOT_PLACEHOLDERS = ["First player…", "Second player…", "Third player…", "Fourth player…"];
 
@@ -276,10 +241,6 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
   );
 }
 
-function pickHelperLabel(count: number): string {
-  return count === 0 ? "Pick two players" : "Pick one more player";
-}
-
 function teaserCaption(teasers: Record<string, TeaserLines | null | undefined>): string | null {
   const lines = EXAMPLES.map(example => teasers[example.key]);
   if (lines.some(value => value === undefined)) return TEASER_CAPTION;
@@ -323,6 +284,20 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
       onRemovePick={onRemovePick}
     />
   );
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  useEffect(() => {
+    if (canCompare) setSubmitAttempted(false);
+  }, [canCompare]);
+  const handleCompareClick = () => {
+    if (canCompare) {
+      onCompare();
+      return;
+    }
+    setSubmitAttempted(true);
+    document.getElementById("compare-player-search")?.focus({ preventScroll: true });
+  };
+  const missingCount = Math.max(0, 2 - picks.length);
+  const validationLabel = missingCount === 1 ? "Add one more player to compare." : "Add two players to compare.";
   const examplesCaption = teaserCaption(teasers);
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
@@ -339,20 +314,18 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
             <div className="grid gap-2.5">
               {Array.from({ length: visibleSlots }, (_, index) => renderSlot(index))}
             </div>
-            <QuickAddRail picks={picks} picksFull={picks.length >= 4} onAdd={addFromSlot} />
             <div className="mt-auto pt-5">
               {starterError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load that matchup. Search for the players instead.</p>}
-              <div className="flex items-center gap-3">
-                <Button
-                  id="compare-composer-submit"
-                  variant={canCompare ? "accent" : "secondary"}
-                  size="md"
-                  disabled={!canCompare}
-                  onClick={onCompare}
-                  className="h-11 flex-1 transition-[background-color,color,box-shadow,border-color,opacity] duration-200"
-                >Compare</Button>
-                {!canCompare && <p aria-live="polite" className="min-w-0 shrink-0 text-meta leading-snug text-ink-2">{pickHelperLabel(picks.length)}</p>}
-              </div>
+              {submitAttempted && !canCompare && (
+                <p role="alert" className="mb-2 text-meta leading-snug text-red">{validationLabel}</p>
+              )}
+              <Button
+                id="compare-composer-submit"
+                variant="accent"
+                size="md"
+                onClick={handleCompareClick}
+                className="h-11 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200"
+              >Compare</Button>
             </div>
           </div>
           <aside className="flex min-w-0 flex-col border-t border-line-soft bg-material-inset lg:border-l lg:border-t-0" aria-labelledby="compare-examples-title">

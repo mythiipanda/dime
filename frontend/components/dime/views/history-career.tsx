@@ -13,7 +13,7 @@ import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
 import { liftTeamColor, teamColor } from "@/lib/team-colors";
 import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 import { compactSeasonLabel } from "./history-shape-chart";
-import { careerPeak, CHART_LEGIBILITY, fmt, Headshot, metricPeak } from "./history-shared";
+import { CHART_LEGIBILITY, fmt, Headshot, metricPeak } from "./history-shared";
 import type { ArcSeason, AskFn, CareerResponse } from "./history-shared";
 
 function TeamPill({ team }: { team: string }) {
@@ -96,13 +96,6 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
     });
   };
   const team = arc[arc.length - 1]?.team_abbreviation;
-  const peak = careerPeak(arc);
-  const heroStats: { value: string; label: string }[] = [];
-  if (peak) {
-    const noun = peak.metric === "raptor" ? "RAPTOR" : "scoring";
-    const tied = peak.tiedSeasons.length > 1;
-    heroStats.push({ value: peak.season, label: `peak ${noun} season${tied ? " · tied" : ""}` });
-  }
   const displayName = career?.meta?.player ?? player;
   return (
     <header>
@@ -123,18 +116,6 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
                 </span>
               ))}
             </p>
-          )}
-          {heroStats.length > 0 && (
-            <div className="mt-3.5 flex flex-wrap gap-x-8 gap-y-2.5">
-              {heroStats.map((stat) => (
-                <div key={stat.label}>
-                  <p className="font-head text-lg font-bold leading-none tabular-nums tracking-tight text-ink">
-                    {stat.value}
-                  </p>
-                  <p className="mt-1 whitespace-nowrap text-meta text-ink-3">{stat.label}</p>
-                </div>
-              ))}
-            </div>
           )}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0">
@@ -264,7 +245,17 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   const raptorActiveIndex = selectedSeason ? raptorRows.findIndex((row) => row.season === selectedSeason) : -1;
   const lastRaptorRow = raptorRows.length ? raptorRows[raptorRows.length - 1] : null;
   const raptorEndsEarly = lastRaptorRow != null && arc.some((row) => row.raptor == null && row.end_year > lastRaptorRow.end_year);
-  const raptorAnnotations = peakAnnotations(raptorRows, "raptor", "Peak RAPTOR");
+  const raptorAnnotations = (() => {
+    const notes = peakAnnotations(raptorRows, "raptor", "Peak RAPTOR");
+    if (!raptorEndsEarly || !raptorRows.length) return notes;
+    const endIndex = raptorRows.length - 1;
+    const peakNote = notes.find((note) => note.index === endIndex);
+    if (peakNote) {
+      peakNote.text = `${peakNote.text} · discontinued`;
+      return notes;
+    }
+    return [...notes, { index: endIndex, text: "RAPTOR discontinued" }];
+  })();
   const selectPtsPoint = (index: number) => {
     const season = ptsRows[index]?.season;
     if (season) onSelectSeason(season);
@@ -342,11 +333,6 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
               marks={[{ value: 0, label: "League average" }]}
               annotations={raptorAnnotations}
             />
-            {raptorEndsEarly && lastRaptorRow && (
-              <p className="mt-0.5 pr-6 text-right text-meta text-ink-3">
-                RAPTOR discontinued after {lastRaptorRow.season}
-              </p>
-            )}
           </div>
         )}
       </div>
@@ -408,15 +394,15 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
         <table className="w-full min-w-[32rem] table-fixed border-separate border-spacing-0 text-ui">
           <colgroup>
             <col style={{ width: "4.75rem" }} />
+            <col style={{ width: "3rem" }} />
             <col />
-            <col style={{ width: "2.5rem" }} />
-            <col style={{ width: "2.9rem" }} />
-            <col style={{ width: "2.9rem" }} />
-            <col style={{ width: "2.9rem" }} />
-            <col style={{ width: "2.9rem" }} />
-            <col style={{ width: "3.1rem" }} />
-            <col style={{ width: "3.1rem" }} />
-            <col style={{ width: "4rem" }} />
+            <col />
+            <col />
+            <col />
+            <col />
+            <col />
+            <col />
+            <col />
           </colgroup>
           <thead>
             <tr>

@@ -128,18 +128,18 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of one sigma-unit explainer");
     assert.doesNotMatch(text, /Evidence statistics show standard deviations from the pool average/, "the methodology stays behind its info affordance instead of sitting in the footer");
     assert.doesNotMatch(text, /\+1\.9σ/, "pool-relative evidence uses a visual magnitude cue rather than repeating sigma numerals");
-    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 5, "sigma numerals belong to projection index values plus the rail's one-time index key; the shared scale is explained once in the info popover");
+    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 3, "sigma numerals belong to projection index values plus the compact rail leaders; the shared scale is explained once in the info popover");
     assert.doesNotMatch(text, /−3σ to \+3σ/, "the meter range lives inside the methodology popover rather than a persistent strip");
     assert.equal(host.querySelector('[aria-label="Evidence"]'), null, "the evidence cluster carries no per-column scale furniture");
     assert.equal(host.querySelectorAll("[data-zero-tick]").length, 0, "no aggregate axis spans the drivers column, because each driver lane carries its own independent baseline");
     assert.doesNotMatch(text, /−3[\s\S]{0,40}\+3/, "no geometrically false shared axis labels signed endpoints above independent lanes");
-    assert.equal(host.querySelectorAll('[role="meter"]').length, 5, "each visible driver in the board's shared columns carries a visual pool-distance meter");
+    assert.equal(host.querySelectorAll('[role="meter"]').length, 6, "each ranked evidence slot carries a visual field-distance meter");
     const leaderUnits = host.querySelector('[aria-label="Giannis Antetokounmpo projection leader"]');
     assert.ok(leaderUnits, "the leader row is present before unit assertions");
     const leaderText = leaderUnits?.textContent ?? "";
     assert.ok(
       leaderText.indexOf("WIN%") < leaderText.indexOf("TS%") && leaderText.indexOf("TS%") < leaderText.indexOf("PPG"),
-      "driver units render in the board's fixed column order so values align down the ladder",
+      "driver units render in descending strength order within each row's three ranked evidence slots",
     );
     assert.equal((leaderText.match(/PPG/g) ?? []).length, 1, "each driver stat labels its own compact unit exactly once");
     assert.doesNotMatch(text, /z\+1\.4|z \+1\.4/, "raw z-score shorthand does not leak into the interface");
@@ -155,14 +155,14 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const winnersHeadText = winnersTable?.querySelector("thead")?.textContent ?? "";
     assert.ok(winnersHeadText.includes("Season") && winnersHeadText.includes("Vote share"), "season and share carry labeled column headers so the percentages are never unexplained");
     const winnerNameCell = [...winnersTable?.querySelectorAll("th[scope='row']") ?? []].find((node) => node.textContent === "Shai Gilgeous-Alexander");
-    assert.equal(winnerNameCell?.getAttribute("rowspan"), "2", "consecutive seasons for one winner group under a single rowspanned name cell");
+    assert.equal(winnerNameCell?.getAttribute("rowspan"), null, "consecutive seasons group inside one row without rowspanned blank cells");
     assert.equal(host.querySelector('[aria-label="Recent award winners"] .ml-auto'), null, "no share is pinned to a cell's far edge away from the player it describes");
     assert.equal(host.querySelector('[aria-label="Recent award winners"] .max-w-md'), null, "the winners block no longer pins a narrow table against a dead void");
-    const shareNode = [...host.querySelectorAll('[aria-label="Recent award winners"] td')].find((node) => node.textContent === "93.9%");
-    assert.ok(shareNode?.className.includes("text-ink-2"), "the share stays quieter than the semibold winner name");
-    assert.equal(shareNode?.previousElementSibling?.textContent, "91", "the share sits beside its first-place vote count in one fixed tabular sequence");
-    assert.equal(shareNode?.previousElementSibling?.previousElementSibling?.textContent, "2025-26", "the season, first-place votes and share keep one fixed left-to-right order");
-    const shareHead = [...winnersTable.querySelectorAll("th")].find((node) => node.textContent === "Vote share");
+    const shareNode = [...host.querySelectorAll('[aria-label="Recent award winners"] span')].find((node) => node.textContent === "93.9%");
+    assert.ok(shareNode?.className.includes("text-right"), "the share stays right-aligned inside its numeric sequence");
+    const shareItem = shareNode?.closest("li");
+    assert.match(shareItem?.textContent ?? "", /2025-26[\s\S]{0,20}91[\s\S]{0,20}93\.9%/, "the season, first-place votes and share keep one fixed left-to-right order");
+    const shareHead = [...winnersTable.querySelectorAll("thead span")].find((node) => node.textContent === "Vote share");
     assert.ok(shareNode?.className.includes("text-right") && shareHead?.className.includes("text-right"), "every share right-aligns inside one numeric column so shares read at a consistent position");
     assert.ok(winnersHeadText.includes("1st votes"), "the winners table carries first-place vote context instead of a sparse name-season-share triplet");
     assert.match(text, /Award history from Basketball Reference/, "the provenance credit names what it covers");
@@ -191,15 +191,16 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(leaderRow.textContent?.includes("Giannis Antetokounmpo"));
     assert.ok(leaderRow.querySelector(".font-head"), "the leader row carries display emphasis inline");
     const evidenceGrid = leaderRow.children[4] as HTMLElement | undefined;
-    assert.ok(evidenceGrid?.className.includes("lg:grid-cols-3"), "desktop driver evidence uses three stable column tracks");
-    assert.ok(evidenceGrid?.className.includes("repeat(auto-fit"), "narrow driver evidence keeps the same columnar grid instead of width-dependent packing");
-    const firstDriverLabel = evidenceGrid?.querySelector("span span");
-    assert.ok(firstDriverLabel?.className.includes("w-[3.25rem]"), "driver labels share one fixed measure across rows");
-    assert.ok(firstDriverLabel?.className.includes("lg:hidden"), "per-row stat labels yield to the shared column header on desktop");
+    assert.ok(evidenceGrid?.className.includes("flex-wrap"), "driver evidence wraps as a ranked sequence instead of forming sparse fixed columns");
+    assert.equal(evidenceGrid?.className.includes("lg:grid-cols-3"), false, "driver evidence no longer reserves empty columns for missing statistics");
+    const firstDriverLabel = [...(evidenceGrid?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "WIN%");
+    assert.ok(firstDriverLabel?.className.includes("truncate"), "driver labels stay inside their ranked evidence slots");
+    assert.equal(firstDriverLabel?.className.includes("lg:hidden"), false, "per-row stat labels remain visible because each row owns its evidence order");
     const ladderHead = host.querySelector('[aria-label="Award race ladder"]')?.querySelector(".border-b.border-line-strong");
-    assert.ok(ladderHead?.textContent?.includes("WIN%") && ladderHead?.textContent?.includes("TS%") && ladderHead?.textContent?.includes("PPG"), "the ladder header keys each fixed driver column once instead of repeating labels down every row");
+    assert.ok(ladderHead?.textContent?.includes("Strongest evidence"), "the ladder header names the ranked evidence region without promising fixed statistic columns");
+    assert.equal(ladderHead?.textContent?.includes("WIN%"), false, "player-specific statistics are labeled in their own slots rather than as fixed columns");
     assert.ok(ladderHead?.textContent?.includes("Case"), "the case column carries a real header so its content has a column identity");
-    assert.ok(ladderHead?.textContent?.includes("vs pool average"), "the index carries a persistent plain-language subtitle instead of unexplained sigma notation");
+    assert.ok(ladderHead?.textContent?.includes("vs field average"), "the index carries a persistent plain-language subtitle instead of unexplained sigma notation");
     assert.doesNotMatch(text, /No clear weakness/, "an absent weakness renders as an empty cell rather than repeated filler copy");
     const chasePack = host.querySelector('[aria-label="Chase pack"]');
     assert.ok(chasePack?.textContent?.includes("Current Beta"), "the chase pack is one continuous dense ladder below the leader");
@@ -209,18 +210,18 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(host.querySelector('[aria-label^="Projection scale from"]'), null, "the ladder carries no floating scale annotation");
     assert.ok(leaderRow.textContent?.includes("+1.42σ"), "the leader row states its projection in standard-deviation units at glance-level precision");
     assert.ok(leaderRow.className.includes("minmax(16rem,19rem)"), "the widened player column fits long identities without reserving a full-width dead band");
-    assert.ok(leaderRow.className.includes("minmax(18.75rem,1fr)"), "the driver region absorbs medium-desktop slack after the player column cap");
-    assert.ok(leaderRow.className.includes("minmax(18.75rem,20rem)"), "the wide driver region is capped so slack cannot pull the numeric axes apart");
+    assert.ok(leaderRow.className.includes("minmax(19rem,1fr)"), "the driver region absorbs medium-desktop slack after the player column cap");
+    assert.ok(leaderRow.className.includes("minmax(19rem,20rem)"), "the wide driver region is capped so slack cannot pull the numeric axes apart");
     assert.ok(!leaderRow.textContent?.includes("leads by"), "the leader row drops the mirrored leads-by chip the runner-up already carries");
     assert.doesNotMatch(leaderRow.textContent ?? "", /Pool best/, "a pool-best case already visible in the driver columns is not restated underneath the name");
     assert.equal((leaderRow.textContent?.match(/78\.0%/g) ?? []).length, 1, "the leader's pool-best value appears only in its evidence cell");
-    assert.match(leaderRow.textContent ?? "", /Weakest edge[\s\S]{0,24}TS%[\s\S]{0,12}pool average 58\.0%/, "the replacement case line carries the non-duplicative counter-evidence");
+    assert.match(leaderRow.textContent ?? "", /Concern:[\s\S]{0,24}TS%[\s\S]{0,12}field average 58\.0%/, "the replacement case line carries normalized non-duplicative counter-evidence");
     assert.equal((leaderRow.textContent?.match(/62\.0%/g) ?? []).length, 1, "counter-evidence does not repeat a player value already visible in its driver column");
     const meter = host.querySelector<HTMLElement>('[role="meter"]');
     assert.equal(meter?.parentElement?.className.includes("flex-1"), false, "evidence meters no longer stretch away from their values across the composed evidence band");
     assert.ok(meter?.parentElement?.className.includes("w-full"), "each evidence meter fills its fixed signed lane beside the value");
-    const meterCluster = meter?.parentElement?.parentElement?.parentElement;
-    assert.ok(meterCluster?.className.includes("w-24"), "the value and its directional evidence lanes form one fixed-width glyph cluster");
+    const driverSlot = meter?.closest('[aria-label$=" evidence"]');
+    assert.ok(driverSlot?.className.includes("flex-col"), "the value and its directional evidence lane form one compact ranked slot");
     assert.ok(meter?.className.includes("bg-line-strong"), "the meter lane keeps a visible full-domain track so very small divergences still read as evidence");
     const meterSpans = [...(meter?.querySelectorAll("span") ?? [])];
     const meterFill = meterSpans.find((node) => node.className.includes("inset-y-0"));
@@ -232,14 +233,15 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(allFills.some((node) => node.className.includes("bg-orange")), "a negative z-score fill diverges to orange so direction reads instantly");
     assert.ok(chasePack?.textContent?.includes("+1.11σ"), "each chase row states its projection in standard-deviation units at glance-level precision");
     const ladder = host.querySelector('[aria-label="Award race ladder"]');
-    assert.ok((runnerUpRow?.textContent?.match(/—/g) ?? []).length >= 1, "a non-driver column slot renders an explicit not-applied dash instead of an empty cell that reads as broken data");
-    assert.equal((leaderRow.textContent?.match(/—/g) ?? []).length, 0, "the leader fills every shared column in this fixture, so no dash appears");
+    assert.equal((runnerUpRow?.textContent?.match(/—/g) ?? []).length, 0, "ranked evidence slots remove non-driver dashes instead of imitating missing data");
+    assert.equal((leaderRow.textContent?.match(/—/g) ?? []).length, 0, "the leader fills every ranked evidence slot in this fixture, so no dash appears");
+    assert.doesNotMatch(ladder?.textContent ?? "", /is not among .*three strongest drivers/, "the ladder no longer explains absent shared-matrix cells as missing data");
     assert.doesNotMatch(ladder?.textContent ?? "", /z-score vs pool average/, "the persistent legend strip is deleted; the info popover carries the methodology once");
     assert.equal(host.querySelector(".h-1\\.5.w-1\\.5.rounded-full.border"), null, "non-driver cells no longer render hollow-circle glyphs");
     assert.ok(!chasePack?.textContent?.includes("trails by"), "chase rows do not repeat arithmetic already encoded by the two index values");
     assert.equal(host.querySelectorAll('[role="img"]').length, 0, "no absence glyphs remain anywhere in the ladder");
-    assert.equal(chasePack?.textContent?.includes("11.5"), false, "a driver outside the board's shared columns does not break the fixed columnar scanning grid");
-    assert.equal(runnerUpRow?.querySelectorAll('[role="meter"]').length, 2, "the runner-up fills only the shared columns its drivers belong to");
+    assert.ok(chasePack?.textContent?.includes("11.5"), "a player's third-strongest driver remains visible instead of dropping out of a shared matrix");
+    assert.equal(runnerUpRow?.querySelectorAll('[role="meter"]').length, 3, "the runner-up fills three ranked evidence slots");
     const runnerUp = [...host.querySelectorAll("span")].find((node) => node.textContent?.includes("Current Beta"));
     assert.equal(runnerUp?.className.includes("font-bold"), false, "only the projection leader uses bold player emphasis");
     const selectorRegion = host.querySelector('[role="region"][aria-label="Award race selector"]');
@@ -257,11 +259,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.equal(compactName.classList.contains("truncate"), false, "rail contender names wrap at full width instead of ellipsizing");
     const winnerName = [...host.querySelectorAll('[aria-label="Recent award winners"] span')].find((node) => node.textContent === "Shai Gilgeous-Alexander");
     assert.equal(winnerName?.classList.contains("truncate"), false, "winner names remain intact in the history strip");
-    const raceIndexGrid = [...raceIndex.querySelectorAll("div")].find((node) => node.className.includes("grid-cols-1"));
-    assert.ok(raceIndexGrid?.className.includes("md:grid-cols-2"), "the cross-award index keeps wider two-up cards before the container has room for a rail");
-    assert.ok(raceIndexGrid?.className.includes("@min-[81rem]:grid-cols-1"), "the sparse rail collapses the index to one readable column only when the container query has room");
-    assert.equal(raceIndexGrid?.className.includes("xl:grid-cols-4"), false, "the cross-award index no longer forces four narrow columns on desktop");
-    assert.ok(raceIndex?.textContent?.includes("Current Delta"), "the cross-award index includes the runner-up row for each race");
+    assert.ok(raceIndex?.textContent?.includes("Other award leaders"), "the cross-award index reads as one compressed leaders summary");
+    assert.equal([...raceIndex.querySelectorAll("h3")].length, 0, "secondary awards no longer repeat four miniature leaderboard heads");
+    assert.equal(raceIndex?.textContent?.includes("Current Delta"), false, "the compressed cross-award index keeps only each race leader");
     assert.ok(!raceIndex?.textContent?.includes("leads by"), "the cross-award index drops the mirrored leader margin");
     assert.ok(!raceIndex?.textContent?.includes("trails by"), "the cross-award index does not repeat derivable gap arithmetic");
     assert.doesNotMatch(text, /Bold values are a player's three strongest drivers/, "the ladder no longer narrates its own visual language in a prose legend");
@@ -280,8 +280,8 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     const popoverText = dom.window.document.body.textContent ?? "";
-    assert.match(popoverText, /how far that stat sits from the pool average, in standard deviations/, "the info affordance reveals the full z-score methodology");
-    assert.match(popoverText, /Bars extend right above the pool average and left below it, capped at 3σ/, "the directional meter rule is stated inside the methodology popover");
+    assert.match(popoverText, /how far that statistic sits from the field average, in standard deviations/, "the info affordance reveals the full z-score methodology");
+    assert.match(popoverText, /Bars extend right above the field average and left below it, capped at 3σ/, "the directional meter rule is stated inside the methodology popover");
     assert.match(popoverText, /exactly equal index scores share a rank/, "the methodology discloses that only exact underlying ties share a rank");
     assert.equal(leaderRow.className.split(/\s+/).some((token) => token === "border-l-accent" || token === "border-l-2"), false, "the leader row drops the accent rail that read as tab-selection language");
     assert.equal(leaderRow.className.split(/\s+/).includes("bg-surface"), false, "the leader row drops the persistent selected-looking fill");
@@ -296,14 +296,14 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const chaseAvatarBox = chasePack?.querySelector<HTMLElement>("img, span[aria-hidden='true']");
     assert.ok(chaseAvatarBox?.getAttribute("style")?.includes("40px"), "chase avatars keep the quieter shared row geometry");
     const chaseRowText = chasePack?.textContent ?? "";
-    assert.match(chaseRowText, /stays close on team win%/, "every row carries its single case edge in the same anatomy, including unparseable backend noise degraded gracefully");
+    assert.match(chaseRowText, /Stays close on WIN%/, "every row carries its single case edge in the same anatomy, including unparseable backend noise degraded gracefully");
     const unitValue = [...leaderRow.querySelectorAll("span")].find((node) => node.textContent === "78.0%" && node.children.length === 0);
     assert.equal(unitValue?.className.includes("font-semibold"), false, "driver values recede to regular weight below player identity and the award index");
     assert.ok(unitValue?.className.includes("text-right"), "a positive driver right-aligns its value so the following bar starts at the digits");
     const negativeUnitValue = [...(runnerUpRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "60.0%" && node.children.length === 0);
     assert.ok(negativeUnitValue?.className.includes("text-right"), "positive and negative driver values share one right-aligned numeric axis");
-    const unitLabel = unitValue?.parentElement?.parentElement?.firstElementChild;
-    assert.equal(unitLabel?.textContent, "WIN%", "the stat label shares one fixed-width line with its value so the two read as one coupled unit");
+    const unitLabel = unitValue?.parentElement?.firstElementChild;
+    assert.equal(unitLabel?.textContent, "WIN%", "the stat label shares one line with its value so the two read as one coupled unit");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
@@ -467,7 +467,7 @@ test("awards renders an explicit dash for a missing case when the case column is
               { stat: "rpg", value: 8.1, z: 0.4 },
               { stat: "apg", value: 6.0, z: 1.1 },
             ],
-            case_for: "leads the pool in ppg at 30.0",
+            case_for: "leads the pool in spg at 2.4",
             case_against: "weakest edge is rpg (8.1 vs pool avg 9.0)",
           },
           {
@@ -506,6 +506,8 @@ test("awards renders an explicit dash for a missing case when the case column is
     assert.ok(ladder, "the ladder renders");
     const ladderHead = ladder?.querySelector(".border-b.border-line-strong");
     assert.ok(ladderHead?.textContent?.includes("Case"), "a board with mostly-present cases keeps the labeled case column");
+    assert.match(ladder?.textContent ?? "", /Leads field:[\s\S]{0,16}SPG 2\.4/, "pool-leader backend phrasing renders in analyst language");
+    assert.doesNotMatch(ladder?.textContent ?? "", /Pool best|pool average/, "internal pool vocabulary does not leak into visible case copy");
     const absentNote = [...ladder?.querySelectorAll(".sr-only") ?? []].find((node) => node.textContent === "No case beyond the visible drivers");
     assert.ok(absentNote, "a row whose case is already fully visible renders an explicit absence instead of a blank cell");
     const dashCell = absentNote?.parentElement;
@@ -560,7 +562,7 @@ test("awards suppresses repeated case fragments instead of filling the column wi
   }
 });
 
-test("awards rotates repeated weaknesses into distinctive hidden driver evidence when it exists", async () => {
+test("awards keeps distinctive drivers visible in ranked evidence instead of rotating hidden evidence", async () => {
   const hiddenStats = ["bpg", "spg", "dreb/g", "eff/g", "net rating"];
   const payload = {
     ok: true,
@@ -591,10 +593,12 @@ test("awards rotates repeated weaknesses into distinctive hidden driver evidence
     const ladder = session.host.querySelector('[aria-label="Award race ladder"]');
     assert.ok(ladder, "the ladder renders");
     assert.doesNotMatch(ladder?.textContent ?? "", /Weakest edge[\s\S]*APG/, "the repeated pool-wide weakness is not restated down the column");
-    assert.equal((ladder?.textContent?.match(/Key driver/g) ?? []).length, 4, "rows with a distinctive driver outside the shared columns rotate to that evidence");
-    assert.match(ladder?.textContent ?? "", /Key driver[\s\S]{0,24}SPG/, "the rotated case keeps its player value because the stat is not already visible");
+    assert.equal((ladder?.textContent?.match(/Strength/g) ?? []).length, 0, "visible ranked evidence is not restated as case filler");
+    for (const label of ["BPG", "SPG", "DREB/G", "EFF/G", "NET RTG"]) {
+      assert.match(ladder?.textContent ?? "", new RegExp(label.replace("/", "\\/")), `${label} stays visible in the row's ranked evidence slots`);
+    }
     const ladderHead = ladder?.querySelector(".border-b.border-line-strong");
-    assert.ok(ladderHead?.textContent?.includes("Case"), "distinct row-level evidence keeps the case column active");
+    assert.equal(ladderHead?.textContent?.includes("Case"), false, "the case column disappears when every distinctive measure is already visible");
   } finally {
     await act(async () => session.root.unmount());
     globalThis.fetch = session.previousFetch;
@@ -633,7 +637,7 @@ test("awards leads with the award index and demotes floorprint to a labeled seco
     assert.ok(ladderHead?.textContent?.includes("Award index"), "the evidence column is headed by the award index that ranks the ladder");
     assert.doesNotMatch(ladderHead?.textContent ?? "", /points per 100 possessions vs average/, "the methodology caption no longer spans the full header width; the popover carries the units");
     assert.doesNotMatch(ladderHead?.textContent ?? "", /σ values are the award index/, "the sigma caption line is deleted from the header");
-    assert.match(text, /floorprint \+2\.4/, "floorprint stays visible as a labeled secondary line, signed at one decimal");
+    assert.match(text, /Impact \+2\.4/, "impact stays visible as a labeled secondary line, signed at one decimal");
     assert.doesNotMatch(text, /\+2\.36/, "Floorprint never carries false precision");
     assert.match(text, /\+1\.42σ/, "the award index remains visible as the dominant figure");
     assert.doesNotMatch(text, /Award index \+/ , "the per-row award-index label is hoisted out of the rows instead of repeated down the column");
@@ -641,8 +645,8 @@ test("awards leads with the award index and demotes floorprint to a labeled seco
     assert.ok(floorprintLeaderRow, "the floorprint fixture leader row renders");
     const indexNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "+1.42σ");
     assert.ok(indexNode?.className.includes("font-head"), "the award index carries the dominant figure weight so rank and magnitude agree");
-    const floorprintNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "floorprint +2.4");
-    assert.ok(floorprintNode?.className.includes("text-ink-3") && !floorprintNode.className.includes("font-head"), "floorprint reads as a quiet secondary line beneath the index");
+    const impactNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "Impact +2.4");
+    assert.ok(impactNode?.className.includes("text-ink-3") && !impactNode.className.includes("font-head"), "impact reads as a quiet secondary line beneath the index");
     assert.match(text, /Low reliability/, "a low lineup-reliability row carries a visible caveat");
     const infoButton = session.host.querySelector<HTMLButtonElement>('button[aria-label="About the evidence bars and index"]');
     assert.ok(infoButton, "the methodology affordance remains available");
@@ -653,6 +657,48 @@ test("awards leads with the award index and demotes floorprint to a labeled seco
     const popoverText = session.dom.window.document.body.textContent ?? "";
     assert.match(popoverText, /blending lineup outcomes with box-score and play-by-play evidence/, "the popover states the real Floorprint evidence blend");
     assert.match(popoverText, /Positive values are better on offense and defense/, "the popover states the defensive sign convention");
+  } finally {
+    await act(async () => session.root.unmount());
+    globalThis.fetch = session.previousFetch;
+    session.dom.window.close();
+  }
+});
+
+test("awards filters malformed and duplicate driver noise instead of serializing it", async () => {
+  const payload = {
+    ok: true,
+    season: "2026-27",
+    awards: [
+      {
+        award: "MVP",
+        ok: true,
+        season: "2026-27",
+        candidates: [
+          {
+            rank: 1,
+            player: "Noise Player",
+            team: "NYK",
+            score: 1,
+            drivers: [
+              { stat: "ppg", value: null, z: 1 },
+              { stat: "ppg", value: 30, z: 2 },
+              { stat: "ppg", value: 29, z: 1.5 },
+            ],
+            case_for: "POOL noise (Z +1.2)",
+            case_against: "",
+          },
+        ],
+      },
+    ],
+  };
+  const session = await renderAwards(payload);
+  try {
+    const ladder = session.host.querySelector('[aria-label="Award race ladder"]');
+    const text = ladder?.textContent ?? "";
+    assert.equal((text.match(/PPG/g) ?? []).length, 1, "duplicate driver statistics collapse into one ranked evidence slot");
+    assert.doesNotMatch(text, /null|POOL/i, "malformed values and internal pool noise never serialize into the row");
+    assert.match(text, /Field noise/, "unparsed model noise degrades into sentence-case user-facing copy");
+    assert.equal(ladder?.querySelectorAll('[role="meter"]').length, 1, "only the valid de-duplicated driver carries a magnitude meter");
   } finally {
     await act(async () => session.root.unmount());
     globalThis.fetch = session.previousFetch;
