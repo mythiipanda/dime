@@ -10,6 +10,7 @@ import { AUTO_MODEL_ID } from "@/lib/modelCapability";
 import { streamDimeChat } from "@/lib/dime-stream";
 import { serializeViewContext, splitViewContext, type ViewContext } from "@/lib/view-context";
 import { clearChatDraft, loadChatDraft, saveChatDraft } from "@/lib/chat-drafts";
+import { loadChatContinuity, patchChatContinuity } from "@/lib/chat-continuity";
 import { isAtBottom, scrolledUp } from "@/lib/scroll";
 import { answerContentEmpty } from "@/lib/stream/sanitize";
 import {
@@ -433,12 +434,32 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   }, [mobileNavOpen]);
 
   const followingRef = useRef(true);
-  const [following, setFollowingState] = useState(true);
+  const [following, setFollowingState] = useState(() => loadChatContinuity(options?.thread ?? "")?.following ?? true);
   const lastScrollTop = useRef(0);
   const setFollowing = (value: boolean) => {
     followingRef.current = value;
     setFollowingState(value);
   };
+  useEffect(() => {
+    followingRef.current = following;
+  }, [following]);
+  const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const persistScrollPosition = () => {
+    const el = scrollRef.current;
+    if (!el || !thread || options?.replay) return;
+    patchChatContinuity(thread, { scrollTop: el.scrollTop, following: followingRef.current });
+  };
+  const scheduleScrollSave = () => {
+    if (scrollSaveTimer.current || !thread || options?.replay) return;
+    scrollSaveTimer.current = setTimeout(() => {
+      scrollSaveTimer.current = null;
+      persistScrollPosition();
+    }, 200);
+  };
+  useEffect(() => () => {
+    if (scrollSaveTimer.current) clearTimeout(scrollSaveTimer.current);
+    persistScrollPosition();
+  }, [thread]);
   const jumpToLatest = () => {
     const el = scrollRef.current;
     if (!el) return;
@@ -453,6 +474,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     if (scrolledUp(lastScrollTop.current, el.scrollTop)) setFollowing(false);
     if (isAtBottom(el)) setFollowing(true);
     lastScrollTop.current = el.scrollTop;
+    scheduleScrollSave();
   };
 
   useEffect(() => {
