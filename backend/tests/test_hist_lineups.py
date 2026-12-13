@@ -142,6 +142,36 @@ def test_hist_lineup_leaders_sort_axes():
                    ('OFF_RATING', 'DEF_RATING', 'NET_RATING', 'PACE', 'PLUS_MINUS'))
 
 
+@pytest.mark.canonical_warehouse
+def test_current_merged_lineup_leaders_default_floor_returns_rows():
+    import math
+    from shared import store
+    from shared.tools._core import league_games_played_baseline
+    from shared.tools.league import get_lineup_leaders
+
+    season = '2026-27'
+    with store.connect(read_only=True) as con:
+        shape = con.execute(
+            "SELECT COUNT(*), COUNT(MEASURE) FROM silver_lineups "
+            "WHERE _season = ?", [season],
+        ).fetchone()
+    assert shape and shape[0] > 0
+    assert shape[1] == 0
+    baseline = league_games_played_baseline(season)
+    assert baseline
+    expected_floor = max(25.0, min(100.0, math.ceil(100.0 * baseline / 82.0)))
+    res = get_lineup_leaders.invoke({'season': season, 'limit': 10})
+    assert res['ok'], res.get('error')
+    assert len(res['rows']) == 10
+    assert all(float(r['MIN']) >= expected_floor for r in res['rows'])
+    assert all(r[k] is not None for r in res['rows']
+               for k in ('OFF_RATING', 'DEF_RATING', 'NET_RATING', 'PACE'))
+    assert res['meta'].get('season_in_progress') is True
+    assert res['meta'].get('league_games_played_baseline') == baseline
+    assert res['meta'].get('requested_floor') == 'MIN >= 100'
+    assert res['meta'].get('floor', '').startswith(f'MIN >= {expected_floor:g}')
+
+
 @pytest.mark.parametrize('season_type,measure_type,per_mode', [
     ('playoffs', 'base', 'totals'), ('regular-season', 'base', 'pergame'),
     ('regular-season', 'advanced', 'totals'),
