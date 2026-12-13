@@ -13,6 +13,7 @@ import { clearChatDraft, loadChatDraft, saveChatDraft } from "@/lib/chat-drafts"
 import { loadChatContinuity, patchChatContinuity } from "@/lib/chat-continuity";
 import { isAtBottom, scrolledUp } from "@/lib/scroll";
 import { answerContentEmpty } from "@/lib/stream/sanitize";
+import { useChatQueue, type QueuedMessage } from "./use-chat-queue";
 import {
   assistantMessageFromSnapshot,
   REFERENCE_TAB,
@@ -129,6 +130,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const menuBtnRef = useRef<HTMLButtonElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const liveId = useRef(0);
+  const runOutcome = useRef<"done" | "error" | "stopped" | null>(null);
   const liveQuestion = useRef("");
   const abortRef = useRef<AbortController | null>(null);
 
@@ -258,6 +260,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           setLive((cur) => (cur && cur.id === id ? { ...cur, ...snap } : cur)),
         onDone: (snap) => {
           if (liveId.current !== id) return;
+          runOutcome.current = snap.failed || snap.halted ? "error" : "done";
           setLive((cur) => (cur && cur.id === id ? null : cur));
           snap.durationMs = Date.now() - startedAt;
           appendMessage(tabId, assistantMessageFromSnapshot(snap, "", snap.halted === true));
@@ -269,6 +272,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
         },
         onError: (snap, message) => {
           if (liveId.current !== id) return;
+          runOutcome.current = "error";
           setLive((cur) => (cur && cur.id === id ? null : cur));
           snap.durationMs = Date.now() - startedAt;
           const recoverable = ["interrupted", "timeout"].includes(snap.failed?.kind ?? "") && thread && !options?.replay;
@@ -288,8 +292,6 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   const canSubmit = () => !live && !historyLoading && (options?.replay || model === AUTO_MODEL_ID || modelOptions.some(item => item.id === model && item.available !== false));
 
-  type QueuedMessage = { text: string; context?: ViewContext; seed?: { start: number; end: number; text: string } | null };
-  const [pending, setPending] = useState<QueuedMessage | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
 
   const focusComposerEnd = () => {
@@ -385,26 +387,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     return true;
   };
 
-  useEffect(() => {
-    if (!live && pending) {
-      const item = pending;
-      setPending(null);
-      const text = item.text.trim();
-      options?.onSubmit?.(text);
-      const tabId = thread ?? activeTab;
-      const turnText = item.context ? serializeViewContext(item.context, text) : text;
-      appendMessage(tabId, { role: "user", text: turnText });
-      runSubmission(text, item.context, tabId);
-      setFollowing(true);
-    }
-  }, [live, pending]);
 
-  const cancelPending = (): QueuedMessage | null => {
-    if (!pending) return null;
-    const item = pending;
-    setPending(null);
-    return item;
-  };
 
   const retry = (index: number) => {
     const tabId = thread ?? activeTab;
@@ -542,6 +525,15 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     [],
   );
 
+  const { pending, setPending, cancelPending, sendPendingNow } = useChatQueue({
+    live,
+    runOutcome,
+    tabId: thread ?? activeTab,
+    onSubmit: options?.onSubmit,
+    appendMessage,
+    runSubmission,
+    setFollowing,
+  });
   return {
     historyLoading,
     historyError,
@@ -551,6 +543,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
       abortRef.current?.abort();
       liveId.current += 1;
       clearServerRunMarker();
+      if (live) runOutcome.current = "stopped";
       if (live) {
         const snap = { ...live, done: true, halted: true };
         appendMessage(thread ?? activeTab, assistantMessageFromSnapshot(snap, "", true));
@@ -569,6 +562,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     live,
     pending,
     cancelPending,
+    sendPendingNow,
     pendingServerRun,
     pendingRunChecking,
     refreshPendingRun: () => setPendingRunCheck(value => value + 1),
