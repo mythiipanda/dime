@@ -48,7 +48,7 @@ function assistantTurnRetryable(msg: ChatMsg): boolean {
   if (msg.role !== "assistant" || msg.inFlight) return false;
   const omitted = msg.carry?.submission?.omitted ?? [];
   const emptyContent = answerContentEmpty(msg.text, msg.carry, msg.artifacts);
-  return !!msg.failure || !!msg.payloadNoise || omitted.length > 0 || emptyContent;
+  return !!msg.failure || !!msg.stopped || !!msg.payloadNoise || omitted.length > 0 || emptyContent;
 }
 
 function useConversationScroll(thread: string | undefined, replay: string | null | undefined, scrollRef: React.RefObject<HTMLElement | null>) {
