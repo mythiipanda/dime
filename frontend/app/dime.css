@@ -29,6 +29,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-pin-toggle:hover { background: var(--hover); color: var(--ink); }
 .sidebar-pin-toggle[data-pinned] { color: var(--accent-ink); }
 .sidebar-pin-toggle[data-pinned] svg { fill: currentColor; }
+@media (hover: none) {
+  .sidebar-pin-toggle { opacity: 1; position: relative; }
+  .sidebar-pin-toggle::after { content: ""; position: absolute; inset: -10px; }
+}
 .sidebar-working-dot { flex-shrink: 0; margin-right: -4px; }
 .sidebar-show-all { color: var(--ink-3); font-size: var(--type-meta); }
 

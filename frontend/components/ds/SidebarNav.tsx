@@ -167,7 +167,9 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const pinnedList = useMemo(() => searching ? [] : filtered.filter((r) => pinnedSet.has(r.id)), [filtered, pinnedSet, searching]);
   const recentList = useMemo(() => searching ? filtered : filtered.filter((r) => !pinnedSet.has(r.id)), [filtered, pinnedSet, searching]);
   const capped = !searching && !showAll && recentList.length > RECENTS_CAP;
-  const visibleRecents = capped ? recentList.slice(0, RECENTS_CAP) : recentList;
+  const capSlice = capped ? recentList.slice(0, RECENTS_CAP) : recentList;
+  const activeBeyondCap = capped && activeThread && !capSlice.some((r) => r.id === activeThread) ? recentList.find((r) => r.id === activeThread) : null;
+  const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
   const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, activeThread);
   const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, activeThread);
   const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} onPick={onPick} onTogglePin={onTogglePin} />;
