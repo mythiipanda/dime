@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, PanelRight, Pencil } from "lucide-react";
 import { bostonTax as example } from "../../lib/boston-tax";
 import { RecordsTable } from "../ds/RecordsTable";
@@ -24,6 +24,9 @@ import { splitViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
 import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
+import { EvidenceDrawerHost, useEvidenceDrawer } from "../dime/EvidenceDrawer";
+import { findFigureLinks, injectFigureLinks, parseEvidenceHref } from "../../lib/evidence-links";
+import type { AnchorSelector, PiSource } from "../../lib/evidence";
 
 const HOISTED_KINDS = ["cap_summary", "memo", "team_card", "player_card", "trade_verdict", "chart", "compare", "scatter", "shot_chart"];
 
@@ -70,12 +73,48 @@ function EditedTurn({ text, children }: { text: string; children: ReactNode }) {
   </details>;
 }
 
+type AnchorProps = { href?: string; children?: ReactNode };
+
+function useEvidenceLinkComponents(sources: ReadonlyMap<string, PiSource>) {
+  const drawer = useEvidenceDrawer();
+  return useMemo(() => {
+    if (!drawer) return undefined;
+    const renderAnchor = ({ href, children }: AnchorProps) => {
+      const parts = parseEvidenceHref(typeof href === "string" ? href : undefined);
+      if (!parts) return <a href={href}>{children}</a>;
+      const source = sources.get(parts.ref);
+      if (!source || parts.row >= source.rows.length) return <span>{children}</span>;
+      const label = typeof children === "string" ? children : parts.ref;
+      return (
+        <button
+          type="button"
+          className="evidence-figure-link"
+          aria-label={`${label} — inspect the source row behind this figure`}
+          onClick={() => drawer.openEvidence({ source, row: parts.row, columns: parts.columns })}
+        >
+          {children}
+        </button>
+      );
+    };
+    return { a: renderAnchor };
+  }, [drawer, sources]);
+}
+
+function EvidenceBlockMarkdown({ text, anchors, sources, animating, className, components }: { text: string; anchors: AnchorSelector[]; sources: ReadonlyMap<string, PiSource>; animating: boolean; className?: string; components?: ReturnType<typeof useEvidenceLinkComponents> }) {
+  const linked = useMemo(() => {
+    const normalized = normalizeAnswerText(text);
+    return injectFigureLinks(normalized, findFigureLinks(normalized, anchors, sources));
+  }, [text, anchors, sources]);
+  return <AnswerMarkdown animating={animating} className={className} components={components}>{linked}</AnswerMarkdown>;
+}
+
 export function PiAnswer({ text, carry, prefix, animating = false }: { text: string; carry: VerificationCarry | null; prefix: string; animating?: boolean }) {
-  const sources = new Map((carry?.sources ?? []).map(source => [source.ref, source]));
+  const sources = useMemo(() => new Map((carry?.sources ?? []).map(source => [source.ref, source])), [carry]);
+  const components = useEvidenceLinkComponents(sources);
   if (!text && !carry?.submission?.blocks.length) return null;
   if (!carry?.submission?.blocks.length) return <AnswerMarkdown animating={animating} className="answer-verdict">{normalizeAnswerText(text)}</AnswerMarkdown>;
   return <>{carry.submission.blocks.map((block, index) => <div key={index} className="my-3">
-    <AnswerMarkdown animating={animating} className={index === 0 ? "answer-verdict" : undefined}>{normalizeAnswerText(block.text)}</AnswerMarkdown>
+    <EvidenceBlockMarkdown text={block.text} anchors={block.anchors} sources={sources} animating={animating} className={index === 0 ? "answer-verdict" : undefined} components={components} />
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
       return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
@@ -412,7 +451,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     conversationRows.push(<EditedTurn key={index} text={message.text}>{replaced}</EditedTurn>);
     index = end - 1;
   }
-  return <div className="chat-view">
+  return <EvidenceDrawerHost><div className="chat-view">
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
     {empty ? <section className="chat-empty" aria-label="Ask Dime">
@@ -464,5 +503,5 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
         )}
       </div>
     </>}
-  </div>;
+  </div></EvidenceDrawerHost>;
 }

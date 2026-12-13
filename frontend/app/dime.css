@@ -439,3 +439,41 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 @media (max-width: 760px) {
   .workspace-page-compact { padding-top: 16px; }
 }
+
+.evidence-figure-link { display: inline; margin: 0; padding: 0; border: 0; background: none; color: var(--accent-ink); font: inherit; font-weight: 650; cursor: pointer; text-decoration: underline; text-decoration-style: dotted; text-decoration-thickness: 1px; text-underline-offset: 3px; border-radius: 3px; transition: background-color 140ms var(--ease-out-strong); }
+.evidence-figure-link:hover { background: var(--accent-tint); text-decoration-style: solid; }
+.evidence-figure-link:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.evidence-drawer-backdrop { position: fixed; inset: 0; z-index: 80; background: rgb(0 0 0 / 0.32); }
+.evidence-drawer-backdrop[data-state=open] { animation: evidence-fade 150ms ease-out; }
+.evidence-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 81; display: flex; width: min(480px, 100vw); flex-direction: column; border-left: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-overlay); outline: none; }
+.evidence-drawer[data-state=open] { animation: evidence-slide 180ms var(--ease-out-strong, ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .evidence-drawer[data-state=open], .evidence-drawer-backdrop[data-state=open] { animation: none; }
+}
+@keyframes evidence-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes evidence-slide { from { transform: translateX(24px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@media (max-width: 640px) {
+  .evidence-drawer { width: 100vw; border-left: none; }
+}
+.evidence-drawer-body { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.evidence-drawer-head { display: flex; align-items: flex-start; gap: 12px; border-bottom: 1px solid var(--line); padding: 16px 16px 12px; }
+.evidence-drawer-title { margin: 0; font-family: var(--font-head); font-size: var(--type-ui); font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.evidence-drawer-subtitle { margin: 4px 0 0; color: var(--ink-3); font-size: var(--type-meta); line-height: 1.5; }
+.evidence-drawer-close { display: inline-flex; min-width: 32px; min-height: 32px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 8px; color: var(--ink-2); cursor: pointer; transition: background-color 140ms, color 140ms; }
+.evidence-drawer-close:hover { background: var(--hover); color: var(--ink); }
+.evidence-drawer-scroll { min-height: 0; flex: 1; overflow-y: auto; overflow-x: clip; padding: 12px 16px 32px; }
+.evidence-drawer-note { margin: 0 0 10px; color: var(--ink-2); font-size: var(--type-meta); font-weight: 600; line-height: 1.5; }
+.evidence-drawer-tablewrap { overflow-x: auto; }
+.evidence-drawer-table { width: 100%; min-width: 430px; border-collapse: collapse; font-size: var(--type-meta); line-height: 1.5; }
+.evidence-drawer-table th { position: sticky; top: -12px; border-bottom: 1px solid var(--line-strong); background: var(--surface); padding: 6px 10px 6px 0; color: var(--ink-3); font-weight: 600; text-align: left; white-space: nowrap; }
+.evidence-drawer-table th.evidence-col-anchored { color: var(--accent-ink); }
+.evidence-drawer-table td { border-bottom: 1px solid var(--line); padding: 6px 10px 6px 0; color: var(--ink); overflow-wrap: break-word; vertical-align: top; }
+.evidence-drawer-table tr.evidence-row-target { outline: none; }
+.evidence-drawer-table tr.evidence-row-target td { background: var(--accent-tint); }
+.evidence-drawer-table tr.evidence-row-target:focus-visible td:first-child { box-shadow: inset 3px 0 0 var(--accent-ink); }
+.evidence-drawer-table td.evidence-cell-anchored { font-weight: 700; box-shadow: inset 3px 0 0 var(--accent-ink); padding-left: 8px; }
+.evidence-drawer-provenance { margin-top: 14px; font-size: var(--type-meta); }
+.evidence-drawer-provenance summary { min-height: 32px; cursor: pointer; color: var(--ink-2); font-weight: 600; }
+.evidence-drawer-arg { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.evidence-drawer-arg dt { color: var(--ink-3); }
+.evidence-drawer-arg dd { margin: 0; overflow-wrap: anywhere; text-align: right; font-weight: 600; }
