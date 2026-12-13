@@ -19,12 +19,14 @@ type EditParkDeps = {
 export function useEditPark({ thread, editing, draft, inputRef, beginEdit, setDraft, attachments, setAttachments, handoff }: EditParkDeps) {
   const editPark = useRef<EditParkBundle | null>(null);
   const restoreCaret = (caret: { start: number; end: number }) => {
-    requestAnimationFrame(() => {
+    const apply = () => {
       const input = inputRef.current;
       if (!input) return;
       input.focus({ preventScroll: true });
       input.setSelectionRange(Math.min(caret.start, input.value.length), Math.min(caret.end, input.value.length));
-    });
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(apply);
+    else setTimeout(apply, 0);
   };
   const restoreBundle = (parked: EditParkBundle) => {
     setAttachments(parked.attachments);
