@@ -351,9 +351,11 @@ test("history trajectories outrank their chrome and references", () => {
   const shared = readFileSync(new URL("./components/dime/views/history-shared.tsx", import.meta.url), "utf8");
   assert.ok(chart.includes("strokeWidth={smoothed ? 1.4 : 2.25}"), "primary trajectories carry the strongest line weight");
   assert.ok(!career.includes('name: "RAPTOR impact", tone: "muted"'), "the impact trajectory is not muted beneath its references");
-  assert.match(career, /variant="primary" size="sm" onClick=\{analyzeArc\}/, "analyze arc — the surface's primary generative action — carries the header cluster's one primary emphasis");
-  assert.equal((career.match(/variant="primary"/g) ?? []).length, 1, "exactly one control in the career surface spends the primary color budget");
-  assert.match(career, /variant="secondary" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "shot chart shares the one consistent secondary treatment");
+  assert.equal((career.match(/variant="primary"/g) ?? []).length, 0, "no control in the career surface spends the primary color budget — accent means selection, not chrome");
+  assert.match(career, /variant="quiet" size="sm" onClick=\{analyzeArc\}/, "the ask affordance is demoted to a quiet contextual action beneath the data");
+  assert.match(career, /variant="quiet" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "shot chart navigation shares the one consistent quiet treatment");
+  assert.ok(!career.includes('stroke: var(--accent-ink); stroke-width: 2.3px'), "data-extrema markers never wear the user-selection accent");
+  assert.match(career, /fill: var\(--surface\); stroke: var\(--ink\)/, "peak markers encode data as quiet hollow ink rings");
   const comps = readFileSync(new URL("./components/dime/views/history-comps.tsx", import.meta.url), "utf8");
   assert.ok(comps.includes('aria-label="Select a season to compare eras"'), "the season picker lives inside the era-comps section it controls");
   assert.ok(!career.includes('aria-label="Select a season to compare eras"'), "the trajectory panel carries no picker whose consequence materializes off-screen");

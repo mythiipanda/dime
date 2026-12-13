@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Download, Info } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { ChevronsUpDown, ArrowRight, Download, Info } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { Button } from "@/components/ds/Button";
@@ -34,39 +34,22 @@ function TeamPill({ team }: { team: string }) {
   );
 }
 
-function InfoNote({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label={label}
-          className="ml-1 inline-flex size-5 min-h-0 min-w-0 translate-y-0.5 items-center justify-center rounded-full align-baseline text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <Info size={12} aria-hidden="true" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent className="text-meta leading-relaxed text-ink-2">{children}</PopoverContent>
-    </Popover>
-  );
-}
-
 function PlayerSwitch({ onPlayer }: { onPlayer: (name: string) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
-          variant="secondary"
+          variant="quiet"
           size="sm"
           aria-label="Switch player"
           title="Switch player"
-          className="h-8 max-md:h-11 max-md:flex-1 max-md:px-2"
+          className="h-7 w-7 px-0 text-ink-3 hover:text-ink max-md:h-11 max-md:w-11"
         >
-          Switch
+          <ChevronsUpDown size={13} aria-hidden="true" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 max-w-[calc(100vw-2rem)]">
+      <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
         <PlayerSearch
           id="history-player-search"
           inputLabel="Search players"
@@ -116,19 +99,35 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   const countingRowsComplete = arc.length > 0 && arc.every((row) => row.pts != null && row.gp != null);
   const careerPoints = countingRowsComplete ? arc.reduce((sum, row) => sum + (row.pts ?? 0) * (row.gp ?? 0), 0) : 0;
   const peak = careerPeak(arc);
-  const heroStats: { value: string; label: string }[] = [];
-  if (careerPoints >= 1) heroStats.push({ value: Math.round(careerPoints).toLocaleString("en-US"), label: "career points" });
-  if (peak) heroStats.push({ value: peak.season, label: peak.metric === "raptor" ? "peak RAPTOR season" : "peak scoring season" });
+  const heroStats: { value: string; label: string; approximate?: boolean }[] = [];
+  if (careerPoints >= 1) {
+    heroStats.push({
+      value: Number(careerPoints.toPrecision(3)).toLocaleString("en-US"),
+      label: "career points",
+      approximate: true,
+    });
+  }
+  if (peak) {
+    const noun = peak.metric === "raptor" ? "RAPTOR" : "scoring";
+    if (peak.tiedSeasons.length > 1) {
+      const shown = peak.tiedSeasons.slice(0, 2).map(compactSeasonLabel).join(" · ");
+      const overflow = peak.tiedSeasons.length > 2 ? ` +${peak.tiedSeasons.length - 2}` : "";
+      heroStats.push({ value: `${shown}${overflow}`, label: `peak ${noun} seasons` });
+    } else {
+      heroStats.push({ value: peak.season, label: `peak ${noun} season` });
+    }
+  }
   const displayName = career?.meta?.player ?? player;
   return (
     <header>
       <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
         <Headshot id={headshotId} name={displayName} size={72} crop="square" team={team} eager />
         <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-head text-title font-bold leading-none tracking-tight text-ink">
             <span className="min-w-0 truncate">{displayName}</span>
             {team && <TeamPill team={team} />}
-          </p>
+            <PlayerSwitch onPlayer={onPlayer} />
+          </div>
           {careerFacts.length > 0 && (
             <p className="mt-1.5 text-meta tabular-nums text-ink-3">
               {careerFacts.map((fact, index) => (
@@ -143,23 +142,26 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             <div className="mt-3.5 flex flex-wrap gap-x-8 gap-y-2.5">
               {heroStats.map((stat) => (
                 <div key={stat.label}>
-                  <p className="font-head text-lg font-bold leading-none tabular-nums tracking-tight text-ink">{stat.value}</p>
+                  <p className="font-head text-lg font-bold leading-none tabular-nums tracking-tight text-ink">
+                    {stat.approximate ? <span className="mr-0.5 font-semibold text-ink-3">≈</span> : null}
+                    {stat.value}
+                  </p>
                   <p className="mt-1 whitespace-nowrap text-meta text-ink-3">{stat.label}</p>
                 </div>
               ))}
             </div>
           )}
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full">
+        <div className="ml-auto flex flex-wrap items-center gap-1 max-md:ml-0">
           {onAsk && (
-            <Button variant="primary" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11 max-md:flex-1 max-md:px-2">
-              Analyze arc
+            <Button variant="quiet" size="sm" onClick={analyzeArc} className="h-8 max-md:h-11">
+              Ask about this arc
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 max-md:h-11 max-md:flex-1 max-md:px-2">
+          <Button variant="quiet" size="sm" onClick={() => navigateToWarehouseShotChart(player)} className="h-8 gap-1.5 max-md:h-11">
             Shot chart
+            <ArrowRight size={13} aria-hidden="true" />
           </Button>
-          <PlayerSwitch onPlayer={onPlayer} />
         </div>
       </div>
     </header>
@@ -175,8 +177,8 @@ function peakAnnotations(rows: ArcSeason[], key: "pts" | "raptor", prefix: strin
 
 function peakMarkerCss(scopeClass: string, indexes: number[]): string {
   if (!indexes.length) return "";
-  const selectors = indexes.map((index) => `.${scopeClass} .artifact-chart-point[data-point-index="${index}"] circle:last-of-type`).join(",");
-  return `${selectors} { stroke: var(--accent-ink); stroke-width: 2.3px; }`;
+  const selectors = indexes.map((index) => `.${scopeClass} .artifact-chart-point[data-point-index="${index}"]:not([aria-pressed="true"]) circle:last-of-type`).join(",");
+  return `${selectors} { fill: var(--surface); stroke: var(--ink); stroke-width: 2px; }`;
 }
 
 const CHART_PNG_TOKENS = ["--ink", "--ink-2", "--ink-3", "--surface", "--line", "--line-strong", "--line-soft", "--grid-line", "--field", "--orange", "--accent-ink"];
@@ -290,9 +292,23 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <h3 className="font-head text-lg font-bold tracking-tight text-ink">Career trajectory</h3>
-        <Button variant="quiet" size="sm" onClick={exportTrajectory} aria-label="Download career trajectory as PNG" title="Download PNG" className="h-8 w-8 px-0 max-md:h-11 max-md:w-11">
-          <Download size={14} aria-hidden="true" />
-        </Button>
+        <div className="flex items-center gap-0.5">
+          {raptorRows.length > 0 && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="quiet" size="sm" aria-label="Metric definitions" title="Metric definitions" className="h-8 w-8 px-0 text-ink-3 hover:text-ink max-md:h-11 max-md:w-11">
+                  <Info size={14} aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="text-meta leading-relaxed text-ink-2">
+                RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0).
+              </PopoverContent>
+            </Popover>
+          )}
+          <Button variant="quiet" size="sm" onClick={exportTrajectory} aria-label="Download career trajectory as PNG" title="Download PNG" className="h-8 w-8 px-0 text-ink-3 hover:text-ink max-md:h-11 max-md:w-11">
+            <Download size={14} aria-hidden="true" />
+          </Button>
+        </div>
       </div>
       <div ref={chartsRef} className={`mt-3 grid gap-x-8 gap-y-5 ${raptorRows.length ? "lg:grid-cols-2" : "lg:max-w-[42rem]"}`}>
         <div className={`history-scoring-peaks ${CHART_LEGIBILITY}`}>
@@ -322,14 +338,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
         {raptorRows.length > 0 && (
           <div className={`history-raptor-peaks ${CHART_LEGIBILITY}`}>
             <style>{peakMarkerCss("history-raptor-peaks", raptorPeak.indexes)}</style>
-            <h3 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-ui font-semibold text-ink">
-              <span className="inline-flex items-center whitespace-nowrap">
-                RAPTOR impact
-                <InfoNote label="About RAPTOR impact">
-                  RAPTOR (FiveThirtyEight): estimated total impact in points per 100 possessions vs league average (0).
-                </InfoNote>
-              </span>
-            </h3>
+            <h3 className="text-ui font-semibold text-ink">RAPTOR impact</h3>
             <ArtifactChart
               series={[{ name: "RAPTOR impact", values: raptorRows.map((row) => Math.round((row.raptor as number) * 10) / 10), tone: "ink" }]}
               xLabels={raptorSeasons.map(compactSeasonLabel)}
