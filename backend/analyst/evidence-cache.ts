@@ -335,9 +335,263 @@ export function scanSql(sql: string): { canonical: string; executable: string } 
         i += 1;
     }
     return {
-        canonical: canonical.join("").replace(/[\s;]+$/, ""),
+        canonical: compactCanonicalSql(canonical.join("")).replace(/[\s;]+$/, ""),
         executable: executable.join("")
     };
+}
+
+function sqlCanonicalPunctuation(ch: string | undefined): boolean {
+    return ch !== undefined && "(),.=<>+-*/%".includes(ch);
+}
+
+function compactCanonicalSql(text: string): string {
+    let out = "";
+    let quote: string | undefined;
+    for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        if (ch === undefined)
+            continue;
+        if (quote) {
+            out += ch;
+            if (ch === quote) {
+                if (text[i + 1] === quote) {
+                    out += text[i + 1];
+                    i += 1;
+                }
+                else {
+                    quote = undefined;
+                }
+            }
+            continue;
+        }
+        if (ch === "'" || ch === '"') {
+            quote = ch;
+            out += ch;
+            continue;
+        }
+        if (/\s/.test(ch)) {
+            const previous = out.at(-1);
+            const next = text[i + 1];
+            if (!sqlCanonicalPunctuation(previous) && !sqlCanonicalPunctuation(next) && previous !== undefined && previous !== " ")
+                out += " ";
+            continue;
+        }
+        if (sqlCanonicalPunctuation(ch)) {
+            while (out.endsWith(" "))
+                out = out.slice(0, -1);
+        }
+        out += ch;
+    }
+    return out;
+}
+
+function sqlWordChar(ch: string | undefined): boolean {
+    return ch !== undefined && /[a-z0-9_$]/.test(ch);
+}
+
+function topLevelSqlKeywordIndex(text: string, keyword: string, start = 0): number {
+    let depth = 0;
+    let quote: string | undefined;
+    for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        if (quote) {
+            if (ch === quote) {
+                if (text[i + 1] === quote)
+                    i += 1;
+                else
+                    quote = undefined;
+            }
+            continue;
+        }
+        if (ch === "'" || ch === '"') {
+            quote = ch;
+            continue;
+        }
+        if (ch === "(") {
+            depth += 1;
+            continue;
+        }
+        if (ch === ")") {
+            depth = Math.max(0, depth - 1);
+            continue;
+        }
+        if (depth === 0 && i >= start && text.startsWith(keyword, i) && !sqlWordChar(text[i - 1]) && !sqlWordChar(text[i + keyword.length]))
+            return i;
+    }
+    return -1;
+}
+
+function topLevelSqlOrderByIndex(text: string): number {
+    let start = 0;
+    for (;;) {
+        const index = topLevelSqlKeywordIndex(text, "order", start);
+        if (index < 0)
+            return -1;
+        if (/^order\s+by(?:\s|$)/.test(text.slice(index)))
+            return index;
+        start = index + "order".length;
+    }
+}
+
+const SQL_ALIAS_STOPWORDS = new Set([
+    "and", "as", "by", "case", "cross", "distinct", "else", "end", "except", "from", "full", "group", "having",
+    "inner", "intersect", "join", "left", "limit", "natural", "offset", "on", "or", "order", "qualify", "right",
+    "select", "then", "union", "using", "when", "where", "window"
+]);
+
+function splitTopLevelSqlCommas(text: string): string[] {
+    const parts: string[] = [];
+    let depth = 0;
+    let quote: string | undefined;
+    let start = 0;
+    for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        if (quote) {
+            if (ch === quote) {
+                if (text[i + 1] === quote)
+                    i += 1;
+                else
+                    quote = undefined;
+            }
+            continue;
+        }
+        if (ch === "'" || ch === '"') {
+            quote = ch;
+            continue;
+        }
+        if (ch === "(") {
+            depth += 1;
+            continue;
+        }
+        if (ch === ")") {
+            depth = Math.max(0, depth - 1);
+            continue;
+        }
+        if (ch === "," && depth === 0) {
+            parts.push(text.slice(start, i));
+            start = i + 1;
+        }
+    }
+    parts.push(text.slice(start));
+    return parts;
+}
+
+function normalizeSqlProjectionItem(item: string, tableAlias?: string): string {
+    const trimmed = tableAlias ? stripSqlAliasQualifier(item.trim(), tableAlias) : item.trim();
+    const asIndex = topLevelSqlKeywordIndex(trimmed, "as");
+    if (asIndex > 0) {
+        const expression = trimmed.slice(0, asIndex).trim();
+        const alias = trimmed.slice(asIndex + "as".length).trim();
+        if (expression && ((/^[a-z_][a-z0-9_$]*$/.test(alias) && !SQL_ALIAS_STOPWORDS.has(alias)) || /^"(?:[^"]|"")+"$/.test(alias)))
+            return expression;
+        return trimmed;
+    }
+    const implicit = /^((?:[a-z_][a-z0-9_$]*\.)*[a-z_][a-z0-9_$]*|\*)\s+([a-z_][a-z0-9_$]*)$/.exec(trimmed);
+    if (!implicit || !implicit[1] || !implicit[2])
+        return trimmed;
+    return SQL_ALIAS_STOPWORDS.has(implicit[2]) ? trimmed : implicit[1];
+}
+
+function normalizeSqlProjection(projection: string, tableAlias?: string): string | undefined {
+    const distinctless = projection.replace(/^distinct\s+/, "");
+    const items = splitTopLevelSqlCommas(distinctless).map(item => normalizeSqlProjectionItem(item, tableAlias));
+    if (items.some(item => !item))
+        return undefined;
+    return items.sort().join(",");
+}
+
+function stripSqlAliasQualifier(text: string, alias: string): string {
+    let out = "";
+    let quote: string | undefined;
+    for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        if (quote) {
+            out += ch;
+            if (ch === quote) {
+                if (text[i + 1] === quote) {
+                    out += text[i + 1];
+                    i += 1;
+                }
+                else {
+                    quote = undefined;
+                }
+            }
+            continue;
+        }
+        if (ch === "'" || ch === '"') {
+            quote = ch;
+            out += ch;
+            continue;
+        }
+        const before = text[i - 1];
+        const afterDot = text[i + alias.length + 1];
+        if (text.startsWith(`${alias}.`, i) && !sqlWordChar(before) && before !== "." && (sqlWordChar(afterDot) || afterDot === '"')) {
+            i += alias.length;
+            continue;
+        }
+        out += ch;
+    }
+    return out;
+}
+
+function simpleSqlTableAlias(rowCore: string): { table: string; rest: string; alias: string; explicit: boolean } | undefined {
+    if (/[(),]/.test(rowCore) || topLevelSqlKeywordIndex(rowCore, "join") >= 0)
+        return undefined;
+    const clause = /\s+(?:where|group|having|qualify|window)\b/.exec(rowCore);
+    const head = clause ? rowCore.slice(0, clause.index) : rowCore;
+    const rest = clause ? rowCore.slice(clause.index) : "";
+    const parts = head.split(/\s+/).filter(Boolean);
+    if (parts.length !== 2 && parts.length !== 3)
+        return undefined;
+    const table = parts[0];
+    const alias = parts.length === 2 ? parts[1] : parts[1] === "as" ? parts[2] : undefined;
+    if (!table || !alias || !/^[a-z_][a-z0-9_$]*$/.test(alias) || SQL_ALIAS_STOPWORDS.has(alias))
+        return undefined;
+    return { table, rest, alias, explicit: parts.length === 3 };
+}
+
+export function sqlRowExistenceShape(sql: string): string | undefined {
+    if (sqlVolatileFunctions(sql).length > 0)
+        return undefined;
+    const canonical = scanSql(sql).canonical.trim();
+    if (!/^select\s/.test(canonical))
+        return undefined;
+    if (["union", "intersect", "except"].some(keyword => topLevelSqlKeywordIndex(canonical, keyword) >= 0))
+        return undefined;
+    const fromIndex = topLevelSqlKeywordIndex(canonical, "from");
+    if (fromIndex < 0)
+        return undefined;
+    const rawProjection = canonical.slice("select".length, fromIndex).trim();
+    const tail = canonical.slice(fromIndex + "from".length).trim();
+    if (!tail || topLevelSqlKeywordIndex(tail, "offset") >= 0)
+        return undefined;
+    const orderIndex = topLevelSqlOrderByIndex(tail);
+    const limitIndex = topLevelSqlKeywordIndex(tail, "limit");
+    if (orderIndex >= 0 && limitIndex >= 0 && limitIndex < orderIndex)
+        return undefined;
+    const clauseEnds = [orderIndex, limitIndex].filter(index => index >= 0);
+    const rowCore = tail.slice(0, clauseEnds.length > 0 ? Math.min(...clauseEnds) : tail.length).trim();
+    if (!rowCore)
+        return undefined;
+    if (limitIndex >= 0) {
+        const limitText = tail.slice(limitIndex + "limit".length).trim();
+        if (!/^\d+$/.test(limitText) || Number(limitText) <= 0)
+            return undefined;
+    }
+    if (orderIndex >= 0) {
+        const orderEnd = limitIndex >= 0 ? limitIndex : tail.length;
+        if (!/^order\s+by\s+\S/.test(tail.slice(orderIndex, orderEnd).trim()))
+            return undefined;
+    }
+    const simpleTable = simpleSqlTableAlias(rowCore);
+    const strippedRest = simpleTable ? stripSqlAliasQualifier(simpleTable.rest, simpleTable.alias) : undefined;
+    const projectionUsesAlias = simpleTable ? stripSqlAliasQualifier(rawProjection, simpleTable.alias) !== rawProjection : false;
+    const normalizeTableAlias = simpleTable !== undefined && (simpleTable.explicit || strippedRest !== simpleTable.rest || projectionUsesAlias);
+    const normalizedCore = simpleTable && normalizeTableAlias && strippedRest !== undefined ? `${simpleTable.table}${strippedRest}` : rowCore;
+    const projection = normalizeSqlProjection(rawProjection, simpleTable?.alias);
+    if (!projection)
+        return undefined;
+    return `row-existence-v1:${exactBytesHash(`${projection.length}:${projection}\n${normalizedCore}`)}`;
 }
 
 const VOLATILE_ZERO_ARG_TOKENS = [
