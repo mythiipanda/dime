@@ -56,6 +56,16 @@ export function boardColumnScale(board: Board, metricId: string): readonly [numb
   return values.length > 1 && max > min ? [min, max] as const : null;
 }
 
+const ratingUnitLabels: Record<string, string> = { off_rating: "per 100", def_rating: "per 100", net_rating: "per 100", pace: "per 48" };
+
+function boardUnitLabel(metric: BoardMetric | undefined, unit: BoardMetric["unit"] | undefined): string {
+  if (!unit || unit === "pct") return "";
+  if (unit === "usd") return "USD";
+  if (unit === "per_game") return "per game";
+  if (unit === "count") return "";
+  return metric ? ratingUnitLabels[metric.id] ?? "" : "";
+}
+
 function signedValueText(value: number, body: string, signed: boolean): string {
   if (value === 0) return body;
   return `${value < 0 ? "−" : signed ? "+" : ""}${body}`;
@@ -144,7 +154,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           const metric = metrics.find(item => item.id === metric_id);
           const label = metric?.label || presentation?.label || metric_id;
           const unit = metric?.unit || presentation?.unit;
-          const unitLabel = unit !== "pct" ? unit === "usd" ? "USD" : unit === "per_game" ? "Per game" : unit || "Unit not declared" : "";
+          const unitLabel = boardUnitLabel(metric, unit);
           return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col whitespace-nowrap border-b border-line px-2 py-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
             <div className="flex items-baseline justify-end gap-1.5">
               {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="self-center text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
@@ -153,7 +163,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
                 <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
               </PopoverContent></Popover>}
               <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />) : null}{label}</Button>
-              {metric ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}<span aria-hidden="true" className="ml-1">{metric.higher_is_better ? "▲" : "▼"}</span><span className="sr-only">{metric.higher_is_better ? "higher is better" : "lower is better"}</span></span> : unitLabel ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}</span> : null}
+              {metric ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}<span className="sr-only">{unitLabel ? ", " : ""}{metric.higher_is_better ? "Higher" : "Lower"} is better</span></span> : unitLabel ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}</span> : null}
             </div>
           </EvidenceTh>;
         })}

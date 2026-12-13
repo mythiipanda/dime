@@ -143,44 +143,47 @@ function withValueIndex(rows: TemplatePreviewRow[], seedMetricId: string, costMe
   });
 }
 
-const compactMetricHeaders: Record<string, { short: string; gloss: string }> = {
+const compactMetricHeaders: Record<string, { short: string; gloss?: string }> = {
   ppg: { short: "PTS", gloss: "per game" },
   rpg: { short: "REB", gloss: "per game" },
   apg: { short: "AST", gloss: "per game" },
   spg: { short: "STL", gloss: "per game" },
   bpg: { short: "BLK", gloss: "per game" },
   mpg: { short: "MIN", gloss: "per game" },
-  gp: { short: "GP", gloss: "games" },
-  fg_pct: { short: "FG%", gloss: "percent" },
-  fg3_pct: { short: "3P%", gloss: "percent" },
-  ft_pct: { short: "FT%", gloss: "percent" },
-  ts_pct: { short: "TS%", gloss: "percent" },
-  efg_pct: { short: "eFG%", gloss: "percent" },
-  usg_pct: { short: "USG%", gloss: "percent" },
-  ast_pct: { short: "AST%", gloss: "percent" },
-  reb_pct: { short: "REB%", gloss: "percent" },
-  oreb_pct: { short: "OREB%", gloss: "percent" },
-  dreb_pct: { short: "DREB%", gloss: "percent" },
+  gp: { short: "GP" },
+  fg_pct: { short: "FG%" },
+  fg3_pct: { short: "3P%" },
+  ft_pct: { short: "FT%" },
+  ts_pct: { short: "TS%" },
+  efg_pct: { short: "eFG%" },
+  usg_pct: { short: "USG%" },
+  ast_pct: { short: "AST%" },
+  reb_pct: { short: "REB%" },
+  oreb_pct: { short: "OREB%" },
+  dreb_pct: { short: "DREB%" },
   off_rating: { short: "OFF RTG", gloss: "per 100" },
   def_rating: { short: "DEF RTG", gloss: "per 100" },
   net_rating: { short: "NET RTG", gloss: "per 100" },
-  pie: { short: "PIE", gloss: "percent" },
+  pie: { short: "PIE" },
   pace: { short: "PACE", gloss: "per 48" },
-  ast_to: { short: "AST/TO", gloss: "ratio" },
-  tov_pct: { short: "TOV%", gloss: "percent" },
-  salary_2026_27: { short: "SALARY", gloss: "USD" },
+  ast_to: { short: "AST/TO" },
+  tov_pct: { short: "TOV%" },
+  salary_2026_27: { short: "SALARY" },
 };
 
-function previewMetricHeader(metric: BoardMetric): { short: string; gloss: string } {
-  if (metric.id === valueIndexMetricId) return { short: metric.label.replace(" per $1M", " / $1M"), gloss: "per $1M" };
+function previewMetricHeader(metric: BoardMetric): { short: string; gloss?: string } {
+  if (metric.id === valueIndexMetricId) return { short: metric.label.replace(" per $1M", " / $1M") };
   const known = compactMetricHeaders[metric.id];
   if (known) return known;
-  const gloss = metric.unit === "per_game" ? "per game" : metric.unit === "pct" ? "percent" : metric.unit === "usd" ? "USD" : metric.unit === "count" ? "total" : "rating";
-  return { short: metric.label, gloss };
+  return { short: metric.label, ...(metric.unit === "per_game" ? { gloss: "per game" } : {}) };
 }
 
-function directionGlyph(higherIsBetter: boolean): string {
-  return higherIsBetter ? "▲" : "▼";
+function directionLegend(metrics: BoardMetric[]): string {
+  const lower = metrics.filter(metric => !metric.higher_is_better).map(metric => metric.label);
+  if (!lower.length) return "Higher is better for every metric.";
+  if (lower.length === metrics.length) return "Lower is better for every metric.";
+  const labels = new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(lower);
+  return `Lower is better for ${labels}. Higher is better for the other metrics.`;
 }
 
 function previewCaption(template: BoardTemplate, rowsShown: number): string {
@@ -195,30 +198,30 @@ function previewCaption(template: BoardTemplate, rowsShown: number): string {
 function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewRow[]; columns: PreviewColumn[]; label: string }) {
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   const fullRows = rows.slice(0, 3);
-  const renderCells = (row: TemplatePreviewRow) => columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2 pl-3 align-middle text-right tabular-nums " + (emphasis ? "font-head text-2xl font-semibold leading-8 text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>);
-  const renderPlayerCell = (row: TemplatePreviewRow) => <td className="max-w-0 py-2 pr-3 align-middle">
+  const renderCells = (row: TemplatePreviewRow) => columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-2 pl-3 align-middle text-right tabular-nums " + (emphasis ? "ds-data-lg text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>);
+  const renderPlayerCell = (row: TemplatePreviewRow) => <th scope="row" className="max-w-0 py-2 pr-3 align-middle font-normal">
     <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-      <PlayerHeadshot id={row.id} name={row.name} team={row.team} className="flex size-8 shrink-0" />
+      <PlayerHeadshot id={row.id} name={row.name} team={row.team} className="flex size-9 shrink-0" />
       <span className="min-w-0">
-        <span className="block truncate text-ui font-semibold leading-snug text-ink" title={row.name}>{row.name}</span>
+        <span className="block truncate text-body font-semibold leading-snug text-ink" title={row.name}>{row.name}</span>
         <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span>
       </span>
     </span>
-  </td>;
+  </th>;
   return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="table-fixed border-collapse">
+    <table className="w-full min-w-[25rem] table-fixed border-collapse">
       <colgroup>
-        <col style={{ width: "12rem" }} />
-        {columns.map(({ metric, emphasis }) => <col key={metric.id} style={{ width: emphasis ? "5.75rem" : "5rem" }} />)}
+        <col style={{ width: "42%" }} />
+        {columns.map(({ metric }) => <col key={metric.id} style={{ width: `${58 / columns.length}%` }} />)}
       </colgroup>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
           {columns.map(({ metric }) => {
             const header = previewMetricHeader(metric);
-            return <th key={metric.id} scope="col" aria-label={`${metric.label}${metric.unit === "per_game" ? " per game" : ""}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="pb-2 pl-3 align-bottom text-right text-meta leading-4 text-ink-3">
+            return <th key={metric.id} scope="col" aria-label={`${metric.label}${metric.unit === "per_game" ? " per game" : ""}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="pb-2 pl-3 align-top text-right text-meta leading-4 text-ink-3">
               <span className="block truncate whitespace-nowrap font-medium text-ink-2">{header.short}</span>
-              <span className="mt-0.5 block truncate whitespace-nowrap font-normal">{header.gloss}<span aria-hidden="true" className="ml-1">{directionGlyph(metric.higher_is_better)}</span></span>
+              {header.gloss ? <span className="mt-0.5 block truncate whitespace-nowrap font-normal">{header.gloss}</span> : null}
             </th>;
           })}
         </tr>
@@ -250,6 +253,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   const indexMetric = costAdjusted && seedMetric && costMetric ? valueIndexMetric(seedMetric, costMetric) : null;
   if (indexMetric) previewColumns.unshift({ metric: indexMetric, emphasis: true, format: formatValueIndex });
   const previewRows = preview && costAdjusted && seedMetricId && template.cost_metric_id ? withValueIndex(preview, seedMetricId, template.cost_metric_id) : preview;
+  const definitionMetrics = columnList.map(({ metric }) => metric).filter((metric): metric is BoardMetric => !!metric);
   return <article aria-label={`${template.title} template`} className="flex h-full min-h-40 w-full min-w-0 flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
     <div className="min-w-0 flex-1">
       <h3 className="font-head text-base font-semibold tracking-tight text-ink">{template.title}</h3>
@@ -257,10 +261,11 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
     </div>
     <div className="mt-4 flex flex-wrap items-center justify-end gap-x-2 gap-y-2 border-t border-line-soft pt-3">
-      {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 basis-48 text-meta leading-4 text-ink-3">{previewCaption(template, Math.min(previewRows.length, 3))}</p> : null}
+      {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 text-meta leading-4 text-ink-3 max-sm:basis-full">{previewCaption(template, Math.min(previewRows.length, 3))}</p> : null}
       {columnsReady ? <Popover>
         <PopoverTrigger asChild><Button size="sm" variant="quiet" className="text-ink-2" aria-label={`Metric definitions for the ${template.title} board`}><Info size={13} />Definitions</Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
+          <p className="text-meta leading-relaxed text-ink-3">{directionLegend(indexMetric ? [indexMetric, ...definitionMetrics] : definitionMetrics)}</p>
           {indexMetric ? <div className="mb-3 border-b border-line-soft pb-2.5 min-w-0">
             <p className="text-ui font-medium text-ink">{indexMetric.label}</p>
             <p className="mt-0.5 text-meta leading-relaxed text-ink-3">{indexMetric.definition}</p>
