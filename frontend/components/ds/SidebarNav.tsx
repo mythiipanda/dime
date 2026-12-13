@@ -155,27 +155,30 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
 }) {
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
-  const [serverHits, setServerHits] = useState<SidebarRecent[] | null>(null);
+  const [serverResult, setServerResult] = useState<{ query: string; rows: SidebarRecent[] | null } | null>(null);
   const measure = useRailMeasurer();
   const [listRef, listWidth] = useRowWidth(recents.length > 0);
   const searching = search.trim().length > 0;
   useEffect(() => {
     const phrase = search.trim();
-    if (phrase.length < 2) { setServerHits(null); return; }
+    if (phrase.length < 2) { setServerResult(null); return; }
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       const rows = await searchThreads(phrase);
       if (cancelled) return;
-      setServerHits(rows ? rows.map((row) => ({ id: row.id, label: row.title || "Untitled conversation", updated: row.updated })) : null);
+      setServerResult({ query: phrase, rows: rows ? rows.map((row) => ({ id: row.id, label: row.title || "Untitled conversation", updated: row.updated })) : null });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [search]);
+  const currentPhrase = search.trim();
+  const serverCurrent = serverResult && serverResult.query === currentPhrase ? serverResult : null;
+  const awaitingServer = searching && currentPhrase.length >= 2 && !serverCurrent;
   const filtered = useMemo(() => {
     if (!searching) return recents;
-    if (serverHits) return serverHits;
+    if (serverCurrent?.rows) return serverCurrent.rows;
     const needle = search.trim().toLowerCase();
     return recents.filter((r) => r.label.toLowerCase().includes(needle));
-  }, [recents, search, searching, serverHits]);
+  }, [recents, search, searching, serverCurrent]);
   const pinnedSet = useMemo(() => new Set(pinned), [pinned]);
   const workingSet = useMemo(() => new Set(working), [working]);
   const pinnedList = useMemo(() => searching ? [] : filtered.filter((r) => pinnedSet.has(r.id)), [filtered, pinnedSet, searching]);
@@ -213,7 +216,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
       <div ref={listRef} className="sidebar-recents-list" role="region" aria-label="Recent conversations" tabIndex={0}>
         {recentRowData.map(renderRow)}
         {capped && <button type="button" className="sidebar-row sidebar-show-all" onClick={() => setShowAll(true)}>Show all</button>}
-        {searching && !filtered.length && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
+        {searching && !filtered.length && !awaitingServer && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
       </div>
     </div>}
   </>;

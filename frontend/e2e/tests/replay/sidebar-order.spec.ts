@@ -197,4 +197,38 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(region.locator('button[title]')).toHaveCount(0, { timeout: 10_000 });
     await expect(region.getByText("No matching chats.")).toBeVisible();
   });
+
+  test(`sidebar search keys results to the current query ${entry.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installSeededBackend(page);
+    let releaseStealth: () => void = () => undefined;
+    const stealthGate = new Promise<void>(resolve => { releaseStealth = resolve; });
+    await page.route("**/api/threads?**", async route => {
+      const url = new URL(route.request().url());
+      if ((url.searchParams.get("query") ?? "").includes("stealth")) await stealthGate;
+      await route.fallback();
+    });
+    await page.goto(`/?tab=chat&thread=thread-newest`);
+    await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
+    await openSidebarNav(page, entry.width);
+    const sidebar = page.locator(".dime-sidebar");
+    const region = sidebar.getByRole("region", { name: "Recent conversations" });
+    const searchBox = sidebar.getByRole("textbox", { name: "Search chats" });
+
+    await searchBox.pressSequentially("stealth", { delay: 10 });
+    await settle(page, 450);
+    await expect(region.getByText("No matching chats."), "empty state deferred while body search is in flight").toHaveCount(0);
+
+    await searchBox.fill("rotation");
+    await expect(region.locator('button[title="Newest rotation talk"]'), "instant results for the current query").toBeVisible({ timeout: 10_000 });
+
+    releaseStealth();
+    await settle(page, 500);
+    await expect(region.locator('button[title="Newest rotation talk"]'), "stale response does not overwrite current results").toBeVisible();
+    await expect(region.locator('button[title="Cap sheet questions"]'), "stale results never render").toHaveCount(0);
+
+    await settle(page, 200);
+    await evidenceShot(page, testInfo, "sidebar-keyed-search");
+  });
 }
