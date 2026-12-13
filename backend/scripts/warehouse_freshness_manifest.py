@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -156,7 +157,7 @@ def collect_manifest(db_path, current_season=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Emit a machine-readable freshness/coverage manifest for the warehouse")
-    parser.add_argument("--warehouse", default=str(
+    parser.add_argument("--warehouse", default=os.environ.get("DIME_WAREHOUSE") or str(
         Path(__file__).resolve().parent.parent / "data" / "warehouse.duckdb"))
     parser.add_argument("--out", default=None)
     parser.add_argument("--current-season", default=None)
