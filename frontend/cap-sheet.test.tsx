@@ -802,14 +802,17 @@ test("cap orientation is one integrated threshold instrument and money cells res
       bands.every((span) => span.className.includes("h-[5px]") && span.getAttribute("style")?.includes("var(--ink-3)")),
       "the tier bands sit on the baseline as crisp neutral segments instead of a state-colored wash",
     );
-    assert.match(text, /only \$2\.4M room/, "the threatened tax margin names its tightness at the tick");
+    assert.match(text, /\$2\.4M room/, "the estimate margin still renders at the conflicted tick");
+    assert.doesNotMatch(text, /only \$2\.4M room/, "a margin the official verdict contradicts never carries threat framing");
+    assert.match(text, /Verdict reflects exact apron team salary — the floor estimate sits \$2\.4M under the line\./, "the reconciliation note names the exact-salary basis and keeps the inconsistent margin visible");
+    assert.match(text, /Payroll \$198\.0M \(partial\)/, "the needle is labeled with the payroll amount and partial qualifier at the marker");
     const tickMarks = [...axis.querySelectorAll("span")].filter(
       (span) => span.getAttribute("style")?.includes("background") && span.className.includes("top-[7px]") && span.className.includes("w-px"),
     );
     assert.equal(tickMarks.length, 4, "each threshold carries a quiet positioned hairline");
     const payrollCallout = instrument.querySelector(".text-title");
     assert.match(payrollCallout?.textContent ?? "", /^Over the tax$/, "the verdict headlines the instrument at display scale");
-    assert.match(text, /Payroll estimate \$198\.0M \(partial\) · 2026-27/, "the supporting measure carries the payroll figure with the partial qualifier the grid totals admit");
+    assert.match(text, /Payroll estimate · 2026-27/, "the supporting measure names the estimate basis and season without duplicating the needle figure");
     const needle = [...instrument.querySelectorAll("span")].filter(
       (span) => span.className.includes("-inset-y-[3px]") && span.className.includes("w-[3px]"),
     );
@@ -828,10 +831,10 @@ test("cap orientation is one integrated threshold instrument and money cells res
     assert.match(text, /\$2\.4M/, "each tick carries its room-to-line margin on the scale");
     assert.match(text, /\$11\.0M/, "the first apron tick carries its room margin");
     assert.match(text, /\$23\.7M/, "the second apron tick carries its room margin");
-    assert.match(text, /tax \$200\.4M/, "threshold labels carry their explicit values at their positions");
-    assert.match(text, /apron 1 \$209\.0M/, "the first apron label carries its value");
+    assert.match(text, /Luxury tax \$200\.4M/, "threshold labels carry their explicit values at their positions");
+    assert.match(text, /First apron \$209\.0M/, "the first apron label carries its value");
     assert.doesNotMatch(text, /[−+]\$/, "no signed deltas remain in the instrument");
-    const labelOrder = ["cap", "tax", "apron 1", "apron 2"].map((name) => text.indexOf(`${name} $`));
+    const labelOrder = ["Salary cap", "Luxury tax", "First apron", "Second apron"].map((name) => text.indexOf(`${name} $`));
     assert.ok(labelOrder.every((index) => index >= 0), "every threshold label renders");
     assert.ok(
       labelOrder.every((index, i) => i === 0 || index > labelOrder[i - 1]),
@@ -1062,11 +1065,11 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     const text = dom.window.document.body.textContent ?? "";
     assert.match(text, /Over the second apron by \$10\.7M/, "the strictest breach leads the instrument at display scale");
     const apronName = [...dom.window.document.querySelectorAll('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].find(
-      (span) => span.textContent === "apron 2",
+      (span) => span.textContent === "Second apron",
     );
     assert.ok(apronName, "the second apron label renders on the scale");
     const apronLabel = apronName.closest("span[class*='absolute']");
-    assert.match(apronLabel?.textContent ?? "", /apron 2 \$200\.0M/, "the label carries name and value beneath its tick");
+    assert.match(apronLabel?.textContent ?? "", /Second apron \$200\.0M/, "the label carries name and value beneath its tick");
     assert.doesNotMatch(apronLabel?.textContent ?? "", /\$10\.7M over/, "the binding margin lives in the headline, not duplicated at its tick");
     const breachedTicks = [...dom.window.document.querySelectorAll<HTMLElement>('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].filter(
       (span) => span.className.includes("top-[7px]") && span.style.backgroundColor === "var(--red)",
@@ -1118,7 +1121,7 @@ test("cap orientation leads with the verdict and room, with margins carried once
     assert.equal((text.match(/\$11\.0M/g) ?? []).length, 1, "the first apron margin renders once, on the scale");
     assert.equal((text.match(/\$23\.7M/g) ?? []).length, 1, "the second apron margin renders once, on the scale");
     assert.doesNotMatch(text, /only \$2\.4M room/, "the suppressed tick detail never duplicates the headline margin");
-    assert.match(text, /Payroll estimate \$198\.0M/, "the payroll figure supports the verdict as a secondary measure");
+    assert.match(text, /Payroll \$198\.0M \(partial\)/, "the payroll figure labels the needle at its marker");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
