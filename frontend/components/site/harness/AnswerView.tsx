@@ -185,7 +185,6 @@ export function TurnFailure({
 export function TurnIssue({
   payloadNoise = false,
   emptyContent = false,
-  stopped = false,
   omitted = [],
   tools = [],
   durationMs,
@@ -195,7 +194,6 @@ export function TurnIssue({
 }: {
   payloadNoise?: boolean;
   emptyContent?: boolean;
-  stopped?: boolean;
   omitted?: string[];
   tools?: ToolState[];
   durationMs?: number;
@@ -204,13 +202,11 @@ export function TurnIssue({
   onEditQuestion?: () => void;
 }) {
   if (!payloadNoise && omitted.length === 0 && !emptyContent) return null;
-  const sentence = emptyContent && stopped
-    ? "The run stopped before readable prose or a visual completed."
-    : missingSentence(payloadNoise, omitted, emptyContent);
+  const sentence = missingSentence(payloadNoise, omitted, emptyContent);
   return (
     <IssueFrame
       tone="warning"
-      role={emptyContent && !stopped ? "alert" : "note"}
+      role={emptyContent ? "alert" : "note"}
       sentence={sentence}
       detail={consequenceSentence(emptyContent, omitted.length, figuresInAnswer)}
       diagnostics={issueDiagnostics({ payloadNoise, omitted, tools, durationMs })}
@@ -331,11 +327,15 @@ export function AnswerVerification({
   );
 }
 
-export function StoppedNote() {
+export function StoppedFrame({ partial = false, emptyContent = false, onRetry, onEditQuestion }: { partial?: boolean; emptyContent?: boolean; onRetry?: () => void; onEditQuestion?: () => void }) {
   return (
-    <p className="mt-2 max-w-[620px] text-meta text-ink-3">
-      Stopped. Partial answer shown.
-    </p>
+    <div role="note" className="turn-stopped mt-3 flex w-full flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-3">
+      <p className="min-w-0 grow leading-relaxed">
+        Response stopped.{partial ? " The partial answer stays visible above." : emptyContent ? " Nothing finished before the stop." : ""}
+      </p>
+      {onEditQuestion ? <button type="button" className="min-h-8 font-semibold text-accent-ink underline-offset-3 transition-colors hover:underline" onClick={onEditQuestion}>Edit the question</button> : null}
+      {onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}><RotateCcw width={12} height={12} aria-hidden="true" />Try again</Button> : null}
+    </div>
   );
 }
 
