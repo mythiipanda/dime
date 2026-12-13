@@ -204,13 +204,25 @@ function shrunkWidths(columns: WarehouseColumn[], content: Map<string, number>, 
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
 }
 
-function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], availableWidth: number, precisionByColumn: Map<string, number | null>): Map<string, number> {
+function grownWidths(columns: WarehouseColumn[], content: Map<string, number>, available: number): Map<string, number> {
+  const widths = columns.map(column => content.get(column.name) ?? 96);
+  const totalNeed = widths.reduce((sum, width) => sum + width, 0);
+  if (totalNeed <= 0) return new Map(columns.map((column, index) => [column.name, widths[index]]));
+  const scale = available / totalNeed;
+  return new Map(columns.map((column, index) => [column.name, widths[index] * scale]));
+}
+
+function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], availableWidth: number, precisionByColumn: Map<string, number | null>, activeSortId?: string): Map<string, number> {
   if (availableWidth < 100) return new Map();
   const content = contentWidths(columns, rows, precisionByColumn);
+  if (activeSortId) {
+    const activeNeed = content.get(activeSortId);
+    if (activeNeed != null) content.set(activeSortId, activeNeed + 14);
+  }
   const widths = columns.map(column => content.get(column.name) ?? 96);
   const totalNeed = widths.reduce((sum, need) => sum + need, 0);
   const available = Math.max(320, availableWidth - ORDINAL_WIDTH - 1);
-  if (totalNeed <= available) return content;
+  if (totalNeed <= available) return grownWidths(columns, content, available);
   return shrunkWidths(columns, content, available);
 }
 
@@ -506,8 +518,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const useFitted = fitted && !forcedOverflow;
   const precisionByColumn = useMemo(() => new Map<string, number | null>(columns.map(column => [column.name, numericPrecision(column, rows)])), [columns, rows]);
   const widths = useMemo(() => {
-    const base = useFitted ? fittedWidths(columns, rows, fitWidth, precisionByColumn) : expandedWidths(columns, rows, precisionByColumn);
     const active = sorting[0]?.id;
+    if (useFitted) return fittedWidths(columns, rows, fitWidth, precisionByColumn, active);
+    const base = expandedWidths(columns, rows, precisionByColumn);
     const activeWidth = active ? base.get(active) : undefined;
     if (!active || activeWidth == null) return base;
     return new Map(base).set(active, activeWidth + 14);

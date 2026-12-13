@@ -155,7 +155,7 @@ test("Warehouse sample grid renders only data columns with a contained scrollbar
     assert.doesNotMatch(host.textContent!, /hidden-value/);
     assert.doesNotMatch(host.textContent!, /C9/);
     const tableWidth = Number.parseFloat(host.querySelector("table")?.style.width ?? "0");
-    assert.ok(tableWidth < 899, `fitted grid leaves unused slack outside the table instead of inflating text columns (got ${tableWidth})`);
+    assert.ok(Math.abs(tableWidth - 899) < 2, `fitted grid distributes slack across its columns so the rows resolve to the container edge (got ${tableWidth})`);
     assert.ok(host.querySelector("tbody tr:first-child td")?.className.includes("border-b"), "dense rows carry hairline horizontal separators");
     assert.equal(host.querySelector("thead th button > span:first-child")?.childElementCount, 1, "headers without any scale hint stay on one compact line");
   });
@@ -268,10 +268,11 @@ test("Warehouse sample grid applies full metric scales with analytical width hie
     const minutesWidth = allWidths[3];
     const pointsWidth = allWidths[4];
     const ratingWidth = allWidths[5];
-    assert.ok(gpWidth < 72, `games played stays compact (got GP ${gpWidth})`);
-    assert.ok(minutesWidth >= 68 && minutesWidth <= 78, `minutes width fits the complete per-game label without an ellipsis (got ${minutesWidth})`);
-    assert.ok(ratingWidth >= 88 && ratingWidth > pointsWidth, `the key rating column carries more analytical territory than production counts (got PTS ${pointsWidth}, NET ${ratingWidth})`);
-    assert.ok(playerWidth < 130, `player column stays near its content width instead of absorbing surplus (got ${playerWidth})`);
+    assert.ok(gpWidth < minutesWidth && gpWidth < ratingWidth, `games played stays the most compact rhythm in the row (got GP ${gpWidth}, MIN ${minutesWidth}, NET ${ratingWidth})`);
+    assert.ok(ratingWidth > pointsWidth, `the key rating column carries more analytical territory than production counts (got PTS ${pointsWidth}, NET ${ratingWidth})`);
+    assert.ok(playerWidth > ratingWidth, `the identity column keeps the largest share of distributed slack (got player ${playerWidth}, NET ${ratingWidth})`);
+    const filledWidth = allWidths.reduce((sum, width) => sum + width, 0);
+    assert.ok(Math.abs(filledWidth - 759) < 2, `distributed slack resolves the grid to the container edge instead of stopping midair (got ${filledWidth})`);
   });
 });
 test("Warehouse compressed grid surrenders text slack before numeric pitch", async () => {
