@@ -5,6 +5,7 @@ import type { ComparePlayer } from "./compare-types";
 import { CompareHeadshot } from "./compare-headshot";
 import { playerColumnClass, PlayerSlotDot, shortPlayerName } from "./compare-slots";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
+import { compareBlockError } from "./compare-errors";
 
 function PlayerZoneChart({ player, playerIndex }: { player: ComparePlayer; playerIndex: number }) {
   const team = player.season_line.row?.team ?? "";
@@ -12,14 +13,14 @@ function PlayerZoneChart({ player, playerIndex }: { player: ComparePlayer; playe
     <div>
       <div className="flex items-center gap-2 border-b border-line/70 px-3 pb-2">
         <CompareHeadshot id={player.player_id} name={player.name} team={team} slotIndex={playerIndex} className="h-8 w-11 rounded-md" />
-        <p className="flex min-w-0 items-center gap-1.5 truncate text-meta font-bold text-ink"><PlayerSlotDot index={playerIndex} />{player.name}</p>
+        <p className="flex min-w-0 items-center gap-1.5 text-meta font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="min-w-0 truncate">{player.name}</span></p>
         {team && (
           <p className="shrink-0 text-meta leading-none text-ink-3">{team}</p>
         )}
       </div>
       {player.zones.ok && player.zones.zones?.length
         ? <ArtifactShotChart zones={canonicalZoneSort(player.zones.zones).map(zone => ({ ...zone, delta: zone.delta_pp ?? null }))} hideLegend hideTable />
-        : <p className="py-6 text-center text-meta text-ink-3">{player.zones.error ?? `No shot data for ${player.name}`}</p>}
+        : <p className="py-6 text-center text-meta text-ink-3">{compareBlockError(player.zones.error, `No shot data for ${player.name}`)}</p>}
     </div>
   );
 }
@@ -57,7 +58,7 @@ export function CompareZonesPanel({ players }: { players: ComparePlayer[] }) {
       {sharedZoneRows.length > 0 && (
         <div className="mt-4 px-3">
           <ShotChartLegend />
-          <div className="mt-3 overflow-x-auto" role="region" aria-label="Paired shot zone data" tabIndex={0}>
+          <div className="mt-3 overflow-x-auto focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" role="region" aria-label="Paired shot zone data" tabIndex={0}>
             <table className="w-full min-w-[540px] whitespace-nowrap text-meta">
               <caption className="sr-only">Shot zone accuracy and volume compared across players</caption>
               <thead>

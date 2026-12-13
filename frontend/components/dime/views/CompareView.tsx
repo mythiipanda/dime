@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -15,8 +15,9 @@ import { ChevronDown, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SourceLine } from "@/components/ds/SourceLine";
 import { DEFAULT_SEASON, PICKS_KEY, type Cite, type CompareData, type Pick, type ResolvePlayer } from "./compare-types";
-import { playerColumnClass, PlayerSlotDot, shortPlayerName } from "./compare-slots";
-import { formatSeasonMetric, METRICS, metricComparison, metricCountNoun, MetricCompareRows } from "./compare-metrics";
+import { playerColumnClass, shortPlayerName } from "./compare-slots";
+import { formatSeasonMetric, METRICS, metricComparison, MetricCompareRows } from "./compare-metrics";
+import { CompareVerdict } from "./compare-verdict";
 import { buildCompareReport, comparePinArtifact } from "./compare-report";
 import { CompareEmptyState } from "./compare-starter";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
@@ -24,6 +25,7 @@ import { ComparePlayerStrip } from "./compare-player-strip";
 import { CompareZonesPanel } from "./compare-zones-panel";
 import { CompareArcPanel } from "./compare-arc-panel";
 import { CompareContractRows, CompareImpactRows } from "./compare-sections";
+import { compareBlockError } from "./compare-errors";
 
 function Section({ title, cite, artifact, children, wide }: { title: string; cite?: Cite; artifact?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
@@ -153,7 +155,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       if (onOpenBoard) onOpenBoard(segment);
       else window.location.href = `/?tab=boards&board=${encodeURIComponent(segment)}`;
     } catch {
-      setError("Could not save this comparison as a durable board");
+      setError("Could not save this comparison as a board");
     } finally {
       setSavingBoard(false);
     }
@@ -171,9 +173,6 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
   const comparableMetricCount = metricOutcomes.filter(Boolean).length;
   const metricLeadCounts = players.map((_, playerIndex) => metricOutcomes.filter(comparison => comparison != null && !comparison.tied && comparison.leaderIndex === playerIndex).length);
   const highestLeadCount = Math.max(0, ...metricLeadCounts);
-  const leadWinners = metricLeadCounts.map((count, index) => ({ count, index })).filter(entry => entry.count === highestLeadCount);
-  const verdictLeaderIndex = players.length > 1 && highestLeadCount > 0 && leadWinners.length === 1 ? leadWinners[0].index : null;
-  const verdictLeader = verdictLeaderIndex != null ? players[verdictLeaderIndex] : null;
   const tiedMetricCount = metricOutcomes.filter(comparison => comparison?.tied).length;
   const showVerdict = players.length > 1 && highestLeadCount > 0 && comparableMetricCount > 0;
   const hasAnyImpact = players.some(player => player.impact.ok && player.impact.raptor_total != null);
@@ -204,14 +203,16 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       {!data && started && picks.length >= 2 && (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3">
           {picks.map(pick => (
-            <span key={pick.id} className="flex min-h-8 items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
-              {pick.name}
-              <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
+            <span key={pick.id} className="flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
+              <span className="min-w-0 truncate">{pick.name}</span>
+              <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
             </span>
           ))}
-          <div className="w-56 min-w-[11rem] max-w-full">
-            <PlayerSearch id="compare-player-search" onPick={addPick} disabled={picks.length >= 4} placeholder="Add player…" />
-          </div>
+          {picks.length < 4 && (
+            <div className="w-56 min-w-[11rem] max-w-full">
+              <PlayerSearch id="compare-player-search" onPick={addPick} placeholder="Add player…" />
+            </div>
+          )}
         </div>
       )}
 
@@ -236,14 +237,14 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
       )}
       <div aria-live="polite" className="min-h-[18px] text-meta">
         {loading && data && <span role="status" className="text-ink-3">Updating the comparison…</span>}
-        {error && data && !loading && <span role="alert" className="text-red">{error}. Showing the last completed comparison. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+        {error && data && !loading && <span role="alert" className="text-red">Could not update the comparison. Showing the last completed comparison. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
       </div>
       {error && !loading && !data && (
         <ErrorSurface
           compact
           level={2}
           title="The comparison couldn't be loaded"
-          detail="Dime couldn't pull the season lines for these players right now. Your picks are unchanged. Retrying reloads the same comparison."
+          detail="Dime couldn't pull the season lines for these players. Your picks are unchanged."
           onRetry={() => setAttempt(current => current + 1)}
         />
       )}
@@ -253,22 +254,7 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
           <ComparePlayerStrip players={players} picksFull={picks.length >= 4} onSetSeason={setSeason} onRemovePick={removePick} onAddPick={addPick} />
 
           {showVerdict && (
-            <p className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line pb-3 text-meta leading-none" role="group" aria-label={verdictLeader ? `${shortPlayerName(verdictLeader.name)} has the stronger season line` : "Season metrics are split"}>
-              {players.map((player, index) => (
-                <Fragment key={player.player_id}>
-                  {index > 0 && <span aria-hidden="true" className="text-ink-3">{" · "}</span>}
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <PlayerSlotDot index={index} />
-                    <span className={`truncate ${index === verdictLeaderIndex ? "font-bold text-ink" : "text-ink-2"}`}>
-                      {shortPlayerName(player.name)} <span className="tabular-nums">{metricLeadCounts[index]}</span>
-                    </span>
-                  </span>
-                </Fragment>
-              ))}
-              <span className="text-ink-3">
-                of {comparableMetricCount} {metricCountNoun(comparableMetricCount)} led{tiedMetricCount > 0 ? `, ${tiedMetricCount} even` : ""}
-              </span>
-            </p>
+            <CompareVerdict players={players} metricLeadCounts={metricLeadCounts} comparableMetricCount={comparableMetricCount} tiedMetricCount={tiedMetricCount} />
           )}
 
           <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
@@ -281,12 +267,11 @@ export default function CompareView({ onAsk, initialPicks, onOpenBoard }: { onAs
                 entriesFor={metric => players.map(player => ({
                   value: player.season_line.row?.[metric.key],
                   formatted: formatSeasonMetric(player, metric),
-                  team: player.season_line.row?.team,
                 }))}
                 showGroups
               />
             </div>
-            {players.some(player => !player.season_line.ok) && <p className="mt-3 text-meta text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${player.season_line.error}`).join(" · ")}</p>}
+            {players.some(player => !player.season_line.ok) && <p className="mt-3 text-meta text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${compareBlockError(player.season_line.error, "Season line unavailable")}`).join(" · ")}</p>}
           </Section>
 
           {hasAnyImpact && (
