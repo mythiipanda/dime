@@ -338,7 +338,7 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
                 <span className="mx-1 font-normal text-ink-3">–</span>
                 <span className={game.home_score! > game.away_score! ? "text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
               </span>
-              <span className="mt-1.5 flex max-w-full flex-col items-center gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
+              <span className="mt-1.5 flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
                 <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"><span aria-hidden className="mx-1">·</span>{game.network}</span> : null}</span>
                 {isFinal ? <FinalEvidenceAvailability game={game} /> : null}
               </span>

@@ -149,12 +149,17 @@ function laneBar(edge: number | null, domain: readonly [number, number]) {
   return { left: Math.min(zero, end), width: Math.abs(end - zero) };
 }
 
-function edgeOutcome(edge: number | null, attackAbbr: string, defenseAbbr: string): { text: string; neutral: boolean } {
+function edgeOutcome(edge: number | null, attackAbbr: string, defenseAbbr: string): { side: string; value: string; neutral: boolean; winner: "attack" | "defense" | null } {
   const points = finiteEdgePoints(edge);
-  if (points == null) return { text: "-", neutral: true };
-  if (Math.abs(points) < 0.05) return { text: "Even", neutral: true };
-  const winner = points > 0 ? attackAbbr : defenseAbbr;
-  return { text: `${winner} by ${Math.abs(points).toFixed(1)} pp`, neutral: false };
+  if (points == null) return { side: "", value: "-", neutral: true, winner: null };
+  if (Math.abs(points) < 0.05) return { side: "", value: "Even", neutral: true, winner: null };
+  const attackWon = points > 0;
+  return {
+    side: attackWon ? `${attackAbbr} attack` : `${defenseAbbr} defense`,
+    value: `+${Math.abs(points).toFixed(1)} pp`,
+    neutral: false,
+    winner: attackWon ? "attack" : "defense",
+  };
 }
 
 function accessibleEdge(edge: number | null, attackAbbr: string, defenseAbbr: string): string {
@@ -185,39 +190,50 @@ function LegendDot({ color }: { color: string | null }) {
 
 type FactorLane = {
   edge: number | null;
-  color: string | null;
+  attackColor: string | null;
+  defenseColor: string | null;
   abbr: string;
   opponentAbbr: string;
   attack: string;
   defense: string;
 };
 
-const factorLaneGridClasses = "grid min-h-6 w-full grid-cols-[38px_minmax(44px,1fr)_82px_80px] items-center gap-x-1.5 py-1 sm:grid-cols-[42px_minmax(88px,1fr)_82px_92px] sm:gap-x-2";
+const factorLaneGridClasses = "grid w-full grid-cols-[42px_minmax(64px,1fr)_132px] items-center gap-x-2 py-1.5 sm:grid-cols-[46px_minmax(88px,1fr)_150px]";
 
 function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [number, number] }) {
   const bar = laneBar(lane.edge, domain);
   const outcome = edgeOutcome(lane.edge, lane.abbr, lane.opponentAbbr);
   const zero = zeroPercent(domain);
+  const winnerColor = outcome.winner === "attack" ? lane.attackColor : outcome.winner === "defense" ? lane.defenseColor : null;
   return (
     <div className={factorLaneGridClasses}>
-      <span className="flex shrink-0 items-center gap-1.5">
-        <LegendDot color={lane.color} />
+      <span className="flex shrink-0 items-center gap-1.5 self-start pt-1">
+        <LegendDot color={lane.attackColor} />
         <span className="text-meta font-medium leading-none text-ink-3">{lane.abbr}</span>
       </span>
-      <span className="relative h-5 min-w-0">
-        <span className="absolute inset-y-0 w-[2px] -translate-x-1/2 rounded-full bg-ink-3" style={{ left: `${zero}%` }} />
+      <span className="relative h-11 min-w-0">
+        <span aria-hidden className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-line" />
+        <span aria-hidden className="absolute left-0 top-1/2 h-2.5 w-px -translate-y-1/2 bg-line-strong" />
+        <span aria-hidden className="absolute right-0 top-1/2 h-2.5 w-px -translate-y-1/2 bg-line-strong" />
+        <span aria-hidden className="absolute top-1/2 h-4 w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-3" style={{ left: `${zero}%` }} />
         {bar ? (
           <span
-            className="absolute top-1/2 h-[7px] -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
-            style={laneColorStyle(lane.color, bar.left, bar.width)}
+            className="absolute top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-[var(--lane-color)] dark:bg-[var(--lane-color-dark)]"
+            style={laneColorStyle(winnerColor, bar.left, bar.width)}
           />
         ) : null}
       </span>
-      <span className={`whitespace-nowrap text-right text-meta font-semibold leading-none tabular-nums ${outcome.neutral ? "text-ink-3" : "text-ink"}`}>{outcome.text}</span>
-      <span className="flex items-baseline justify-end whitespace-nowrap text-meta leading-none tabular-nums">
-        <span className="inline-block min-w-9 text-right font-medium text-ink">{lane.attack}</span>
-        <span aria-hidden className="px-0.5 text-ink-3">/</span>
-        <span className="inline-block min-w-9 text-right text-ink-3">{lane.defense}</span>
+      <span className="min-w-0 self-start text-right">
+        <span className="flex items-baseline justify-end gap-x-1.5">
+          {outcome.side ? <span className={`min-w-0 truncate text-meta leading-tight ${outcome.neutral ? "text-ink-3" : "text-ink-2"}`}>{outcome.side}</span> : null}
+          <span className={`whitespace-nowrap font-head text-body font-bold leading-tight tabular-nums ${outcome.neutral ? "text-ink-3" : "text-ink"}`}>
+            {outcome.neutral ? outcome.value : <>{outcome.value.replace(" pp", "")}<span className="ml-1 text-meta font-medium text-ink-3">pp</span></>}
+          </span>
+        </span>
+        <span className="mt-1 flex flex-wrap justify-end gap-x-2.5 gap-y-0.5 text-meta leading-tight tabular-nums">
+          <span className="whitespace-nowrap"><span className="text-ink-3">Attack</span> <span className="font-medium text-ink">{lane.attack}</span></span>
+          <span className="whitespace-nowrap"><span className="text-ink-3">Defense</span> <span className="font-medium text-ink">{lane.defense}</span></span>
+        </span>
       </span>
     </div>
   );
@@ -231,6 +247,10 @@ function FactorEdgeLanes({ lanes, domain }: { lanes: FactorLane[]; domain: reado
   );
 }
 
+function scaleLimitLabel(domain: readonly [number, number]) {
+  return String(domain[1]).replace(/\.0$/, "");
+}
+
 function FourFactors({ data, payload }: { data: MatchupDossierData; payload: MatchupDossierPayload }) {
   const a = factorSnapshot(data.teamA);
   const b = factorSnapshot(data.teamB);
@@ -239,13 +259,9 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   const colors = surfaceTeamColorPair(payload.team_a, payload.team_b);
   const domain = edgeDomain(edges);
   return (
-    <SectionShell title="Four factors" subtitle="Season edges on a shared percentage-point scale" unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle={unavailable ? "Season attack-defense edges" : `Season edges on a shared ±${scaleLimitLabel(domain)} pp scale`} unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <>
-          <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta leading-snug text-ink-3">
-            <span>Rates: attack / opponent defense</span>
-            <span>Left favors defense · right favors attack</span>
-          </div>
           <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
           {FACTORS.map(([key, label]) => {
             const edgeA = factorEdge(a, b, key);
@@ -255,8 +271,8 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
             const attackB = factorValue(b, "offense", key);
             const defenseB = factorValue(a, "defense", key);
             const lanes = [
-              { edge: edgeA, color: colors.away, abbr: payload.team_a, opponentAbbr: payload.team_b, attack: attackA, defense: defenseA },
-              { edge: edgeB, color: colors.home, abbr: payload.team_b, opponentAbbr: payload.team_a, attack: attackB, defense: defenseB },
+              { edge: edgeA, attackColor: colors.away, defenseColor: colors.home, abbr: payload.team_a, opponentAbbr: payload.team_b, attack: attackA, defense: defenseA },
+              { edge: edgeB, attackColor: colors.home, defenseColor: colors.away, abbr: payload.team_b, opponentAbbr: payload.team_a, attack: attackB, defense: defenseB },
             ];
             return (
               <div key={key} role="listitem" className="min-w-0 border-t border-line pt-3">
