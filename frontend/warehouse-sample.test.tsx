@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import type { TableDetail, WarehouseColumn } from "./lib/warehouse";
 import { SampleSection } from "./components/dime/views/warehouse/sample-section";
-import { WarehouseSampleGrid } from "./components/dime/views/warehouse/sample-grid";
+import { countFittingColumns, WarehouseSampleGrid } from "./components/dime/views/warehouse/sample-grid";
 
 function column(name: string, type: string, unit: string | null = null): WarehouseColumn {
   return { name, type, unit, note: null, nullable: true };
@@ -30,9 +30,9 @@ function detailFixture(): TableDetail {
     count: 3,
     columns,
     rows: [
-      { player: "Aiden Anderson", team: "BOS", gp: 66, min: 31.2, net_rating: 8.4, off_rating: 118.4, ts_pct: 61.2, efg_pct: 55.1, usg: 24.2 },
-      { player: "Bryce Barnes", team: "NYK", gp: 4, min: 5.1, net_rating: -2.1, off_rating: 108.3, ts_pct: 49.4, efg_pct: 47.8, usg: 18.5 },
-      { player: "Caleb Carter", team: "DEN", gp: 58, min: 24.8, net_rating: 3.2, off_rating: 114.8, ts_pct: 57.6, efg_pct: 53.4, usg: 21.7 },
+      { player: "Aiden Anderson", player_id: 101, team: "BOS", gp: 66, min: 31.2, net_rating: 8.4, off_rating: 118.4, ts_pct: 61.2, efg_pct: 55.1, usg: 24.2 },
+      { player: "Bryce Barnes", player_id: 102, team: "NYK", gp: 4, min: 5.1, net_rating: -2.1, off_rating: 108.3, ts_pct: 49.4, efg_pct: 47.8, usg: 18.5 },
+      { player: "Caleb Carter", player_id: 103, team: "DEN", gp: 58, min: 24.8, net_rating: 3.2, off_rating: 114.8, ts_pct: 57.6, efg_pct: 53.4, usg: 21.7 },
     ],
     seasons: ["2025-26", "2024-25"],
     last_fetch: "2026-11-28T12:00:00Z",
@@ -77,7 +77,7 @@ async function renderSampleSection(host: HTMLElement, adjust?: (detail: TableDet
   return root;
 }
 
-test("sample controls keep provenance quiet and units in slim spanners", async () => {
+test("sample controls keep provenance quiet and units attached to plain-language headers", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = await renderSampleSection(host);
@@ -94,6 +94,7 @@ test("sample controls keep provenance quiet and units in slim spanners", async (
     assert.ok(seasonSelect);
     assert.match(seasonSelect.className, /ds-field/, "season renders as a discrete field control");
     assert.match(seasonSelect.className, /h-8/, "season stays on the 32px control grid");
+    assert.ok(host.querySelector('input[aria-label="Filter rows"]'), "the grid owns a quiet row filter");
     const columnsButton = host.querySelector<HTMLElement>('button[aria-label^="Columns,"]');
     assert.ok(columnsButton);
     assert.equal(columnsButton.dataset.variant, "secondary", "columns renders as a discrete secondary control");
@@ -104,33 +105,33 @@ test("sample controls keep provenance quiet and units in slim spanners", async (
     assert.match(checkbox.className, /checked:bg-transparent/);
     assert.doesNotMatch(checkbox.className, /checked:bg-accent/);
     assert.equal(host.querySelectorAll('input[type="range"]').length, 0);
-    assert.equal(host.querySelectorAll("thead tr").length, 2, "every unit rides in one slim tier row above the labels");
+    assert.equal(host.querySelectorAll("thead tr").length, 1, "labels and units share one persistent header row");
     const headerText = host.querySelector("thead")?.textContent ?? "";
-    const labelRowText = host.querySelector("thead tr:last-child")?.textContent ?? "";
-    assert.equal(labelRowText.includes("per game"), false, "units never render below their labels");
-    const earlyTierCells = [...host.querySelectorAll("thead tr:first-child th")];
-    const soloTier = earlyTierCells.find(cell => cell.textContent === "per game");
-    assert.ok(soloTier, "an ungrouped unit rides in the same scale tier above its own column");
-    assert.equal(soloTier?.getAttribute("colspan"), null, "a solo unit caps its own column only");
-    assert.equal((headerText.match(/per 100/g) ?? []).length, 1, "adjacent ratings state the shared unit once");
-    assert.equal((headerText.match(/%/g) ?? []).length, 1, "adjacent shooting percentages state the shared unit once");
-    const tierCells = [...host.querySelectorAll<HTMLElement>("thead tr:first-child th")];
-    const ratingTier = tierCells.find(cell => cell.textContent === "per 100");
-    const shootingTier = tierCells.find(cell => cell.textContent === "%");
-    assert.equal(ratingTier?.getAttribute("colspan"), "2", "the rating unit spans both rating columns");
-    assert.equal(shootingTier?.getAttribute("colspan"), "3", "the percent unit spans all three shooting columns");
-    assert.equal(tierCells.some(cell => cell.className.includes("border-x")), false, "unit spanners stay hairline-only instead of becoming boxed cells");
+    assert.ok(headerText.includes("per game"), "minutes keep their per-game scale attached");
+    assert.equal((headerText.match(/per 100/g) ?? []).length, 2, "each rating keeps the shared scale legible in its own header");
+    assert.equal((headerText.match(/%/g) ?? []).length, 3, "each shooting rate keeps its percent scale attached");
     const headerNamed = (label: string) => [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes(label));
+    assert.ok(headerNamed("Net Rating"), "ratings use plain-language labels");
+    assert.ok(headerNamed("True Shooting"), "shooting expansions no longer hide behind tooltips");
+    assert.ok(headerNamed("Usage Rate"), "usage uses a plain-language label");
     assert.doesNotMatch(headerNamed("Net Rating")?.className ?? "", /bg-surface/, "the analytical key does not fill the header");
+    assert.ok([...host.querySelectorAll<HTMLElement>("thead th")].some(cell => cell.className.includes("border-l")), "scale-family transitions carry vertical boundaries");
     const firstBodyCells = host.querySelectorAll("tbody tr:first-child td");
     assert.equal([...firstBodyCells].some(cell => cell.className.includes("bg-surface")), false, "sorted priority never paints a body-column slab");
-    assert.equal([...firstBodyCells].some(cell => cell.className.split(/\s+/).includes("border-l")), false, "unit spanners are the single column-grouping system");
+    assert.ok([...firstBodyCells].some(cell => cell.className.split(/\s+/).includes("border-l")), "body cells continue the same vertical scale boundaries");
     assert.equal(host.querySelector("tbody tr:first-child td:first-child")?.textContent, "1", "rows carry ordinal positions");
   } finally {
     await act(async () => root.unmount());
     host.remove();
   }
 });
+test("priority column fitting reduces the set before compressing plain-language headers", () => {
+  const detail = detailFixture();
+  assert.equal(countFittingColumns(detail.columns, detail.rows, 900, 8), 9);
+  assert.equal(countFittingColumns(detail.columns, detail.rows, 700, 4), 7);
+  assert.equal(countFittingColumns(detail.columns, detail.rows, 0, 8), 8, "the first paint keeps the priority set until the grid measures itself");
+});
+
 test("floorprint columns render signed impact values at one decimal", async () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -183,6 +184,71 @@ test("single-season tables omit the redundant season filter", async () => {
     assert.equal(host.querySelector("#warehouse-season-filter"), null);
     assert.ok(host.querySelector('button[aria-label^="Columns,"]'));
   } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("row filter narrows the grid and explains an empty result", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = await renderSampleSection(host);
+  try {
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="Filter rows"]');
+    assert.ok(input);
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+    await act(async () => {
+      setter?.call(input, "bryce");
+      input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    assert.match(host.textContent ?? "", /Bryce Barnes/);
+    assert.doesNotMatch(host.textContent ?? "", /Aiden Anderson/);
+    assert.match(host.textContent ?? "", /1 of 3 rows/, "the provenance count follows the visible row filter");
+    await act(async () => {
+      setter?.call(input, "missing player");
+      input.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    assert.match(host.textContent ?? "", /No rows match this filter/);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("player rows open detail, support roving keyboard focus, and seed compare from a pin", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  window.localStorage.removeItem("dime_compare_v1");
+  window.history.replaceState({}, "", "http://localhost/?tab=data");
+  const root = await renderSampleSection(host);
+  try {
+    const rows = [...host.querySelectorAll<HTMLTableRowElement>("tbody tr")];
+    assert.equal(rows[0]?.tabIndex, 0, "the first player row owns the grid tab stop");
+    assert.equal(rows[1]?.tabIndex, -1, "other player rows stay out of the tab order");
+    await act(async () => {
+      rows[0].focus();
+      rows[0].dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    });
+    await act(async () => new Promise<void>(resolve => window.requestAnimationFrame(() => resolve())));
+    assert.equal(document.activeElement, rows[1], "arrow keys move row focus without 482 tab stops");
+    assert.ok(rows[1].querySelector('button[aria-label="Compare Bryce Barnes"]'), "compare is available from the focused row");
+    assert.ok(rows[1].querySelector('button[aria-label="Pin Bryce Barnes"]'), "pin is available from the focused row");
+    await act(async () => rows[1].dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    assert.equal(new URL(window.location.href).searchParams.get("tab"), "history");
+    assert.equal(new URL(window.location.href).searchParams.get("player"), "Bryce Barnes");
+    window.history.replaceState({}, "", "http://localhost/?tab=data");
+    const pinCaleb = host.querySelector<HTMLElement>('button[aria-label="Pin Caleb Carter"]');
+    const compareAiden = host.querySelector<HTMLElement>('button[aria-label="Compare Aiden Anderson"]');
+    assert.ok(pinCaleb && compareAiden);
+    await act(async () => pinCaleb.click());
+    assert.ok(host.querySelector('button[aria-label="Unpin Caleb Carter"]'), "pin state is visible and reversible");
+    await act(async () => compareAiden.click());
+    await act(async () => new Promise(resolve => setTimeout(resolve, 0)));
+    const picks = JSON.parse(window.localStorage.getItem("dime_compare_v1") ?? "[]") as { id: number; name: string }[];
+    assert.deepEqual(picks.map(pick => pick.id), [101, 103], "compare seeds the row and the pinned reference");
+  } finally {
+    window.localStorage.removeItem("dime_compare_v1");
+    window.history.replaceState({}, "", "http://localhost/");
     await act(async () => root.unmount());
     host.remove();
   }
