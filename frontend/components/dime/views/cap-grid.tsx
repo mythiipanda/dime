@@ -24,7 +24,7 @@ const stickyPlayerCell =
   "sticky left-0 z-20 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 const currentSeasonTint = "bg-[color-mix(in_srgb,var(--field)_55%,var(--page))]";
 const seasonCellBox =
-  "block min-h-8 w-full px-[var(--table-cell-x)] py-1 text-right max-md:min-h-11 max-md:py-2";
+  "block min-h-9 w-full px-[var(--table-cell-x)] py-1 text-right max-md:min-h-11 max-md:py-2";
 
 function contractTypeLine(tag: string | null | undefined): string | null {
   const label = contractLabel(tag);
@@ -41,6 +41,7 @@ function MoneyWithOption({
   salary,
   option,
   guarantee = null,
+  guaranteeUndeclared = false,
   excluded = false,
   active = false,
   interactive = false,
@@ -48,6 +49,7 @@ function MoneyWithOption({
   salary: number | null | undefined;
   option?: string | null;
   guarantee?: string | null;
+  guaranteeUndeclared?: boolean;
   excluded?: boolean;
   active?: boolean;
   interactive?: boolean;
@@ -62,11 +64,7 @@ function MoneyWithOption({
       </span>
     );
   }
-  const statuses = [
-    optionStatus(option),
-    guarantee,
-    excluded ? "excluded" : null,
-  ].filter((status): status is string => status != null);
+  const statusText = excluded ? "excluded" : optionStatus(option);
   const statusTone = active
     ? "text-accent-ink"
     : interactive
@@ -74,14 +72,23 @@ function MoneyWithOption({
       : "text-ink-3";
   return (
     <span className="relative z-10 flex w-full flex-col items-end whitespace-nowrap">
-      <span className="leading-4">{formatMoneyCompact(salary)}</span>
-      {statuses.length > 0 && (
-        <span className="mt-0.5 flex flex-col items-end gap-px text-[0.6875rem] font-normal leading-[0.8125rem]">
-          {statuses.map((status) => (
-            <span key={status} className={`transition-colors ${statusTone}`}>
-              {status}
-            </span>
-          ))}
+      <span className="flex items-baseline leading-4">
+        <span>{formatMoneyCompact(salary)}</span>
+        {guarantee && (
+          <>
+            <span
+              aria-hidden="true"
+              className={`ml-1 inline-block size-[5px] shrink-0 self-center rounded-full transition-colors ${guaranteeUndeclared ? "border border-current" : "bg-current"} ${statusTone}`}
+            />
+            <span className="sr-only">{guarantee}</span>
+          </>
+        )}
+      </span>
+      {statusText && (
+        <span
+          className={`block h-3 max-w-full truncate text-[0.6875rem] font-normal leading-3 transition-colors ${statusTone}`}
+        >
+          {statusText}
         </span>
       )}
     </span>
@@ -232,7 +239,7 @@ function PlayerSeasonCell({
       {clickable ? (
         <button
           type="button"
-          className={`group/cell relative z-10 cursor-pointer touch-manipulation ds-data-cell transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent] ${seasonCellBox}`}
+          className={`group/cell relative z-10 cursor-pointer touch-manipulation ds-data-cell [font:inherit] text-inherit transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent] ${seasonCellBox}`}
           title={optionTitle}
           aria-label={optionTitle}
           aria-pressed={decided}
@@ -242,6 +249,7 @@ function PlayerSeasonCell({
             salary={year.salary}
             option={year.option}
             guarantee={visibleGuarantee}
+            guaranteeUndeclared={year.guaranteed == null}
             active={decision != null}
             interactive
           />
@@ -252,6 +260,7 @@ function PlayerSeasonCell({
             salary={year.salary}
             option={year.option && year.salary != null ? year.option : null}
             guarantee={visibleGuarantee}
+            guaranteeUndeclared={year.guaranteed == null}
             excluded={nonStandard && !inactive}
           />
         </span>
@@ -390,12 +399,7 @@ function PayrollTotalsRows({
               }
             >
               <span className="flex items-center gap-1.5 whitespace-nowrap">
-                <span>{row === "payroll" ? "Payroll estimate" : "Committed salary"}</span>
-                {partial && (
-                  <span className="text-meta font-normal leading-3 text-ink-3">
-                    · floor
-                  </span>
-                )}
+                <span>{row === "payroll" ? "Payroll" : "Committed salary"}</span>
               </span>
             </td>
             {seasons.map((season) => (
@@ -643,18 +647,68 @@ function ProvenanceDetail({
   );
 }
 
+function guaranteeCaveatsVisible(
+  sheet: CapSheetResponse,
+  seasons: string[],
+): { notFull: boolean; undeclared: boolean } {
+  const visibleSeasons = new Set(seasons);
+  const visible = { notFull: false, undeclared: false };
+  for (const player of sheet.players) {
+    for (const year of player.years) {
+      if (!visibleSeasons.has(year.season) || year.salary == null) continue;
+      if (year.guaranteed === false) visible.notFull = true;
+      if (year.guaranteed == null) visible.undeclared = true;
+    }
+  }
+  return visible;
+}
+
+function GuaranteeLegendItem({
+  undeclared = false,
+  label,
+}: {
+  undeclared?: boolean;
+  label: string;
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap">
+      <span
+        aria-hidden="true"
+        className={`size-[5px] rounded-full ${undeclared ? "border border-current" : "bg-current"}`}
+      />
+      {label}
+    </span>
+  );
+}
+
 function ProvenanceLine({
   sheet,
   partialData,
   unavailableTypeCount,
+  guaranteeCaveats,
 }: {
   sheet: CapSheetResponse;
   partialData: boolean;
   unavailableTypeCount: number;
+  guaranteeCaveats: { notFull: boolean; undeclared: boolean };
 }) {
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       <span className="min-w-0">{provenanceSummary(sheet)}</span>
+      {(guaranteeCaveats.notFull || guaranteeCaveats.undeclared) && (
+        <span className="inline-flex items-center gap-x-1.5 whitespace-nowrap">
+          <span aria-hidden="true">·</span>
+          {guaranteeCaveats.notFull && (
+            <GuaranteeLegendItem label="not fully guaranteed" />
+          )}
+          {guaranteeCaveats.notFull && guaranteeCaveats.undeclared && (
+            <span aria-hidden="true">·</span>
+          )}
+          {guaranteeCaveats.undeclared && (
+            <GuaranteeLegendItem undeclared label="guarantee undeclared" />
+          )}
+        </span>
+      )}
       <Popover>
         <PopoverTrigger asChild>
           <Button
@@ -709,6 +763,7 @@ function CapProvenance({
           sheet={sheet}
           partialData={partialData}
           unavailableTypeCount={unavailableTypeCount}
+          guaranteeCaveats={guaranteeCaveatsVisible(sheet, seasons)}
         />
       </div>
     </div>

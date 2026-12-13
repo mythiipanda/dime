@@ -663,8 +663,13 @@ test("unknown dead-money obligations read as disclosed unknowns, never as absent
     );
     assert.match(
       mounted.host.textContent ?? "",
-      /· floor/,
-      "the table itself carries the floor qualifier before any popover opens",
+      /Payroll floor \$198\.0M/,
+      "the orientation measure carries the floor qualifier once",
+    );
+    assert.doesNotMatch(
+      mounted.host.textContent ?? "",
+      /· floor|salary inputs incomplete/,
+      "the totals rows and subtitle do not restate the floor caveat",
     );
     const methodologyTrigger = [...mounted.host.querySelectorAll("button")].find(
       (button) =>
@@ -804,9 +809,11 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     );
     const payrollCallout = instrument.querySelector(".text-title");
     assert.equal(payrollCallout?.textContent ?? "", "Over the tax", "the exact verdict leads without an estimate-derived margin");
-    assert.match(text, /Payroll floor \$198\.0M · 2026-27 · salary inputs incomplete/, "the supporting measure binds the floor caveat to the payroll figure");
-    assert.match(text, /Exact apron team salary is over the line\. The payroll floor is below it\./, "the reconciliation note names the exact-salary basis without restating the measured gap");
-    assert.match(text, /Estimated \$2\.4M room/, "the payroll-to-tax gap carries its estimate qualifier at the measured interval");
+    assert.match(text, /Payroll floor \$198\.0M · 2026-27/, "the supporting measure binds the floor qualifier to the payroll figure");
+    assert.doesNotMatch(text, /salary inputs incomplete/, "the orientation subtitle does not restate the input caveat");
+    assert.match(text, /Exact apron team salary is over the line\. The estimate is below it\./, "the reconciliation note names the exact-salary basis without restating the measured gap");
+    assert.match(text, /\$2\.4M room/, "the payroll-to-tax gap renders at the measured interval");
+    assert.doesNotMatch(text, /Estimated \$2\.4M room/, "the measured interval inherits the estimate framing instead of repeating it");
     assert.equal((text.match(/\$2\.4M/g) ?? []).length, 1, "the measured gap renders once");
     assert.doesNotMatch(text, /\$11\.0M room|\$23\.7M room/, "non-binding apron margins no longer compete with the binding gap");
     const needle = [...instrument.querySelectorAll("span")].filter(
@@ -814,7 +821,7 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     );
     assert.equal(needle.length, 1, "payroll carries one filled measure through the scale");
     assert.equal((needle[0] as HTMLElement).style.backgroundColor, "var(--accent)", "the payroll measure owns the accent");
-    assert.match(text, /Payroll floor/, "the payroll measure is labeled by basis");
+    assert.equal((text.match(/Payroll floor/g) ?? []).length, 1, "the payroll basis appears once in the instrument");
     const tickMarks = [...scale.querySelectorAll("span")].filter(
       (span) => span.getAttribute("style")?.includes("background") && span.className.includes("top-[7px]") && span.className.includes("w-px"),
     );
@@ -853,17 +860,44 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     )!;
     const brownOptionCell = brownRow.querySelectorAll("td")[4];
     assert.match(brownOptionCell?.textContent ?? "", /player option/, "the option state remains visible beside the amount");
-    assert.match(brownOptionCell?.textContent ?? "", /not fully guaranteed/, "the guarantee state remains visible beside the amount");
-    assert.ok(brownOptionCell?.querySelector("button"), "interactive option cells remain buttons");
-    assert.doesNotMatch(brownOptionCell?.textContent ?? "", /PO|\*/, "guarantee and option state no longer depend on glyph codes");
+    const brownButton = brownOptionCell?.querySelector("button");
+    assert.ok(brownButton, "interactive option cells remain buttons");
+    assert.match(brownButton?.className ?? "", /\[font:inherit\]/, "interactive money inherits the static cell font");
+    assert.match(brownButton?.className ?? "", /text-inherit/, "interactive money inherits the static cell color");
+    const marker = [...(brownOptionCell?.querySelectorAll("span") ?? [])].find(
+      (span) => span.className.includes("size-[5px]") && span.getAttribute("aria-hidden") === "true",
+    );
+    assert.ok(marker, "the guarantee caveat compresses to a compact status marker");
+    assert.ok(
+      [...(brownOptionCell?.querySelectorAll("span") ?? [])].some(
+        (span) => span.className.includes("sr-only") && span.textContent === "not fully guaranteed",
+      ),
+      "the exact guarantee state remains available to assistive technology",
+    );
+    assert.equal(
+      [...(brownOptionCell?.querySelectorAll("span") ?? [])].filter((span) => span.className.includes("h-3")).length,
+      1,
+      "cell annotations occupy one compact line",
+    );
+    const gridSection = mounted.host.querySelector("section[aria-labelledby='cap-grid-title']");
     const caveatedCell = tatumRow.querySelectorAll("td")[4] as HTMLElement | undefined;
-    assert.match(caveatedCell?.textContent ?? "", /not fully guaranteed/, "not-fully-guaranteed salary names its caveat in place");
+    assert.ok(
+      [...(caveatedCell?.querySelectorAll("span") ?? [])].some(
+        (span) => span.className.includes("size-[5px]") && span.getAttribute("aria-hidden") === "true",
+      ),
+      "not-fully-guaranteed salary carries the status marker in place",
+    );
     assert.match(caveatedCell?.getAttribute("title") ?? "", /not fully guaranteed/, "caveated salary remains interrogable");
+    assert.ok(
+      [...(gridSection?.querySelectorAll("span") ?? [])].some(
+        (span) => !span.className.includes("sr-only") && span.textContent?.trim() === "not fully guaranteed",
+      ),
+      "the status marker is decoded once below the grid",
+    );
     const twoWayRow = [...mounted.host.querySelectorAll("tr")].find((row) =>
       row.textContent?.includes("Two-way Example"),
     )!;
     assert.match(twoWayRow.querySelectorAll("td")[1]?.textContent ?? "", /excluded/, "excluded salary names its payroll treatment in words");
-    const gridSection = mounted.host.querySelector("section[aria-labelledby='cap-grid-title']");
     assert.doesNotMatch(gridSection?.textContent ?? "", /Select an option cell/, "no imperative instruction copy sits under the grid");
     const outOfContractCell = [...mounted.host.querySelectorAll("td")].find(
       (cell) => cell.querySelector("span.sr-only")?.textContent === "not under contract",
@@ -973,7 +1007,8 @@ test("cap orientation keeps payroll visible when threshold lines are unavailable
     await flush();
     const text = dom.window.document.body.textContent ?? "";
     assert.match(text, /\$198\.0M/, "the payroll figure survives missing threshold data");
-    assert.match(text, /Payroll floor · 2026-27 · salary inputs incomplete/);
+    assert.match(text, /Payroll floor · 2026-27/);
+    assert.doesNotMatch(text, /salary inputs incomplete/);
     assert.match(text, /Cap thresholds and apron state unavailable\./, "the missing scale and state share one honest absence");
     assert.equal((text.match(/unavailable\./g) ?? []).length, 1, "the two missing inputs never stack duplicate absence panels");
     assert.equal(
@@ -1028,7 +1063,8 @@ test("cap orientation promotes the strictest breached constraint", async () => {
     await flush();
     const text = dom.window.document.body.textContent ?? "";
     assert.equal(dom.window.document.querySelector(".text-title")?.textContent ?? "", "Over the second apron", "the strictest breach leads the instrument at display scale");
-    assert.match(text, /Estimated \$10\.7M over/, "the strictest breached interval carries its estimate qualifier at the scale");
+    assert.match(text, /\$10\.7M over/, "the strictest breached interval renders at the scale");
+    assert.doesNotMatch(text, /Estimated \$10\.7M over/, "the interval inherits the estimate framing instead of repeating it");
     const apronName = [...dom.window.document.querySelectorAll('[role="group"][aria-label*="payroll compared with cap thresholds"] span')].find(
       (span) => span.textContent === "Second apron",
     );
@@ -1083,10 +1119,12 @@ test("cap orientation leads with the exact verdict and measures estimated room o
     const hero = dom.window.document.querySelector(".text-title");
     assert.equal(hero?.textContent ?? "", "Under tax", "the exact verdict leads without an estimate-derived margin");
     assert.equal((text.match(/\$2\.4M/g) ?? []).length, 1, "the binding margin renders once at the measured interval");
-    assert.match(text, /Estimated \$2\.4M room/, "the measured room carries its estimate qualifier");
+    assert.match(text, /\$2\.4M room/, "the measured room renders at the interval");
+    assert.doesNotMatch(text, /Estimated \$2\.4M room/, "the measured room inherits the estimate framing instead of repeating it");
     assert.doesNotMatch(text, /\$11\.0M room|\$23\.7M room/, "non-binding apron margins stay out of the scale");
-    assert.match(text, /Payroll floor \$198\.0M · 2026-27 · salary inputs incomplete/, "the payroll figure and floor caveat bind to the supporting measure");
-    assert.match(text, /Payroll floor/, "the payroll measure labels the needle by basis");
+    assert.match(text, /Payroll floor \$198\.0M · 2026-27/, "the payroll figure and floor qualifier bind to the supporting measure");
+    assert.doesNotMatch(text, /salary inputs incomplete/, "the supporting measure does not restate the input caveat");
+    assert.equal((text.match(/Payroll floor/g) ?? []).length, 1, "the payroll basis appears once in the instrument");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
