@@ -561,6 +561,35 @@ test("Matchup comparison uses paired values and explicit edges", async () => {
   });
 });
 
+test("Matchup availability normalizes statuses and removes feed fragments", async () => {
+  const team = (abbr: string, injuries: string[]) => ({ abbr, name: `${abbr} Team`, record: "10-5", net_rating: 4, off_rating: 116, def_rating: 111, pace: 100, ts_pct: 58, fg3_pct: 37, form: ["W"], injuries });
+  await mount(<MatchupsView />, async input => {
+    const url = String(input);
+    if (url.includes("/matchups")) return Response.json({ ok: true, date: "2026-12-05", season: "2025-26", games: [{ id: "g1", away: team("BOS", [
+      "Jayson Tatum (knee) is questionable for Friday's game against Detroit.",
+      "Jaylen Brown (ankle) is out and will be re-evaluated in two weeks.",
+      "Luka Dončić is questionable for Friday's game.",
+    ]), home: team("DET", [
+      "Cade Cunningham (hip) is day-to-day.",
+      "Jalen Duren (ankle) is doubtful for Friday's game.",
+    ]), time: "7:00 pm ET", network: "", date: "2026-12-05" }] });
+    if (url.includes("/api/objects")) return Response.json({ objects: [] });
+    if (url.includes("/api/scout-dossier") || url.includes("/api/shots/chart")) return Response.json({ ok: false, error: "unavailable" });
+    return Response.json({ ok: true });
+  }, async host => {
+    const text = host.textContent!;
+    assert.match(text, /Availability/);
+    assert.doesNotMatch(text, /out & doubtful/);
+    assert.match(text, /Questionable/);
+    assert.match(text, /Day-to-day/);
+    assert.match(text, /Doubtful/);
+    assert.match(text, /Will be re-evaluated in two weeks\./);
+    assert.match(text, /Luka Dončić/);
+    assert.doesNotMatch(text, /is questionable|is out|is day-to-day|is doubtful/);
+    assert.doesNotMatch(text, /for Friday's game/);
+  });
+});
+
 test("Four factors pairs each attack with the opposing defense", () => {
   const source = (team: string, offense: Record<string, number>, defense: Record<string, number>): TeamMatchupSource => ({
     team,
@@ -583,12 +612,13 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const rows = [...document.querySelectorAll('[role="listitem"]')];
   assert.equal(rows.length, 4, "each factor renders exactly once");
   const laneText = (row: Element) => [...row.querySelectorAll("[aria-hidden] > div")].map(node => node.textContent);
-  assert.deepEqual(laneText(rows[0]), ["BOS+1.356.5%/55.2%", "DET+1.754.8%/53.1%"], "each lane carries its edge beside the paired season rates");
+  assert.deepEqual(laneText(rows[0]), ["BOSBOS by 1.3 pp56.5%/55.2%", "DETDET by 1.7 pp54.8%/53.1%"], "each lane carries an explicit winner, a pp edge, and the paired season rates");
   assert.ok(rows[0].querySelectorAll('span[style*="--lane-color"]').length >= 2, "each lane carries its team dot beside the value");
   assert.equal(rows[0].textContent?.includes("56.5% off vs 55.2% def"), false, "the redundant off-versus-def caption is removed from the visual row");
-  assert.match(rows[0].textContent ?? "", /BOS attack 56\.5%, DET defense 55\.2%, edge \+1\.3 percentage points\./, "screen readers receive the first pairing explicitly");
-  assert.match(rows[0].textContent ?? "", /DET attack 54\.8%, BOS defense 53\.1%, edge \+1\.7 percentage points\./, "screen readers receive the reverse pairing explicitly");
-  assert.match(rows[1].textContent ?? "", /edge −1\.2 percentage points/, "turnover edges invert because lower is better for the attack");
+  assert.match(rows[0].textContent ?? "", /BOS attack 56\.5% versus DET defense 55\.2%: BOS attack leads by 1\.3 percentage points\./, "screen readers receive the first pairing explicitly");
+  assert.match(rows[0].textContent ?? "", /DET attack 54\.8% versus BOS defense 53\.1%: DET attack leads by 1\.7 percentage points\./, "screen readers receive the reverse pairing explicitly");
+  assert.match(rows[1].textContent ?? "", /DET defense leads by 1\.2 percentage points/, "turnover edges name the defense when the attack loses the lower-is-better comparison");
+  assert.match(rows[1].textContent ?? "", /lower is better for the attack/, "the inverted turnover direction is declared at the factor row");
   const bars = [...document.querySelectorAll('span[class*="bg-[var(--lane-color)]"]')].filter(node => node.getAttribute("style")?.includes("width:"));
   assert.equal(bars.length, 8, "each team lane carries its own bar");
   assert.ok(bars[0].getAttribute("style")?.includes("hsl(145"), "the first bar uses the first team's hue");
@@ -605,18 +635,24 @@ test("Four factors pairs each attack with the opposing defense", () => {
   const sectionText = document.querySelector("section")!.textContent ?? "";
   assert.equal(document.querySelectorAll('span[class*="h-3.5"]').length, 0, "the detached end-tick scale is removed");
   assert.match(rows[0].className, /border-t/, "each factor forms one bounded row-level evidence unit");
-  assert.match(sectionText, /Season attack \/ defense rates\./, "the paired rate order is declared once for the visual");
-  const firstLaneValue = rows[0].querySelector('[aria-hidden] span[style*="calc("]');
-  assert.match(firstLaneValue?.getAttribute("style") ?? "", /calc\(\d+(?:\.\d+)?% \+ 4px\)/, "a positive edge value rides just beyond its bar end");
+  assert.match(sectionText, /Rates: attack \/ opponent defense/, "the paired rate order is declared once for the visual");
+  assert.match(sectionText, /Left favors defense · right favors attack/, "the zero-lane direction is declared once for the visual");
+  assert.equal(rows[0].querySelector('[aria-hidden] span[style*="calc("]'), null, "edge values occupy a fixed column rather than floating beyond the bar");
   dom.window.close();
   const partialHtml = renderToStaticMarkup(<MatchupDossierSections payload={{ team_a: "BOS", team_b: "DET", season: "2026-27" }} data={{ ...data, teamB: { ...data.teamB, scout: null, scoutError: "unavailable" } }} />);
   assert.match(partialHtml, /Matchup evidence is unavailable\./, "a one-sided factor snapshot never renders hollow comparison lanes");
 });
 
-test("Rotation lineups translate source sample tiers into plain language", () => {
+test("Rotation lineups translate source sample tiers and provenance into plain language", () => {
   const source = (team: string): TeamMatchupSource => ({
     team,
-    scout: { ok: true, sections: { top_lineups: { rows: [{ group: "First unit", min: 42, plus_minus: 4.5, sample: "thin" }] } } },
+    scout: { ok: true, sections: {
+      top_lineups: { rows: [{ group: "First unit", min: 42, plus_minus: 4.5, sample: "thin" }] },
+      injuries: { rows: [
+        { player: "Jayson Tatum", status: "Questionable", injury: "knee", detail: "Tatum (knee) is questionable for Friday's game." },
+        { player: "Jaylen Brown", status: "Out", injury: "ankle", return_estimate: "will be re-evaluated in two weeks" },
+      ] },
+    }, provenance: { sources: [{ table: "silver_team_scout", as_of: "2026-12-05" }] } },
     scoutError: null,
     shots: null,
     shotError: null,
@@ -625,8 +661,12 @@ test("Rotation lineups translate source sample tiers into plain language", () =>
   assert.match(html, /Small sample/, "the rendering layer translates the backend's thin-sample tier");
   assert.doesNotMatch(html, />thin</, "raw sample-tier identifiers stay out of the interface");
   assert.match(html, /No key-player information is available/, "missing player evidence names the user-facing information rather than database rows");
-  assert.match(html, /No injury information is available/, "missing availability evidence names the user-facing information rather than database rows");
-  assert.doesNotMatch(html, /rotation rows|injury rows/, "database row language stays out of the interface");
+  assert.match(html, /Jayson Tatum \(knee\).*Questionable/, "structured dossier injuries render as normalized availability");
+  assert.match(html, /Will be re-evaluated in two weeks\./, "structured recovery detail survives without feed scaffolding");
+  assert.doesNotMatch(html, /is questionable|for Friday's game/, "structured dossier injuries do not leak raw feed fragments");
+  assert.doesNotMatch(html, /rotation rows|injury rows|No injury information/, "database row language and stale availability copy stay out of the interface");
+  assert.match(html, /Evidence for both teams comes from team scouting data as of Dec 5, 2026/, "provenance reads as a grammatical evidence sentence");
+  assert.doesNotMatch(html, /draws? on|source coverage/i, "provenance avoids editorial and database-coverage phrasing");
 });
 
 test("Matchup dossier follows the selected game until compare is customized", async () => {
@@ -650,7 +690,7 @@ test("Matchup dossier follows the selected game until compare is customized", as
     const switchTo = (away: string) => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-pressed") !== null && button.textContent?.includes(away));
     await act(async () => switchTo("NYK")!.click());
     assert.match(dossier(), /Season matchup evidence/);
-    assert.match(dossier(), /NYKvsLALin2026-27/);
+    assert.match(dossier(), /NYKvsLALseason2026-27/);
     assert.doesNotMatch(dossier(), /NYK vs LAL/);
     await act(async () => host.querySelector<HTMLElement>('button[aria-label="Team A"]')!.click());
     const atl = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("ATL"));
@@ -672,6 +712,16 @@ test("Matchup dossier follows the selected game until compare is customized", as
     await act(async () => reset!.click());
     assert.match(dossier(), /Season matchup evidence/);
     assert.doesNotMatch(dossier(), /BOS vs DET/);
+    await act(async () => host.querySelector<HTMLElement>('button[aria-label="Season"]')!.click());
+    const priorSeason = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("2025-26"));
+    assert.ok(priorSeason);
+    await act(async () => priorSeason!.click());
+    assert.match(dossier(), /BOSvsDETcomparison season2025-26/);
+    assert.ok(host.querySelector('button[aria-label="Comparison season"]'), "an intentional cross-season comparison is labeled as an override");
+    const resetSeason = [...host.querySelectorAll("button")].find(button => button.textContent === "Use selected game");
+    assert.ok(resetSeason);
+    await act(async () => resetSeason!.click());
+    assert.match(dossier(), /BOSvsDETseason2026-27/);
   });
 });
 
@@ -749,14 +799,16 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     assert.match(host.querySelector('[aria-label="Final team statistics"] table')?.className ?? "", /w-full min-w-\[300px\] max-w-\[430px\]/, "the team-statistics table compresses to narrow viewports before scrolling");
     assert.match(text, /Jaylen Brown/);
     assert.match(text, /Season matchup evidence/);
+    assert.match(text, /BOSvsDETseason2025-26/, "the dossier uses the slate payload season even when the game date implies another season");
+    assert.doesNotMatch(text, /BOSvsDETseason2026-27/, "the dossier never derives a contradictory season from the game date");
     assert.ok(text.indexOf("Largest quarter edge") < text.indexOf("Final-game detail"), "the deciding facts lead the detailed evidence");
     assert.ok(text.indexOf("Final-game detail") < text.indexOf("Season matchup evidence"), "final-game evidence leads the neutral season dossier");
     assert.doesNotMatch(text, /Game evidence|Pregame context|Season matchup context/);
     assert.doesNotMatch(text, /Game breakdown|Final-game evidence is primary/);
     assert.doesNotMatch(text, /BOS vs DET|Final 117–103 on Dec 5, 2026|2026-27 season-long context/);
-    assert.match(text, /Four factorsSeason attack \/ defense rates\. Bars compare each pair in percentage points\. Each factor scales to its largest edge\./);
+    assert.match(text, /Four factorsSeason edges on a shared percentage-point scaleMatchup evidence is unavailable\./);
     assert.equal((text.match(/117–103/g) ?? []).length, 1, "the verified score appears once in the continuous dossier");
-    assert.match(text, /Source coverage is unavailable for this matchup/);
+    assert.match(text, /Evidence sources are unavailable for this matchup/);
     assert.equal([...host.querySelectorAll("p")].some(node => node.textContent?.trim() === "unavailable"), false, "generic backend noise never renders as the evidence detail");
     assert.doesNotMatch(text, /Warehouse tables|sample floor|Sample sufficiency/);
     const askButtons = [...host.querySelectorAll("button")].filter(node => node.textContent?.includes("Ask about"));
