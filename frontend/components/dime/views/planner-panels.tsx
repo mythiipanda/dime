@@ -55,8 +55,8 @@ function PayrollEndpointMark({ leftPercent }: { leftPercent: number }) {
   return (
     <span
       aria-hidden="true"
-      className="absolute top-[8px] size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink"
-      style={{ left: `${leftPercent}%`, backgroundColor: "var(--page)", boxShadow: "0 0 0 1px var(--page)" }}
+      className="absolute top-[8px] h-[9px] w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-none bg-ink"
+      style={{ left: `${leftPercent}%` }}
     />
   );
 }
