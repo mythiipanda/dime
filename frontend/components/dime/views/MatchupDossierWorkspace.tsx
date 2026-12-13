@@ -262,9 +262,9 @@ function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState
   exportMarkdown: () => void;
 }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="primary" className="min-h-11 sm:min-h-8" />
-      <OverflowMenu label="Matchup actions" variant="secondary" size="icon">
+    <div className="flex items-center gap-0.5">
+      <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="quiet" size="xs" className="min-h-11 sm:min-h-7" />
+      <OverflowMenu label="Matchup actions" variant="quiet" size="icon">
         <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair || Boolean(objectId && !dirty)}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
         <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
         <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>Print / PDF</OverflowMenuItem>
@@ -326,18 +326,18 @@ function WorkspaceHeader({ payload, mode, loading, dirty, objectId, baselineSeas
     />
   );
   return (
-    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-      <div className="min-w-0">
+    <div className="min-w-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>
-        <p className="mt-1 text-meta leading-snug text-ink-3">{payload.team_a} vs {payload.team_b} · {payload.season}</p>
-        <QuietDetails className="mt-2" label="Customize matchup">
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pt-1">
-            {controls}
-            {status ? <span className="pl-1 text-meta leading-snug text-ink-3">{status}</span> : null}
-          </div>
-        </QuietDetails>
+        {actions}
       </div>
-      {actions}
+      <p className="mt-1 text-meta leading-snug text-ink-3">{payload.team_a} vs {payload.team_b} · {payload.season}</p>
+      <QuietDetails className="mt-2" label="Customize matchup">
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pt-1">
+          {controls}
+          {status ? <span className="pl-1 text-meta leading-snug text-ink-3">{status}</span> : null}
+        </div>
+      </QuietDetails>
     </div>
   );
 }
