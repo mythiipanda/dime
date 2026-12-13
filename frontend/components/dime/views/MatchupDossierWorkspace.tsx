@@ -273,6 +273,34 @@ function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState
   );
 }
 
+function MatchupSelectorControls({ payload, mode, loading, dirty, baselineSeason, updatePayload, resetToGame }: {
+  payload: MatchupDossierPayload;
+  mode: WorkspaceMode;
+  loading: boolean;
+  dirty: boolean;
+  baselineSeason: string;
+  updatePayload: (patch: Partial<MatchupDossierPayload>) => void;
+  resetToGame: () => void;
+}) {
+  const comparisonSeason = payload.season !== baselineSeason;
+  const seasonLabel = comparisonSeason ? "Comparison season" : "Season";
+  return (
+    <>
+      <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+      <span className="inline-flex items-center gap-x-1.5">
+        <span className="text-meta text-ink-3">vs</span>
+        <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
+      </span>
+      <span className="inline-flex items-center gap-x-1.5">
+        <span className="text-meta text-ink-3">{comparisonSeason ? "comparison season" : "season"}</span>
+        <Select aria-label={seasonLabel} value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
+      </span>
+      {mode === "compare" ? <Button size="xs" variant="quiet" onClick={resetToGame} disabled={loading} className="min-h-11 sm:min-h-7">Use selected game</Button> : null}
+      {dirty ? <span className="pl-1 text-meta leading-snug text-orange">unsaved changes</span> : null}
+    </>
+  );
+}
+
 function WorkspaceHeader({ payload, mode, loading, dirty, objectId, baselineSeason, updatePayload, resetToGame, actions }: {
   payload: MatchupDossierPayload;
   mode: WorkspaceMode;
@@ -284,26 +312,32 @@ function WorkspaceHeader({ payload, mode, loading, dirty, objectId, baselineSeas
   resetToGame: () => void;
   actions?: ReactNode;
 }) {
-  const status = dirty ? "unsaved changes" : objectId ? "saved" : "";
-  const comparisonSeason = payload.season !== baselineSeason;
-  const seasonLabel = comparisonSeason ? "Comparison season" : "Season";
+  const status = dirty ? "" : objectId ? "saved" : "";
+  const controls = (
+    <MatchupSelectorControls
+      payload={payload}
+      mode={mode}
+      loading={loading}
+      dirty={dirty}
+      baselineSeason={baselineSeason}
+      updatePayload={updatePayload}
+      resetToGame={resetToGame}
+    />
+  );
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
         <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>
-        <div className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1.5">
-          <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-          <span className="inline-flex items-center gap-x-1.5">
-            <span className="text-meta text-ink-3">vs</span>
-            <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-          </span>
-          <span className="inline-flex items-center gap-x-1.5">
-            <span className="text-meta text-ink-3">{comparisonSeason ? "comparison season" : "season"}</span>
-            <Select aria-label={seasonLabel} value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
-          </span>
-          {mode === "compare" ? <Button size="xs" variant="quiet" onClick={resetToGame} disabled={loading} className="min-h-11 sm:min-h-7">Use selected game</Button> : null}
-          {status ? <span className={`pl-1 text-meta leading-snug ${dirty ? "text-orange" : "text-ink-3"}`}>{status}</span> : null}
-        </div>
+        <QuietDetails
+          subtle
+          className="mt-2"
+          label={<span>Customize matchup <span className="font-normal text-ink-3 group-open:hidden"><span aria-hidden>· </span>{payload.team_a} vs {payload.team_b} · {payload.season}</span></span>}
+        >
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pt-1">
+            {controls}
+            {status ? <span className="pl-1 text-meta leading-snug text-ink-3">{status}</span> : null}
+          </div>
+        </QuietDetails>
       </div>
       {actions}
     </div>
