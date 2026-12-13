@@ -113,6 +113,19 @@ def _fresh_season_cache():
 
 
 @pytest.fixture(autouse=True)
+def _restore_warehouse_schema_state():
+    from shared.tools.league import sql_schema
+
+    schema_snapshot = dict(sql_schema._schema_cache)
+    span_snapshot = dict(sql_schema._season_span_cache)
+    yield
+    sql_schema._schema_cache.clear()
+    sql_schema._schema_cache.update(schema_snapshot)
+    sql_schema._season_span_cache.clear()
+    sql_schema._season_span_cache.update(span_snapshot)
+
+
+@pytest.fixture(autouse=True)
 def canonical_warehouse():
     from shared import store
 
