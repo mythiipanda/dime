@@ -446,7 +446,7 @@ test("career header leads with identity facts — no aggregate KPI tile duplicat
     assert.doesNotMatch(band?.className ?? "", /xl:grid-cols-12/, "identity and controls no longer scatter across a wide grid");
     assert.ok(band?.textContent?.includes("Michael Jordan"), "the header leads with the player's identity");
     assert.match(header?.textContent ?? "", /2 seasons · 81 games · 1996-97/, "self-explanatory career facts compose the tenure line");
-    assert.match(header?.textContent ?? "", /1996-97\s*peak RAPTOR season/, "the hero peak names the metric that crowns the season");
+    assert.doesNotMatch(header?.textContent ?? "", /peak RAPTOR season/, "the header carries no second-telling hero stat — the chart annotation owns the peak story");
     const heroImage = header?.querySelector("img");
     assert.equal(heroImage?.getAttribute("loading"), "eager", "the primary identity image loads eagerly");
     assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
@@ -574,6 +574,10 @@ test("repeated teams repeat as muted values in every row instead of a suppressed
     const continuation = teamText(rows[1]) as HTMLElement | undefined;
     assert.ok(continuation, "the continuation row repeats its team value");
     assert.match(continuation?.className ?? "", /text-ink-3/, "the repeated team is muted so the run reads as one deliberate group");
+    const cols = Array.from(region.querySelectorAll("colgroup col")) as HTMLElement[];
+    assert.equal(cols.length, 10, "the column architecture matches the header");
+    assert.equal(cols[1].style.width, "3rem", "the team column is narrow-fixed — it can no longer swallow the horizontal slack");
+    assert.equal(cols[2].style.width, "", "the numeric columns share the remaining width instead of leaving a dead gutter");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -627,6 +631,10 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.ok(raptorReferenceY < raptorAxisY - 8, "the zero reference floats visibly inside the fitted plot — never merged into the bottom axis edge");
     const scoringReference = scoring.querySelector(".recharts-reference-line line");
     assert.equal(scoringReference?.getAttribute("stroke-dasharray"), "2 4", "both twins draw references in the same dashed idiom");
+    const raptorYTickCount = raptor.querySelectorAll(".recharts-yAxis .recharts-cartesian-axis-tick").length;
+    assert.ok(raptorYTickCount >= 3, `the zero baseline keeps its axis tick beside the labeled pair above it — filtering the colliding tick must spare zero, got ${raptorYTickCount}`);
+    assert.match(raptorSvg, /discontinued/, "the discontinuation note rides the final data point as a terminal annotation");
+    assert.doesNotMatch(raptor.parentElement?.textContent ?? "", /discontinued after/, "no orphaned caption floats in the panel void below the chart");
     assert.doesNotMatch(raptorSvg, /League average 0/, "the reference label does not restate the value the axis and line already show");
     assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career mean lives in the hero band, not duplicated in the chart");
     assert.match(raptorSvg, /Peak RAPTOR 5\.1/, "the impact peak names its metric in the point-anchored callout");
@@ -794,8 +802,7 @@ test("a rounded peak tie is disclosed once and anchored independent of selection
     assert.match(peakCss, /fill: var\(--surface\)/, "peak markers encode data in quiet ink, not the selection accent");
     assert.doesNotMatch(peakCss, /accent-ink/, "data extrema never wear the user-selection accent");
     const headerText = host.querySelector("header")?.textContent ?? "";
-    assert.match(headerText, /2021-22\s*peak RAPTOR season · tied/, "the hero crowns one decode-free season and qualifies the tie the chart annotates");
-    assert.doesNotMatch(headerText, /19-20 · 21-22/, "disjoint seasons never glue into a range look-alike in the hero slot");
+    assert.doesNotMatch(headerText, /peak RAPTOR season/, "the tie is disclosed once at the chart annotation, never restated as a hero stat");
     const peakText = Array.from(raptor.querySelectorAll("svg text")).find((node) => (node.textContent ?? "").includes("Peak RAPTOR 5.5"));
     const anchorBefore = Number(peakText?.getAttribute("x"));
     clickSeasonRow(host, "2018-19");
