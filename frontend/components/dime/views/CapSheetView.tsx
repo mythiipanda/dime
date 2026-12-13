@@ -154,10 +154,12 @@ function useCapSheetData(team: string, fixture: boolean) {
     )
       .then(async (response) => {
         const body = await response.json().catch(() => null);
-        if (!response.ok)
-          throw new Error(
-            body?.error || "Could not load the cap sheet.",
-          );
+        if (!response.ok) {
+          return {
+            ok: false,
+            error: body?.error || "Could not load the cap sheet.",
+          } as CapSheetResponse;
+        }
         return body as CapSheetResponse;
       })
       .then((value) => {
@@ -171,7 +173,11 @@ function useCapSheetData(team: string, fixture: boolean) {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : "Could not load the cap sheet.");
+        setError(
+          err instanceof Error
+            ? "The cap sheet service is unavailable."
+            : "Could not load the cap sheet.",
+        );
         setLoading(false);
       });
     return () => {
@@ -319,7 +325,7 @@ function UpdateStatus({
 }) {
   return (
     <div aria-live="polite" className="mt-3 text-meta">
-      {loading && <span role="status" className="text-ink-3">Updating to {team}…</span>}
+      {loading && <span role="status" className="text-ink-3">Updating to {teamDisplayName(team)}…</span>}
       {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only. <button type="button" className="ml-2 rounded-control font-bold underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={retry}>Try again</button></span>}
     </div>
   );
@@ -525,7 +531,7 @@ export default function CapSheetView({
   }
 
   return (
-    <div className="workspace-page mx-auto w-full px-4 py-3 sm:px-6 lg:px-8">
+    <div className="workspace-page cap-workspace-page mx-auto w-full px-4 py-3 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <TeamObjectSwitcher team={team} onSelect={vm.selectTeam} />
