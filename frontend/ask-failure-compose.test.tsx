@@ -154,16 +154,45 @@ test("a silently empty turn still becomes a recovery state", () => {
   assert.equal(html.includes("Try a narrower version"), false);
 });
 
-test("a stopped empty turn names the stop without claiming partial content", () => {
+test("a stopped empty turn is a quiet note with a secondary retry, not a warning", () => {
   const html = renderToStaticMarkup(
     <AssistantTurn
       message={message({ text: "", stopped: true }) as never}
       prefix="fc-stop-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
     />,
   );
-  assert.match(html, /The run stopped before readable prose or a visual completed/);
-  assert.equal(html.includes("Partial answer shown"), false);
-  assert.equal(html.includes("Try a narrower version"), false);
+  assert.match(html, /Response stopped/);
+  assert.equal(html.includes("The run stopped before readable prose or a visual completed"), false, "old amber copy retired");
+  assert.equal(html.includes('data-tone="warning"'), false, "no warning frame for an intentional stop");
+  assert.equal(html.includes('role="alert"'), false, "a stop is not an alert");
+  assert.match(html, /Try again/, "a retry is offered");
+  assert.equal((html.match(/Try again/g) ?? []).length, 1, "exactly one retry control");
+});
+
+test("a stopped partial turn keeps the answer visible with the quiet note", () => {
+  const partial = "Gilgeous-Alexander averaged 32.7 points per game";
+  const html = renderToStaticMarkup(
+    <AssistantTurn
+      message={message({ text: partial, stopped: true }) as never}
+      prefix="fc-stop-partial-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
+    />,
+  );
+  assert.match(html, /Response stopped\./);
+  assert.equal(html.includes("partial answer stays visible"), false, "no positional claim — output may render below the note");
+  assert.ok(html.includes("Gilgeous-Alexander averaged 32.7"), "the partial answer content still renders");
+  assert.equal(html.includes('data-tone="warning"'), false, "no warning frame");
+});
+
+test("a genuine failure still renders an actionable alert distinct from a stop", () => {
+  const html = renderToStaticMarkup(
+    <AssistantTurn
+      message={message({ text: "", failure: { kind: "execution_failure", message: "warehouse timeout" } }) as never}
+      prefix="fc-fail-distinct-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
+    />,
+  );
+  assert.match(html, /role="alert"/, "failure stays an alert");
+  assert.match(html, /data-tone="error"/, "failure keeps the error tone");
+  assert.equal(html.includes("Response stopped"), false, "failure never borrows the stopped copy");
 });
 
 test("a failed turn offers edit-the-question as the quiet contextual recovery", () => {
