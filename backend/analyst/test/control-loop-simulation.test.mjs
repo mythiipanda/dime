@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,11 +43,11 @@ function validContext(cwd, extra = {}) {
     };
 }
 
-function sourceResultFixture(ref, callId, args, isError, rows = [{ pts: 42 }]) {
+function sourceResultFixture(ref, callId, args, isError, rows = [{ pts: 42 }], meta = {}) {
     const structuredContent = {
         ref,
         tool: "sql_exec",
-        result: isError ? { ok: false, error: "synthetic sql failure", rows: [] } : { ok: true, rows, row_count: rows.length },
+        result: isError ? { ok: false, error: "synthetic sql failure", rows: [] } : { ok: true, rows, row_count: rows.length, meta },
         evidence: { ref, tool: "sql_exec", ok: !isError, row_count: isError ? 0 : rows.length },
         isError
     };
@@ -58,8 +58,7 @@ function sourceResultFixture(ref, callId, args, isError, rows = [{ pts: 42 }]) {
             tool: "sql_exec",
             args,
             response: {
-                content: [{ type: "text", text: JSON.stringify(structuredContent) }],
-                structuredContent,
+                content: [{ type: "text", text: JSON.stringify(structuredContent.result) }],
                 isError
             }
         },
@@ -79,7 +78,10 @@ function makeBridge(options = {}) {
             executions.push({ callId, args });
             const ref = `sql_${callId}`;
             const cleanArgs = args && typeof args === "object" && !Array.isArray(args) ? args : {};
-            const { record, output } = sourceResultFixture(ref, callId, cleanArgs, options.errors === true, options.rows);
+            const schemaMeta = options.gdrSchema === true
+                ? { gdr_schema: { fingerprint: "a".repeat(64), tables: ["silver_player_season"] }, tables: ["silver_player_season"] }
+                : {};
+            const { record, output } = sourceResultFixture(ref, callId, cleanArgs, options.errors === true, options.rows, schemaMeta);
             results.set(ref, record);
             return output;
         }
@@ -461,6 +463,87 @@ test("simulation: cross-run evidence cache hit re-executes nothing", async () =>
     }
     finally {
         rmSync(cacheRoot, { recursive: true, force: true });
+    }
+});
+
+test("simulation: opt-in GDR plan bank reuses one exact cross-run sql_exec decision", async () => {
+    const shared = mkdtempSync(join(tmpdir(), "dime-gdr-control-loop-"));
+    const cachePath = join(shared, "evidence-cache.sqlite3");
+    const bankPath = join(shared, "gdr-plan-bank.sqlite3");
+    const priorPilot = process.env.DIME_GDR_PILOT;
+    const priorBank = process.env.DIME_GDR_PLAN_BANK;
+    process.env.DIME_GDR_PILOT = "1";
+    process.env.DIME_GDR_PLAN_BANK = bankPath;
+    const args = { sql: "select player, pts from silver_player_season order by 2 desc, 1" };
+    try {
+        const script = () => [{ calls: [{ tool: "sql_exec", args }, submitCall(CLEAN_TEXT)] }];
+        const first = await simulate(script(), { bridge: makeBridge({ gdrSchema: true, rows: [{ player: "a", pts: 1 }, { player: "b", pts: 2 }] }), context: { evidenceCache: cachePath } });
+        try {
+            assert.equal(first.bridge.executions.length, 1);
+            assert.equal(first.events.filter(event => event.type === "tool_result" && typeof event.result === "string" && event.result.includes("gdr plan bank hit")).length, 0);
+        }
+        finally {
+            cleanup(first);
+        }
+        const second = await simulate(script(), { bridge: makeBridge({ gdrSchema: true, rows: [{ player: "a", pts: 1 }, { player: "b", pts: 2 }] }), context: { evidenceCache: cachePath } });
+        try {
+            assert.equal(second.bridge.executions.length, 0, "the exact repeated sql_exec decision must be bank-served without bridge execution");
+            const hits = second.events.filter(event => event.type === "tool_result" && typeof event.result === "string" && event.result.includes("gdr plan bank hit"));
+            assert.equal(hits.length, 1);
+            assert.equal(hits[0].rows, 2);
+            const refs = second.events.filter(event => event.type === "source").map(event => event.record.ref);
+            assert.ok(refs.some(ref => ref.startsWith("gdr_")), `expected gdr provenance in ${JSON.stringify(refs)}`);
+            assert.ok(!second.events.some(event => event.type === "source" && event.record.tool === "submit_answer" && event.record.ref.startsWith("gdr_")));
+            assert.equal(second.events.find(event => event.type === "answer")?.path, "submit", "submit_answer remains the model-mediated terminal path");
+        }
+        finally {
+            cleanup(second);
+        }
+    }
+    finally {
+        if (priorPilot === undefined)
+            delete process.env.DIME_GDR_PILOT;
+        else
+            process.env.DIME_GDR_PILOT = priorPilot;
+        if (priorBank === undefined)
+            delete process.env.DIME_GDR_PLAN_BANK;
+        else
+            process.env.DIME_GDR_PLAN_BANK = priorBank;
+        rmSync(shared, { recursive: true, force: true });
+    }
+});
+
+test("simulation: GDR pilot flag off is fully inert", async () => {
+    const shared = mkdtempSync(join(tmpdir(), "dime-gdr-off-control-loop-"));
+    const cachePath = join(shared, "evidence-cache.sqlite3");
+    const bankPath = join(shared, "gdr-plan-bank.sqlite3");
+    const priorPilot = process.env.DIME_GDR_PILOT;
+    const priorBank = process.env.DIME_GDR_PLAN_BANK;
+    delete process.env.DIME_GDR_PILOT;
+    process.env.DIME_GDR_PLAN_BANK = bankPath;
+    const args = { sql: "select player, pts from silver_player_season order by 2 desc, 1" };
+    try {
+        const sim = await simulate([{ calls: [{ tool: "sql_exec", args }, submitCall(CLEAN_TEXT)] }], { bridge: makeBridge({ gdrSchema: true, rows: [{ player: "a", pts: 1 }, { player: "b", pts: 2 }] }), context: { evidenceCache: cachePath } });
+        try {
+            assert.equal(sim.bridge.executions.length, 1);
+            assert.equal(existsSync(bankPath), false, "the bank file must not even be opened while the pilot is off");
+            assert.ok(!sim.events.some(event => event.type === "source" && event.record.ref.startsWith("gdr_")));
+            assert.ok(!sim.events.some(event => event.type === "tool_result" && typeof event.result === "string" && event.result.includes("gdr plan bank hit")));
+        }
+        finally {
+            cleanup(sim);
+        }
+    }
+    finally {
+        if (priorPilot === undefined)
+            delete process.env.DIME_GDR_PILOT;
+        else
+            process.env.DIME_GDR_PILOT = priorPilot;
+        if (priorBank === undefined)
+            delete process.env.DIME_GDR_PLAN_BANK;
+        else
+            process.env.DIME_GDR_PLAN_BANK = priorBank;
+        rmSync(shared, { recursive: true, force: true });
     }
 });
 
