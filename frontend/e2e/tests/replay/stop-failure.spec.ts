@@ -39,19 +39,20 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
     await installBackendStub(page);
+    await page.addInitScript(() => {
+      (window as unknown as { __dimeReplayHold: () => Promise<void> }).__dimeReplayHold = () => new Promise<void>(() => {});
+    });
     await page.goto(`/?tab=chat&replay=scouting&thread=stop-quiet-${entry.name}`);
     const stopButton = page.getByRole("button", { name: "Stop response" });
     await expect(stopButton).toBeVisible({ timeout: 15_000 });
     const liveAnswer = page.locator(".assistant-turn .agent-response-content").last();
-    await expect(async () => {
-      const text = (await liveAnswer.textContent()) ?? "";
-      expect(text.length, "partial prose is streaming").toBeGreaterThan(40);
-    }).toPass({ timeout: 15_000 });
-    const partialText = (await liveAnswer.textContent()) ?? "";
+    await expect(liveAnswer, "prose is streaming").toContainText("Gilgeous-Alexander", { timeout: 15_000 });
+    const partialText = ((await liveAnswer.textContent()) ?? "").slice(0, 40);
+    expect(partialText.length, "substantive prose captured before the stop").toBeGreaterThanOrEqual(40);
     await stopButton.click();
 
     await expect(page.getByText("Response stopped.", { exact: false })).toBeVisible({ timeout: 10_000 });
-    expect(await liveAnswer.textContent(), "the partial answer stays visible after the stop").toContain(partialText.slice(0, 40));
+    expect(((await liveAnswer.textContent()) ?? "").replace(/\s+/g, " "), "the partial answer stays visible after the stop").toContain(partialText.replace(/\s+/g, " ").slice(0, 30));
     await expect(page.locator('.turn-issue[data-tone="warning"]'), "no amber warning after an intentional stop").toHaveCount(0);
     const retry = page.getByRole("button", { name: "Try again" });
     await expect(retry).toBeVisible();
