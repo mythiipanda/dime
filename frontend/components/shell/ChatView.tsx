@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, PanelRight, Pencil } from "lucide-react";
+import { bostonTax as example } from "../../lib/boston-tax";
+import { RecordsTable } from "../ds/RecordsTable";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
@@ -238,6 +240,26 @@ function RailStrip({ entries, onOpen }: { entries: RailEntry[]; onOpen: () => vo
   );
 }
 
+function BostonTaxExample() {
+  return (
+    <article className="mb-8" aria-label="Boston payroll example">
+      <p className="text-ui text-ink-2">Worked example · {example.season} · {example.date}</p>
+      <h2 className="mt-2 font-head text-xl font-bold">{example.question}</h2>
+      <p className="mt-4 text-body leading-relaxed tabular-nums">
+        Boston’s <strong>{example.payroll}</strong> in committed payroll puts it <strong>{example.gap} below</strong> the {example.tax} tax line. {example.note}
+      </p>
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-5 text-body text-accent-ink">
+        <a href="/cap?team=BOS" className="py-3 font-bold hover:underline">Open Boston’s cap sheet</a>
+        <a href="/compare" className="py-3 hover:underline">Compare players</a>
+      </div>
+      <details>
+        <summary className="cursor-pointer py-3 text-ui text-ink-2">Inspect {example.rows.length} contracts</summary>
+        <RecordsTable title="Boston salaries" rows={example.rows.map(row => ({ Player: row.player, Salary: row.salary, Status: "option" in row ? "Team option" : "Committed" }))} source={example.source} />
+      </details>
+    </article>
+  );
+}
+
 export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; onRunStart?: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void }) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
   const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: (question) => {
@@ -394,19 +416,20 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
     {empty ? <section className="chat-empty" aria-label="Ask Dime">
-      <h1 className="sr-only">Ask Dime</h1>
+      <h1 className="mb-6 font-head text-title font-bold tracking-tight">Ask Dime</h1>
+      {promptsBlocked && !chat.historyLoading && !chat.historyError && <BostonTaxExample />}
       {composer}
-      <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <div key={prompt.text} className="chat-prompt-row">
-        <button type="button" className="chat-prompt" disabled={chat.historyLoading || promptsBlocked} title={promptsBlocked ? "Connect a model provider to use example questions" : undefined} onClick={event => {
+      {!promptsBlocked && <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <div key={prompt.text} className="chat-prompt-row">
+        <button type="button" className="chat-prompt" disabled={chat.historyLoading} onClick={event => {
           changeDraft(prompt.text);
           event.currentTarget.closest(".chat-empty")?.querySelector("textarea")?.focus();
         }}>
           <span className="chat-prompt-text">{prompt.text}</span>
         </button>
-        <button type="button" className="chat-prompt-send" aria-label="Send this question" title="Send this question" disabled={chat.historyLoading || busy || promptsBlocked || !chat.canSubmit} onClick={() => submitWithContext(prompt.text)}>
+        <button type="button" className="chat-prompt-send" aria-label="Send this question" title="Send this question" disabled={chat.historyLoading || busy || !chat.canSubmit} onClick={() => submitWithContext(prompt.text)}>
           <ArrowUp aria-hidden="true" className="size-3.5" />
         </button>
-      </div>)}</div>
+      </div>)}</div>}
       {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
     </section> : <>

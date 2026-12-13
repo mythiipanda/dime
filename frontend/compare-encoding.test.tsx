@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
+import { comparisonPicks } from "./components/dime/views/compare-types";
 import { METRICS } from "./components/dime/views/compare-metrics";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -72,4 +73,12 @@ test("Floorprint is the primary compare impact metric with its split beneath", (
   assert.equal(impact[0].primary, true);
   assert.equal(impact[0].fmt(2.36), "+2.4");
   assert.equal(impact[2].fmt(-1.24), "−1.2");
+});
+
+test("comparison links preserve ordered player seasons and reject ambiguous picks", () => {
+  const pair = "203999:2025-26,203954:2024-25";
+  assert.deepEqual(comparisonPicks(pair).map(p => [p.id, p.season]), [[203999, "2025-26"], [203954, "2024-25"]]);
+  for (const invalid of [null, "203999:2025-26", pair + ",203999:2024-25", pair + ",0:2024-25", pair + ",1:2024-26", pair + ",invalid", pair + ",1:2025-26,2:2025-26,3:2025-26"]) {
+    assert.deepEqual(comparisonPicks(invalid), []);
+  }
 });

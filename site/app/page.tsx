@@ -28,14 +28,14 @@ export default function HomePage() {
               </div>
               <div className="lg:col-span-5 lg:pb-1">
                 <p className="max-w-md text-[16px] leading-relaxed text-ink-2">
-                  Ask the basketball question. Dime runs the analysis, checks
-                  the CBA, and brings back an answer you can trace to the data.
+                  Ask about a roster move or compare two players. Dime shows
+                  the contracts and box scores behind the answer.
                 </p>
                 <HeroActions />
               </div>
             </div>
 
-            <div className="mt-8 sm:mt-10">
+            <div id="agent" className="mt-8 scroll-mt-4 sm:mt-10">
               <HeroStage />
             </div>
           </div>
@@ -48,12 +48,8 @@ export default function HomePage() {
           <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
             <div className="max-w-2xl">
               <h2 className="font-serif text-[34px] font-normal leading-[1.08] tracking-[-0.02em] text-ink sm:text-[46px]">
-                Built for every desk in the front office
+                Trades and team payroll
               </h2>
-              <p className="mt-4 text-base leading-relaxed text-ink-2">
-                Check the trade, inspect the cap sheet, and bring the numbers
-                back to the same conversation.
-              </p>
             </div>
 
             <div className="mt-12 grid gap-6 lg:grid-cols-2">
@@ -63,8 +59,7 @@ export default function HomePage() {
                     CBA &amp; trade engine
                   </h3>
                   <p className="mt-3 max-w-md text-base leading-relaxed text-ink-2">
-                    Check salary matching and apron limits across multi-team
-                    trades. DAL–NYK estimate shown; exceptions need review.
+                    New York needs to send out another $1.8M to match salaries.
                   </p>
                 </div>
                 <div className="product-window relative mt-8 aspect-[16/10] w-full overflow-hidden rounded-t-xl border-b-0 bg-inset">
@@ -72,7 +67,7 @@ export default function HomePage() {
                     <source media="(max-width: 639px)" srcSet={publicAsset("/media/crop-trades-mobile.png")} />
                     <img
                       src={publicAsset("/media/crop-trades.png")}
-                      alt="Dime DAL–NYK trade estimate showing selected salaries and salary matching; the example is not legal"
+                      alt="Dime Dallas and New York trade estimate showing selected salaries and salary matching; the example is not legal"
                       width={1856}
                       height={1160}
                       loading="lazy"
@@ -93,8 +88,7 @@ export default function HomePage() {
                     Cap &amp; roster intelligence
                   </h3>
                   <p className="mt-3 max-w-md text-base leading-relaxed text-ink-2">
-                    Audit six years of payroll, options, and tax exposure across
-                    all 30 teams. Dallas example shown; future seasons are projections.
+                    Dallas has $47.2M below the first apron. Later seasons are projections.
                   </p>
                 </div>
                 <div className="product-window relative mt-8 aspect-[16/10] w-full overflow-hidden rounded-t-xl border-b-0 bg-inset">
@@ -120,13 +114,10 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section
-          id="agent"
-          className="border-t border-line py-20 sm:py-24"
-        >
+        <section className="border-t border-line py-20 sm:py-24">
           <div className="mx-auto max-w-[1180px] px-5 sm:px-8">
             <h2 className="mb-12 max-w-2xl font-serif text-[34px] font-normal leading-[1.08] tracking-[-0.02em] text-ink sm:text-[46px]">
-              One agent across scouting, notebooks, and SQL
+              From opponent prep to SQL
             </h2>
             <WorkspacesShowcase />
           </div>

@@ -36,8 +36,8 @@ const warehouseTableFixture = (name: string, columns: { name: string; type: stri
 const warehouseDetailFixture = (overrides: Record<string, unknown> = {}) => ({ ok: true, table: "silver_advanced", layer: "silver", count: 3, columns: [], rows: [], seasons: ["2025-26"], last_fetch: "2026-04-13", data_through: "2026-04-12", sources: ["test"], freshness: warehouseFreshness, coverage: warehouseCoverage, limit: 25, offset: 0, returned: 0, ...overrides });
 const warehouseCatalogFixture = (tables: ReturnType<typeof warehouseTableFixture>[]) => ({ ok: true, warehouse: {}, layers: { silver: { available: true, table_count: tables.length }, gold: { available: false, table_count: 0 } }, tables, metadata_scope: {} });
 
-async function mount(element: React.ReactElement, fetcher: typeof fetch, check: (host: HTMLElement, dom: JSDOM) => Promise<void>) {
-  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
+async function mount(element: React.ReactElement, fetcher: typeof fetch, check: (host: HTMLElement, dom: JSDOM) => Promise<void>, url = "http://localhost") {
+  const dom = new JSDOM("<div id='root'></div>", { url });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(dom.window.HTMLElement.prototype, { attachEvent() {}, detachEvent() {} });
   const previous = globalThis.fetch;
@@ -910,6 +910,22 @@ test("compare short names preserve generational suffixes", () => {
   assert.equal(shortPlayerName("Shai Gilgeous-Alexander"), "Gilgeous-Alexander");
 });
 
+test("Compare reopens a link, explains the stats and keeps the remaining player after removal", async () => {
+  const pair = "2544:2025-26,1628983:2025-26";
+  await mount(<CompareView />, async input => {
+    const players = new URL(String(input)).searchParams.get("players");
+    return Response.json(players === pair ? compareFixture : { ok: false });
+  }, async (host, dom) => {
+    assert.match(host.textContent!, /Stat definitions/);
+    assert.match(host.textContent!, /True shooting percentage/);
+    const saved = () => JSON.parse(dom.window.localStorage.getItem("dime_compare_v1")!);
+    assert.deepEqual(saved().map((pick: { name: string }) => pick.name), ["LeBron James", "Shai Gilgeous-Alexander"]);
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove LeBron James"]')!.click());
+    assert.equal(new URL(dom.window.location.href).searchParams.has("players"), false);
+    assert.equal(saved()[0].name, "Shai Gilgeous-Alexander");
+  }, `http://localhost/compare?players=${pair}`);
+});
+
 test("Compare view renders cited sections for two players", async () => {
   const picks = [
     { id: 2544, name: "LeBron James", season: "2025-26" },
@@ -1084,7 +1100,7 @@ test("Compare composer starts with two slots and reveals extra players progressi
     { id: 201939, name: "Stephen Curry", season: "2025-26" },
   ];
   await mount(
-    <CompareEmptyState picks={twoPicks} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
+    <CompareEmptyState picks={twoPicks} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
     async () => Response.json({ ok: true }),
     async host => {
       assert.doesNotMatch(host.textContent!, /2 of 4 players/);
@@ -1100,7 +1116,7 @@ test("Compare composer starts with two slots and reveals extra players progressi
     },
   );
   await mount(
-    <CompareEmptyState picks={[...twoPicks, { id: 203999, name: "Nikola Jokić", season: "2025-26" }]} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
+    <CompareEmptyState picks={[...twoPicks, { id: 203999, name: "Nikola Jokić", season: "2025-26" }]} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
     async () => Response.json({ ok: true }),
     async host => {
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search"), null, "the optional fourth search stays collapsed until requested");
