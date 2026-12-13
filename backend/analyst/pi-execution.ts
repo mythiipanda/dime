@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { Value } from "typebox/value";
 import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
@@ -16,7 +16,8 @@ import { auditSalvageSubmission } from "./pi-salvage-gate.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import { createPlanLedger, createPlanLedgerTool, ledgerHasContent, ledgerProgressSummary, recordLedgerEvidence, renderPlanLedger } from "./plan-ledger.js";
-import { evidenceCacheEligible, evidenceCacheFor, evidenceCacheKey, warehouseFingerprint } from "./evidence-cache.js";
+import { evidenceCacheEligible, evidenceCacheFor, evidenceCacheKey, evidenceImplementationFingerprint, warehouseFingerprint } from "./evidence-cache.js";
+import { exactSqlHash, gdrBankableResponse, gdrContextKey, gdrDecisionKey, gdrDeterministicResultShape, gdrPilotEnabled, gdrPlanBankFor, gdrSqlEligibility, schemaIdentityFromSqlResult, GDR_POLICY_VERSION } from "./gdr-plan-bank.js";
 import { analystContextSchema, type AnalystContext, type AnalystEvent } from "./pi-events.js";
 import { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 import { extractSqlSeasonLabels } from "./season-grammar.js";
@@ -790,7 +791,7 @@ function wrapBridgeTools(
     stopRun: (reason: string) => void,
     question?: string,
     compositionGate?: CompositionGate,
-    evidenceCacheContext?: { cachePath?: string; warehousePath?: string },
+    evidenceCacheContext?: { cachePath?: string; warehousePath?: string; gdrBankPath?: string },
     observeResult?: (toolName: string, toolArgs: unknown, domain: unknown, failed: boolean, ref: string | undefined) => void
 ) {
     const traceResults = Boolean(process.env.DIME_TRACE_TOOL_RESULTS);
@@ -805,6 +806,8 @@ function wrapBridgeTools(
     const failStreaks = new Map<string, number>();
     const tripped = new Set<string>();
     const hintedSchemaTables = new Set<string>();
+    const gdrBank = gdrPilotEnabled() ? gdrPlanBankFor(evidenceCacheContext?.gdrBankPath) : undefined;
+    const gdrImplementation = gdrBank ? evidenceImplementationFingerprint() : undefined;
     const poolSigs = new Map<string, Set<string>>();
     const poolSteered = new Set<string>();
     let capWarehouseSteered = false;
@@ -997,10 +1000,56 @@ function wrapBridgeTools(
                 return sourceResult(record);
             }
             const cacheStore = evidenceCacheFor(evidenceCacheContext?.cachePath);
-            const cacheRev = cacheStore ? warehouseFingerprint(evidenceCacheContext?.warehousePath) : undefined;
+            const needsWarehouseRevision = cacheStore !== undefined || (gdrBank !== undefined && tool.name === "sql_exec");
+            const cacheRev = needsWarehouseRevision ? warehouseFingerprint(evidenceCacheContext?.warehousePath) : undefined;
             const cacheable = cacheStore !== undefined && cacheRev !== undefined && evidenceCacheEligible(tool.name)
                 ? { store: cacheStore, rev: cacheRev, key: evidenceCacheKey(cacheRev, tool.name, key) }
                 : undefined;
+            let gdrCandidate: { sql: string; queryHash: string; contextKey: string; warehouseIdentity: string; implementationIdentity: string } | undefined;
+            if (gdrBank && gdrImplementation && cacheRev && tool.name === "sql_exec") {
+                const sqlArgs = objectValue(args[1]);
+                const sql = sqlArgs?.sql;
+                const exactArgs = sqlArgs !== undefined && Object.keys(sqlArgs).every(name => name === "sql");
+                if (exactArgs && gdrSqlEligibility(sql).eligible && typeof sql === "string") {
+                    const queryHash = exactSqlHash(sql);
+                    const contextKey = gdrContextKey(queryHash, cacheRev, gdrImplementation);
+                    gdrCandidate = { sql, queryHash, contextKey, warehouseIdentity: cacheRev, implementationIdentity: gdrImplementation };
+                    const schemaFingerprint = gdrBank.lookupSchemaFingerprint(contextKey);
+                    if (schemaFingerprint) {
+                        const decisionKey = gdrDecisionKey(queryHash, schemaFingerprint, cacheRev, gdrImplementation);
+                        const hit = gdrBank.lookupReceipt(decisionKey);
+                        if (hit) {
+                            const hitRecord: SourceRecord = {
+                                ref: `gdr_${decisionKey.slice(0, 24)}`,
+                                callId,
+                                tool: "sql_exec",
+                                ...(hit.args ? { args: hit.args } : {}),
+                                response: hit.response as SourceRecord["response"]
+                            };
+                            const hitOutput = sourceResult(hitRecord);
+                            if (Value.Check(sourceOutputSchema, hitOutput.structuredContent)) {
+                                results.set(hitRecord.ref, hitRecord);
+                                entry.lastRef = hitRecord.ref;
+                                entry.lastSuccessRef = hitRecord.ref;
+                                emit({ type: "trace", trace: "gdr_plan_bank_hit", input: { query_hash: queryHash, schema_fingerprint: schemaFingerprint, policy_version: GDR_POLICY_VERSION }, status: "ok" });
+                                emit({ type: "source", record: hitRecord });
+                                const hitDomain = objectValue(hitOutput.structuredContent.result);
+                                try {
+                                    observeResult?.(tool.name, args[1], hitDomain, Boolean(hitOutput.structuredContent.isError), hitOutput.structuredContent.ref);
+                                }
+                                catch {
+                                }
+                                emit({
+                                    type: "tool_result", name: tool.name, status: "ok",
+                                    ...(Array.isArray(hitDomain?.rows) ? { rows: hitDomain.rows.length } : {}),
+                                    result: "gdr plan bank hit — exact deterministic sql_exec decision reused against identical query, schema, warehouse and policy identity"
+                                });
+                                return hitOutput;
+                            }
+                        }
+                    }
+                }
+            }
             if (cacheable) {
                 const hit = cacheable.store.lookup(cacheable.key);
                 if (hit) {
@@ -1085,6 +1134,28 @@ function wrapBridgeTools(
                     observeResult?.(tool.name, args[1], domain, Boolean(failed), result.structuredContent.ref);
                 }
                 catch {
+                }
+                if (!failed && gdrBank && gdrCandidate) {
+                    try {
+                        const schemaIdentity = schemaIdentityFromSqlResult(domain);
+                        const warehouseAfter = warehouseFingerprint(evidenceCacheContext?.warehousePath);
+                        if (warehouseAfter === gdrCandidate.warehouseIdentity && schemaIdentity && gdrDeterministicResultShape(gdrCandidate.sql, domain)) {
+                            gdrBank.storeSchemaFingerprint(gdrCandidate.contextKey, schemaIdentity.fingerprint, schemaIdentity.tables);
+                            const decisionKey = gdrDecisionKey(gdrCandidate.queryHash, schemaIdentity.fingerprint, gdrCandidate.warehouseIdentity, gdrCandidate.implementationIdentity);
+                            const bankableResponse = gdrBankableResponse(record.response);
+                            if (bankableResponse !== undefined)
+                                gdrBank.storeReceipt(decisionKey, { ...(record.args ? { args: record.args } : {}), response: bankableResponse }, {
+                                    queryHash: gdrCandidate.queryHash,
+                                    schemaFingerprint: schemaIdentity.fingerprint,
+                                    warehouseIdentity: gdrCandidate.warehouseIdentity,
+                                    implementationIdentity: gdrCandidate.implementationIdentity,
+                                    policyVersion: GDR_POLICY_VERSION,
+                                    tables: schemaIdentity.tables
+                                });
+                        }
+                    }
+                    catch {
+                    }
                 }
                 if (!failed && cacheable) {
                     try {
@@ -1786,7 +1857,7 @@ createSubmissionPreAudit({
                                     emitAcceptedAnswer();
                                 emit({ type: "failure", kind: "loop_stop", message: reason });
                                 controller.abort();
-                            }, start.q, compositionGate, { cachePath: start.evidenceCache, warehousePath: start.bridge.env.DIME_WAREHOUSE }, (toolName, toolArgs, domain, failed, ref) => {
+                            }, start.q, compositionGate, { cachePath: start.evidenceCache, warehousePath: start.bridge.env.DIME_WAREHOUSE, gdrBankPath: process.env.DIME_GDR_PLAN_BANK ?? (start.evidenceCache ? join(dirname(start.evidenceCache), "gdr-plan-bank.sqlite3") : undefined) }, (toolName, toolArgs, domain, failed, ref) => {
                                 capSheetFastPath.observe(toolName, toolArgs, domain, failed, ref);
                                 deterministicFastPath.observe(toolName, toolArgs, domain, failed, ref);
                             }),

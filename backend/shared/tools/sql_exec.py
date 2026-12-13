@@ -17,6 +17,7 @@ from .league import (
 )
 from .season_semantics import annotate_result, annotate_schema, decode_season_value, table_has_declared_season_columns
 from .scope_evidence import scope_evidence_meta
+from .gdr_schema import schema_identity_meta
 
 TOOL = "sql_exec"
 TABLES = tuple(sorted(_SQL_TABLES))
@@ -841,6 +842,9 @@ async def sql_exec(sql: str) -> dict[str, Any]:
             f"computed rows, never a curated table. SQL: {query[:300]}"
         ),
     }
+    gdr_schema = schema_identity_meta(tables)
+    if gdr_schema is not None:
+        meta["gdr_schema"] = gdr_schema
     out_columns = out.get("columns", [])
     result = {
         "tool": TOOL,

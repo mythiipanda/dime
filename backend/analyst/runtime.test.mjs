@@ -1474,6 +1474,32 @@ test("prior sources expose native data, filter a large schema and recover after 
     console.log(JSON.stringify({proof: "prior-native-large-filter-errors", rawBytes: before.length, tables: Object.keys(tables).length}));
   } finally {session.dispose();}
 });
+test("piloted sql_exec emits gdr schema identity only when explicitly enabled", async () => {
+  const sql = "SELECT season, PTS FROM silver_hist_player_seasons ORDER BY PTS";
+  const offEnv = { ...process.env };
+  delete offEnv.DIME_GDR_PILOT;
+  const offBridge = await connectPythonTools({ python: process.env.DIME_PI_PYTHON, cwd: root, env: offEnv });
+  try {
+    const tool = offBridge.tools.find(t => t.name === "sql_exec");
+    const output = await tool.execute("gdr-off", { sql }, undefined);
+    assert.equal(output.structuredContent.result.meta.gdr_schema, undefined);
+  }
+  finally {
+    await offBridge.close();
+  }
+  const onBridge = await connectPythonTools({ python: process.env.DIME_PI_PYTHON, cwd: root, env: { ...process.env, DIME_GDR_PILOT: "1" } });
+  try {
+    const tool = onBridge.tools.find(t => t.name === "sql_exec");
+    const output = await tool.execute("gdr-on", { sql }, undefined);
+    const identity = output.structuredContent.result.meta.gdr_schema;
+    assert.match(identity?.fingerprint ?? "", /^[0-9a-f]{64}$/);
+    assert.deepEqual(identity?.tables, ["silver_hist_player_seasons"]);
+  }
+  finally {
+    await onBridge.close();
+  }
+});
+
 test("real Python warehouse_schema executes cleanly without unhandled exceptions and returns structured output", async () => {
   const bridge = await connectPythonTools({ python: process.env.DIME_PI_PYTHON, cwd: root,
     env: { ...process.env, DIME_WAREHOUSE: join(root, "owned.duckdb") } });
