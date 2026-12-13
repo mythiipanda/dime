@@ -59,12 +59,6 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await settle(page, 500);
     const scrollable = await conversation.evaluate(el => el.scrollHeight - el.clientHeight);
     expect(scrollable).toBeGreaterThan(1200);
-    const target = Math.floor(scrollable / 2);
-    await conversation.evaluate((el, top) => el.scrollTo({ top, behavior: "auto" }), target);
-    await page.waitForTimeout(500);
-    const placed = await conversation.evaluate(el => el.scrollTop);
-    expect(Math.abs(placed - target)).toBeLessThanOrEqual(4);
-
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await composer.click();
     await composer.pressSequentially(DRAFT, { delay: 5 });
@@ -76,6 +70,10 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.locator('input[type="file"]').setInputFiles({ name: "rotations.csv", mimeType: "text/csv", buffer: Buffer.from("player,min\nPlayer One,32\nPlayer Two,28\n") });
     await expect(page.getByLabel("Attached context").getByText("rotations.csv")).toBeVisible();
 
+    const target = Math.floor(scrollable / 2);
+    await conversation.evaluate((el, top) => el.scrollTo({ top, behavior: "auto" }), target);
+    const placed = await conversation.evaluate(el => el.scrollTop);
+    expect(Math.abs(placed - target)).toBeLessThanOrEqual(4);
     await navigateSurface(page, entry.width, "Cap");
     await expect(page.getByText("Jayson Tatum")).toBeVisible({ timeout: 15_000 });
 

@@ -62,10 +62,12 @@ function useConversationScroll(thread: string | undefined, replay: string | null
     followingRef.current = following;
   }, [following]);
   const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestScrollTop = useRef<number | null>(null);
   const persistScrollPosition = () => {
-    const el = scrollRef.current;
-    if (!el || !thread || replay) return;
-    patchChatContinuity(thread, { scrollTop: el.scrollTop, following: followingRef.current });
+    if (!thread || replay) return;
+    const cached = latestScrollTop.current ?? scrollRef.current?.scrollTop;
+    if (typeof cached !== "number") return;
+    patchChatContinuity(thread, { scrollTop: cached, following: followingRef.current });
   };
   useEffect(() => () => {
     if (scrollSaveTimer.current) clearTimeout(scrollSaveTimer.current);
@@ -84,6 +86,7 @@ function useConversationScroll(thread: string | undefined, replay: string | null
     if (scrolledUp(lastScrollTop.current, el.scrollTop)) setFollowing(false);
     if (isAtBottom(el)) setFollowing(true);
     lastScrollTop.current = el.scrollTop;
+    latestScrollTop.current = el.scrollTop;
     if (scrollSaveTimer.current || !thread || replay) return;
     scrollSaveTimer.current = setTimeout(() => {
       scrollSaveTimer.current = null;
