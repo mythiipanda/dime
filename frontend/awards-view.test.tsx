@@ -128,7 +128,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of one sigma-unit explainer");
     assert.doesNotMatch(text, /Evidence statistics show standard deviations from the pool average/, "the methodology stays behind its info affordance instead of sitting in the footer");
     assert.doesNotMatch(text, /\+1\.9σ/, "pool-relative evidence uses a visual magnitude cue rather than repeating sigma numerals");
-    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 3, "sigma numerals belong to projection index values plus the compact rail leaders; the shared scale is explained once in the info popover");
+    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 7, "sigma numerals belong to projection index values, the compact race leaders, and the persistent scale anchors in the desktop header and mobile explainer");
     assert.doesNotMatch(text, /−3σ to \+3σ/, "the meter range lives inside the methodology popover rather than a persistent strip");
     assert.equal(host.querySelector('[aria-label="Evidence"]'), null, "the evidence cluster carries no per-column scale furniture");
     assert.equal(host.querySelectorAll("[data-zero-tick]").length, 0, "no aggregate axis spans the drivers column, because each driver lane carries its own independent baseline");
@@ -251,9 +251,14 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const raceIndex = host.querySelector('[aria-label="Other award races"]');
     assert.ok(raceIndex, "the cross-award index is present");
     assert.ok(raceIndex.textContent?.includes("Current Gamma"), "the cross-award index fills the remaining viewport with the next contenders");
-    const contextRail = host.querySelector('[aria-label="Award context"]');
-    assert.ok(contextRail?.contains(raceIndex), "a sparse award context pairs the cross-award index beside the ladder at wide width");
-    assert.equal(contextRail?.contains(winnersFooter ?? null), false, "winner history anchors the main ladder footprint instead of narrowing the scanning rail");
+    assert.equal(host.querySelector('[aria-label="Award context"]'), null, "the sparse side rail is collapsed; no narrow column strands a void beside the ladder");
+    const measure = [...host.querySelectorAll("div")].find((node) => node.className.includes("max-w-[62rem]"));
+    assert.ok(measure?.contains(raceIndex), "the cross-award index joins the single centered measure at full grid width");
+    const ladderSection = host.querySelector('[aria-label="Award race ladder"]');
+    assert.ok(
+      ladderSection && raceIndex.compareDocumentPosition(ladderSection) & 2,
+      "the cross-award index follows the ladder inside the shared column",
+    );
     const compactName = host.querySelector<HTMLElement>("[title='Current Gamma · BOS']");
     assert.ok(compactName, "the cross-award rail renders compact contender identities");
     assert.equal(compactName.classList.contains("truncate"), false, "rail contender names wrap at full width instead of ellipsizing");
@@ -645,7 +650,7 @@ test("awards leads with the award index and demotes floorprint to a labeled seco
     assert.ok(floorprintLeaderRow, "the floorprint fixture leader row renders");
     const indexNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "+1.42σ");
     assert.ok(indexNode?.className.includes("font-head"), "the award index carries the dominant figure weight so rank and magnitude agree");
-    const impactNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "Impact +2.4");
+    const impactNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "Impact +2.4 pts/100");
     assert.ok(impactNode?.className.includes("text-ink-3") && !impactNode.className.includes("font-head"), "impact reads as a quiet secondary line beneath the index");
     assert.match(text, /Low reliability/, "a low lineup-reliability row carries a visible caveat");
     const infoButton = session.host.querySelector<HTMLButtonElement>('button[aria-label="About the evidence bars and index"]');

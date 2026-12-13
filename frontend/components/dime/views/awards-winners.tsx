@@ -41,13 +41,14 @@ export function WinnerHistory({ winners }: { winners: WinnerReference[] }) {
       aria-label="Recent award winners"
       className="border-t border-line px-1 py-2"
     >
+      <div className="max-w-[38rem]">
       <div className="flex items-baseline justify-between gap-3 text-meta leading-5">
         <span className="shrink-0 text-ink-3">Recent winners</span>
         {winners[0]?.source ? (
           <span className="min-w-0 truncate text-ink-3">Award history from {displayWinnerSource(winners[0].source)}</span>
         ) : null}
       </div>
-      <table className="mx-auto mt-1 w-full max-w-[38rem] table-fixed border-collapse text-meta leading-6">
+      <table className="mt-1 w-full table-fixed border-collapse text-meta leading-6">
         <caption className="sr-only">Recent award winners by season</caption>
         <colgroup>
           <col className="w-[32%]" />
@@ -106,6 +107,7 @@ export function WinnerHistory({ winners }: { winners: WinnerReference[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }
