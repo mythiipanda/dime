@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { liftTeamColor, teamColor } from "@/lib/team-colors";
 import { thresholdTicks, ThresholdPositionedLabels, type ThresholdTick } from "@/components/ds/ThresholdAxis";
@@ -8,21 +8,6 @@ import { DataBar } from "@/components/ds/DataBar";
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
-}
-
-function useElementWidth<T extends HTMLElement>() {
-  const ref = useRef<T | null>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return undefined;
-    const measure = () => setWidth(element.offsetWidth);
-    measure();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(element);
-    return () => observer?.disconnect();
-  }, []);
-  return [ref, width] as const;
 }
 
 function sentenceTickName(name: string): string {
@@ -73,8 +58,6 @@ function zoneSegments(ordered: readonly ThresholdTick[], lo: number, hi: number,
 }
 
 export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lines: { cap: number; tax: number; apron1: number; apron2: number }; team: string }) {
-  const [scaleFrameRef, scaleWidth] = useElementWidth<HTMLDivElement>();
-  const [calloutRef, calloutWidth] = useElementWidth<HTMLSpanElement>();
   const ticks = thresholdTicks(lines).filter(tick => tick.value > 0);
   if (!ticks.length || !Number.isFinite(payroll) || payroll <= 0) return null;
   const { lo, hi } = landmarkDomain(payroll, ticks);
@@ -86,13 +69,6 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   const nearest = nearestThreshold(payroll, ordered);
   const nearestText = nearest ? thresholdMarginText(nearest.margin, nearest.tick) : "";
   const ariaLabel = payrollAriaLabel(payroll, nearest);
-  const desiredCenter = scaleWidth > 0 ? (payrollPos / 100) * scaleWidth : 0;
-  const halfCallout = calloutWidth / 2;
-  const maxCenter = Math.max(halfCallout, scaleWidth - halfCallout);
-  const clampedCenter = clamp(desiredCenter, halfCallout, maxCenter);
-  const measuredCallout = scaleWidth > 0 && calloutWidth > 0;
-  const marginStyle: CSSProperties = measuredCallout ? { left: `${clampedCenter}px`, transform: "translateX(-50%)" } : { left: `${payrollPos}%`, transform: "translateX(-50%)" };
-  const connectorOffset = measuredCallout ? desiredCenter - clampedCenter : 0;
   const needleStyle = {
     left: `${payrollPos}%`,
     "--payroll-needle": fill ?? "var(--ink)",
@@ -101,21 +77,16 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
   } as CSSProperties;
   const segments = zoneSegments(ordered, lo, hi, pos);
   return <div className="mt-1.5">
-    <div ref={scaleFrameRef} className="relative pt-[54px]">
-      <span ref={calloutRef} aria-hidden="true" data-payroll-margin className="absolute top-0 flex max-w-full flex-col items-center whitespace-nowrap pb-3.5 leading-none" style={marginStyle}>
-        <span className="flex max-w-full items-baseline gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 shadow-hairline">
-          <span className="text-ui font-semibold tabular-nums text-ink">{formatMoneyCompact(payroll)}</span>
-          {nearestText ? <span className="text-meta font-medium tabular-nums text-ink-2">{nearestText}</span> : null}
-        </span>
-        <span className="absolute bottom-0 h-3.5 w-px -translate-x-1/2 bg-ink-3/50" style={{ left: `calc(50% + ${connectorOffset}px)` }} />
-      </span>
-      <div className="relative h-[22px] select-none" role="img" aria-label={ariaLabel}>
-        <div className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 overflow-hidden rounded-full bg-line-soft shadow-hairline">
-          {segments.map(segment => <span key={segment.key} aria-hidden="true" className="absolute inset-y-0" style={{ left: `${segment.left}%`, width: `${segment.width}%`, backgroundColor: segment.color }} />)}
-        </div>
-        {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[13px] w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} />)}
-        <span aria-hidden="true" data-payroll-needle className="absolute inset-y-0 w-[5px] -translate-x-1/2 rounded-full bg-[var(--payroll-needle)] dark:bg-[var(--payroll-needle-dark)]" style={needleStyle} />
+    <div data-payroll-margin className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+      <span className="ds-data-hero tabular-nums text-ink">{formatMoneyCompact(payroll)}</span>
+      {nearestText ? <span className="text-ui font-medium tabular-nums text-ink-2">{nearestText}</span> : null}
+    </div>
+    <div className="relative mt-2.5 h-[22px] select-none" role="img" aria-label={ariaLabel}>
+      <div className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 overflow-hidden rounded-full bg-line-soft shadow-hairline">
+        {segments.map(segment => <span key={segment.key} aria-hidden="true" className="absolute inset-y-0" style={{ left: `${segment.left}%`, width: `${segment.width}%`, backgroundColor: segment.color }} />)}
       </div>
+      {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[13px] w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} />)}
+      <span aria-hidden="true" data-payroll-needle className="absolute inset-y-0 w-[5px] -translate-x-1/2 rounded-full bg-[var(--payroll-needle)] dark:bg-[var(--payroll-needle-dark)]" style={needleStyle} />
     </div>
     <ThresholdPositionedLabels className="mt-1.5" ticks={ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }))} positionOf={pos} format={formatMoneyCompact} spacious />
   </div>;
