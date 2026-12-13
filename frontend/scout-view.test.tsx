@@ -99,12 +99,13 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(row.querySelector("td:last-child")?.className.includes("text-ink"), true, "signed impact numerals wear the uniform data ink rather than a hue that collides with accents or team colors");
     assert.equal(row.querySelector("td:last-child")?.innerHTML.includes("text-accent-ink"), false, "positive numerals no longer borrow the interactive accent hue");
     assert.equal(row.querySelector("td:last-child")?.innerHTML.includes("text-orange"), false, "negative numerals no longer borrow the opponent team hue");
-    const mpgMeter = row.querySelector('[role="meter"][aria-label="Minutes per game, 34.4"]');
-    assert.ok(mpgMeter, "minutes per game carries a shared-scale inline bar beside its exact value");
+    assert.equal(row.querySelector('[aria-label="Minutes per game, 34.4"]'), null, "minutes render as clean numerals rather than a scale-less fill that restates the numeral");
     const diffMeter = row.querySelector('[role="meter"][aria-label="On/off per 100 possessions, +6.2"]');
     assert.ok(diffMeter, "on/off carries a signed meter beside its exact value");
     assert.equal(diffMeter?.getAttribute("aria-valuemin"), "-10", "the signed meter shares one symmetric scale across the rotation");
-    assert.ok(mpgMeter.innerHTML.includes("width"), "the minutes bar encodes magnitude as fill width");
+    const rotationHeader = Array.from(host.querySelectorAll("th")).find((cell) => cell.textContent?.includes("On/off"));
+    assert.match(rotationHeader?.textContent ?? "", /−10\+10/, "the on/off axis declares its domain endpoints inline in the header");
+    assert.match(rotationHeader?.textContent ?? "", /per 100/, "the on/off column keeps its units in the header");
     assert.equal(row.querySelector("img"), null, "dense rotation rows do not spend recognition space on tiny headshots");
     const longNameRow = Array.from(host.querySelectorAll("tr")).find((candidate) => candidate.textContent?.includes("Karl-Anthony Towns"));
     assert.ok(longNameRow, "long player names render in rotation rows");
@@ -132,7 +133,10 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.doesNotMatch(host.textContent!, /Top unit margin/, "top-unit evidence no longer owns a primary comparison column");
     assert.doesNotMatch(host.textContent!, /Boston holds the narrow net-rating edge/, "the quantitative edge table carries the story without a narrated headline sentence");
     assert.match(host.textContent!, /Rotation shape/);
-    assert.match(host.textContent!, /Floorprint/);
+    const floorprintHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Floorprint");
+    assert.ok(floorprintHeading, "Floorprint owns a sentence-case section header beside the other sections");
+    assert.equal(floorprintHeading?.className.includes("uppercase"), false, "the section header drops the one-off uppercase tactical styling");
+    assert.equal(floorprintHeading?.closest("section")?.querySelector("h2")?.textContent, "Floorprint", "Floorprint is its own section rather than a footnote inside Rotation shape");
     assert.match(host.textContent!, /points per 100 possessions vs average · positive defense is good/);
     assert.match(host.textContent!, /\+4\.3/, "Floorprint renders signed at one decimal");
     assert.match(host.textContent!, /Off \+3\.0 · Def \+1\.2/, "the offense and defense split renders beside the total");
