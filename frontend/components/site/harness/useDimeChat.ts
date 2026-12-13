@@ -380,10 +380,10 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
       appendMessage(tabId, { role: "user", text: turnText });
       runSubmission(q, effectiveContext, tabId);
     }
+    const parkedDraft = editTarget?.previousDraft ?? "";
     setEditTarget(null);
     setFollowing(true);
-    setDraftState("");
-    clearChatDraft(options?.thread ?? "");
+    setDraft(parkedDraft);
     return true;
   };
 

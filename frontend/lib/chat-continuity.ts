@@ -1,12 +1,23 @@
 import { MAX_ATTACHMENTS, PER_ATTACHMENT_CAP, type ComposerAttachment } from "./attachments";
+import type { AskSeedRange } from "./ask-handoff";
+import type { ViewContext } from "./view-context";
 
 type ComposerCaret = { start: number; end: number };
+
+export type EditParkBundle = {
+  draftText: string;
+  caret: ComposerCaret | null;
+  attachments: ComposerAttachment[];
+  context: ViewContext | null;
+  seed: AskSeedRange | null;
+};
 
 export type ChatContinuity = {
   attachments?: ComposerAttachment[];
   scrollTop?: number;
   following?: boolean;
   caret?: ComposerCaret | null;
+  editPark?: EditParkBundle | null;
 };
 
 const continuityKey = (thread: string) => `dime.chat-continuity:${thread || "new"}`;
@@ -23,6 +34,23 @@ function validCaret(value: unknown): value is ComposerCaret {
   return Number.isInteger(row.start) && Number.isInteger(row.end) && (row.start as number) >= 0 && (row.end as number) >= (row.start as number);
 }
 
+function validSeedRange(value: unknown): value is AskSeedRange {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Partial<AskSeedRange>;
+  return Number.isInteger(row.start) && Number.isInteger(row.end) && typeof row.text === "string";
+}
+
+function validEditPark(value: unknown): value is EditParkBundle {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as Partial<EditParkBundle>;
+  if (typeof row.draftText !== "string") return false;
+  if (!Array.isArray(row.attachments) || !row.attachments.every(validAttachment)) return false;
+  if (row.caret !== null && row.caret !== undefined && !validCaret(row.caret)) return false;
+  if (row.seed !== null && row.seed !== undefined && !validSeedRange(row.seed)) return false;
+  if (row.context !== null && row.context !== undefined && (typeof row.context !== "object")) return false;
+  return true;
+}
+
 function sanitize(raw: unknown): ChatContinuity | null {
   if (typeof raw !== "object" || raw === null) return null;
   const row = raw as Record<string, unknown>;
@@ -35,6 +63,8 @@ function sanitize(raw: unknown): ChatContinuity | null {
   if (typeof row.following === "boolean") out.following = row.following;
   if (row.caret === null) out.caret = null;
   else if (validCaret(row.caret)) out.caret = { start: row.caret.start, end: row.caret.end };
+  if (row.editPark === null) out.editPark = null;
+  else if (validEditPark(row.editPark)) out.editPark = row.editPark;
   return Object.keys(out).length ? out : null;
 }
 
@@ -64,6 +94,10 @@ export function patchChatContinuity(thread: string, patch: ChatContinuity): void
     if (patch.caret !== undefined) {
       if (patch.caret) next.caret = patch.caret;
       else delete next.caret;
+    }
+    if (patch.editPark !== undefined) {
+      if (patch.editPark) next.editPark = patch.editPark;
+      else delete next.editPark;
     }
     if (Object.keys(next).length) window.localStorage.setItem(key, JSON.stringify(next));
     else window.localStorage.removeItem(key);
