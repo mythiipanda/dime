@@ -213,7 +213,7 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
   return <div className="relative">
     <ContinuationFade edge="left" visible={edges.left} />
     <ContinuationFade edge="right" visible={edges.right} />
-    <div ref={ref} role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    <div ref={ref} role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
       <table className="w-full min-w-[25rem] table-fixed border-collapse">
         <colgroup>
           <col style={{ width: "42%" }} />
@@ -272,7 +272,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
   if (indexMetric) previewColumns.unshift({ metric: indexMetric, emphasis: true, format: formatValueIndex });
   const previewRows = preview && costAdjusted && seedMetricId && template.cost_metric_id ? withValueIndex(preview, seedMetricId, template.cost_metric_id) : preview;
   const definitionMetrics = columnList.map(({ metric }) => metric).filter((metric): metric is BoardMetric => !!metric);
-  return <article aria-label={`${template.title} template`} className="flex h-full min-h-40 w-full min-w-0 flex-col rounded-2xl border border-line-soft bg-surface px-5 py-5 text-left">
+  return <article aria-label={`${template.title} template`} className="flex h-full min-h-40 w-full min-w-0 flex-col rounded-2xl bg-surface px-5 py-5 text-left shadow-sm">
     <div className="min-w-0 flex-1">
       <div className="flex items-baseline justify-between gap-4">
         <h3 className="min-w-0 font-head text-base font-semibold tracking-tight text-ink">{template.title}</h3>
@@ -281,10 +281,10 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
       <p className="mt-1 text-ui leading-snug text-ink-2">{template.summary}</p>
       {previewRows && previewRows.length > 0 && previewColumns.length > 0 ? <TemplatePreviewTable rows={previewRows} columns={previewColumns} label={`${template.title} preview`} /> : null}
     </div>
-    <div className="mt-4 flex flex-wrap items-center justify-end gap-x-2 gap-y-2 border-t border-line-soft pt-3">
+    <div className="mt-5 flex flex-wrap items-center justify-end gap-x-2 gap-y-2">
       {previewRows && previewRows.length > 0 ? <p className="mr-auto min-w-0 flex-1 text-meta leading-4 text-ink-3 max-sm:basis-full">{previewCaption(template, Math.min(previewRows.length, 3))}</p> : null}
       {columnsReady ? <Popover>
-        <PopoverTrigger asChild><Button size="sm" variant="quiet" className="text-ink-2" aria-label={`Metric definitions for the ${template.title} board`}><Info size={13} />Definitions</Button></PopoverTrigger>
+        <PopoverTrigger asChild><Button size="icon" variant="quiet" className="text-ink-3 hover:text-ink" aria-label={`Metric definitions for the ${template.title} board`}><Info size={14} /></Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Metric definitions for the ${template.title} board`} className="w-80 bg-surface text-ink">
           <p className="text-meta leading-relaxed text-ink-3">{directionLegend(indexMetric ? [indexMetric, ...definitionMetrics] : definitionMetrics)}</p>
           {indexMetric ? <div className="mb-3 border-b border-line-soft pb-2.5 min-w-0">
@@ -297,7 +297,7 @@ function TemplateCard({ template, metrics, onCreate }: { template: BoardTemplate
           </div>)}
         </PopoverContent>
       </Popover> : null}
-      <Button size="sm" variant="quiet" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
+      <Button size="sm" variant="accentTint" className="shrink-0" aria-label={`Use the ${template.title} template`} onClick={onCreate}>Use template</Button>
     </div>
   </article>;
 }
@@ -331,12 +331,10 @@ function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board
   </Dialog>{board.columns.length >= 24 ? <span className="text-meta tabular-nums text-ink-3">{board.columns.length >= 30 ? "Metric limit reached" : `${30 - board.columns.length} metric slots left`}</span> : null}</span>;
 }
 
-function CustomBoardStrip({ emptyLibrary, creatingType, onCreateComparison, onCreateBlank }: { emptyLibrary: boolean; creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
-  return <section aria-labelledby="custom-board-heading" className="mb-8 border-y border-line-soft py-4">
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
-        <h2 id="custom-board-heading" className="font-head text-lg font-semibold tracking-tight text-ink">{emptyLibrary ? "No boards yet" : "Build your own board"}</h2>
-      </div>
+function CustomBoardStrip({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
+  return <section aria-labelledby="custom-board-heading" className="mb-8">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <h2 id="custom-board-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Build your own board</h2>
       <CustomBoardChooser creatingType={creatingType} onCreateComparison={onCreateComparison} onCreateBlank={onCreateBlank} />
     </div>
   </section>;
@@ -347,7 +345,7 @@ function TemplatesSection({ metrics, onCreate }: { metrics: BoardMetric[]; onCre
     <div className="mb-4">
       <h2 id="board-templates-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Player templates</h2>
     </div>
-    <div className="grid items-stretch gap-4 xl:grid-cols-2">{orderedBoardTemplates().map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
+    <div className="grid items-stretch gap-5 xl:grid-cols-2">{orderedBoardTemplates().map(template => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} />)}</div>
   </section>;
 }
 
@@ -549,7 +547,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
       </header>
       {!workspaceLibraryReady ? <p role="status" className="mb-6 text-ui text-ink-3">Loading boards…</p> : !showEmptyWorkspaceLibrary ? <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div> : null}
       {notice && <p role="alert" className="mb-5 text-body text-red">{notice}{catalogError ? <Button size="sm" className="ml-3" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button> : null}</p>}
-      <CustomBoardStrip emptyLibrary={workspaceLibraryReady && showEmptyWorkspaceLibrary} creatingType={creatingComparison} onCreateComparison={createComparison} onCreateBlank={createBlank} />
+      <CustomBoardStrip creatingType={creatingComparison} onCreateComparison={createComparison} onCreateBlank={createBlank} />
       <TemplatesSection metrics={metrics} onCreate={create} />
     </div>;
   }

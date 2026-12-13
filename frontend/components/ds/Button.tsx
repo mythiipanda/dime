@@ -18,6 +18,7 @@ export const buttonVariants = cva(
         success: "bg-green text-page hover:opacity-90",
         destructive: "bg-red text-page hover:opacity-90",
 
+        accentTint: "bg-accent-tint text-accent-ink hover:opacity-90",
         quiet: "text-ink hover:bg-hover",
       },
       size: {
