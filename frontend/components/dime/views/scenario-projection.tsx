@@ -63,7 +63,7 @@ export function projectionSeasonNotices(season: ProjectionSeason, index: number)
   const notices: SeasonNotice[] = [];
   const hardCap = typeof season.hard_cap === "string" ? season.hard_cap : "";
   const hardCapViolation = typeof season.hard_cap_violation === "string" ? season.hard_cap_violation : "";
-  if (hardCap) notices.push({ key: `${index}-hard-cap`, text: `${label}: hard-capped at the ${hardCap.replace(/_/g, " ")}`, tone: "text-orange" });
+  if (hardCap && hardCap !== "none") notices.push({ key: `${index}-hard-cap`, text: `${label}: hard-capped at the ${hardCap.replace(/_/g, " ")}`, tone: "text-orange" });
   if (hardCapViolation) notices.push({ key: `${index}-hard-cap-violation`, text: `${label}: ${hardCapViolation}`, tone: "text-red" });
   rosterIssues(season).forEach((issue, issueIndex) => notices.push({ key: `${index}-roster-${issueIndex}`, text: `${label}: ${issue}`, tone: "text-red" }));
   return notices;
