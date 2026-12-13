@@ -128,7 +128,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of one sigma-unit explainer");
     assert.doesNotMatch(text, /Evidence statistics show standard deviations from the pool average/, "the methodology stays behind its info affordance instead of sitting in the footer");
     assert.doesNotMatch(text, /\+1\.9σ/, "pool-relative evidence uses a visual magnitude cue rather than repeating sigma numerals");
-    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 7, "sigma numerals belong to projection index values, the compact race leaders, and the persistent scale anchors in the desktop header and mobile explainer");
+    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 3, "sigma numerals belong only to projection index values and the compact race leaders; the scale legend lives in the methodology popover");
     assert.doesNotMatch(text, /−3σ to \+3σ/, "the meter range lives inside the methodology popover rather than a persistent strip");
     assert.equal(host.querySelector('[aria-label="Evidence"]'), null, "the evidence cluster carries no per-column scale furniture");
     assert.equal(host.querySelectorAll("[data-zero-tick]").length, 0, "no aggregate axis spans the drivers column, because each driver lane carries its own independent baseline");
@@ -200,7 +200,9 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.ok(ladderHead?.textContent?.includes("Strongest evidence"), "the ladder header names the ranked evidence region without promising fixed statistic columns");
     assert.equal(ladderHead?.textContent?.includes("WIN%"), false, "player-specific statistics are labeled in their own slots rather than as fixed columns");
     assert.ok(ladderHead?.textContent?.includes("Case"), "the case column carries a real header so its content has a column identity");
-    assert.ok(ladderHead?.textContent?.includes("vs field average"), "the index carries a persistent plain-language subtitle instead of unexplained sigma notation");
+    assert.ok(ladderHead?.textContent?.includes("Award index"), "the index column carries its header in the same row and register as its sibling columns");
+    assert.equal(ladderHead?.textContent?.includes("+1σ"), false, "the sigma scale legend is demoted into the methodology popover instead of floating beside the header");
+    assert.equal(ladderHead?.textContent?.includes("vs field average"), false, "the plain-language subtitle moves into the methodology popover so the header holds one line per column");
     assert.doesNotMatch(text, /No clear weakness/, "an absent weakness renders as an empty cell rather than repeated filler copy");
     const chasePack = host.querySelector('[aria-label="Chase pack"]');
     assert.ok(chasePack?.textContent?.includes("Current Beta"), "the chase pack is one continuous dense ladder below the leader");
@@ -642,7 +644,8 @@ test("awards leads with the award index and demotes floorprint to a labeled seco
     assert.ok(ladderHead?.textContent?.includes("Award index"), "the evidence column is headed by the award index that ranks the ladder");
     assert.doesNotMatch(ladderHead?.textContent ?? "", /points per 100 possessions vs average/, "the methodology caption no longer spans the full header width; the popover carries the units");
     assert.doesNotMatch(ladderHead?.textContent ?? "", /σ values are the award index/, "the sigma caption line is deleted from the header");
-    assert.match(text, /Impact \+2\.4/, "impact stays visible as a labeled secondary line, signed at one decimal");
+    assert.match(text, /\+2\.4 pts\/100/, "impact stays visible as a signed secondary line at one decimal with its unit");
+    assert.equal((text.match(/Impact/g) ?? []).length, 0, "the repeated impact prefix is hoisted out of the rows instead of serialized down the column");
     assert.doesNotMatch(text, /\+2\.36/, "Floorprint never carries false precision");
     assert.match(text, /\+1\.42σ/, "the award index remains visible as the dominant figure");
     assert.doesNotMatch(text, /Award index \+/ , "the per-row award-index label is hoisted out of the rows instead of repeated down the column");
@@ -650,7 +653,7 @@ test("awards leads with the award index and demotes floorprint to a labeled seco
     assert.ok(floorprintLeaderRow, "the floorprint fixture leader row renders");
     const indexNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "+1.42σ");
     assert.ok(indexNode?.className.includes("font-head"), "the award index carries the dominant figure weight so rank and magnitude agree");
-    const impactNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "Impact +2.4 pts/100");
+    const impactNode = [...(floorprintLeaderRow?.querySelectorAll("span") ?? [])].find((node) => node.textContent === "+2.4 pts/100");
     assert.ok(impactNode?.className.includes("text-ink-3") && !impactNode.className.includes("font-head"), "impact reads as a quiet secondary line beneath the index");
     assert.match(text, /Low reliability/, "a low lineup-reliability row carries a visible caveat");
     const infoButton = session.host.querySelector<HTMLButtonElement>('button[aria-label="About the evidence bars and index"]');

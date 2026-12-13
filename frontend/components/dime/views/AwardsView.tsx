@@ -236,7 +236,7 @@ function scorePresentation(candidates: Candidate[]): {
 
 function RankNumber({ rank, tied, leader }: { rank: number; tied?: boolean; leader?: boolean }) {
   return (
-    <span className={leader ? "whitespace-nowrap text-[1.05rem] font-bold leading-none tabular-nums text-ink" : "whitespace-nowrap text-ui font-semibold leading-none tabular-nums text-ink"}>
+    <span className={leader ? "whitespace-nowrap text-[1.05rem] font-bold leading-none tabular-nums text-accent-ink" : "whitespace-nowrap text-ui font-semibold leading-none tabular-nums text-ink"}>
       {tied ? `T-${rank}` : rank}
     </span>
   );
@@ -267,12 +267,12 @@ function DriverUnit({ driver }: { driver: Driver }) {
   const label = displayStatLabel(driver.stat);
   const z = typeof driver.z === "number" && Number.isFinite(driver.z) ? driver.z : null;
   return (
-    <span className="flex min-w-[5.75rem] max-w-28 flex-1 flex-col gap-1 whitespace-nowrap" aria-label={`${label} evidence`}>
-      <span className="flex min-w-0 items-baseline justify-between gap-1.5">
-        <span className="min-w-0 truncate text-meta leading-none text-ink-3">{label}</span>
-        <span className="shrink-0 text-right tabular-nums text-ui leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
+    <span className="flex flex-col gap-1 whitespace-nowrap" aria-label={`${label} evidence`}>
+      <span className="flex items-baseline gap-1.5">
+        <span className="max-w-24 truncate text-meta leading-none text-ink-3">{label}</span>
+        <span className="text-right tabular-nums text-ui leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
       </span>
-      <span className="flex min-w-0">{z !== null ? <DriverMagnitude z={z} label={label} /> : null}</span>
+      <span className="flex w-16 min-w-0">{z !== null ? <DriverMagnitude z={z} label={label} /> : null}</span>
     </span>
   );
 }
@@ -480,7 +480,7 @@ function LadderRow({ candidate, leader, displayRank, tied, grid, caseColumn, cas
         : "col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center"}>
         <ImpactEvidence candidate={candidate} leader={leader} floorprintMode={floorprintMode} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-center gap-x-1.5 gap-y-2 pt-1.5 lg:col-span-1 justify-between lg:col-start-4 lg:row-start-1 lg:self-center lg:pt-0">
+      <div className="col-span-full row-start-2 flex flex-wrap items-center gap-x-5 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:self-center lg:pt-0">
         {evidence.map((driver) => <DriverUnit key={`${driver.stat}-${driver.value}`} driver={driver} />)}
       </div>
       <CaseLine edge={caseEdge} candidate={candidate} caseColumn={caseColumn} />
@@ -547,7 +547,7 @@ function LadderInfoPopover() {
           Impact estimates how many points per 100 possessions a player adds relative to an average player, blending lineup outcomes with box-score and play-by-play evidence. Positive values are better on offense and defense; low-reliability rows lean more heavily on the box-score component.
         </p>
         <p className="text-ink-2">
-          The award index combines these measures into one number. Candidates with exactly equal index scores share a rank, marked with a T.
+          The award index combines these measures into one number, in standard deviations from the field average: beyond +1σ is a strong case, beyond +2σ a dominant one. Candidates with exactly equal index scores share a rank, marked with a T.
         </p>
       </PopoverContent>
     </Popover>
@@ -581,22 +581,13 @@ function Board({ board }: { board: AwardBoard }) {
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
             <span className="self-end text-meta font-bold text-ink-2">Strongest evidence</span>
             {caseColumn ? <span className="max-xl:hidden self-end text-meta font-bold text-ink-2">Case</span> : null}
-            <span className="flex min-w-0 flex-col items-end self-end text-right leading-tight">
-              <span className="flex items-center gap-1 text-meta font-bold text-ink-2">
-                Award index
-                <LadderInfoPopover />
-              </span>
-              <span className="text-meta font-normal leading-4 text-ink-3">vs field average</span>
-              <span className="whitespace-nowrap text-meta font-normal leading-4 text-ink-3">+1σ strong · +2σ dominant</span>
+            <span className="flex min-w-0 items-center justify-end gap-1 self-end text-meta font-bold text-ink-2">
+              Award index
+              <LadderInfoPopover />
             </span>
           </div>
-          <div className="flex items-center justify-end gap-1.5 px-1 py-0.5 lg:hidden">
-            <span className="flex flex-col items-end text-right text-meta leading-4 text-ink-3">
-              <span>
-                <span className="font-bold text-ink-2">Award index</span> vs field average
-              </span>
-              <span className="whitespace-nowrap">+1σ strong · +2σ dominant</span>
-            </span>
+          <div className="flex items-center justify-end gap-1 px-1 py-0.5 lg:hidden">
+            <span className="text-meta font-bold leading-4 text-ink-2">Award index</span>
             <LadderInfoPopover />
           </div>
           <LadderRow
@@ -875,7 +866,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
         />
       ) : null}
       {!loading && !error && boards.length === 0 ? (
-        <div className="px-4 pt-4">
+        <div className="flex flex-1 items-center justify-center px-4 pb-16">
           <div className="w-full max-w-[34rem] rounded-card border border-line bg-surface px-4 py-2 shadow-hairline">
             <DataState tone="absent" label="No award projections are available" />
           </div>
