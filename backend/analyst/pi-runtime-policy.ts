@@ -273,6 +273,73 @@ export function callCeilingLimits(): { warn: number; stop: number } {
     return { warn, stop };
 }
 
+type LoopEvidenceDetails = {
+    zeroRowShape?: boolean;
+    priorRefs?: string[];
+    shapeCount?: number;
+    shapeToken?: string;
+};
+
+export function buildLoopRecord(
+    toolName: string,
+    callId: string,
+    count: number,
+    rawArgs: unknown,
+    lastRef?: string,
+    lastError?: string,
+    details?: LoopEvidenceDetails
+) {
+    const zeroRowShape = details?.zeroRowShape === true;
+    const priorRefs = details?.priorRefs ?? (lastRef ? [lastRef] : []);
+    const error = zeroRowShape
+        ? `${toolName} zero-row loop blocked after ${count} calls with the same row-existence shape — the empty result cannot change within this run; pivot to a materially different filter or finish.`
+        : lastError
+            ? `${toolName} keeps failing after ${count} equivalent calls (${lastError}) — do not retry it; pivot to a different tool or arguments, or call submit_answer.`
+            : `Already called ${toolName} ${count} times with equivalent arguments in this run — already called, pivot or finish.`;
+    const recoveryHint = zeroRowShape
+        ? `The same table/filter shape already returned zero rows${priorRefs.length > 0 ? ` as ${priorRefs.join(", ")}` : ""}. Cosmetic SQL changes to projection order or aliases, table aliases, ordering, or a positive LIMIT cannot produce rows. Use warehouse_schema only to design one materially different table/entity/season/filter query; otherwise analyze existing refs with run_python or call submit_answer noting the empty result.`
+        : lastError
+            ? "This call cannot succeed with these arguments. Change parameters/SQL, switch tools (warehouse_schema, run_python, another domain tool), or call submit_answer noting the gap."
+            : lastRef
+                ? `Reuse prior ref ${lastRef} via tools.read_source, change parameters/SQL, or call submit_answer.`
+                : "Change parameters/SQL or call submit_answer.";
+    const nextActions = zeroRowShape
+        ? ["Reuse the zero-row evidence refs", "Use a materially different table/entity/season/filter only if the ask requires it", "run_python over existing evidence or submit_answer"]
+        : lastError
+            ? ["Change arguments or tool", "Note the data gap", "Call submit_answer"]
+            : ["Inspect prior source ref", "Modify query/parameters", "Call submit_answer"];
+    const parsedArgs = objectValue(rawArgs);
+    const payload = {
+        ok: false,
+        loop_detected: true,
+        repeated_failure: Boolean(lastError),
+        ...(zeroRowShape ? { zero_row_repeat: true, row_existence_shape: true, shape_count: details?.shapeCount ?? count, prior_refs: priorRefs } : {}),
+        error,
+        summary: zeroRowShape
+            ? `Blocked ${toolName} zero-row shape repeat (#${count}) — prior zero-row evidence already settles this shape; no rows can appear by reformatting the query.`
+            : lastError
+                ? `Blocked repeated ${toolName} call (#${count}) — it failed every time with equivalent arguments; retrying is wasted. Pivot now.`
+                : `Blocked repeated ${toolName} call (#${count}) with equivalent arguments — pivot to a different tool/args or call submit_answer.`,
+        args: parsedArgs ? JSON.parse(canonicalArgsKey(parsedArgs)) : {},
+        ...(lastError ? { last_error: lastError } : {}),
+        recovery_hint: recoveryHint,
+        next_actions: nextActions
+    };
+    const shapeRef = zeroRowShape && details?.shapeToken ? `zerorow_${count}_${details.shapeToken}` : `loop_${count}_${toolName.replace(/[^a-zA-Z0-9_]/g, "_")}`;
+    const record: SourceRecord = {
+        ref: shapeRef,
+        callId,
+        tool: toolName as SourceRecord["tool"],
+        ...(parsedArgs ? { args: parsedArgs } : {}),
+        response: {
+            isError: true,
+            structuredContent: payload,
+            content: [{ type: "text", text: JSON.stringify(payload) }]
+        }
+    };
+    return { record, payload };
+}
+
 export function buildLoopStopRecord(
     toolName: string,
     callId: string,

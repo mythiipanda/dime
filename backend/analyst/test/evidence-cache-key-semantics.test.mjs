@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { mkdtempSync, rmSync, utimesSync, writeFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createEvidenceCache, evidenceCacheKey, sqlCacheIdentity, warehouseFingerprint } from "../dist/evidence-cache.js";
+import { createEvidenceCache, evidenceCacheKey, sqlCacheIdentity, sqlRowExistenceShape, warehouseFingerprint } from "../dist/evidence-cache.js";
 import { leagueEvaluationDate, loopArgsKey, materializeEvaluationDateArg } from "../dist/pi-runtime-policy.js";
 
 function tmp() {
@@ -21,9 +21,47 @@ test("sql cache identity canonicalizes cosmetic SQL but preserves literal bytes"
     const base = loopArgsKey("sql_exec", { sql: "select PLAYER\nfrom silver_rosters where PLAYER = 'ABC';" });
     const formatted = loopArgsKey("sql_exec", { sql: "-- annotate\nSELECT  PLAYER /* join */ FROM silver_rosters WHERE PLAYER = 'ABC'" });
     assert.equal(base, formatted);
+    assert.equal(
+        loopArgsKey("sql_exec", { sql: "select PLAYER from silver_rosters where PLAYER='ABC' and pts>20" }),
+        loopArgsKey("sql_exec", { sql: "SELECT PLAYER FROM silver_rosters WHERE PLAYER = 'ABC' AND pts > 20" })
+    );
     const compactLiteral = loopArgsKey("sql_exec", { sql: "select PLAYER from silver_rosters where PLAYER = 'A B'" });
     const wideLiteral = loopArgsKey("sql_exec", { sql: "select PLAYER from silver_rosters where PLAYER = 'A  B'" });
     assert.notEqual(compactLiteral, wideLiteral);
+});
+
+test("sql row-existence shapes ignore projection order and positive limit only", () => {
+    const base = sqlRowExistenceShape("select player, pts from silver_hist_player_seasons where player_name = 'Synthetic Player' and pts > 20 limit 10");
+    const cosmetic = sqlRowExistenceShape("SELECT pts AS scoring, player FROM silver_hist_player_seasons WHERE player_name = 'Synthetic Player' AND pts > 20 ORDER BY pts DESC LIMIT 25");
+    assert.ok(base);
+    assert.equal(base, cosmetic);
+    assert.notEqual(base, sqlRowExistenceShape("select player, pts from silver_hist_player_seasons where player_name = 'Synthetic Player' and pts > 21 limit 10"));
+    assert.notEqual(base, sqlRowExistenceShape("select player, pts from silver_hist_player_seasons where player_name = 'Other Player' and pts > 20 limit 10"));
+    assert.notEqual(base, sqlRowExistenceShape("select player, pts from silver_hist_team_seasons where player_name = 'Synthetic Player' and pts > 20 limit 10"));
+    assert.notEqual(base, sqlRowExistenceShape("select player from silver_hist_player_seasons where player_name = 'Synthetic Player' and pts > 20 limit 10"));
+    assert.notEqual(base, sqlRowExistenceShape("select player, pts, missing_col from silver_hist_player_seasons where player_name = 'Synthetic Player' and pts > 20 limit 10"));
+});
+
+test("sql row-existence shapes normalize simple table aliases without opening joins", () => {
+    const unaliased = sqlRowExistenceShape("select player from silver_x where player = 'A' and pts > 20");
+    assert.equal(unaliased, sqlRowExistenceShape("select player from silver_x t where t.player = 'A' and t.pts > 20"));
+    assert.equal(unaliased, sqlRowExistenceShape("select player from silver_x as x where x.player = 'A' and x.pts > 20"));
+    assert.equal(unaliased, sqlRowExistenceShape("select x.player from silver_x as x where x.player = 'A' and x.pts > 20"));
+    assert.equal(unaliased, sqlRowExistenceShape("select x.player from silver_x as x where player = 'A' and pts > 20"));
+    const joinOne = sqlRowExistenceShape("select player from silver_x t join silver_y y on t.id = y.id where t.player = 'A'");
+    const joinTwo = sqlRowExistenceShape("select player from silver_x x join silver_y y on x.id = y.id where x.player = 'A'");
+    assert.ok(joinOne);
+    assert.ok(joinTwo);
+    assert.notEqual(joinOne, joinTwo);
+});
+
+test("sql row-existence shapes fail open on ambiguity", () => {
+    assert.equal(sqlRowExistenceShape("select player from silver_x where player = 'A' limit 0"), undefined);
+    assert.equal(sqlRowExistenceShape("select player from silver_x where player = 'A' limit 10 offset 2"), undefined);
+    assert.equal(sqlRowExistenceShape("select player from silver_x where player = 'A' union select player from silver_x where player = 'B'"), undefined);
+    assert.equal(sqlRowExistenceShape("select random() as draw, player from silver_x where player = 'A'"), undefined);
+    assert.equal(sqlRowExistenceShape("with x as (select 1) select * from x"), undefined);
+    assert.ok(sqlRowExistenceShape("select player from silver_x where note = 'union limit 0 offset 2'"));
 });
 
 test("volatile sql never enters the evidence cache while volatile text inside literals remains cacheable", () => {

@@ -16,7 +16,7 @@ import { auditSalvageSubmission } from "./pi-salvage-gate.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
 import { createPlanLedger, createPlanLedgerTool, ledgerHasContent, ledgerProgressSummary, recordLedgerEvidence, renderPlanLedger } from "./plan-ledger.js";
-import { evidenceCacheEligible, evidenceCacheFor, evidenceCacheKey, evidenceImplementationFingerprint, warehouseFingerprint } from "./evidence-cache.js";
+import { evidenceCacheEligible, evidenceCacheFor, evidenceCacheKey, evidenceImplementationFingerprint, sqlRowExistenceShape, warehouseFingerprint } from "./evidence-cache.js";
 import { exactSqlHash, gdrBankableResponse, gdrContextKey, gdrDecisionKey, gdrDeterministicResultShape, gdrPilotEnabled, gdrPlanBankFor, gdrSqlEligibility, schemaIdentityFromSqlResult, GDR_POLICY_VERSION } from "./gdr-plan-bank.js";
 import { analystContextSchema, type AnalystContext, type AnalystEvent } from "./pi-events.js";
 import { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
@@ -41,6 +41,7 @@ import {
     SUBMIT_AUDIT_MAX_REJECTIONS,
     SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION,
     callCeilingLimits,
+    buildLoopRecord,
     buildLoopStopRecord,
     buildCallCeilingRecord,
     buildCallCeilingStopRecord,
@@ -703,51 +704,6 @@ function toHistoryMessages(history: AnalystContext["history"], model: { api: Ass
     });
 }
 
-function buildLoopRecord(
-    toolName: string,
-    callId: string,
-    count: number,
-    rawArgs: unknown,
-    lastRef?: string,
-    lastError?: string
-) {
-    const error = lastError
-        ? `${toolName} keeps failing after ${count} equivalent calls (${lastError}) — do not retry it; pivot to a different tool or arguments, or call submit_answer.`
-        : `Already called ${toolName} ${count} times with equivalent arguments in this run — already called, pivot or finish.`;
-    const parsedArgs = objectValue(rawArgs);
-    const payload = {
-        ok: false,
-        loop_detected: true,
-        repeated_failure: Boolean(lastError),
-        error,
-        summary: lastError
-            ? `Blocked repeated ${toolName} call (#${count}) — it failed every time with equivalent arguments; retrying is wasted. Pivot now.`
-            : `Blocked repeated ${toolName} call (#${count}) with equivalent arguments — pivot to a different tool/args or call submit_answer.`,
-        args: parsedArgs ? JSON.parse(canonicalArgsKey(parsedArgs)) : {},
-        ...(lastError ? { last_error: lastError } : {}),
-        recovery_hint: lastError
-            ? "This call cannot succeed with these arguments. Change parameters/SQL, switch tools (warehouse_schema, run_python, another domain tool), or call submit_answer noting the gap."
-            : lastRef
-                ? `Reuse prior ref ${lastRef} via tools.read_source, change parameters/SQL, or call submit_answer.`
-                : "Change parameters/SQL or call submit_answer.",
-        next_actions: lastError
-            ? ["Change arguments or tool", "Note the data gap", "Call submit_answer"]
-            : ["Inspect prior source ref", "Modify query/parameters", "Call submit_answer"]
-    };
-    const record: SourceRecord = {
-        ref: `loop_${count}_${toolName.replace(/[^a-zA-Z0-9_]/g, "_")}`,
-        callId,
-        tool: toolName as SourceRecord["tool"],
-        ...(parsedArgs ? { args: parsedArgs } : {}),
-        response: {
-            isError: true,
-            structuredContent: payload,
-            content: [{ type: "text", text: JSON.stringify(payload) }]
-        }
-    };
-    return { record, payload };
-}
-
 const CONSECUTIVE_FAILURE_LIMIT = 5;
 
 function buildBreakerRecord(
@@ -796,8 +752,18 @@ function wrapBridgeTools(
 ) {
     const traceResults = Boolean(process.env.DIME_TRACE_TOOL_RESULTS);
     const callCounts = new Map<string, { count: number; lastRef?: string; lastSuccessRef?: string; lastError?: string; blocked?: number; intercepted?: number }>();
+    const zeroRowShapeIndex = new Map<string, { keys: Set<string>; refs: string[]; intercepted: number }>();
     let sqlInterceptions = 0;
     let stormFired = false;
+    const sqlInterceptionNotice = () => {
+        if (stormFired || sqlInterceptions < 6)
+            return "";
+        stormFired = true;
+        const notice = " You have re-issued already-answered queries repeatedly this run — the data you need is already in the refs in context; analysis goes in run_python, delivery goes in submit_answer. Further duplicate queries will be rejected.";
+        emit({ type: "tool_call", name: "dupe_storm_steer", args: { interceptions: sqlInterceptions } });
+        emit({ type: "tool_result", name: "dupe_storm_steer", status: "ok" });
+        return notice;
+    };
     const toolTotals = new Map<string, number>();
     const fanoutGuard = createFanoutGuard();
     let dataPulls = 0;
@@ -897,12 +863,7 @@ function wrapBridgeTools(
                         let stormNotice = "";
                         if (tool.name === "sql_exec") {
                             sqlInterceptions += 1;
-                            if (!stormFired && sqlInterceptions >= 6) {
-                                stormFired = true;
-                                stormNotice = " You have re-issued already-answered queries repeatedly this run — the data you need is already in the refs in context; analysis goes in run_python, delivery goes in submit_answer. Further duplicate queries will be rejected.";
-                                emit({ type: "tool_call", name: "dupe_storm_steer", args: { interceptions: sqlInterceptions } });
-                                emit({ type: "tool_result", name: "dupe_storm_steer", status: "ok" });
-                            }
+                            stormNotice = sqlInterceptionNotice();
                         }
                         if (entry.intercepted === 1) {
                             const notice = `reused result of ${entry.lastSuccessRef} — this identical call already ran and the data is unchanged; do not send it again: reuse ref ${entry.lastSuccessRef}, change the arguments, switch tools, or call submit_answer.${stormNotice}`;
@@ -963,6 +924,41 @@ function wrapBridgeTools(
                 emit({ type: "source", record });
                 emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), guard: "repeat", ...(traceResults ? tracedResult(payload) : {}) });
                 return sourceResult(record);
+            }
+            const sqlArgs = objectValue(args[1]);
+            const rowShape = tool.name === "sql_exec" && typeof sqlArgs?.sql === "string" ? sqlRowExistenceShape(sqlArgs.sql) : undefined;
+            if (rowShape) {
+                const shape = zeroRowShapeIndex.get(rowShape);
+                if (shape && shape.keys.size > 0 && !shape.keys.has(key)) {
+                    shape.intercepted += 1;
+                    sqlInterceptions += 1;
+                    const stormNotice = sqlInterceptionNotice();
+                    const shapeCount = shape.keys.size + shape.intercepted;
+                    if (shape.intercepted > LOOP_STOP_AFTER_INJECTIONS) {
+                        const { record, payload } = buildLoopStopRecord(tool.name, callId, shapeCount);
+                        results.set(record.ref, record);
+                        emit({ type: "source", record });
+                        emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat_stop"), guard: "repeat_stop", ...(traceResults ? tracedResult(payload) : {}) });
+                        stopRun(payload.error);
+                        return sourceResult(record);
+                    }
+                    const { record, payload } = buildLoopRecord(tool.name, callId, shapeCount, args[1], shape.refs.at(-1), undefined, {
+                        zeroRowShape: true,
+                        priorRefs: shape.refs,
+                        shapeCount,
+                        shapeToken: rowShape.replace(/[^a-zA-Z0-9]/g, "").slice(-16)
+                    });
+                    if (stormNotice) {
+                        payload.error += stormNotice;
+                        payload.summary += stormNotice;
+                        record.response.structuredContent = payload;
+                        record.response.content = [{ type: "text", text: JSON.stringify(payload) }];
+                    }
+                    results.set(record.ref, record);
+                    emit({ type: "source", record });
+                    emit({ type: "tool_result", name: tool.name, status: "fail", error: userGuardError("repeat"), guard: "repeat", ...(traceResults ? tracedResult(payload) : {}) });
+                    return sourceResult(record);
+                }
             }
             const fanout = fanoutGuard.check(tool.name);
             if (fanout.blocked) {
@@ -1168,6 +1164,15 @@ function wrapBridgeTools(
                 }
                 if (!failed) {
                     entry.lastSuccessRef = record.ref;
+                    if (rowShape && domain?.ok === true && Array.isArray(domain.rows) && (domain.rows as unknown[]).length === 0) {
+                        const shape = zeroRowShapeIndex.get(rowShape) ?? { keys: new Set<string>(), refs: [], intercepted: 0 };
+                        if (!shape.keys.has(key)) {
+                            shape.keys.add(key);
+                            if (!shape.refs.includes(record.ref))
+                                shape.refs.push(record.ref);
+                        }
+                        zeroRowShapeIndex.set(rowShape, shape);
+                    }
                     if (compositionGate && !(Array.isArray(domain?.rows) && (domain.rows as unknown[]).length === 0))
                         compositionGate.noteEvidence();
                 }
