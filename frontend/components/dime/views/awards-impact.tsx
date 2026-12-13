@@ -5,7 +5,7 @@ export function scoreSigma(value: number): string {
   return `${value >= 0 ? "+" : "−"}${Math.abs(value).toFixed(2)}σ`;
 }
 
-export function ScoreValue({ score, leader = false }: { score: number; leader?: boolean }) {
+function ScoreValue({ score, leader = false }: { score: number; leader?: boolean }) {
   return (
     <div className="flex w-full min-w-0 flex-col items-end">
       <span className={leader

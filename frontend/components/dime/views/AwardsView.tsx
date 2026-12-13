@@ -15,7 +15,8 @@ import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
 import { humanizeSourceName } from "@/lib/provenance";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
-import { ImpactEvidence, scoreSigma, ScoreValue } from "./awards-impact";
+import { ImpactEvidence, scoreSigma } from "./awards-impact";
+import { WinnerHistory, type WinnerReference } from "./awards-winners";
 
 type Driver = { stat: string; value: number; z: number };
 export type Candidate = {
@@ -50,12 +51,6 @@ type AwardsResponse = {
   season?: string;
   awards?: AwardBoard[];
   error?: string;
-};
-type WinnerReference = {
-  season: string;
-  player: string;
-  share: number | null;
-  source: string;
 };
 type AwardResultRow = {
   SEASON?: string;
@@ -261,7 +256,7 @@ function RankNumber({ rank, tied, leader }: { rank: number; tied?: boolean; lead
   );
 }
 
-const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(15rem,19rem)_minmax(18.75rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,20rem)_minmax(9rem,1fr)_7.75rem]";
+const LADDER_GRID_CASE = "lg:grid-cols-[1.75rem_3.5rem_minmax(15rem,19rem)_minmax(18.75rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,20rem)_minmax(9rem,13rem)_7.75rem]";
 const LADDER_GRID_PLAIN = "lg:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_7.75rem] xl:grid-cols-[1.75rem_3.5rem_minmax(16rem,19rem)_minmax(18.75rem,1fr)_7.75rem]";
 
 function DriverMagnitude({ z, label }: { z: number; label: string }) {
@@ -452,7 +447,9 @@ function MissingDriverCell({ stat, player }: { stat: string; player: string }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
       <span className="w-[3.25rem] shrink-0 truncate text-meta leading-none text-ink-3 lg:hidden">{label}</span>
-      <span aria-hidden="true" className="text-meta leading-none text-ink-3 lg:mx-auto">—</span>
+      <span className="flex w-[5.75rem] shrink-0 items-center">
+        <span aria-hidden="true" className="w-12 shrink-0 text-right text-meta leading-none text-ink-3">—</span>
+      </span>
       <span className="sr-only">{label} is not among {player}&apos;s three strongest drivers</span>
     </span>
   );
@@ -602,44 +599,6 @@ function LadderInfoPopover() {
   );
 }
 
-function displayWinnerSource(source: string): string {
-  const label = humanizeSourceName(source);
-  return label === "Basketball reference" ? "Basketball Reference" : label;
-}
-
-function WinnerHistory({ winners }: { winners: WinnerReference[] }) {
-  if (winners.length === 0) return null;
-  return (
-    <section
-      aria-label="Recent award winners"
-      className="border-t border-line px-1 py-2"
-    >
-      <div className="flex items-baseline justify-between gap-3 text-meta leading-5">
-        <span className="shrink-0 text-ink-3">Recent winners</span>
-        {winners[0]?.source ? (
-          <span className="min-w-0 truncate text-ink-3">Award history from {displayWinnerSource(winners[0].source)}</span>
-        ) : null}
-      </div>
-      <div className="mt-0.5 flex flex-wrap gap-x-7 gap-y-0.5">
-        {winners.map((winner) => (
-          <div
-            key={`${winner.season}-${winner.player}`}
-            className="flex min-w-0 items-baseline gap-2 text-meta leading-6"
-          >
-            <span className="shrink-0 tabular-nums text-ink-3">{winner.season}</span>
-            <span className="min-w-0 whitespace-normal font-semibold text-ink-2 [overflow-wrap:anywhere]" title={winner.player}>{winner.player}</span>
-            {winner.share !== null ? (
-              <span className="shrink-0 tabular-nums text-ink-3">{(winner.share * 100).toFixed(1)}%</span>
-            ) : (
-              <span className="shrink-0 text-ink-3">—</span>
-            )}
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function Board({ board }: { board: AwardBoard }) {
   if (!board.ok || board.candidates.length === 0) {
     return (
@@ -668,7 +627,9 @@ function Board({ board }: { board: AwardBoard }) {
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
             <span className="grid min-w-0 grid-cols-3 items-end gap-x-3 self-end">
               {columns.map((stat) => (
-                <span key={stat} className="truncate text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
+                <span key={stat} className="flex min-w-0 items-end">
+                  <span className="w-12 shrink-0 whitespace-nowrap text-right text-meta font-bold text-ink-2">{displayStatLabel(stat)}</span>
+                </span>
               ))}
             </span>
             {caseColumn ? <span className="max-xl:hidden self-end text-meta font-bold text-ink-2">Case</span> : null}
@@ -846,16 +807,13 @@ function AwardsResult({ active, activeWinners, otherRaces, useContextRail }: {
   otherRaces: { board: AwardBoard; candidates: Candidate[] }[];
   useContextRail: boolean;
 }) {
-  const wideContext = otherRaces.length > 1;
-  const footerMeasure = useContextRail ? "mx-auto w-full max-w-[81rem]" : wideContext ? "" : "mx-auto w-full max-w-[62rem]";
+  const footerMeasure = useContextRail ? "mx-auto w-full max-w-[81rem]" : "mx-auto w-full max-w-[62rem]";
   return (
     <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
       <div key={active.award} className="@container flex min-h-full flex-col">
         <div className={useContextRail
           ? "min-w-0 xl:my-auto @min-[81rem]:grid @min-[81rem]:grid-cols-[minmax(0,62rem)_18rem] @min-[81rem]:items-start @min-[81rem]:justify-center @min-[81rem]:gap-x-4"
-          : wideContext
-            ? "min-w-0 xl:my-auto"
-            : "mx-auto w-full max-w-[62rem] xl:my-auto"
+          : "mx-auto w-full max-w-[62rem] xl:my-auto"
         }>
           <div className="min-w-0">
             <Board board={active} />
@@ -869,11 +827,6 @@ function AwardsResult({ active, activeWinners, otherRaces, useContextRail }: {
         {activeWinners.length > 0 ? (
           <div className={`mt-3 ${footerMeasure}`}>
             <WinnerHistory winners={activeWinners} />
-          </div>
-        ) : null}
-        {!useContextRail && otherRaces.length > 0 ? (
-          <div className="mt-8">
-            <AwardRaceIndex groups={otherRaces} />
           </div>
         ) : null}
       </div>
@@ -931,7 +884,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
   const active = boards.find((b) => b.award === tab) ?? boards.find((b) => b.ok) ?? boards[0];
   const activeWinners = active ? winnerHistory[active.award] ?? [] : [];
   const otherRaces = active ? raceIndexGroups(boards, active.award) : [];
-  const useContextRail = otherRaces.length === 1;
+  const useContextRail = otherRaces.length > 0;
   const raceAction = active && onAsk ? (
     <AskAction
       onAsk={onAsk}
