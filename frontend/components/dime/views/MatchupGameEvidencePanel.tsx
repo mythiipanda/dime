@@ -373,7 +373,7 @@ export function FinalEvidenceAvailability({ game }: { game: GameInput }) {
   if (loading || evidencePresent(evidence)) return null;
   return (
     <span className="inline-flex max-w-full items-center whitespace-nowrap rounded-full border border-line px-1.5 py-px text-meta leading-4 text-ink-3">
-      Verified score only
+      Box score unavailable
     </span>
   );
 }
@@ -390,17 +390,6 @@ function seasonEdgeFact(game: GameInput): DecidingFact | null {
   };
 }
 
-function FinalEvidenceTransition() {
-  return (
-    <section aria-label="Final result against season expectation">
-      <div className="border-y border-line py-3">
-        <p className="text-body font-medium leading-snug text-ink">Final-game detail unavailable</p>
-        <p className="mt-0.5 text-meta leading-snug text-ink-3">Season context follows.</p>
-      </div>
-    </section>
-  );
-}
-
 export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
   const { evidence, loading } = useGameEvidence(game);
   const gameFacts = evidence ? decidingFacts(evidence, game.away.abbr, game.home.abbr) : [];
@@ -411,7 +400,7 @@ export function MatchupGameEvidencePanel({ game }: { game: GameInput }) {
   const hasEvidence = evidencePresent(evidence);
   const comparisons = loading ? [] : expectationComparisons(game, evidence);
 
-  if (!loading && !hasEvidence) return <FinalEvidenceTransition />;
+  if (!loading && !hasEvidence) return null;
 
   return (
     <section aria-label="Final result against season expectation">
