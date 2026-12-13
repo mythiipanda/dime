@@ -582,7 +582,7 @@ export function ArtifactHistogram({ bins, height = 240, footnote, unit, xLabel, 
   const modalIndex = ordered.reduce((best, bin, index) => typeof bin.count === "number" && bin.count > (ordered[best]?.count ?? -Infinity) ? index : best, 0);
   const [activeBin, setActiveBin] = useState(modalIndex);
   const activeIndex = Math.min(Math.max(activeBin, 0), Math.max(ordered.length - 1, 0));
-  const [containerRef, containerWidth] = useContainerWidth<HTMLElement>(280);
+  const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>(280);
   const readoutId = useId();
   const histogramId = readoutId.replace(/:/g, "");
   const width = Math.max(containerWidth, 280);
@@ -620,13 +620,14 @@ export function ArtifactHistogram({ bins, height = 240, footnote, unit, xLabel, 
   const xAxisLabel = xLabel ?? "Bin edge";
   const fittedXAxisLabel = fitSvgLabel(xAxisLabel, plotWidth);
 
-  return <figure ref={containerRef} className={flush ? "min-w-0" : "min-w-0 p-3"} aria-label={title}>
+  return <figure className={flush ? "min-w-0" : "min-w-0 p-3"} aria-label={title}>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
     <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
       {unit ? <span className="text-ink-3">{unit}</span> : null}
       <SegmentedControl className="ml-auto" options={["chart", "table"]} labels={{ chart: "Chart", table: "Table" }} value={view} onChange={setView} label={`${title} view`} />
     </div>
-    {view === "chart" ? <>
+    <div ref={containerRef} className="min-w-0">
+      {view === "chart" ? <>
       {yLabel ? <p className="mb-1 text-meta text-ink-3">{yLabel}</p> : null}
       <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="listbox" aria-roledescription="histogram" aria-orientation="horizontal" aria-activedescendant={active ? `${histogramId}-bin-${activeIndex}` : undefined} tabIndex={0} aria-label={`${title}. ${summary} Use left and right arrow keys to move across bins.`} aria-describedby={readoutId} className="block rounded-control outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" onKeyDown={moveFocus}>
         {axis.ticks.map(tick => {
@@ -665,6 +666,7 @@ export function ArtifactHistogram({ bins, height = 240, footnote, unit, xLabel, 
       </svg>
       <p id={readoutId} className="mt-2 break-words text-meta tabular-nums leading-relaxed text-ink-2" aria-live="polite">{activeText}</p>
     </> : <ArtifactTable title={`${title} data`} columns={tableColumns} rows={tableRows} numericBars={false} />}
+    </div>
     <div className="mt-2">
       {missingCount > 0 && view === "chart" ? <p className="mt-1 break-words text-meta leading-relaxed text-ink-3">Missing bins stay open as gaps and are not zero-filled.</p> : null}
       {footnote ? <EvidenceFootnote text={footnote} /> : null}
