@@ -17,7 +17,7 @@ import type { ViewContext } from "@/lib/view-context";
 
 const SEASONS = ["2025-26", "2024-25"];
 const TEAM_OPTIONS = NBA_TEAM_ABBRS.map(team => ({ value: team, label: team }));
-const compactSelectClass = "h-7 w-auto min-w-[76px] gap-1 rounded-control px-2 text-meta text-ink-2 shadow-none";
+const compactSelectClass = "h-7 min-h-11 w-auto min-w-[76px] gap-1 rounded-control px-2 text-meta text-ink-2 shadow-none sm:min-h-7";
 
 type DossierMode = "prep" | "live" | "postgame";
 type WorkspaceMode = DossierMode | "compare";
@@ -262,7 +262,7 @@ function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState
 }) {
   return (
     <div className="flex items-center gap-1.5">
-      <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="secondary" />
+      <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="secondary" className="min-h-11 sm:min-h-8" />
       <OverflowMenu label="Matchup actions">
         <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair || Boolean(objectId && !dirty)}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
         <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
@@ -273,17 +273,20 @@ function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState
   );
 }
 
-function WorkspaceHeader({ payload, mode, loading, dirty, objectId, updatePayload, resetToGame, actions }: {
+function WorkspaceHeader({ payload, mode, loading, dirty, objectId, baselineSeason, updatePayload, resetToGame, actions }: {
   payload: MatchupDossierPayload;
   mode: WorkspaceMode;
   loading: boolean;
   dirty: boolean;
   objectId: string | null;
+  baselineSeason: string;
   updatePayload: (patch: Partial<MatchupDossierPayload>) => void;
   resetToGame: () => void;
   actions?: ReactNode;
 }) {
   const status = dirty ? "unsaved changes" : objectId ? "saved" : "";
+  const comparisonSeason = payload.season !== baselineSeason;
+  const seasonLabel = comparisonSeason ? "Comparison season" : "Season";
   return (
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
@@ -295,10 +298,10 @@ function WorkspaceHeader({ payload, mode, loading, dirty, objectId, updatePayloa
             <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
           </span>
           <span className="inline-flex items-center gap-x-1.5">
-            <span className="text-meta text-ink-3">in</span>
-            <Select aria-label="Season" value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
+            <span className="text-meta text-ink-3">{comparisonSeason ? "comparison season" : "season"}</span>
+            <Select aria-label={seasonLabel} value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
           </span>
-          {mode === "compare" ? <Button size="xs" variant="quiet" onClick={resetToGame} disabled={loading}>Use selected game</Button> : null}
+          {mode === "compare" ? <Button size="xs" variant="quiet" onClick={resetToGame} disabled={loading} className="min-h-11 sm:min-h-7">Use selected game</Button> : null}
           {status ? <span className={`pl-1 text-meta leading-snug ${dirty ? "text-orange" : "text-ink-3"}`}>{status}</span> : null}
         </div>
       </div>
@@ -350,7 +353,7 @@ function DossierContent({ payload, data, loading, error, validPair }: {
   error: string | null;
   validPair: boolean;
 }) {
-  if (loading) return <div className="rounded-2xl bg-material-inset p-6 text-ui text-ink-2 shadow-inset-field">Loading matchup…</div>;
+  if (loading) return <div role="status" className="rounded-2xl bg-material-inset p-6 text-ui text-ink-2 shadow-inset-field">Loading matchup…</div>;
   if (error && !data) return <DataState tone="error" label="This matchup cannot be loaded right now." detail={error} />;
   if (data) return <MatchupDossierSections payload={payload} data={data} />;
   if (validPair) return <DataState tone="absent" label="No matchup is available yet." detail="Choose two teams to assemble their season-long scouting evidence." />
@@ -442,6 +445,7 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
       loading={loading}
       dirty={workspace.dirty}
       objectId={workspace.objectId}
+      baselineSeason={initialSeason}
       updatePayload={workspace.updatePayload}
       resetToGame={resetToGame}
       actions={actionsRow}

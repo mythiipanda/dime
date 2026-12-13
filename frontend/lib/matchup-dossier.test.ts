@@ -83,7 +83,7 @@ test("matchup export contains the core dossier sections and provenance", () => {
     season: "2025-26",
     teamA: {
       team: "BOS",
-      scout: { ok: true, season: "2025-26", sections: { four_factors: { rows: { offense: { efg_pct: 0.55 }, defense: { efg_pct: 0.52 } } }, rotation: { rows: { players: [{ PLAYER: "Jayson Tatum", MPG: 36, PPG: 27 }] } } }, provenance: { sources: [{ section: "rotation", table: "silver_lineups", as_of: "2026-01-01" }] } },
+      scout: { ok: true, season: "2025-26", sections: { four_factors: { rows: { offense: { efg_pct: 0.55 }, defense: { efg_pct: 0.52 } } }, rotation: { rows: { players: [{ PLAYER: "Jayson Tatum", MPG: 36, PPG: 27 }] } }, injuries: { rows: [{ player: "Jayson Tatum", status: "Questionable", injury: "knee", detail: "Tatum (knee) is questionable for Friday's game." }] } }, provenance: { sources: [{ section: "rotation", table: "silver_lineups", as_of: "2026-01-01" }] } },
       scoutError: null,
       shots: null,
       shotError: null,
@@ -93,6 +93,8 @@ test("matchup export contains the core dossier sections and provenance", () => {
   const doc = buildMatchupExport("BOS vs LAL", { team_a: "BOS", team_b: "LAL", season: "2025-26" }, data);
   assert.deepEqual(doc.blocks.map(block => block.heading), ["Four factors", "Lineups and rotation", "Shot-zone profile", "Direct head-to-head zones", "Key players", "Availability", "Sources"]);
   assert.ok((doc.blocks[6].lines ?? []).some(line => line.includes("lineup data") && line.includes("as of Jan 1, 2026")));
+  assert.ok((doc.blocks[5].lines ?? []).some(line => line === "BOS: Jayson Tatum (knee) · Questionable"));
+  assert.equal((doc.blocks[5].lines ?? []).some(line => line.includes("is questionable") || line.includes("Friday's game")), false);
 });
 
 function factorSource(offense: Record<string, number>, defense: Record<string, number>): TeamMatchupSource {

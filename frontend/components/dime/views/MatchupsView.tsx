@@ -5,13 +5,14 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
-import { StatusPill } from "@/components/ds/StatusPill";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
 import { FinalEvidenceAvailability, MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
 import { apiPath, rerunSql } from "@/lib/api";
 import { surfaceTeamColor, surfaceTeamColorPair } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
+import { availabilityEntries } from "@/lib/matchup-availability";
+import { AvailabilityEntryRow } from "./MatchupAvailability";
 
 type TeamPayload = {
   abbr: string;
@@ -178,27 +179,6 @@ function FormResults({ form, abbr }: { form: ("W" | "L")[]; abbr: string }) {
   );
 }
 
-function injuryStatus(note: string): { label: string; tone: "red" | "orange" | "neutral" } | null {
-  const text = note.toLowerCase();
-  if (/\bout\b|won't play|inactive|sidelined|ruled out/.test(text)) return { label: "Out", tone: "red" };
-  if (/doubtful/.test(text)) return { label: "Doubtful", tone: "red" };
-  if (/questionable|game-time|gameday|day[- ]to[- ]day/.test(text)) return { label: "Day-to-day", tone: "orange" };
-  if (/probable/.test(text)) return { label: "Probable", tone: "neutral" };
-  return null;
-}
-
-function splitInjuryNote(note: string): { player: string | null; rest: string } {
-  const paren = note.match(/^(.+?)\s*\(([^)]*)\)\s*(.*)$/);
-  if (paren && paren[1].length <= 40) {
-    return { player: `${paren[1].trim()} (${paren[2].trim()})`, rest: paren[3] };
-  }
-  const lead = note.match(/^([A-Z][A-Za-z'.-]+(?:\s+[A-Z][A-Za-z'.-]+)+)\s+(?=[a-z])/);
-  if (lead && !/^The\s/.test(lead[1]) && lead[1].split(/\s+/).length <= 3 && lead[1].length <= 32) {
-    return { player: lead[1], rest: note.slice(lead[1].length).trim() };
-  }
-  return { player: null, rest: note };
-}
-
 function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boolean }) {
   const wrap = flush
     ? "mt-3 border-t border-line pt-3 xl:mt-0 xl:border-t-0 xl:pt-0"
@@ -206,25 +186,20 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
   const sides = [
     { team: game.away, entries: game.away.injuries },
     { team: game.home, entries: game.home.injuries },
-  ];
-  const listed = sides.filter((s) => s.entries && s.entries.length > 0);
+  ].map(side => ({ ...side, availability: availabilityEntries(side.entries) }));
+  const listed = sides.filter((s) => s.availability.length > 0);
   const unavailable = sides.filter((s) => s.entries === null);
-  const heading = (
-    <div className="flex items-baseline justify-between gap-3">
-      <h3 className="text-body font-bold leading-tight text-ink">Injury report</h3>
-      <span className="whitespace-nowrap text-meta text-ink-3">out & doubtful</span>
-    </div>
-  );
+  const heading = <h3 className="text-body font-bold leading-tight text-ink">Availability</h3>;
   if (listed.length === 0)
     return (
       <div className={wrap}>
         {heading}
         <div className="mt-2 text-ui leading-snug text-ink-3">
           {unavailable.length === sides.length
-            ? "Injury report unavailable."
-            : "No out or doubtful players listed for either team."}
+            ? "Availability report unavailable."
+            : "No players are listed on either team's availability report."}
           {unavailable.length > 0 && unavailable.length < sides.length &&
-            ` Injury report unavailable for ${unavailable.map((s) => s.team.abbr).join(", ")}.`}
+            ` Availability report unavailable for ${unavailable.map((s) => s.team.abbr).join(", ")}.`}
         </div>
       </div>
     );
@@ -238,7 +213,7 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
           {quiet.map((s) => (
             <span key={s.team.abbr} className="inline-flex items-center gap-1.5">
               <span className="font-bold text-ink-2">{s.team.abbr}</span>
-              {s.entries === null ? "report unavailable" : "no listed absences"}
+              {s.entries === null ? "report unavailable" : "no players listed"}
             </span>
           ))}
         </div>
@@ -252,24 +227,7 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
                 {s.team.abbr}
               </h4>
               <ul className="mt-2">
-                {(s.entries ?? []).map((note, i) => {
-                  const status = injuryStatus(note);
-                  const { player, rest } = splitInjuryNote(note);
-                  const pill = status ? (
-                    <StatusPill tone={status.tone} dot={false} className="h-[18px] shrink-0 whitespace-nowrap bg-surface px-1.5 text-meta leading-none shadow-hairline">
-                      {status.label}
-                    </StatusPill>
-                  ) : null;
-                  return (
-                    <li key={i} className="min-w-0 border-t border-line py-2 first:border-t-0 first:pt-0 last:pb-0">
-                      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
-                        <span className={`min-w-0 leading-snug ${player ? "text-body font-semibold text-ink" : "text-ui font-medium text-ink-2"}`}>{player ?? note}</span>
-                        {pill}
-                      </div>
-                      {player && rest && <p className="mt-0.5 text-meta leading-snug text-ink-3">{rest}</p>}
-                    </li>
-                  );
-                })}
+                {s.availability.map((entry) => <AvailabilityEntryRow key={entry.index} entry={entry} />)}
               </ul>
             </section>
           );
@@ -442,7 +400,7 @@ function SlateHeader({ data, className = "" }: { data: MatchupsResponse | null; 
 
 function SlateLoading() {
   return (
-    <div className="mt-4" role="status" aria-label="Loading tonight's slate">
+    <div className="mt-4" role="status" aria-label="Loading matchup slate">
       <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-control" />)}
       </div>
@@ -457,7 +415,7 @@ function SlateError({ onRetry }: { onRetry: () => void }) {
       compact
       level={2}
       title="The matchup slate couldn't be loaded"
-      detail="Dime couldn't reach the live matchup data right now. Retrying reloads today's games and their season-long evidence."
+      detail="Dime couldn't reach the live matchup data. Retry reloads the slate and season evidence."
       onRetry={onRetry}
     />
   );
@@ -567,7 +525,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
     <MatchupDossierWorkspace
       initialTeamA={workspaceTeamA}
       initialTeamB={workspaceTeamB}
-      initialSeason={seasonForGameDate(active?.date)}
+      initialSeason={data?.season || seasonForGameDate(active?.date)}
       initialMode={active && slateState(active) === "final" ? "postgame" : active && slateState(active) === "live" ? "live" : "prep"}
       selectedGame={active ? { date: active.date, awayAbbr: active.away.abbr, homeAbbr: active.home.abbr, awayScore: active.away_score ?? null, homeScore: active.home_score ?? null } : undefined}
       masthead={active ? <MatchupMasthead game={active} /> : undefined}

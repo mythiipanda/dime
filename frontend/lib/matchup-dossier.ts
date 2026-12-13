@@ -4,6 +4,7 @@ import { mintObject, updateObject, pinShare, listObjects, type ObjectMetadata } 
 import type { ExportDocument } from "./export-document";
 import { formatSignedNumber } from "./numeric-semantics";
 import { humanDate, humanizeMachineIdentifier } from "./provenance";
+import { structuredAvailabilityEntries } from "./matchup-availability";
 
 export type MatchupDossierPayload = {
   team_a: string;
@@ -206,7 +207,7 @@ export function lineupRows(source: TeamMatchupSource): LineupRow[] {
   return Array.isArray(rows) ? rows.filter((row): row is LineupRow => !!row && typeof row === "object") : [];
 }
 
-export function injuryRows(source: TeamMatchupSource): Record<string, unknown>[] {
+function injuryRows(source: TeamMatchupSource): Record<string, unknown>[] {
   const rows = source.scout?.sections?.injuries?.rows;
   return Array.isArray(rows) ? rows.filter((row): row is Record<string, unknown> => !!row && typeof row === "object") : [];
 }
@@ -297,13 +298,9 @@ export function buildMatchupExport(title: string, payload: MatchupDossierPayload
   ]));
   const directZones = [data.teamA, data.teamB].flatMap(source => h2hZoneRows(source).slice(0, 5).map(zone => [source.team, zone.zone.replaceAll("_", " "), String(zone.att), fmtPct(zone.pct, false)]));
   const availability = [data.teamA, data.teamB].flatMap(source => {
-    const rows = injuryRows(source).slice(0, 5);
-    if (!rows.length) return [`${source.team}: no injury information available`];
-    return rows.map(row => {
-      const player = row.player ?? row.PLAYER ?? row.name;
-      const status = row.status ?? row.STATUS ?? row.note ?? row.injury;
-      return `${source.team}: ${typeof player === "string" ? player : "Unknown player"} · ${typeof status === "string" ? status : "status unavailable"}`;
-    });
+    const rows = structuredAvailabilityEntries(injuryRows(source)).slice(0, 5);
+    if (!rows.length) return [`${source.team}: No availability listed`];
+    return rows.map(row => `${source.team}: ${row.player} · ${row.status.label}${row.detail ? ` — ${row.detail}` : ""}`);
   });
   const provenance = [data.teamA, data.teamB].flatMap(source => (source.scout?.provenance?.sources ?? []).map(row => {
     const section = humanizeMachineIdentifier(row.section ?? "section");
@@ -321,7 +318,7 @@ export function buildMatchupExport(title: string, payload: MatchupDossierPayload
       { heading: "Direct head-to-head zones", table: { columns: ["Team", "Zone", "Attempts", "FG%"], rows: directZones }, lines: directZones.length ? [] : ["No direct head-to-head shot-zone evidence is available."] },
       { heading: "Key players", table: { columns: ["Team", "Player", "MPG", "PPG", "On/off diff"], rows: players } },
       { heading: "Availability", lines: availability },
-      { heading: "Sources", lines: provenance.length ? provenance : ["Source coverage unavailable for this export."] },
+      { heading: "Sources", lines: provenance.length ? provenance : ["Evidence sources are unavailable for this export."] },
     ],
   };
 }
