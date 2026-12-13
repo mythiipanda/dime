@@ -685,16 +685,17 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
   }
 });
 
-test("career hero composes one primary action with quiet utilities beside the identity", async () => {
+test("career hero keeps chrome quiet — switching lives in the identity cluster, navigation is labeled", async () => {
   const { host, root, HistoryView, restore } = await boot(() => compsPayload);
   try {
     await act(async () => root.render(<HistoryView onAsk={() => {}} />));
     await flush();
     assert.ok(!host.querySelector("#history-player-search"), "no persistent search field crowds the identity masthead");
+    assert.equal(host.querySelectorAll("header button[data-variant='primary']").length, 0, "no bright primary chrome outranks the career data");
     const switcher = host.querySelector("button[aria-label='Switch player']");
-    assert.ok(switcher, "player switching renders as a labeled control beside the actions");
-    assert.equal((switcher?.textContent ?? "").trim(), "Switch", "the switcher names its action instead of sitting as orphan icon furniture");
-    assert.match((switcher as HTMLElement).className, /h-8/, "the switcher shares the control cluster's small height");
+    assert.ok(switcher, "player switching renders as a control");
+    const nameRow = Array.from(host.querySelectorAll("header div")).find((node) => node.textContent?.includes("Michael Jordan") && node.className.includes("text-title"));
+    assert.ok(nameRow?.contains(switcher), "the switcher integrates into the player identity cluster rather than the trailing action row");
     act(() => {
       (switcher as HTMLElement).click();
     });
@@ -702,22 +703,18 @@ test("career hero composes one primary action with quiet utilities beside the id
     const search = document.querySelector("#history-player-search");
     assert.ok(search, "the switcher opens a proper popover carrying the player combobox");
     assert.equal(search?.getAttribute("aria-label"), "Search players", "the combobox input carries its accessible name");
-    const actionGroup = (switcher as HTMLElement).parentElement;
-    assert.match(actionGroup?.className ?? "", /ml-auto/, "the action group anchors to the header's trailing edge — the whitespace beside the identity block is deliberate tension, not a dead void");
-    const analyzeArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Analyze arc");
-    assert.ok(analyzeArc, "analyze action renders");
-    assert.equal((analyzeArc as HTMLElement).dataset.variant, "primary", "analyze arc — the surface's generative action — carries the cluster's one primary emphasis");
-    const primaries = Array.from(host.querySelectorAll("header button[data-variant='primary']"));
-    assert.equal(primaries.length, 1, "exactly one primary action anchors the header cluster");
-    assert.match((analyzeArc as HTMLElement).className, /h-8/, "analyze shares the cluster height");
-    const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Shot chart");
+    act(() => {
+      (switcher as HTMLElement).click();
+    });
+    await flush();
+    const askArc = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Ask about this arc");
+    assert.ok(askArc, "the ask affordance renders as a contextual question rather than a generic AI command");
+    assert.equal((askArc as HTMLElement).dataset.variant, "quiet", "the ask affordance is demoted below the data it serves");
+    const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.trim().startsWith("Shot chart"));
     assert.ok(shotChart, "shot chart action renders");
-    assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "shot chart is a quiet utility beside the primary");
-    assert.equal((switcher as HTMLElement).dataset.variant, "secondary", "the switcher shares the same quiet utility treatment");
-    assert.match((shotChart as HTMLElement).className, /h-8/, "shot chart shares the cluster height");
-    for (const control of [analyzeArc, shotChart, switcher]) {
-      assert.ok(!(control as HTMLElement).querySelector("svg"), "the action cluster is consistently text-only — no orphan icon on one control");
-    }
+    assert.equal((shotChart as HTMLElement).dataset.variant, "quiet", "shot chart navigation shares the quiet treatment");
+    assert.ok((shotChart as HTMLElement).querySelector("svg"), "the navigation control carries a wayfinding glyph so it reads as leaving the surface");
+    assert.ok(!(askArc as HTMLElement).querySelector("svg"), "the ask affordance stays text-only — it goes nowhere");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -792,9 +789,13 @@ test("a rounded peak tie is disclosed once and anchored independent of selection
     assert.match(raptor.textContent ?? "", /Peak RAPTOR 5\.5 · tied/, "co-equal displayed peaks are disclosed as a tie instead of silently crowning one");
     assert.equal((raptor.textContent?.match(/Peak RAPTOR 5\.5/g) ?? []).length, 1, "the peak callout still renders exactly once");
     const peakCss = raptor.parentElement?.querySelector("style")?.textContent ?? "";
-    assert.match(peakCss, /data-point-index="1"/, "the first tied peak carries the accent key marker");
-    assert.match(peakCss, /data-point-index="3"/, "the second tied peak carries the same accent key marker");
-    assert.match(host.querySelector("header")?.textContent ?? "", /2021-22\s*peak RAPTOR season/, "the hero and default selection crown the exact peak inside the displayed tie");
+    assert.match(peakCss, /data-point-index="1"/, "the first tied peak carries the data-encoding key marker");
+    assert.match(peakCss, /data-point-index="3"/, "the second tied peak carries the same data-encoding key marker");
+    assert.match(peakCss, /fill: var\(--surface\)/, "peak markers encode data in quiet ink, not the selection accent");
+    assert.doesNotMatch(peakCss, /accent-ink/, "data extrema never wear the user-selection accent");
+    const headerText = host.querySelector("header")?.textContent ?? "";
+    assert.match(headerText, /19-20 · 21-22\s*peak RAPTOR seasons/, "the hero discloses the same displayed-value tie the chart admits");
+    assert.doesNotMatch(headerText, /peak RAPTOR season\b(?!s)/, "no single season is crowned while the chart discloses a tie");
     const peakText = Array.from(raptor.querySelectorAll("svg text")).find((node) => (node.textContent ?? "").includes("Peak RAPTOR 5.5"));
     const anchorBefore = Number(peakText?.getAttribute("x"));
     clickSeasonRow(host, "2018-19");
