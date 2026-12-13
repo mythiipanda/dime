@@ -360,7 +360,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     if (!q) return false;
     if (!canSubmit()) {
       if (live && !historyLoading && !pending) {
-        setPending({ text: q, context: context ?? editTarget?.context ?? undefined, seed: queueMeta?.seed ?? null });
+        setPending({ text: raw ?? draft, context: context ?? editTarget?.context ?? undefined, seed: queueMeta?.seed ?? null });
         setEditTarget(null);
         setDraftState("");
         clearChatDraft(options?.thread ?? "");
@@ -389,11 +389,12 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     if (!live && pending) {
       const item = pending;
       setPending(null);
-      options?.onSubmit?.(item.text);
+      const text = item.text.trim();
+      options?.onSubmit?.(text);
       const tabId = thread ?? activeTab;
-      const turnText = item.context ? serializeViewContext(item.context, item.text) : item.text;
+      const turnText = item.context ? serializeViewContext(item.context, text) : text;
       appendMessage(tabId, { role: "user", text: turnText });
-      runSubmission(item.text, item.context, tabId);
+      runSubmission(text, item.context, tabId);
       setFollowing(true);
     }
   }, [live, pending]);

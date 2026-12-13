@@ -68,7 +68,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const queuedBubble = page.locator('[aria-label="Queued message sends when the current answer finishes"] .user-turn').first();
     await expect(queuedBubble).toBeVisible();
     await expect.poll(async () => queuedBubble.evaluate(el => {
-      let node: HTMLElement | null = el;
+      let node = el as HTMLElement | null;
       let opacity = 1;
       while (node) {
         opacity *= Number.parseFloat(getComputedStyle(node).opacity || "1");

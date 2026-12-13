@@ -220,6 +220,60 @@ test("cancel restores attachments and staged context only into a completely empt
   }
 });
 
+
+test("leading spaces survive queue and cancel so the seed range stays valid", async () => {
+  const thread = "thread-queue-spaces";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "   spaced follow-up"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "queued");
+    await act(async () => (session.host.querySelector('[aria-label="Cancel queued message"]') as HTMLButtonElement).click());
+    await flush();
+    assert.equal(ta(session.host).value, "   spaced follow-up", "cancel restores the untrimmed draft exactly");
+    await act(async () => session.gates[0].release());
+    await flush(160);
+    assert.equal(session.posted.length, 1, "cancelled queue never sends");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("a queued send trims only at the wire, never in the stored restore copy", async () => {
+  const thread = "thread-queue-trimsend";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "   spaced follow-up"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    await act(async () => session.gates[0].release());
+    await flush(200);
+    assert.equal(session.posted.length, 2, "queued message drains");
+    assert.equal((session.posted[1].body as { q?: string }).q, "spaced follow-up", "wire payload is trimmed");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
 test("cancel discards the queued message and restores its text to an empty composer", async () => {
   const thread = "thread-queue-cancel";
   sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
