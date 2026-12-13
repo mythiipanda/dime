@@ -13,7 +13,6 @@ import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { avatarInitials } from "@/lib/player-initials";
-import { humanizeSourceName } from "@/lib/provenance";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { ImpactEvidence, scoreSigma } from "./awards-impact";
 import { WinnerHistory, type WinnerReference } from "./awards-winners";
@@ -399,6 +398,14 @@ function caseChoices(candidate: Candidate, columns: string[]): CaseEdge[] {
   return choices;
 }
 
+function renderableCaseEdge(edge: CaseEdge | null | undefined): boolean {
+  if (!edge) return false;
+  if (edge.kind === "noise") return edge.text.trim().length > 0;
+  const { fragment } = edge;
+  if (fragment.qualifier === "nearest pool average") return false;
+  return fragment.value !== undefined || fragment.detail !== undefined;
+}
+
 function selectCaseEdges(candidates: Candidate[], columns: string[]): Map<Candidate, CaseEdge> {
   const choicesByCandidate = new Map(candidates.map((candidate) => [candidate, caseChoices(candidate, columns)]));
   const firstChoiceCounts = new Map<string, number>();
@@ -425,7 +432,7 @@ function CaseLine({ edge, columns, caseColumn }: { edge: CaseEdge | null; column
   const placement = caseColumn
     ? "col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2 xl:col-start-5 xl:col-end-6 xl:row-start-1 xl:mt-0 xl:self-center"
     : "col-span-full row-start-3 lg:col-start-3 lg:col-end-6 lg:row-start-2";
-  if (!edge) {
+  if (!edge || !renderableCaseEdge(edge)) {
     if (!caseColumn) return null;
     return (
       <div className={`max-xl:hidden ${placement}`}>
@@ -539,8 +546,9 @@ function AwardRaceIndex({ groups, rail = false }: { groups: { board: AwardBoard;
   if (groups.length === 0) return null;
   return (
     <section aria-label="Other award races">
-      <div className="flex items-baseline px-1 pb-2 xl:px-0">
+      <div className="px-1 pb-2 xl:px-0">
         <h2 className="font-head text-ui font-bold leading-5 tracking-tight text-ink">Leaders across the other awards</h2>
+        <p className="mt-0.5 whitespace-nowrap text-right text-meta leading-4 text-ink-3">Award index, σ vs pool average</p>
       </div>
       <div className={`grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2 ${rail ? "@min-[81rem]:grid-cols-1" : ""} @min-[81rem]:gap-y-7`}>
         {groups.map(({ board, candidates }) => {
@@ -613,7 +621,7 @@ function Board({ board }: { board: AwardBoard }) {
   const presentation = scorePresentation(ranked);
   const columns = boardDriverColumns(ranked);
   const caseEdges = selectCaseEdges(ranked, columns);
-  const casedRows = ranked.filter((candidate) => caseEdges.has(candidate)).length;
+  const casedRows = ranked.filter((candidate) => renderableCaseEdge(caseEdges.get(candidate))).length;
   const caseColumn = casedRows * 2 > ranked.length;
   const grid = caseColumn ? LADDER_GRID_CASE : LADDER_GRID_PLAIN;
   const floorprintMode = ranked.some((candidate) => typeof candidate.floorprint === "number" && Number.isFinite(candidate.floorprint));
@@ -640,11 +648,11 @@ function Board({ board }: { board: AwardBoard }) {
               </span>
               {floorprintMode ? null : <span className="text-meta font-normal leading-4 text-ink-3">composite vs pool average</span>}
             </span>
-            {floorprintMode ? <span className="col-span-full -mt-1 text-right text-meta font-normal leading-4 text-ink-3">points per 100 possessions vs average</span> : null}
+            {floorprintMode ? <span className="col-span-full -mt-1 text-right text-meta font-normal leading-4 text-ink-3">points per 100 possessions vs average · σ values are the award index</span> : null}
           </div>
           <div className="flex items-center justify-end gap-1.5 px-1 py-0.5 lg:hidden">
             <span className="text-meta text-ink-3">
-              <span className="font-bold text-ink-2">{floorprintMode ? "Floorprint" : "Award index"}</span> {floorprintMode ? "points per 100 possessions vs average" : "composite vs pool average"}
+              <span className="font-bold text-ink-2">{floorprintMode ? "Floorprint" : "Award index"}</span> {floorprintMode ? "points per 100 vs average · σ is the award index" : "composite vs pool average"}
             </span>
             <LadderInfoPopover />
           </div>
@@ -807,16 +815,18 @@ function AwardsResult({ active, activeWinners, otherRaces, useContextRail }: {
   otherRaces: { board: AwardBoard; candidates: Candidate[] }[];
   useContextRail: boolean;
 }) {
-  const footerMeasure = useContextRail ? "mx-auto w-full max-w-[81rem]" : "mx-auto w-full max-w-[62rem]";
   return (
     <div className="mt-3 min-h-0 flex-1 overflow-y-auto px-4 pb-8" role="region" aria-label="Award projection candidates" tabIndex={0}>
       <div key={active.award} className="@container flex min-h-full flex-col">
         <div className={useContextRail
-          ? "min-w-0 xl:my-auto @min-[81rem]:grid @min-[81rem]:grid-cols-[minmax(0,62rem)_18rem] @min-[81rem]:items-start @min-[81rem]:justify-center @min-[81rem]:gap-x-4"
-          : "mx-auto w-full max-w-[62rem] xl:my-auto"
+          ? "min-w-0 @min-[81rem]:grid @min-[81rem]:grid-cols-[minmax(0,62rem)_18rem] @min-[81rem]:items-start @min-[81rem]:justify-center @min-[81rem]:gap-x-4"
+          : "mx-auto w-full max-w-[62rem]"
         }>
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-col gap-3">
             <Board board={active} />
+            {activeWinners.length > 0 ? (
+              <WinnerHistory winners={activeWinners} />
+            ) : null}
           </div>
           {useContextRail ? (
             <aside aria-label="Award context" className="mt-6 flex min-w-0 flex-col gap-6 @min-[81rem]:mt-0 @min-[81rem]:border-l @min-[81rem]:border-line @min-[81rem]:pl-4">
@@ -824,11 +834,6 @@ function AwardsResult({ active, activeWinners, otherRaces, useContextRail }: {
             </aside>
           ) : null}
         </div>
-        {activeWinners.length > 0 ? (
-          <div className={`mt-3 ${footerMeasure}`}>
-            <WinnerHistory winners={activeWinners} />
-          </div>
-        ) : null}
       </div>
     </div>
   );
