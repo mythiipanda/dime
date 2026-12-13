@@ -57,6 +57,23 @@ function signedValueText(value: number, body: string, signed: boolean): string {
   return `${value < 0 ? "−" : signed ? "+" : ""}${body}`;
 }
 
+function MetricHeaderFacts({ metric, label, unitLabel }: { metric: BoardMetric; label: string; unitLabel: string }) {
+  const direction = metric.higher_is_better ? "Higher is better" : "Lower is better";
+  const copy = [unitLabel, metric.higher_is_better ? "higher" : "lower"].filter(Boolean).join(" · ");
+  return <Popover>
+    <PopoverTrigger aria-label={`${label}, ${direction.toLowerCase()}. Open metric definition`} className="cursor-pointer rounded-sm text-meta leading-3 text-ink-3 underline decoration-line decoration-dotted underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent-ink">
+      {copy}
+    </PopoverTrigger>
+    <PopoverContent side="bottom" align="end" aria-label={`${label} definition`} className="w-80 bg-surface text-ink">
+      <div className="min-w-0">
+        <p className="text-ui font-medium text-ink">{label}</p>
+        <p className="mt-0.5 text-meta text-ink-3">{direction}.</p>
+      </div>
+      <p className="text-meta leading-relaxed text-ink-2">{metric.definition || "Definition not recorded."}</p>
+    </PopoverContent>
+  </Popover>;
+}
+
 export function formatBoardValue(value: number, presentation?: BoardPresentation, signed = false): string {
   if (!presentation) {
     const rounded = Math.round(value * 10_000) / 10_000;
@@ -142,14 +159,16 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           const unit = metric?.unit || presentation?.unit;
           const unitLabel = boardUnitLabel(metric, unit);
           return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col whitespace-nowrap border-b border-line px-2 py-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
-            <div className="flex items-baseline justify-end gap-1.5">
-              {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="self-center text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
-                <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeft size={13} />Move left</Button>
-                <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRight size={13} />Move right</Button>
-                <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
-              </PopoverContent></Popover>}
-              <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />) : null}{label}</Button>
-              {metric ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}<span className="sr-only">{unitLabel ? ", " : ""}{metric.higher_is_better ? "Higher" : "Lower"} is better</span></span> : unitLabel ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}</span> : null}
+            <div className="flex flex-col items-end gap-0.5">
+              <div className="flex items-baseline justify-end gap-1.5">
+                {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="self-center text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
+                  <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeft size={13} />Move left</Button>
+                  <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRight size={13} />Move right</Button>
+                  <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
+                </PopoverContent></Popover>}
+                <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />) : null}{label}</Button>
+              </div>
+              {metric ? <MetricHeaderFacts metric={metric} label={label} unitLabel={unitLabel} /> : unitLabel ? <span className="shrink-0 text-meta leading-3 text-ink-3">{unitLabel}</span> : null}
             </div>
           </EvidenceTh>;
         })}
