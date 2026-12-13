@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
+import { nbaTeams } from "@/lib/dime-data-trades";
 import { Headshot } from "./Headshot";
 import type { Assets, Package } from "./trade-types";
 import {
@@ -9,6 +9,13 @@ import {
 } from "./trade-utils";
 import { pickIdLabel } from "./pick-utils";
 
+function teamPlaceLabel(abbr: string) {
+  const name = nbaTeams.find((team) => team.abbr === abbr)?.name;
+  if (!name) return abbr;
+  if (name.endsWith("Trail Blazers")) return "Portland";
+  return name.replace(/\s+\S+$/, "");
+}
+
 type TradePackageProps = {
   side: number;
   pkg: Package;
@@ -17,7 +24,6 @@ type TradePackageProps = {
   active: boolean;
   playerIds: Record<string, number>;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
-  accessory?: ReactNode;
 };
 
 function outgoingSalary(pkg: Package, roster: Assets | undefined): number {
@@ -36,7 +42,6 @@ export function TradePackage({
   active,
   playerIds,
   removeItem,
-  accessory,
 }: TradePackageProps) {
   const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
   const mirrored = side % 2 === 1;
@@ -44,12 +49,12 @@ export function TradePackage({
   const Arrow = mirrored ? ArrowLeft : ArrowRight;
   const flow = (
     <span
-      className={`flex shrink-0 items-center gap-1 whitespace-nowrap text-meta leading-none text-ink-3 @max-[26rem]:hidden ${mirrored ? "order-1" : "order-3"}`}
+      className={`flex shrink-0 items-center gap-1 whitespace-nowrap text-meta leading-none text-ink-3 ${mirrored ? "order-1" : "order-3"}`}
     >
       {salary > 0 ? (
         <>
           <span className="sr-only">Outgoing salary {money(salary)}</span>
-          <span aria-hidden="true" className="ds-data-sm font-semibold text-ink">{money(salary)}</span>
+          <span aria-hidden="true" className="ds-data-sm font-semibold text-ink @max-[26rem]:hidden">{money(salary)}</span>
         </>
       ) : null}
       <Arrow aria-hidden="true" className="size-3 text-ink-3" strokeWidth={2.5} />
@@ -72,12 +77,9 @@ export function TradePackage({
               : "border-material-line-strong bg-material-raised"
         }`}
       >
-        <span className={`flex shrink-0 items-center ${mirrored ? "order-3" : "order-1"}`}>
-          {accessory}
-        </span>
         {isEmpty ? (
-          <span className="order-2 min-w-0 flex-1 truncate text-center text-ui text-ink-3">
-            Drop players or picks here
+          <span className={`order-2 min-w-0 flex-1 truncate text-meta text-ink-3 ${mirrored ? "text-right" : "text-left"}`}>
+            {teamPlaceLabel(abbr)} sends
           </span>
         ) : (
           <div
@@ -115,7 +117,7 @@ export function TradePackage({
             </div>
           </div>
         )}
-        {flow}
+        {!isEmpty ? flow : null}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useMemo, useState, type DragEvent } from "react";
+import { useMemo, useState, type DragEvent, type ReactNode } from "react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { TextField } from "@/components/ds/TextField";
@@ -33,8 +33,6 @@ const SORT_LABELS = {
   name: "Name A–Z",
 } as const;
 
-const draftCapitalStatusClass = "flex h-8 shrink-0 items-center whitespace-nowrap px-1.5 text-meta leading-none text-ink-3 any-pointer-coarse:min-h-11";
-
 const rosterColumnGrid =
   "grid grid-cols-[minmax(0,1fr)_4rem_2.25rem] items-center gap-1.5 @min-[26rem]:grid-cols-[minmax(0,1fr)_7rem_4.5rem_2.25rem] @min-[26rem]:gap-2";
 const rosterColumnGridMirrored =
@@ -49,9 +47,25 @@ function rosterGridClass(showContract: boolean, mirrored: boolean) {
   return mirrored ? rosterColumnGridCompactMirrored : rosterColumnGridCompact;
 }
 
-function RosterColumnHeader({ showContract, mirrored }: { showContract: boolean; mirrored: boolean }) {
+function RosterColumnHeader({
+  showContract,
+  mirrored,
+  controls,
+}: {
+  showContract: boolean;
+  mirrored: boolean;
+  controls?: ReactNode;
+}) {
+  const playerLabel = <span className="min-w-0 truncate">Player</span>;
+  const controlCell = controls ? <span className="flex shrink-0 items-center">{controls}</span> : null;
   const playerCell = (
-    <span className={`truncate ${mirrored ? "order-4 text-right" : "order-1"}`}>Player</span>
+    <span className={`flex min-w-0 items-center gap-1 ${mirrored ? "order-4 justify-end text-right" : "order-1"}`}>
+      {mirrored ? (
+        <>{playerLabel}{controlCell}</>
+      ) : (
+        <>{controlCell}{playerLabel}</>
+      )}
+    </span>
   );
   const contractCell = showContract ? (
     <span className={`truncate @max-[26rem]:hidden ${mirrored ? "order-3 text-left" : "order-2 text-right"}`}>Contract</span>
@@ -63,7 +77,7 @@ function RosterColumnHeader({ showContract, mirrored }: { showContract: boolean;
   return (
     <div
       data-roster-header
-      className={`${rosterGridClass(showContract, mirrored)} sticky top-0 z-10 h-8 border-b border-material-line bg-material-inset px-4 text-meta font-medium text-ink-3`}
+      className={`${rosterGridClass(showContract, mirrored)} sticky top-0 z-10 h-8 border-b border-material-line bg-material-inset px-4 text-meta font-medium text-ink-3 any-pointer-coarse:h-11`}
     >
       {playerCell}
       {contractCell}
@@ -77,7 +91,7 @@ function rosterHasContract(roster: Assets | undefined) {
   return roster?.state === "ready" && roster.players.some((player) => player.contract);
 }
 
-export function visibleRosterPlayers(
+function visibleRosterPlayers(
   roster: Assets | undefined,
   query: string,
   sort: string,
@@ -310,7 +324,7 @@ export function TeamDraftCapitalControl({
     return null;
   }
   if (roster.picks.length === 0) {
-    return <span className={draftCapitalStatusClass}>No picks</span>;
+    return null;
   }
   return (
     <button
@@ -325,7 +339,7 @@ export function TeamDraftCapitalControl({
       <span className="min-w-0 truncate tabular-nums">{summary.compact}</span>
       <ChevronDown
         aria-hidden="true"
-        className={`size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? "" : "-rotate-90"}`}
+        className={`size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
         strokeWidth={2.5}
       />
     </button>
@@ -394,13 +408,14 @@ export function TeamDraftCapitalDetails({
   );
 }
 
-export function TeamPlayerControls({
+function TeamPlayerControls({
   abbr,
   count,
   query,
   setQuery,
   sort,
   setSort,
+  mirrored,
 }: {
   abbr: string;
   count: number;
@@ -408,6 +423,7 @@ export function TeamPlayerControls({
   setQuery: (value: string) => void;
   sort: string;
   setSort: (value: string) => void;
+  mirrored: boolean;
 }) {
   const active = query.length > 0 || sort !== defaultRosterView.sort;
   return (
@@ -424,7 +440,7 @@ export function TeamPlayerControls({
           <ListFilter aria-hidden="true" className="size-4" strokeWidth={2.2} />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 gap-3 p-3">
+      <PopoverContent align={mirrored ? "end" : "start"} className="w-64 gap-3 p-3">
         <div className="flex justify-end text-meta tabular-nums text-ink-3">{count} shown</div>
         <TextField
           aria-label={`Filter ${abbr} players`}
@@ -635,6 +651,8 @@ export function TeamPlayerRows({
   onAssetDrag,
   removeItem,
   addPlayer,
+  setQuery,
+  setSort,
 }: {
   side: number;
   abbr: string;
@@ -647,6 +665,8 @@ export function TeamPlayerRows({
   onAssetDrag: (event: DragEvent, name: string) => void;
   removeItem: (side: number, kind: "player" | "pick", value: string) => void;
   addPlayer: (side: number, name: string) => void;
+  setQuery: (value: string) => void;
+  setSort: (value: string) => void;
 }) {
   const color = teamColor(abbr);
   const mirrored = side % 2 === 1;
@@ -659,7 +679,21 @@ export function TeamPlayerRows({
     <div role="region" aria-label={`${abbr} roster`}>
       <RosterStatus roster={roster} abbr={abbr} loadAssets={loadAssets} />
       {roster?.state === "ready" && roster.players.length > 0 ? (
-        <RosterColumnHeader showContract={showContract} mirrored={mirrored} />
+        <RosterColumnHeader
+          showContract={showContract}
+          mirrored={mirrored}
+          controls={(
+            <TeamPlayerControls
+              abbr={abbr}
+              count={players.length}
+              query={query}
+              setQuery={setQuery}
+              sort={sort}
+              setSort={setSort}
+              mirrored={mirrored}
+            />
+          )}
+        />
       ) : null}
       {roster?.state === "ready" && roster.players.length > 0 && players.length === 0 ? (
         <div className="px-4 py-3 text-meta text-ink-3">No players match this filter</div>

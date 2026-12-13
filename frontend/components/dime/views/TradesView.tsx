@@ -176,7 +176,6 @@ export default function TradesView({
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 id="trade-builder-title" className="ds-page-title font-head text-ink">Trade builder</h1>
             <div className="text-meta leading-none text-ink-3">{TRADE_SEASON}</div>
-            <p className="text-meta leading-none text-ink-3 max-sm:hidden">2–4 teams</p>
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-1.5 max-sm:w-full">
             {hasWork && draftSyncState !== "session-only" && <SyncStatus state={draftSyncState} className="px-1" />}

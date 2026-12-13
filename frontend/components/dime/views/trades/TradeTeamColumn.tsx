@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { teamColor } from "@/lib/team-colors";
 import { nbaTeams } from "@/lib/dime-data-trades";
@@ -27,14 +26,12 @@ export function TeamColumnHeader({
   teamsCount,
   setTeamAt,
   removeTeam,
-  controls,
 }: {
   abbr: string;
   side: number;
   teamsCount: number;
   setTeamAt: (index: number, abbr: string) => void;
   removeTeam: (index: number) => void;
-  controls?: ReactNode;
 }) {
   const color = teamColor(abbr);
   const mirrored = side % 2 === 1;
@@ -48,16 +45,13 @@ export function TeamColumnHeader({
       <TeamSelect abbr={abbr} index={side} setTeamAt={setTeamAt} />
     </span>
   );
-  const actions = (
+  const actions = teamsCount > 2 ? (
     <span className="flex shrink-0 items-center gap-0.5">
-      {controls}
-      {teamsCount > 2 && (
-        <Button size="icon" variant="quiet" aria-label={`Remove team ${side + 1}`} title="Remove team" onClick={() => removeTeam(side)}>
-          <X size={13} aria-hidden="true" />
-        </Button>
-      )}
+      <Button size="icon" variant="quiet" aria-label={`Remove team ${side + 1}`} title="Remove team" onClick={() => removeTeam(side)}>
+        <X size={13} aria-hidden="true" />
+      </Button>
     </span>
-  );
+  ) : null;
   return (
     <div data-team-header className="flex h-14 min-w-0 items-center justify-between gap-2 px-4">
       {mirrored ? (
