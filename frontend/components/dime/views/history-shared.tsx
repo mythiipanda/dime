@@ -111,11 +111,14 @@ export function metricPeak(rows: ArcSeason[], key: CareerPeakMetric): { index: n
   return { index, indexes, value: displayedBest };
 }
 
-export function careerPeak(rows: ArcSeason[]): { season: string; metric: CareerPeakMetric } | null {
+export function careerPeak(rows: ArcSeason[]): { season: string; metric: CareerPeakMetric; tiedSeasons: string[] } | null {
   for (const metric of ["raptor", "pts"] as const) {
     const peak = metricPeak(rows, metric);
     const season = peak.index >= 0 ? rows[peak.index]?.season : null;
-    if (season) return { season, metric };
+    if (season) {
+      const tiedSeasons = peak.indexes.map((index) => rows[index]?.season ?? "").filter(Boolean);
+      return { season, metric, tiedSeasons };
+    }
   }
   return null;
 }
