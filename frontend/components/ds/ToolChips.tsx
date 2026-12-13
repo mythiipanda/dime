@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, CircleAlert, CircleMinus } from "lucide-react";
+import { CheckCircle2, CircleAlert, CircleMinus, Wrench } from "lucide-react";
 import type { ToolState } from "@/lib/dime-stream";
 import { ToolResult } from "@/components/motion/agents/tool-result";
 
@@ -95,28 +95,46 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
   const active = tools.find(tool => tool.status === "running");
   const activeArgs = active ? chromeArgumentLines(active)[0] : undefined;
   const duration = !busy && durationMs !== undefined ? formatDurationMs(durationMs) : null;
+  const hasFailures = tools.some(tool => tool.status === "fail" && !tool.guard);
   const summary = active
-    ? `Querying ${active.label ?? active.name}${activeArgs ? `, ${activeArgs}` : ""}`
+    ? `${active.label ?? active.name}${activeArgs ? `, ${activeArgs}` : ""}`
     : busy
       ? "Working"
       : `Made ${tools.length} data ${tools.length === 1 ? "lookup" : "lookups"}`;
+  const meta = elapsed !== null
+    ? <span aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span>
+    : duration
+      ? <span aria-label={`${duration} elapsed`}>{duration}</span>
+      : undefined;
+  if (tools.length === 0 && thinking.length === 0) {
+    return (
+      <section className="tool-chips" aria-label="Data lookup activity">
+        <div className="flex min-h-9 w-full items-center gap-2 rounded-full py-1">
+          <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-muted-foreground"><Wrench className="size-4" /></span>
+          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className="min-w-0 truncate font-medium text-foreground/90">{summary}</span>
+            {meta ? <span className="shrink-0 text-xs text-muted-foreground/60">{meta}</span> : null}
+          </span>
+        </div>
+        {busy && <span className="sr-only" role="status">Data lookup activity is in progress</span>}
+      </section>
+    );
+  }
   return (
     <section className="tool-chips" aria-label="Data lookup activity">
       <ToolResult
+        key={hasFailures ? "failures" : "lookups"}
         tool={null}
         title={summary}
-        status={busy ? "running" : "success"}
-        meta={elapsed !== null ? <span aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span> : duration ? <span aria-label={`${duration} elapsed`}>{duration}</span> : undefined}
-        defaultOpen={busy}
-        collapseOnComplete
+        status={busy ? "running" : hasFailures ? "error" : "success"}
+        meta={meta}
+        defaultOpen={hasFailures}
+        collapseOnComplete={!hasFailures}
         maxHeight={180}
-        statusVisible={busy}
+        statusVisible={false}
         contentClassName="p-1"
       >
-        {tools.length === 0 && thinking.length === 0 ? (
-          <p className="tool-chips-empty">Dime is choosing which data to look up.</p>
-        ) : (
-          <ol className="tool-chips-list">
+        <ol className="tool-chips-list">
             {(tools.length === 0 ? thinking : []).map((row, index) => (
               <li key={`thinking-${index}`} className="tool-chip-row" data-status="running">
                 <span className="tool-chip-icon"><span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" /></span>
@@ -144,7 +162,6 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
               </li>
             ))}
           </ol>
-        )}
       </ToolResult>
       {busy && <span className="sr-only" role="status">Data lookup activity is in progress</span>}
     </section>
