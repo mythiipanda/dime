@@ -22,6 +22,8 @@ import { answerContentEmpty, normalizeAnswerText } from "../../lib/stream/saniti
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
+import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continuity";
+import { useContinuityCaret, useContinuityScrollRestore } from "./chat-continuity-hooks";
 import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
 import { EvidenceDrawerHost, useEvidenceDrawer } from "../dime/EvidenceDrawer";
@@ -346,7 +348,11 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     chat.submit(replayPrompt);
   }, [replay, chat.historyLoading, chat.submit]);
   const busy = !!chat.live;
-  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const [attachments, setAttachmentsState] = useState<ComposerAttachment[]>(() => replay ? [] : loadChatContinuity(thread)?.attachments ?? []);
+  const setAttachments = (next: ComposerAttachment[]) => {
+    setAttachmentsState(next);
+    if (!replay) patchChatContinuity(thread, { attachments: next });
+  };
   const baseContext = workflowDraft?.context ?? chat.editing?.context ?? undefined;
   const submitWithContext = (text?: string) => {
     const q = (text ?? chat.draft).trim();
@@ -365,28 +371,8 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const promptsBlocked = !replay && (chat.modelsError || modelMissing);
   const wide = useWideLayout();
   const entries = collectRailEntries(chat.messages, chat.live, thread);
-  const sawHistoryLoad = useRef(false);
-  const restoredScroll = useRef<string | null>(null);
-  useEffect(() => {
-    if (chat.historyLoading) sawHistoryLoad.current = true;
-  }, [chat.historyLoading]);
-  useEffect(() => {
-    if (!sawHistoryLoad.current || chat.historyLoading || chat.live || chat.messages.length === 0 || restoredScroll.current === thread) return;
-    restoredScroll.current = thread;
-    const el = chat.scrollRef.current;
-    if (!el) return;
-    const reveal = () => {
-      const target = Array.from(el.querySelectorAll<HTMLElement>("[data-artifact-anchor]")).reverse().find(node => node.getBoundingClientRect().width > 0);
-      const view = el.getBoundingClientRect();
-      const header = document.querySelector(".dime-header")?.getBoundingClientRect();
-      const covered = header ? Math.max(0, header.bottom - view.top) : 0;
-      const top = target ? Math.max(0, el.scrollTop + target.getBoundingClientRect().top - view.top - covered - 24) : el.scrollHeight;
-      if (typeof el.scrollTo === "function") el.scrollTo({ top, behavior: "auto" });
-      else el.scrollTop = top;
-    };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(reveal));
-    else setTimeout(reveal, 0);
-  }, [thread, chat.historyLoading, chat.live, chat.messages, chat.scrollRef]);
+  useContinuityScrollRestore(thread, replay, chat);
+  useContinuityCaret(thread, replay, chat.historyLoading, chat.live, chat.inputRef);
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [railNavOpen, setRailNavOpen] = useState(false);
