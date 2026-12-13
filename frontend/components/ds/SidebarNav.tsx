@@ -172,6 +172,16 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
   const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, activeThread);
   const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, activeThread);
+  useLayoutEffect(() => {
+    if (searching || !activeThread) return;
+    const list = listRef.current;
+    const row = list?.querySelector('[aria-current="page"]');
+    if (!list || !row) return;
+    const rowBox = row.getBoundingClientRect();
+    const listBox = list.getBoundingClientRect();
+    if (rowBox.bottom > listBox.bottom - 4) list.scrollTop += rowBox.bottom - listBox.bottom + 8;
+    else if (rowBox.top < listBox.top + 4) list.scrollTop -= listBox.top - rowBox.top + 8;
+  }, [activeThread, searching, visibleRecents.length, showAll, listRef]);
   const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} onPick={onPick} onTogglePin={onTogglePin} />;
   return <>
     <label className="sidebar-search">

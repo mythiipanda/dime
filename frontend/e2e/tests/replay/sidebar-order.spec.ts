@@ -118,34 +118,44 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await evidenceShot(page, testInfo, "sidebar-pinned");
   });
 
-  test(`sidebar keeps the active chat visible beyond the cap ${entry.name}`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width: entry.width, height: entry.height });
-    await installTheme(page, "dark");
-    await installSeededBackend(page);
-    const manyThreads = Array.from({ length: 14 }, (_, index) => ({ id: `thread-${index}`, title: `Conversation ${index + 1}`, updated: new Date(Date.UTC(2026, 11, 12 - index, 10)).toISOString(), turns: 2 }));
-    await page.route("**/api/threads**", async route => {
-      await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ threads: manyThreads }) });
-    });
-    await page.goto(`/?tab=chat&thread=thread-13`);
-    await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
-    await openSidebarNav(page, entry.width);
-    const sidebar = page.locator(".dime-sidebar");
-    const region = sidebar.getByRole("region", { name: "Recent conversations" });
-    const activeRow = region.locator('button[title="Conversation 14"]');
-    await expect(activeRow, "oldest active chat stays visible beyond the cap").toBeVisible({ timeout: 15_000 });
-    await expect(activeRow, "active chat is marked").toHaveAttribute("aria-current", "page");
-    const recency = await region.evaluate(el => [...el.querySelectorAll("button[title]")].map(row => row.getAttribute("title")));
-    const titles = recency.filter(t => t !== null) as string[];
-    expect(titles.indexOf("Conversation 14"), "active row keeps recency order after the capped ten").toBe(10);
-    expect(titles.slice(0, 3), "newest-first order unchanged").toEqual(["Conversation 1", "Conversation 2", "Conversation 3"]);
+  test(`sidebar keeps the active chat visible beyond the cap ${entry.name}`, async ({ browser }, testInfo) => {
+    const context = await browser.newContext({ viewport: { width: entry.width, height: entry.height }, hasTouch: true });
+    const page = await context.newPage();
+    try {
+      await installTheme(page, "dark");
+      await installSeededBackend(page);
+      const manyThreads = Array.from({ length: 14 }, (_, index) => ({ id: `thread-${index}`, title: `Conversation ${index + 1}`, updated: new Date(Date.UTC(2026, 11, 12 - index, 10)).toISOString(), turns: 2 }));
+      await page.route("**/api/threads**", async route => {
+        await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ threads: manyThreads }) });
+      });
+      await page.goto(`/?tab=chat&thread=thread-13`);
+      await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
+      await openSidebarNav(page, entry.width);
+      const sidebar = page.locator(".dime-sidebar");
+      const region = sidebar.getByRole("region", { name: "Recent conversations" });
+      const activeRow = region.locator('button[title="Conversation 14"]');
+      await expect(activeRow, "oldest active chat fully inside the viewport").toBeInViewport({ ratio: 1, timeout: 15_000 });
+      await expect(activeRow, "active chat is marked").toHaveAttribute("aria-current", "page");
+      const recency = await region.evaluate(el => [...el.querySelectorAll("button[title]")].map(row => row.getAttribute("title")));
+      const titles = recency.filter(t => t !== null) as string[];
+      expect(titles.indexOf("Conversation 14"), "active row keeps recency order after the capped ten").toBe(10);
+      expect(titles.slice(0, 3), "newest-first order unchanged").toEqual(["Conversation 1", "Conversation 2", "Conversation 3"]);
+      const pinsExposed = await region.evaluate(el => {
+        const toggle = el.querySelector(".sidebar-pin-toggle");
+        return toggle ? Number(getComputedStyle(toggle).opacity) : 0;
+      });
+      expect(pinsExposed, "touch devices expose the pin control without hover").toBe(1);
 
-    await page.reload();
-    await openSidebarNav(page, entry.width);
-    const activeAfter = sidebar.getByRole("region", { name: "Recent conversations" }).locator('button[title="Conversation 14"]');
-    await expect(activeAfter, "active chat visible after reload").toBeVisible({ timeout: 15_000 });
-    await expect(activeAfter).toHaveAttribute("aria-current", "page");
+      await page.reload();
+      await openSidebarNav(page, entry.width);
+      const activeAfter = sidebar.getByRole("region", { name: "Recent conversations" }).locator('button[title="Conversation 14"]');
+      await expect(activeAfter, "active chat fully inside the viewport after reload").toBeInViewport({ ratio: 1, timeout: 15_000 });
+      await expect(activeAfter).toHaveAttribute("aria-current", "page");
 
-    await settle(page, 300);
-    await evidenceShot(page, testInfo, "sidebar-active-beyond-cap");
+      await settle(page, 300);
+      await evidenceShot(page, testInfo, "sidebar-active-beyond-cap");
+    } finally {
+      await context.close();
+    }
   });
 }
