@@ -10,6 +10,7 @@ import { AUTO_MODEL_ID } from "@/lib/modelCapability";
 import { streamDimeChat } from "@/lib/dime-stream";
 import { serializeViewContext, splitViewContext, type ViewContext } from "@/lib/view-context";
 import { clearChatDraft, loadChatDraft, saveChatDraft } from "@/lib/chat-drafts";
+import { loadChatContinuity, patchChatContinuity } from "@/lib/chat-continuity";
 import { isAtBottom, scrolledUp } from "@/lib/scroll";
 import { answerContentEmpty } from "@/lib/stream/sanitize";
 import {
@@ -47,6 +48,52 @@ function assistantTurnRetryable(msg: ChatMsg): boolean {
   const omitted = msg.carry?.submission?.omitted ?? [];
   const emptyContent = answerContentEmpty(msg.text, msg.carry, msg.artifacts);
   return !!msg.failure || !!msg.payloadNoise || omitted.length > 0 || emptyContent;
+}
+
+function useConversationScroll(thread: string | undefined, replay: string | null | undefined, scrollRef: React.RefObject<HTMLElement | null>) {
+  const followingRef = useRef(true);
+  const [following, setFollowingState] = useState(() => loadChatContinuity(thread ?? "")?.following ?? true);
+  const lastScrollTop = useRef(0);
+  const setFollowing = (value: boolean) => {
+    followingRef.current = value;
+    setFollowingState(value);
+  };
+  useEffect(() => {
+    followingRef.current = following;
+  }, [following]);
+  const scrollSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestScrollTop = useRef<number | null>(null);
+  const persistScrollPosition = () => {
+    if (!thread || replay) return;
+    const cached = latestScrollTop.current ?? scrollRef.current?.scrollTop;
+    if (typeof cached !== "number") return;
+    patchChatContinuity(thread, { scrollTop: cached, following: followingRef.current });
+  };
+  useEffect(() => () => {
+    if (scrollSaveTimer.current) clearTimeout(scrollSaveTimer.current);
+    persistScrollPosition();
+  }, [thread]);
+  const jumpToLatest = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setFollowing(true);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+  };
+  const onConversationScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (scrolledUp(lastScrollTop.current, el.scrollTop)) setFollowing(false);
+    if (isAtBottom(el)) setFollowing(true);
+    lastScrollTop.current = el.scrollTop;
+    latestScrollTop.current = el.scrollTop;
+    if (scrollSaveTimer.current || !thread || replay) return;
+    scrollSaveTimer.current = setTimeout(() => {
+      scrollSaveTimer.current = null;
+      persistScrollPosition();
+    }, 200);
+  };
+  return { following, followingRef, setFollowing, jumpToLatest, onConversationScroll };
 }
 
 export function useDimeChat(options?: { thread: string; replay?: string | null; skipHistory?: boolean; onRunDone?: (question: string) => void; onSubmit?: (question: string) => void }) {
@@ -432,28 +479,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     return () => window.removeEventListener("keydown", onKey);
   }, [mobileNavOpen]);
 
-  const followingRef = useRef(true);
-  const [following, setFollowingState] = useState(true);
-  const lastScrollTop = useRef(0);
-  const setFollowing = (value: boolean) => {
-    followingRef.current = value;
-    setFollowingState(value);
-  };
-  const jumpToLatest = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    setFollowing(true);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollTo({ top: el.scrollHeight, behavior: reduced ? "auto" : "smooth" });
-  };
-
-  const onConversationScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    if (scrolledUp(lastScrollTop.current, el.scrollTop)) setFollowing(false);
-    if (isAtBottom(el)) setFollowing(true);
-    lastScrollTop.current = el.scrollTop;
-  };
+  const { following, followingRef, setFollowing, jumpToLatest, onConversationScroll } = useConversationScroll(thread, options?.replay, scrollRef);
 
   useEffect(() => {
     const el = scrollRef.current;
