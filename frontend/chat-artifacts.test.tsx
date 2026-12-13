@@ -70,7 +70,7 @@ function persistedAnswer(run: LiveRun): string {
 }
 
 function liveAnswer(run: LiveRun): string {
-  return renderToStaticMarkup(<LiveTurn live={run} thread="t" />);
+  return renderToStaticMarkup(<LiveTurn live={run} thread="t" commitIndex={1} />);
 }
 
 const CHECKMARK_PATH = "M20 6L9 17l-5-5";

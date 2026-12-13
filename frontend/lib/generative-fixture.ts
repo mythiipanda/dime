@@ -145,8 +145,29 @@ export const generativeEvents: [string, unknown][] = [
   ["token", { ms: 90, text: "No provider or warehouse call was made.\n\n" }],
   ["token", { ms: 90, text: "Alex Example has 24.6 points per game in this sample. " }],
   ["token", { ms: 90, text: "Source values are not a verification.\n" }],
+  ["token", { ms: 90, text: "\nAlex Example repeats at 24.6 points and adds 7.2 assists in this fixture.\n" }],
   ["custom_data", { artifacts: generativeFixtures }],
-  ["final_answer", { text: "## Generative answer fixture\n\nFictional players and values. No provider or warehouse call was made.\n\nAlex Example has 24.6 points per game in this sample. Source values are not a verification.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
+  ["final_answer", { ms: 1500, text: "## Generative answer fixture\n\nFictional players and values. No provider or warehouse call was made.\n\nAlex Example has 24.6 points per game in this sample. Source values are not a verification.\n\nAlex Example repeats at 24.6 points and adds 7.2 assists in this fixture.", carry: {
+    verification: "unknown", verified_claims: 0, gaps: [],
+    submission: { blocks: [
+      { text: "## Generative answer fixture\n\nFictional players and values. No provider or warehouse call was made.\n\nAlex Example has 24.6 points per game in this sample. Source values are not a verification.", anchors: [{ ref: "fx-leaders", row: 0, columns: ["pts"] }] },
+      { text: "Alex Example repeats at 24.6 points and adds 7.2 assists in this fixture.", anchors: [{ ref: "fx-leaders", row: 0, columns: ["pts"] }, { ref: "fx-leaders", row: 0, columns: ["ast"] }] },
+    ], followups: [] },
+    source_refs: ["fx-leaders"],
+    sources: [
+      { ref: "fx-leaders", tool: "get_leaders", args: { stat: "pts", season: "illustrative" }, response: { content: [
+        { type: "text", text: JSON.stringify({
+          rows: [
+            { player: "Alex Example", team: "Fixture City", gp: 48, pts: 24.6, ast: 7.2 },
+            { player: "Blake Example", team: "Fixture Town", gp: 51, pts: 23.5, ast: 5.8 },
+            { player: "Casey Example", team: "Fixture Harbor", gp: 49, pts: 18.2, ast: 8.1 },
+          ],
+          meta: { tables: ["illustrative_leaders"], season: "Illustrative season", source: "Fixture rows · no live query" },
+          declared_column_semantics: { pts: { unit: "points/game" }, ast: { unit: "assists/game" }, gp: { unit: "games" } },
+        }) },
+      ] } },
+    ],
+  } }],
   ["graph_end", {}],
 ];
 
