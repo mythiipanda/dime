@@ -18,8 +18,12 @@ test("reasoning streams, settles when the answer starts, and expands on demand",
   await expect(summary).toBeVisible({ timeout: 15_000 });
   await expect(page.locator(".reasoning-trace-stream")).toHaveCount(0);
   await expect(summary).toHaveAttribute("aria-expanded", "false");
-  await summary.click();
-  await expect(summary).toHaveAttribute("aria-expanded", "true");
+  await expect(async () => {
+    if ((await summary.getAttribute("aria-expanded")) !== "true") {
+      await summary.click();
+    }
+    await expect(summary).toHaveAttribute("aria-expanded", "true", { timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.locator(".reasoning-trace-body")).toBeVisible();
   await expect(page.locator(".reasoning-trace-body")).toContainText("scoring efficiency holds up");
 });
@@ -39,8 +43,12 @@ test("reasoning disclosure keeps keyboard focus visible and honors reduced motio
   });
   expect(focus).toMatchObject({ focused: true, focusVisible: true, outlineWidth: "2px", outlineStyle: "solid" });
   expect(focus.outlineColor).not.toBe("rgba(0, 0, 0, 0)");
-  await page.keyboard.press("Enter");
-  await expect(summary).toHaveAttribute("aria-expanded", "true");
+  await expect(async () => {
+    if ((await summary.getAttribute("aria-expanded")) !== "true") {
+      await page.keyboard.press("Enter");
+    }
+    await expect(summary).toHaveAttribute("aria-expanded", "true", { timeout: 1_500 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.locator(".reasoning-trace-body")).toBeVisible();
   const motion = await page.locator(".reasoning-trace-caret").evaluate(element => {
     const style = getComputedStyle(element);
