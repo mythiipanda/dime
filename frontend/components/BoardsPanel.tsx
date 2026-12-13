@@ -143,6 +143,46 @@ function withValueIndex(rows: TemplatePreviewRow[], seedMetricId: string, costMe
   });
 }
 
+const compactMetricHeaders: Record<string, { short: string; gloss: string }> = {
+  ppg: { short: "PTS", gloss: "per game" },
+  rpg: { short: "REB", gloss: "per game" },
+  apg: { short: "AST", gloss: "per game" },
+  spg: { short: "STL", gloss: "per game" },
+  bpg: { short: "BLK", gloss: "per game" },
+  mpg: { short: "MIN", gloss: "per game" },
+  gp: { short: "GP", gloss: "games" },
+  fg_pct: { short: "FG%", gloss: "percent" },
+  fg3_pct: { short: "3P%", gloss: "percent" },
+  ft_pct: { short: "FT%", gloss: "percent" },
+  ts_pct: { short: "TS%", gloss: "percent" },
+  efg_pct: { short: "eFG%", gloss: "percent" },
+  usg_pct: { short: "USG%", gloss: "percent" },
+  ast_pct: { short: "AST%", gloss: "percent" },
+  reb_pct: { short: "REB%", gloss: "percent" },
+  oreb_pct: { short: "OREB%", gloss: "percent" },
+  dreb_pct: { short: "DREB%", gloss: "percent" },
+  off_rating: { short: "OFF RTG", gloss: "per 100" },
+  def_rating: { short: "DEF RTG", gloss: "per 100" },
+  net_rating: { short: "NET RTG", gloss: "per 100" },
+  pie: { short: "PIE", gloss: "percent" },
+  pace: { short: "PACE", gloss: "per 48" },
+  ast_to: { short: "AST/TO", gloss: "ratio" },
+  tov_pct: { short: "TOV%", gloss: "percent" },
+  salary_2026_27: { short: "SALARY", gloss: "USD" },
+};
+
+function previewMetricHeader(metric: BoardMetric): { short: string; gloss: string } {
+  if (metric.id === valueIndexMetricId) return { short: metric.label.replace(" per $1M", " / $1M"), gloss: "per $1M" };
+  const known = compactMetricHeaders[metric.id];
+  if (known) return known;
+  const gloss = metric.unit === "per_game" ? "per game" : metric.unit === "pct" ? "percent" : metric.unit === "usd" ? "USD" : metric.unit === "count" ? "total" : "rating";
+  return { short: metric.label, gloss };
+}
+
+function directionGlyph(higherIsBetter: boolean): string {
+  return higherIsBetter ? "▲" : "▼";
+}
+
 function previewCaption(template: BoardTemplate, rowsShown: number): string {
   const seed = template.seed;
   const parts = [`Top ${rowsShown} of ${seed?.n ?? rowsShown}`];
@@ -166,15 +206,21 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
     </span>
   </td>;
   return <div role="region" aria-label={label} tabIndex={0} className="mt-4 min-w-0 overflow-x-auto overscroll-x-contain border-t border-line-soft pt-3 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-    <table className="w-full min-w-[25rem] table-fixed border-collapse">
+    <table className="table-fixed border-collapse">
       <colgroup>
-        <col />
+        <col style={{ width: "12rem" }} />
         {columns.map(({ metric, emphasis }) => <col key={metric.id} style={{ width: emphasis ? "5.75rem" : "5rem" }} />)}
       </colgroup>
       <thead>
         <tr>
           <th scope="col" className="pb-2 pr-3 text-left text-meta font-medium leading-4 text-ink-3"><span className="sr-only">Player</span></th>
-          {columns.map(({ metric }) => <th key={metric.id} scope="col" aria-label={`${metric.label}${metric.unit === "per_game" ? " per game" : ""}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="h-8 pb-2 pl-3 align-bottom text-right text-meta font-medium leading-4 text-balance text-ink-3">{metric.label}{metric.unit === "per_game" ? <> <span className="block font-normal">per game</span></> : null}</th>)}
+          {columns.map(({ metric }) => {
+            const header = previewMetricHeader(metric);
+            return <th key={metric.id} scope="col" aria-label={`${metric.label}${metric.unit === "per_game" ? " per game" : ""}, ${metric.higher_is_better ? "higher" : "lower"} is better`} className="pb-2 pl-3 align-bottom text-right text-meta leading-4 text-ink-3">
+              <span className="block truncate whitespace-nowrap font-medium text-ink-2">{header.short}</span>
+              <span className="mt-0.5 block truncate whitespace-nowrap font-normal">{header.gloss}<span aria-hidden="true" className="ml-1">{directionGlyph(metric.higher_is_better)}</span></span>
+            </th>;
+          })}
         </tr>
       </thead>
       <tbody>

@@ -153,7 +153,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
                 <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
               </PopoverContent></Popover>}
               <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} title={metric?.definition} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />) : null}{label}</Button>
-              {unitLabel ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}</span> : null}
+              {metric ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}<span aria-hidden="true" className="ml-1">{metric.higher_is_better ? "▲" : "▼"}</span><span className="sr-only">{metric.higher_is_better ? "higher is better" : "lower is better"}</span></span> : unitLabel ? <span className="shrink-0 text-meta leading-4 text-ink-3">{unitLabel}</span> : null}
             </div>
           </EvidenceTh>;
         })}
