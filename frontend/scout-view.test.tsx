@@ -109,7 +109,9 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.ok(rotationColumns[0]?.className.includes("w-32"), "player identity uses a bounded column instead of consuming the row");
     assert.equal(rotationColumns[3]?.className.includes("w-"), false, "the impact meter owns the flexible measurement space beside the numerals");
     const rotationHeader = Array.from(host.querySelectorAll("th")).find((cell) => cell.textContent?.includes("On/off"));
-    assert.match(rotationHeader?.textContent ?? "", /−10\+10/, "the on/off axis declares its domain endpoints inline in the header");
+    assert.match(rotationHeader?.textContent ?? "", /−10/, "the on/off axis declares its lower domain endpoint inline in the header");
+    assert.match(rotationHeader?.textContent ?? "", /\+10/, "the on/off axis declares its upper domain endpoint inline in the header");
+    assert.ok(rotationHeader?.querySelector("[data-zero-tick]"), "the signed on/off axis labels its zero midpoint");
     assert.match(rotationHeader?.textContent ?? "", /per 100/, "the on/off column keeps its units in the header");
     assert.equal(row.querySelector("img"), null, "dense rotation rows do not spend recognition space on tiny headshots");
     const longNameRow = Array.from(host.querySelectorAll("tr")).find((candidate) => candidate.textContent?.includes("Karl-Anthony Towns"));
@@ -121,17 +123,20 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /PPG/);
     assert.doesNotMatch(host.textContent!, /2037\.7/);
     assert.match(host.textContent!, /Net edge/, "the comparison leads with the derived net edge");
-    assert.match(host.textContent!, /BOS \+1\.9/, "the edge delta names the leading team and margin");
+    assert.match(host.textContent!, /BOS leads NYK by 1\.9 points per 100 possessions/, "the edge hero states the comparison and unit explicitly");
+    assert.doesNotMatch(host.textContent!, /BOS \+1\.9/, "the margin no longer wears the same signed shape as a net rating");
     const netEdgeSection = Array.from(host.querySelectorAll("section")).find((section) => section.textContent?.includes("Net edge"));
     assert.ok(netEdgeSection, "the net edge band renders");
-    assert.match(netEdgeSection?.textContent ?? "", /BOS \+1\.9/, "the edge hero names the leading team and margin at headline scale");
-    assert.match(netEdgeSection?.textContent ?? "", /Per 100 possessions · zero is league average/, "units and league-average meaning sit on the secondary line");
+    assert.match(netEdgeSection?.textContent ?? "", /BOS leads NYK by 1\.9 points per 100 possessions/, "the edge hero names both teams, the margin, and the unit at headline scale");
+    assert.match(netEdgeSection?.textContent ?? "", /Team net rating/, "the scale names the plotted metric");
+    assert.match(netEdgeSection?.textContent ?? "", /Points per 100 possessions · 0 is league average/, "the scale declares units and the league-average baseline");
     const heroValue = netEdgeSection?.querySelector("p span[style*='--edge-ink']");
     assert.ok(heroValue, "the edge delta wears the leading team's color");
-    assert.ok(heroValue?.className.includes("text-3xl") || heroValue?.parentElement?.className.includes("text-3xl"), "the edge delta is set well above section-label scale");
+    assert.equal(heroValue?.textContent, "1.9", "the margin reads as an unsigned lead rather than a third net rating");
+    assert.ok(heroValue?.closest("p")?.className.includes("text-2xl"), "the comparison is set well above section-label scale");
     const edgeScale = netEdgeSection?.querySelector('[role="img"][aria-label*="Net rating comparison"]');
     assert.ok(edgeScale, "endpoint ratings sit on one accessible shared scale");
-    assert.match(edgeScale?.getAttribute("aria-label") ?? "", /league-wide scale from −10 to \+10/, "the scale is a fixed league-wide reference instead of a fitted empty range");
+    assert.match(edgeScale?.getAttribute("aria-label") ?? "", /league-wide scale from −10 to \+10/, "ordinary ratings stay on the fixed league-wide reference scale");
     assert.doesNotMatch(netEdgeSection?.textContent ?? "", /119\.4 off|117\.8 off/, "secondary offense and defense rates no longer compete with the net-rating scale");
     assert.doesNotMatch(netEdgeSection?.textContent ?? "", /46-24|43-27/, "records no longer float as unattached endpoint metadata");
     assert.equal(host.textContent!.match(/\+5\.8/g)?.length ?? 0, 1, "the net rating appears once at its endpoint instead of repeating in a competing table");
@@ -173,8 +178,8 @@ test("scout rotation renders per-game points rather than season totals", async (
     for (const title of ["Rotation shape", "Top lineups", "Shot profile", "Four factors"]) {
       const heading = Array.from(host.querySelectorAll("h2")).find((candidate) => candidate.textContent === title);
       const headerRow = heading?.closest("section")?.querySelector("div");
-      assert.match(headerRow?.textContent ?? "", /NYK/, `${title} carries the opponent entity tag inside its own header`);
-      assert.ok(headerRow?.querySelector("[style*='background-color']"), `${title} carries the opponent color as its ownership cue`);
+      assert.equal(headerRow?.textContent, title, `${title} stands without repeating the page-level opponent`);
+      assert.equal(headerRow?.querySelector("[style*='background-color']"), null, `${title} does not repeat the opponent color chip`);
     }
     const rotationSection = Array.from(host.querySelectorAll("section")).find((section) => section.querySelector("h2")?.textContent === "Rotation shape");
     assert.equal(rotationSection?.querySelector('[role="img"][aria-label*="share of rotation minutes by player"]'), null, "the unlabeled minute mosaic is gone");
@@ -292,8 +297,18 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
     assert.match(host.textContent!, /\+12\.3/, "top unit plus-minus is normalized to a per-48 rate before comparison");
     const edgeBand = Array.from(host.querySelectorAll("section")).find((section) => section.textContent?.includes("Net edge"));
     const topUnitText = edgeBand?.textContent ?? "";
-    assert.match(topUnitText, /Most-used lineups per 48 minutes: BOS \+12\.3 \(312 min\)/, "lineup evidence is demoted to supporting metadata with its minutes base");
-    assert.match(topUnitText, /NYK \+3\.4 \(284 min\)/, "the opponent minutes base stays visible in the supporting metadata");
+    assert.match(topUnitText, /Most-used lineups/, "lineup evidence owns a compact supporting cluster");
+    assert.match(topUnitText, /Team margin per 48 minutes/, "the lineup cluster declares its normalized units");
+    assert.match(topUnitText, /BOS\+12\.3/, "lineup evidence keeps the leading team's rate");
+    assert.match(topUnitText, /312 min/, "lineup evidence keeps the minutes base beside the rate");
+    assert.match(topUnitText, /NYK\+3\.4/, "the opponent rate stays visible");
+    assert.match(topUnitText, /284 min/, "the opponent minutes base stays visible");
+    const lineupCluster = edgeBand?.querySelector("aside");
+    assert.ok(lineupCluster, "the edge strip clusters lineup evidence beside the comparison scale");
+    assert.ok(lineupCluster?.textContent?.includes("Most-used lineups"), "the lineup cluster owns the lineup evidence");
+    assert.ok(Array.from(lineupCluster?.querySelectorAll("button") ?? []).some((button) => button.textContent === "Sources"), "source access sits inside the evidence cluster");
+    assert.match(edgeBand?.querySelector(":scope > div")?.className ?? "", /lg:grid-cols/, "the edge strip uses a horizontal composition at desktop width");
+    assert.equal(edgeBand?.querySelector(".max-w-xl"), null, "the comparison scale is no longer capped into a half-empty band");
     assert.doesNotMatch(topUnitText, /top unit/, "the cryptic top-unit label is gone");
     assert.doesNotMatch(host.textContent!, /\+80\.0/, "raw season plus-minus no longer renders as a head-to-head verdict");
     assert.match(host.textContent!, /per 48/, "the supporting metadata declares the normalized units");
@@ -450,10 +465,18 @@ test("scout fatal failure filters machine noise from server errors", async () =>
     });
     const alert = host.querySelector('[role="alert"]');
     assert.doesNotMatch(alert?.textContent ?? "", /duckdb|warehouse_runtime|traceback/i, "raw backend noise never reaches the surface");
-    assert.match(alert?.textContent ?? "", /failed without saying why/, "noise degrades to an honest unexplained failure");
+    assert.match(alert?.textContent ?? "", /failed without details/, "noise degrades to an honest unexplained failure");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
     dom.window.close();
   }
+});
+
+test("scout edge scale widens its symmetric domain for outlying ratings", async () => {
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { EdgeScale } = await import("./components/dime/views/scout-edge-scale");
+  const html = renderToStaticMarkup(<EdgeScale a={{ abbrev: "BOS", net_rating: 12.4 }} b={{ abbrev: "NYK", net_rating: -2.1 }} />);
+  assert.match(html, /scale from −15 to \+15/, "outlying ratings are not clamped onto the ordinary ±10 axis");
+  assert.match(html, /0 is league average/, "the widened axis keeps its league-average meaning visible");
 });

@@ -1,6 +1,6 @@
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, Clock } from "lucide-react";
-import { DataBar, type DataBarDomain } from "@/components/ds/DataBar";
+import { DataBar, DataBarScale, type DataBarDomain, type DataBarScaleFormat } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
@@ -85,23 +85,11 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
   );
 }
 
-function OwnerTag({ abbrev }: { abbrev: string }) {
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-meta font-bold leading-5 text-ink-2">
-      <TeamColorDot abbrev={abbrev} />
-      {abbrev}
-    </span>
-  );
-}
-
-function SectionShell({ title, owner, asOf, stale, failure, children, className }: { title: string; owner?: string; asOf?: string; stale?: boolean; failure?: SectionFailure | null; children: ReactNode; className?: string }) {
+function SectionShell({ title, asOf, stale, failure, children, className }: { title: string; asOf?: string; stale?: boolean; failure?: SectionFailure | null; children: ReactNode; className?: string }) {
   return (
     <section className={cx("min-w-0", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2.5">
-        <div className="flex min-w-0 items-baseline gap-2.5">
-          <h2 className="min-w-0 font-head text-xl font-semibold leading-7 tracking-tight text-ink">{title}</h2>
-          {owner ? <OwnerTag abbrev={owner} /> : null}
-        </div>
+        <h2 className="min-w-0 font-head text-xl font-semibold leading-7 tracking-tight text-ink">{title}</h2>
         <FreshnessNote asOf={asOf} stale={stale} />
       </div>
       {failure ? (
@@ -198,20 +186,40 @@ function EdgeHero({ a, b }: { a: PackTeam; b: PackTeam }) {
   const edge = edgeLeader(a, b);
   if (!edge) return null;
   if (edge.tied || !edge.leader?.abbrev) {
-    return <p className="mt-1 font-head text-3xl font-bold leading-9 tracking-tight text-ink">Even</p>;
+    return (
+      <p className="mt-1.5 font-head text-2xl font-bold leading-8 tracking-tight text-ink">
+        <span className="block">Net ratings even{" "}</span>
+        <span className="mt-1 block">
+          <span className="tabular-nums">0.0</span>{" "}
+          <span className="text-ui font-semibold leading-5 tracking-normal text-ink-2">points per 100 possessions</span>
+        </span>
+      </p>
+    );
   }
+  const trailing = edge.leader === a ? b : a;
   const raw = teamColor(edge.leader.abbrev);
   const style = {
     "--edge-ink": surfaceTeamColor(edge.leader.abbrev) ?? "var(--ink)",
     "--edge-ink-dark": raw ? `color-mix(in srgb, ${liftTeamColor(raw)} 82%, var(--ink))` : "var(--ink)",
   } as CSSProperties;
   return (
-    <p className="mt-1 font-head text-3xl font-bold leading-9 tracking-tight">
-      <span className="inline-flex items-baseline gap-2 whitespace-nowrap text-ink">
-        <TeamColorDot abbrev={edge.leader.abbrev} className="size-2.5 self-center" />
-        {edge.leader.abbrev}
-      </span>{" "}
-      <span className="whitespace-nowrap tabular-nums text-[var(--edge-ink)] dark:text-[var(--edge-ink-dark)]" style={style}>{formatSigned(edge.delta)}</span>
+    <p className="mt-1.5 font-head text-2xl font-bold leading-8 tracking-tight text-ink">
+      <span className="block">
+        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+          <TeamColorDot abbrev={edge.leader.abbrev} className="size-2.5 self-center" />
+          {edge.leader.abbrev}
+        </span>{" "}
+        leads{" "}
+        <span className="ml-1 inline-flex items-baseline gap-1.5 whitespace-nowrap">
+          <TeamColorDot abbrev={trailing.abbrev} className="size-2.5 self-center" />
+          {trailing.abbrev}
+        </span>{" "}
+      </span>
+      <span className="mt-1 block">
+        by{" "}
+        <span className="whitespace-nowrap tabular-nums text-[var(--edge-ink)] dark:text-[var(--edge-ink-dark)]" style={style}>{edge.delta.toFixed(1)}</span>{" "}
+        <span className="text-ui font-semibold leading-5 tracking-normal text-ink-2">points per 100 possessions</span>
+      </span>
     </p>
   );
 }
@@ -226,32 +234,40 @@ function topUnitStats(side: PackTeam): TopUnitStats | null {
   return { abbrev: side.abbrev, per48: (plusMinus / minutes) * 48, minutes };
 }
 
-function LineupEvidence({ a, b }: { a: PackTeam; b: PackTeam }) {
-  const units = [topUnitStats(a), topUnitStats(b)].filter((unit): unit is TopUnitStats => unit != null);
-  if (units.length === 0) return null;
+function lineupUnits(a: PackTeam, b: PackTeam) {
+  return [topUnitStats(a), topUnitStats(b)].filter((unit): unit is TopUnitStats => unit != null);
+}
+
+function LineupEvidence({ units }: { units: TopUnitStats[] }) {
   return (
-    <p className="mt-3 max-w-3xl text-meta leading-5 text-ink-2">
-      <span className="font-bold text-ink">Most-used lineups</span> per 48 minutes: {units.map((unit, index) => (
-        <span key={unit.abbrev}>
-          {index > 0 ? " · " : null}
-          <span className="whitespace-nowrap">{unit.abbrev} {formatSigned(unit.per48)} ({unit.minutes} min)</span>
-        </span>
+    <dl className="mt-2.5 space-y-1.5">
+      {units.map((unit) => (
+        <div key={unit.abbrev} className="flex items-baseline justify-between gap-3">
+          <dt className="inline-flex items-center gap-1.5 text-ui font-bold leading-5 text-ink">
+            <TeamColorDot abbrev={unit.abbrev} />
+            {unit.abbrev}
+          </dt>
+          <dd className="whitespace-nowrap text-right leading-5 tabular-nums">
+            <span className="text-ui font-bold text-ink">{formatSigned(unit.per48)}</span>{" "}
+            <span className="text-meta text-ink-3">{unit.minutes.toLocaleString("en-US")} min</span>
+          </dd>
+        </div>
       ))}
-    </p>
+    </dl>
   );
 }
 
 const ROTATION_CORE_ROWS = 9;
 
-function BarColumnHeader({ min, max, label, unit, gridClassName }: { min: string; max: string; label: ReactNode; unit?: string; gridClassName: string }) {
+function formatSignedWhole(value: number) {
+  return formatSignedNumber(value, 0);
+}
+
+function BarColumnHeader({ domain, signed = false, format, label, unit, gridClassName }: { domain: DataBarDomain; signed?: boolean; format?: DataBarScaleFormat; label: ReactNode; unit?: string; gridClassName: string }) {
   return (
     <span className="block">
       <span className={cx("grid gap-2", gridClassName)}>
-        <span aria-hidden="true" className="flex items-center gap-1 whitespace-nowrap font-normal tabular-nums leading-none text-ink-3">
-          <span>{min}</span>
-          <span className="h-px flex-1 bg-line-strong" />
-          <span>{max}</span>
-        </span>
+        <DataBarScale domain={domain} signed={signed} format={format} showMidpoint={signed} className="pt-1" />
         <span aria-hidden="true" />
       </span>
       <span className="mt-1.5 block whitespace-nowrap text-right">
@@ -350,8 +366,9 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
             <th scope="col" className={tableHeadNumeric}>PPG</th>
             <th scope="col" className={tableHeadNumeric}>
               <BarColumnHeader
-                min={formatSignedNumber(-diffLimit, 0)}
-                max={formatSignedNumber(diffLimit, 0)}
+                domain={diffDomain}
+                signed
+                format={formatSignedWhole}
                 gridClassName="grid-cols-[minmax(2.5rem,1fr)_3rem]"
                 label="On/off"
                 unit="per 100"
@@ -499,8 +516,8 @@ function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
           <th scope="col" className={tableHeadCell}>Zone</th>
           <th scope="col" className={tableHeadNumeric}>
             <BarColumnHeader
-              min={shareScale(shareDomain[0])}
-              max={shareScale(shareDomain[1])}
+              domain={shareDomain}
+              format={shareScale}
               gridClassName="grid-cols-[minmax(1.5rem,1fr)_2.75rem] sm:grid-cols-[minmax(2.5rem,1fr)_2.75rem] sm:gap-3"
               label="Share"
             />
@@ -790,18 +807,35 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
 }
 
 function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
+  const units = lineupUnits(a, b);
+  const hasUnits = units.length > 0;
+  const layoutClass = hasUnits
+    ? "lg:grid-cols-[minmax(13rem,0.8fr)_minmax(24rem,1.5fr)_minmax(14rem,0.85fr)]"
+    : "lg:grid-cols-[minmax(15rem,0.75fr)_minmax(28rem,1.75fr)]";
   return (
-    <div className="w-full min-w-0">
-      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-        <div className="min-w-0">
+    <div className={cx("grid w-full min-w-0 items-start gap-x-6 gap-y-5 lg:items-stretch", layoutClass)}>
+      <div className="min-w-0 lg:flex lg:flex-col lg:justify-center">
+        <div className="flex items-center gap-3">
           <h2 className="text-ui font-bold leading-5 text-ink-3">Net edge</h2>
-          <EdgeHero a={a} b={b} />
-          <p className="mt-1.5 text-meta leading-5 text-ink-3">Per 100 possessions · zero is league average</p>
+          {!hasUnits && provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
         </div>
-        {provenance ? <div className="pt-0.5"><ExactSourcesPopover provenance={provenance} /></div> : null}
+        <EdgeHero a={a} b={b} />
       </div>
-      <EdgeScale a={a} b={b} />
-      <LineupEvidence a={a} b={b} />
+      <div className="min-w-0 lg:flex lg:flex-col lg:justify-center lg:border-l lg:border-line lg:pl-6">
+        <EdgeScale a={a} b={b} />
+      </div>
+      {hasUnits ? (
+        <aside aria-label="Most-used lineup evidence" className="min-w-0 lg:flex lg:flex-col lg:justify-center lg:border-l lg:border-line lg:pl-6">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-meta font-bold leading-5 text-ink-3">Most-used lineups</h3>
+              <p className="mt-0.5 text-meta leading-4 text-ink-3">Team margin per 48 minutes</p>
+            </div>
+            {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
+          </div>
+          <LineupEvidence units={units} />
+        </aside>
+      ) : null}
     </div>
   );
 }
@@ -857,40 +891,40 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
   return (
     <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
       <div className="grid items-start gap-y-12 xl:col-span-6 xl:border-r xl:border-line xl:pr-8">
-        <SectionShell owner={shownOpponent} title="Rotation shape" {...freshness("rotation")} failure={sectionFailure(sections.rotation, model.rotationPlayers.length === 0)}>
+        <SectionShell title="Rotation shape" {...freshness("rotation")} failure={sectionFailure(sections.rotation, model.rotationPlayers.length === 0)}>
           <RotationTable key={shownOpponent} tiers={model.rotationTiers} />
         </SectionShell>
 
         {[...model.rotationTiers.core, ...model.rotationTiers.bench, ...model.rotationTiers.fringe].some((player) => rotationNumber(player.floorprint) != null) ? (
-          <SectionShell owner={shownOpponent} title="Player impact" {...freshness("rotation")}>
+          <SectionShell title="Player impact" {...freshness("rotation")}>
             <RotationImpactPanel tiers={model.rotationTiers} />
           </SectionShell>
         ) : null}
 
-        <SectionShell owner={shownOpponent} title="Top lineups" {...freshness("top_lineups")} failure={sectionFailure(sections.top_lineups, model.lineups.length === 0)}>
+        <SectionShell title="Top lineups" {...freshness("top_lineups")} failure={sectionFailure(sections.top_lineups, model.lineups.length === 0)}>
           <LineupTable lineups={model.lineups} />
         </SectionShell>
       </div>
 
       <div className="grid items-start gap-y-12 xl:col-span-6">
         {injuryExpanded ? (
-          <SectionShell owner={shownOpponent} title="Injury report" {...injuryFreshness} failure={injuryFailure}>
+          <SectionShell title="Injury report" {...injuryFreshness} failure={injuryFailure}>
             <InjuryList injuries={model.injuries} />
           </SectionShell>
         ) : null}
 
-        <SectionShell owner={shownOpponent} title="Shot profile" {...freshness("shot_profile")} failure={sectionFailure(sections.shot_profile, model.zones.length === 0)}>
+        <SectionShell title="Shot profile" {...freshness("shot_profile")} failure={sectionFailure(sections.shot_profile, model.zones.length === 0)}>
           <ShotProfile zones={model.zones} team={shownOpponent} />
         </SectionShell>
 
-        <SectionShell owner={shownOpponent} title="Four factors" {...freshness("four_factors")} failure={sectionFailure(sections.four_factors, !model.factors)}>
+        <SectionShell title="Four factors" {...freshness("four_factors")} failure={sectionFailure(sections.four_factors, !model.factors)}>
           {model.factors ? <FactorsComparison factors={model.factors} team={shownOpponent} /> : null}
         </SectionShell>
 
         {!injuryExpanded ? <CompactInjuryStatus injuries={model.injuries} {...injuryFreshness} /> : null}
       </div>
 
-      <SectionShell className="xl:col-span-6" owner={shownOpponent} title="Recent form" {...freshness("recent_form")} failure={sectionFailure(sections.recent_form, !model.form)}>
+      <SectionShell className="xl:col-span-6" title="Recent form" {...freshness("recent_form")} failure={sectionFailure(sections.recent_form, !model.form)}>
         {model.form && (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -903,7 +937,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         )}
       </SectionShell>
 
-      <SectionShell className="xl:col-span-6" owner={shownOpponent} title="Season series" {...freshness("head_to_head")} failure={sectionFailure(sections.head_to_head, !model.h2h)}>
+      <SectionShell className="xl:col-span-6" title="Season series" {...freshness("head_to_head")} failure={sectionFailure(sections.head_to_head, !model.h2h)}>
         {model.h2h && (
           <>
             <div className="mb-3 text-body font-bold text-ink">{shownOpponent} {model.h2h.record ?? "-"} against {shownTeam}</div>

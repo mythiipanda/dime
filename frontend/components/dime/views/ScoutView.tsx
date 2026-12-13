@@ -27,11 +27,11 @@ function failureSummary(error: ScoutFailure) {
 
 function failureCause(error: ScoutFailure) {
   if (error.network) {
-    return "The request never reached the report service, so no matchup data loaded. Check the connection before trying again.";
+    return "The request never reached the report service. Check the connection, then try again.";
   }
   const cleaned = userFacingServiceMessage(error.message);
   if (cleaned) return capitalizeSentence(cleaned);
-  return "The report service failed without saying why, so no matchup data loaded. If another attempt fails the same way, the data for this matchup is likely missing.";
+  return "The report service failed without details. If retrying fails again, the data for this matchup is likely missing.";
 }
 
 function focusOpponentSelect() {
