@@ -71,12 +71,8 @@ export function TradePackage({
       >
         <DirectionLabel abbr={abbr} side={side} className={mirrored ? "order-3" : "order-1"} />
         {isEmpty ? (
-          <span
-            className="order-2 min-w-0 flex-1 truncate text-center text-meta text-ink-2"
-            title="Drop players or picks here — or click a player to add them"
-          >
-            <span className="@max-[30rem]:hidden">Drop players or picks here — or click a player to add them</span>
-            <span className="hidden @max-[30rem]:inline">Drop or click players and picks</span>
+          <span className="order-2 min-w-0 flex-1 truncate text-center text-meta text-ink-3">
+            Drop players or picks here
           </span>
         ) : (
           <>
@@ -95,7 +91,7 @@ export function TradePackage({
                     aria-label={`Remove ${name}`}
                     title={`Remove ${name}`}
                   >
-                    <Headshot id={playerIds[normalizePlayerName(name)]} shape="chip" />
+                    <Headshot id={playerIds[normalizePlayerName(name)]} name={name} team={abbr} shape="chip" />
                     <span className="min-w-0 max-w-40 truncate">{name}</span>
                     ×
                   </button>
