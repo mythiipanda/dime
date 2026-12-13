@@ -5,7 +5,8 @@ import { Button } from "@/components/ds/Button";
 import { cn } from "@/lib/utils";
 import type { ViewContext } from "@/lib/view-context";
 import { readScoutModel, useScoutDossier, type ScoutFailure } from "./scout-data";
-import { DossierSections, EdgeSection, FreshnessNote, TeamColorDot, TeamSelect, dossierFreshness, userFacingServiceMessage } from "./scout-panels";
+import { DossierSections, EdgeSection, FreshnessNote, TeamSelect, dossierFreshness, userFacingServiceMessage } from "./scout-panels";
+import { TeamColorDot } from "./scout-edge-scale";
 import { AskAction } from "../AskAction";
 
 function failureTime(at: number) {
