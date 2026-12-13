@@ -14,6 +14,8 @@ export type {
   ChartSeriesPayload,
   ChartTone,
   CompareArtifactPayload,
+  HistogramArtifactPayload,
+  HistogramBinPayload,
   CapSummaryArtifactPayload,
   DimeArtifact,
   MemoAnchor,

@@ -1,14 +1,16 @@
 "use client";
 
 import { Download } from "lucide-react";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import { useId, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale, type DotItemDotProps, type DotProps } from "recharts";
-import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone } from "@/lib/dime-stream";
+import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone, HistogramBinPayload } from "@/lib/dime-stream";
 import ArtifactTable from "./ArtifactTable";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
+import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { useContainerWidth } from "@/lib/hooks/use-container-width";
+import { formatHistogramAdaptive, histogramEstimateDecimalPlaces } from "@/lib/histogram-format";
 
 export type ChartSeries = ChartSeriesPayload;
 
@@ -486,6 +488,199 @@ function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number
     offsets[entry.index] = entry.y - lineYs[entry.index];
   });
   return offsets;
+}
+
+function formatHistogramEdge(value: number): string {
+  const clean = Object.is(value, -0) ? 0 : value;
+  return clean.toLocaleString("en-US", { maximumSignificantDigits: 12 });
+}
+
+function histogramBinLabel(bin: HistogramBinPayload): string {
+  return `${formatHistogramEdge(bin.start)}–${formatHistogramEdge(bin.end)}`;
+}
+
+function histogramCountText(count: number | null): string {
+  return count === null ? "count missing" : `${count.toLocaleString("en-US")} observation${count === 1 ? "" : "s"}`;
+}
+
+function fitSvgLabel(text: string, widthPx: number): string {
+  const maxChars = Math.max(8, Math.floor(widthPx / 6.2));
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
+function weightedHistogramQuantile(bins: HistogramBinPayload[], quantile: number): number | null {
+  const total = bins.reduce((sum, bin) => sum + (typeof bin.count === "number" ? bin.count : 0), 0);
+  if (total <= 0) return null;
+  const target = total * quantile;
+  let cumulative = 0;
+  for (const bin of bins) {
+    const count = typeof bin.count === "number" ? bin.count : 0;
+    if (count === 0) continue;
+    const next = cumulative + count;
+    if (target <= next) {
+      const fraction = Math.min(1, Math.max(0, (target - cumulative) / count));
+      return bin.start + (bin.end - bin.start) * fraction;
+    }
+    cumulative = next;
+  }
+  return bins[bins.length - 1].end;
+}
+
+function joinHistogramLabels(labels: string[]): string {
+  if (labels.length <= 2) return labels.join(" and ");
+  return `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
+}
+
+export function summarizeHistogram(inputBins: HistogramBinPayload[]): string {
+  const bins = [...inputBins].sort((a, b) => a.start - b.start || a.end - b.end);
+  const populated = bins.filter(bin => typeof bin.count === "number" && bin.count > 0);
+  if (!populated.length) return "No populated bins are available.";
+  const total = bins.reduce((sum, bin) => sum + (typeof bin.count === "number" ? bin.count : 0), 0);
+  const midpoint = (bin: HistogramBinPayload) => (bin.start + bin.end) / 2;
+  const weightedMean = populated.reduce((sum, bin) => sum + midpoint(bin) * (bin.count ?? 0), 0) / total;
+  const median = weightedHistogramQuantile(bins, 0.5);
+  const q1 = weightedHistogramQuantile(bins, 0.25);
+  const q3 = weightedHistogramQuantile(bins, 0.75);
+  const highestCount = Math.max(...populated.map(bin => bin.count ?? 0));
+  const modalBins = populated.filter(bin => bin.count === highestCount);
+  const iqr = q1 !== null && q3 !== null ? q3 - q1 : 0;
+  const variance = populated.reduce((sum, bin) => sum + ((midpoint(bin) - weightedMean) ** 2) * (bin.count ?? 0), 0) / total;
+  const thirdMoment = populated.reduce((sum, bin) => sum + ((midpoint(bin) - weightedMean) ** 3) * (bin.count ?? 0), 0) / total;
+  const momentSkew = variance > 0 ? thirdMoment / (variance ** 1.5) : 0;
+  const quantileSkew = q1 !== null && q3 !== null && median !== null && iqr > 0 ? (q3 + q1 - 2 * median) / iqr : 0;
+  const missing = bins.filter(bin => bin.count === null).length;
+  const skewEvidence = missing === 0 && populated.length >= 3 && Math.abs(momentSkew) >= 0.25 && Math.abs(quantileSkew) >= 0.15 && Math.sign(momentSkew) === Math.sign(quantileSkew);
+  const shape = skewEvidence ? momentSkew > 0 ? "right-skewed" : "left-skewed" : null;
+  const lowFence = q1 !== null ? q1 - 1.5 * iqr : null;
+  const highFence = q3 !== null ? q3 + 1.5 * iqr : null;
+  const outlierBins = lowFence === null || highFence === null ? [] : populated.filter(bin => bin.end < lowFence || bin.start > highFence);
+  const places = histogramEstimateDecimalPlaces(bins);
+  const peakText = modalBins.length === 1
+    ? `the highest-frequency bin is ${histogramBinLabel(modalBins[0])} with ${histogramCountText(modalBins[0].count)}`
+    : `the highest-frequency bins are ${joinHistogramLabels(modalBins.map(histogramBinLabel))}, tied with ${histogramCountText(highestCount)} each`;
+  const pieces = shape ? [`Distribution is ${shape}`, peakText] : [peakText];
+  if (q1 !== null && q3 !== null) pieces.push(`the middle half of available observations falls roughly from ${formatHistogramAdaptive(q1, places)} to ${formatHistogramAdaptive(q3, places)}`);
+  pieces.push(`populated bins span ${formatHistogramEdge(populated[0].start)} to ${formatHistogramEdge(populated[populated.length - 1].end)}`);
+  pieces.push(outlierBins.length ? `${outlierBins.length} populated tail bin${outlierBins.length === 1 ? "" : "s"} ${outlierBins.length === 1 ? "falls" : "fall"} outside the typical range` : "no populated tail bins stand outside the typical range");
+  if (missing) pieces.push(`${missing} bin${missing === 1 ? "" : "s"} ${missing === 1 ? "is" : "are"} missing and shown as ${missing === 1 ? "a gap" : "gaps"}, not zero`);
+  const text = pieces.join("; ");
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
+}
+
+function histogramAxis(maxCount: number): { upper: number; ticks: number[] } {
+  const step = niceLineStep(Math.max(maxCount / 3, 1));
+  const upper = Math.max(step, Math.ceil(maxCount / step) * step);
+  const ticks: number[] = [];
+  for (let value = 0; value <= upper + step / 1000; value += step) ticks.push(cleanScaleValue(value));
+  return { upper, ticks };
+}
+
+export function ArtifactHistogram({ bins, height = 240, footnote, unit, xLabel, yLabel, subtitle, title = "Histogram", flush = false }: {
+  bins: HistogramBinPayload[];
+  height?: number;
+  footnote?: string;
+  unit?: string;
+  xLabel?: string;
+  yLabel?: string;
+  subtitle?: string;
+  title?: string;
+  flush?: boolean;
+}) {
+  const ordered = [...bins].sort((a, b) => a.start - b.start || a.end - b.end);
+  const [view, setView] = useState<"chart" | "table">("chart");
+  const modalIndex = ordered.reduce((best, bin, index) => typeof bin.count === "number" && bin.count > (ordered[best]?.count ?? -Infinity) ? index : best, 0);
+  const [activeBin, setActiveBin] = useState(modalIndex);
+  const activeIndex = Math.min(Math.max(activeBin, 0), Math.max(ordered.length - 1, 0));
+  const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>(280);
+  const readoutId = useId();
+  const histogramId = readoutId.replace(/:/g, "");
+  const width = Math.max(containerWidth, 280);
+  const margin = { top: 12, right: 10, bottom: 46, left: 44 };
+  const plotWidth = Math.max(width - margin.left - margin.right, 1);
+  const plotHeight = Math.max(height - margin.top - margin.bottom, 1);
+  const minEdge = ordered[0]?.start ?? 0;
+  const maxEdge = ordered[ordered.length - 1]?.end ?? 1;
+  const span = Math.max(maxEdge - minEdge, 1e-9);
+  const xScale = (value: number) => margin.left + ((value - minEdge) / span) * plotWidth;
+  const maxCount = Math.max(0, ...ordered.map(bin => typeof bin.count === "number" ? bin.count : 0));
+  const axis = histogramAxis(maxCount);
+  const yScale = (value: number) => margin.top + (1 - value / axis.upper) * plotHeight;
+  const baselineY = yScale(0);
+  const missingCount = ordered.filter(bin => bin.count === null).length;
+  const summary = summarizeHistogram(ordered);
+  const active = ordered[activeIndex];
+  const activeText = active ? `Bin ${histogramBinLabel(active)}: ${histogramCountText(active.count)}` : "";
+  const edgeCount = ordered.length + 1;
+  const edgeLabelTarget = Math.min(width < 480 ? 4 : 6, edgeCount);
+  const edgeLabelIndexes = new Set(Array.from({ length: edgeLabelTarget }, (_, index) => Math.round(index * (edgeCount - 1) / Math.max(edgeLabelTarget - 1, 1))));
+  const moveFocus = (event: ReactKeyboardEvent<SVGSVGElement>) => {
+    if (!ordered.length) return;
+    const moves: Record<string, number> = { ArrowLeft: activeIndex - 1, ArrowRight: activeIndex + 1, Home: 0, End: ordered.length - 1 };
+    const next = moves[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setActiveBin(Math.min(Math.max(next, 0), ordered.length - 1));
+  };
+  const tableColumns = [
+    { key: "bin", label: xLabel ?? "Bin", sortable: false },
+    { key: "count", label: yLabel ?? "Count", numeric: true },
+  ];
+  const tableRows = ordered.map(bin => [histogramBinLabel(bin), bin.count]);
+  const xAxisLabel = xLabel ?? "Bin edge";
+  const fittedXAxisLabel = fitSvgLabel(xAxisLabel, plotWidth);
+
+  return <figure className={flush ? "min-w-0" : "min-w-0 p-3"} aria-label={title}>
+    {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
+    <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
+      {unit ? <span className="text-ink-3">{unit}</span> : null}
+      <SegmentedControl className="ml-auto" options={["chart", "table"]} labels={{ chart: "Chart", table: "Table" }} value={view} onChange={setView} label={`${title} view`} />
+    </div>
+    <div ref={containerRef} className="min-w-0">
+      {view === "chart" ? <>
+      {yLabel ? <p className="mb-1 text-meta text-ink-3">{yLabel}</p> : null}
+      <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="listbox" aria-roledescription="histogram" aria-orientation="horizontal" aria-activedescendant={active ? `${histogramId}-bin-${activeIndex}` : undefined} tabIndex={0} aria-label={`${title}. ${summary} Use left and right arrow keys to move across bins.`} aria-describedby={readoutId} className="block rounded-control outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" onKeyDown={moveFocus}>
+        {axis.ticks.map(tick => {
+          const y = yScale(tick);
+          return <g key={tick}>
+            <line x1={margin.left} x2={width - margin.right} y1={y} y2={y} stroke={tick === 0 ? "var(--line-strong)" : "var(--line-soft)"} strokeWidth={tick === 0 ? 1.2 : 1} />
+            <text x={margin.left - 7} y={y} textAnchor="end" dominantBaseline="central" fontSize={11} fill="var(--ink-3)" style={{ fontVariantNumeric: "tabular-nums" }}>{formatChartValue(tick)}</text>
+          </g>;
+        })}
+        {ordered.map((bin, index) => {
+          const x = xScale(bin.start);
+          const barWidth = Math.max(xScale(bin.end) - x, 1);
+          const count = typeof bin.count === "number" ? bin.count : null;
+          const y = count === null ? baselineY : yScale(count);
+          const barHeight = count === null ? 0 : Math.max(baselineY - y, 0);
+          const label = `Bin ${histogramBinLabel(bin)}: ${histogramCountText(count)}`;
+          return <g key={`${bin.start}-${bin.end}`} id={`${histogramId}-bin-${index}`} role="option" aria-selected={index === activeIndex} aria-label={label} onClick={() => setActiveBin(index)} onMouseEnter={() => setActiveBin(index)}>
+            <title>{label}</title>
+            <rect x={x} y={margin.top} width={barWidth} height={plotHeight} fill="transparent" pointerEvents="all" />
+            {count !== null && count > 0 ? <rect x={x} y={y} width={barWidth} height={barHeight} fill={index === activeIndex ? "var(--accent-ink)" : "var(--ink)"} stroke="var(--surface)" strokeWidth={0.5} /> : null}
+            {count === 0 ? <line x1={x + 1} x2={x + barWidth - 1} y1={baselineY - 1} y2={baselineY - 1} stroke={index === activeIndex ? "var(--accent-ink)" : "var(--ink-3)"} strokeWidth={index === activeIndex ? 2.5 : 1.5} /> : null}
+            {count === null ? <line x1={x + 3} x2={x + barWidth - 3} y1={baselineY - 2} y2={baselineY - 2} stroke={index === activeIndex ? "var(--accent-ink)" : "var(--ink-3)"} strokeWidth={index === activeIndex ? 2.5 : 1.5} strokeDasharray="3 3" /> : null}
+          </g>;
+        })}
+        {ordered.concat([{ start: maxEdge, end: maxEdge, count: null }]).map((bin, index) => {
+          const edge = index < ordered.length ? bin.start : maxEdge;
+          if (!edgeLabelIndexes.has(index)) return null;
+          const x = xScale(edge);
+          const anchor = index === 0 ? "start" : index === edgeCount - 1 ? "end" : "middle";
+          return <text key={`edge-${index}`} x={x} y={baselineY + 16} textAnchor={anchor} fontSize={11} fill="var(--ink-3)" style={{ fontVariantNumeric: "tabular-nums" }}>{formatHistogramEdge(edge)}</text>;
+        })}
+        <text x={margin.left + plotWidth / 2} y={height - 7} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+          {fittedXAxisLabel}
+          {fittedXAxisLabel !== xAxisLabel ? <title>{xAxisLabel}</title> : null}
+        </text>
+      </svg>
+      <p id={readoutId} className="mt-2 break-words text-meta tabular-nums leading-relaxed text-ink-2" aria-live="polite">{activeText}</p>
+    </> : <ArtifactTable title={`${title} data`} columns={tableColumns} rows={tableRows} numericBars={false} />}
+    </div>
+    <div className="mt-2">
+      {missingCount > 0 && view === "chart" ? <p className="mt-1 break-words text-meta leading-relaxed text-ink-3">Missing bins stay open as gaps and are not zero-filled.</p> : null}
+      {footnote ? <EvidenceFootnote text={footnote} /> : null}
+    </div>
+  </figure>;
 }
 
 export default function ArtifactChart({ series, height = 220, footnote, unit, xLabels, xLabel, yLabel, subtitle, variant = "line", marks, annotations, labelValues, title = "Trend chart", exportable = true, hideLegend = false, inlineMarkLabels = false, anchoredAnnotations = false, includeZeroY = false, fitYDomain = false, activeIndex, onPointClick, includeDataTable = true, flush = false, metadataLabels = false }: {

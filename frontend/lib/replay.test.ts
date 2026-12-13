@@ -20,6 +20,7 @@ test("saved runs without snapshots restore reasoning and follow-up suggestions t
 
 test("replay URL is development-only and ignores invalid names", () => {
   assert.equal(replayName("?replay=scouting", "development"), "scouting");
+  assert.equal(replayName("?replay=histogram", "development"), "histogram");
   for (const environment of ["production", "test"]) assert.equal(replayName("?replay=scouting", environment), null);
   for (const search of ["", "?replay=unknown"]) assert.equal(replayName(search, "development"), null);
 });

@@ -468,8 +468,8 @@ def scan():
 
 def self_test():
     failures = []
-    sample_description = 'Kinds: table, compare, chart, shot_chart, scatter, timeline, player_card, team_card, memo, trade_verdict, cap_summary. Exact minimal'
-    expected_model = {"table", "compare", "chart", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"}
+    sample_description = 'Kinds: table, compare, chart, histogram, shot_chart, scatter, timeline, player_card, team_card, memo, trade_verdict, cap_summary. Exact minimal'
+    expected_model = {"table", "compare", "chart", "histogram", "shot_chart", "scatter", "timeline", "player_card", "team_card", "memo", "trade_verdict", "cap_summary"}
     if extract_description_kinds(sample_description) != expected_model:
         failures.append("description extractor missed the full kind list")
     drifted = extract_description_kinds("Kinds: table, compare, chart.")

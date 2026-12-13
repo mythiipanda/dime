@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildReportExport } from "./report-export";
-import { exportDocumentHtml, exportDocumentMarkdown } from "./export-document";
+import { artifactBlocks, exportDocumentHtml, exportDocumentMarkdown } from "./export-document";
 import type { SharedReportObject } from "./shared";
+import type { DimeArtifact } from "./dime-stream";
 
 function report(overrides: Partial<SharedReportObject> = {}): SharedReportObject {
   return {
@@ -107,4 +108,29 @@ test("html export escapes injected markup in titles and notes", () => {
   const html = exportDocumentHtml(buildReportExport(r));
   assert.doesNotMatch(html, /<script>alert/);
   assert.match(html, /Brief &lt;script&gt;/);
+});
+
+test("histogram exports keep small bin edges distinct and carry the axis unit", () => {
+  const artifact: DimeArtifact = {
+    kind: "histogram",
+    title: "Small measurement distribution",
+    unit: "points per possession",
+    yLabel: "Possessions",
+    bins: [
+      { start: 0, end: 0.001, count: 4 },
+      { start: 0.001, end: 0.002, count: 8 },
+      { start: 0.002, end: 0.003, count: 2 },
+    ],
+  };
+  const [block] = artifactBlocks(artifact);
+  assert.deepEqual(block.table?.columns, ["Bin start (points per possession)", "Bin end (points per possession)", "Possessions"]);
+  assert.deepEqual(block.table?.rows, [
+    ["0", "0.001", "4"],
+    ["0.001", "0.002", "8"],
+    ["0.002", "0.003", "2"],
+  ]);
+  assert.ok(block.lines?.includes("Horizontal axis unit: points per possession"));
+  const markdown = exportDocumentMarkdown({ title: "Export", subtitle: "Check", generated: "2026-11-21T00:00:00.000Z", blocks: [block] });
+  assert.match(markdown, /0\.001/);
+  assert.match(markdown, /Horizontal axis unit: points per possession/);
 });

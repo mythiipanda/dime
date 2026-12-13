@@ -1,6 +1,6 @@
 ---
 name: visual-artifacts
-description: Select grounded generative answer components from Dime's bounded catalog (table, compare, chart, shot_chart, scatter, timeline, player_card, team_card, memo, trade_verdict, cap_summary) — and emit inline JSON chart specs when an ask names a structured payload or a "kind" like line/bar.
+description: Select grounded generative answer components from Dime's bounded catalog (table, compare, chart, histogram, shot_chart, scatter, timeline, player_card, team_card, memo, trade_verdict, cap_summary) — and emit inline JSON chart specs when an ask names a structured payload or a "kind" like line/bar.
 
 # Dime Visual Artifacts & Multimodal Output Guide
 
@@ -17,6 +17,7 @@ Dime generates interactive visual artifacts rendered directly in the user interf
 | **Court Location & Shooting Profiles** | `shot_chart` | Court zones with attempt counts (`att`) and shooting percentages (`pct`). |
 | **Head-to-Head Showdowns** (2 players or 2 teams) | `compare` | Visual bars comparing normalized metrics between entity `a` and entity `b`. |
 | **Rankings, Rosters, Ledgers, Multi-Metric Lists** | `table` | Sortable columns with typed numeric formatting, source footnotes, CSV copy. |
+| **Distributions, Spread, Frequency Shape** | `histogram` | Equal-width contiguous bins with explicit `start`/`end` edges and nullable `count`; missing bins stay open gaps, never invented zero-height bars. Keyboard-accessible chart with a bin-edge/count table view. |
 | **Time-Series, Trajectories, Multi-Game Trends, Percentile Profiles** | `chart` | Line/bar series over ordered games, months, or seasons with `unit`, `xLabels`, and semantic `tone`. `variant:"bar"` renders a ranked leaderboard; `variant:"percentile"` renders one player's horizontal percentile ladder with exact raw values. `marks`, `annotations`, `labelValues`, `xLabel`/`yLabel`, `subtitle` cover threshold lines, in-chart callouts and axis labels. On ordered game/month trends, set `rollingAverageWindow` on a series (typically 3 or 5) to overlay a trailing rolling average; gaps stay unsmoothed rather than interpolated. |
 | **Trade Legality Verdicts** (does-this-deal-work, matching math, apron consequences) | `trade_verdict` | Ref-only emission: `title` + the evaluation result's `ref`; the host resolves verdict, salary math, issues and TPE from the evaluator — never model-written. |
 | **Cap Scenario Positions** (can-they-afford, signing/trade cap impact, room-under-apron asks) | `cap_summary` | Ref-only emission: `title` + the scenario result's `ref`; the host resolves payroll movement, cap room, apron distances, roster counts and issues from the evaluator — never model-written. |
@@ -371,6 +372,36 @@ or median reference in `marks` when the cohort supports it.
   }],
   marks: [{ value: 50, label: "Starting wing median" }],
   footnote: "Source: silver_hist_player_seasons · n=68 qualified wings · rebounding unavailable"
+}
+```
+
+### `histogram`
+Use for distribution, spread, frequency and shape questions where the bin edges
+are the evidence. Build equal-width contiguous bins in the same query or Python
+step that computes them; `start` and `end` are exact numeric edges and `count`
+is the non-negative integer frequency in that interval. Zero means an observed
+empty bin. Null means the bin count is unavailable and renders as an honest
+gap — never zero-fill missing data to make the shape look complete. Keep the
+number of bins readable, usually 7 to 14, and carry unit-bearing axis labels
+plus cohort scope in the footnote.
+
+```typescript
+{
+  kind: "histogram",
+  title: "Wing scoring clusters near 22 points per game",
+  subtitle: "Qualified wings · 2025-26",
+  unit: "points per game",
+  xLabel: "Points per game bin",
+  yLabel: "Players",
+  bins: [
+    { start: 15.0, end: 17.5, count: 4 },
+    { start: 17.5, end: 20.0, count: 9 },
+    { start: 20.0, end: 22.5, count: 15 },
+    { start: 22.5, end: 25.0, count: 11 },
+    { start: 25.0, end: 27.5, count: null },
+    { start: 27.5, end: 30.0, count: 3 }
+  ],
+  footnote: "Source: silver_hist_player_seasons · 42 observed players · one bin unavailable, not zero"
 }
 ```
 

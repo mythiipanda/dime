@@ -936,6 +936,23 @@ test("artifactToCopyText formats chart series with xLabels as CSV", () => {
   );
 });
 
+test("artifactToCopyText formats histogram bins as CSV without zero-filling missing counts", () => {
+  const histogramArtifact: DimeArtifact = {
+    kind: "histogram",
+    title: "Scoring distribution",
+    bins: [
+      { start: 15, end: 17.5, count: 2 },
+      { start: 17.5, end: 20, count: null },
+      { start: 20, end: 22.5, count: 0 },
+    ],
+  };
+
+  assert.equal(
+    artifactToCopyText(histogramArtifact),
+    "Bin start,Bin end,Count\n15,17.5,2\n17.5,20,\n20,22.5,0",
+  );
+});
+
 test("artifactToCopyText formats shot chart zones as CSV", () => {
   const shotArtifact: DimeArtifact = {
     kind: "shot_chart",

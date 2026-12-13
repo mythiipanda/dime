@@ -8,7 +8,7 @@ import { useState } from "react";
 import { Share2 } from "lucide-react";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
-import ArtifactChart, { type ChartSeries } from "@/components/dime/ArtifactChart";
+import ArtifactChart, { ArtifactHistogram, type ChartSeries } from "@/components/dime/ArtifactChart";
 import ArtifactCompare from "@/components/dime/ArtifactCompare";
 import ArtifactTradeVerdict from "@/components/dime/ArtifactTradeVerdict";
 import ArtifactCapSummary from "@/components/dime/ArtifactCapSummary";
@@ -91,6 +91,20 @@ export function ArtifactBody({ artifact }: { artifact: DimeArtifact }) {
         marks={artifact.marks}
         annotations={artifact.annotations}
         labelValues={artifact.labelValues}
+      />
+    );
+  }
+  if (artifact.kind === "histogram") {
+    if (!artifact.bins.length) return null;
+    return (
+      <ArtifactHistogram
+        title={artifact.title}
+        bins={artifact.bins}
+        subtitle={artifact.subtitle}
+        unit={artifact.unit}
+        xLabel={artifact.xLabel}
+        yLabel={artifact.yLabel}
+        footnote={artifact.footnote}
       />
     );
   }
@@ -330,6 +344,11 @@ export function artifactToCopyText(artifact: DimeArtifact): string {
     const rows = artifact.series.map((s) =>
       [escapeCsvCell(s.name), ...s.values.map(escapeCsvCell)].join(","),
     );
+    return [header, ...rows].join("\n");
+  }
+  if (artifact.kind === "histogram") {
+    const header = "Bin start,Bin end,Count";
+    const rows = artifact.bins.map((bin) => [bin.start, bin.end, bin.count].map(escapeCsvCell).join(","));
     return [header, ...rows].join("\n");
   }
   if (artifact.kind === "shot_chart") {

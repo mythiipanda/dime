@@ -77,6 +77,14 @@ const chartAnnotationSchema = Type.Object({
     text: label
 }, { additionalProperties: false });
 
+const nullableCount = Type.Union([Type.Integer({ minimum: 0 }), Type.Null()]);
+
+const histogramBinSchema = Type.Object({
+    start: numberValue,
+    end: numberValue,
+    count: nullableCount
+}, { additionalProperties: false });
+
 export const artifactSourceSelectorSchema = Type.Object({
     ref: Type.String({ minLength: 1 }),
     rows: Type.Optional(Type.Array(Type.Integer({ minimum: 0 }), { minItems: 1 })),
@@ -127,6 +135,17 @@ const artifactSchemas = {
         marks: Type.Optional(Type.Array(chartMarkSchema)),
         annotations: Type.Optional(Type.Array(chartAnnotationSchema)),
         labelValues: Type.Optional(Type.Boolean()),
+        footnote: optionalLabel,
+        sources: optionalSources
+    }, { additionalProperties: false }),
+    histogram: Type.Object({
+        kind: Type.Literal("histogram"),
+        title: label,
+        subtitle: optionalLabel,
+        bins: Type.Array(histogramBinSchema, { minItems: 2 }),
+        unit: optionalLabel,
+        xLabel: optionalLabel,
+        yLabel: optionalLabel,
         footnote: optionalLabel,
         sources: optionalSources
     }, { additionalProperties: false }),
@@ -356,6 +375,22 @@ const artifactPayloadSchemas = {
         annotations: Type.Optional(Type.Array(outputChartAnnotationSchema)),
         labelValues: Type.Optional(Type.Boolean())
     }, { additionalProperties: false, tsName: "ChartArtifactPayload" }),
+    histogram: Type.Object({
+        kind: Type.Literal("histogram"),
+        title: label,
+        subtitle: optionalLabel,
+        source: streamSource,
+        provenance: Type.Optional(streamProvenance()),
+        bins: Type.Array(Type.Object({
+            start: numberValue,
+            end: numberValue,
+            count: nullableCount
+        }, { additionalProperties: false, tsName: "HistogramBinPayload" }), { minItems: 2 }),
+        unit: optionalLabel,
+        xLabel: optionalLabel,
+        yLabel: optionalLabel,
+        footnote: streamFootnote
+    }, { additionalProperties: false, tsName: "HistogramArtifactPayload" }),
     shot_chart: Type.Object({
         kind: Type.Literal("shot_chart"),
         title: label,
@@ -600,6 +635,38 @@ function validateChartValues(artifact: Record<string, unknown>, index: number) {
         throw new Error(`Invalid chart artifact at artifacts[${index}]: percentile reference marks must stay within 0 to 100.${retryHint("chart")}`);
 }
 
+function validateHistogramBins(artifact: Record<string, unknown>, index: number): Record<string, unknown> {
+    const bins = artifact.bins as { start: number; end: number; count: number | null }[];
+    if (!bins.some(bin => typeof bin.count === "number" && bin.count > 0))
+        throw new Error(`Invalid histogram artifact at artifacts[${index}]: every bin count is null or zero, so nothing would render. Include at least one positive count or omit the artifact.${retryHint("histogram")}`);
+    bins.forEach((bin, binIndex) => {
+        const at = `artifacts[${index}].bins[${binIndex}]`;
+        if (!Number.isFinite(bin.start) || !Number.isFinite(bin.end) || bin.end <= bin.start)
+            throw new Error(`Invalid histogram artifact at ${at}: bin end must be greater than bin start and both edges must be finite.${retryHint("histogram")}`);
+        if (bin.count !== null && (!Number.isInteger(bin.count) || bin.count < 0))
+            throw new Error(`Invalid histogram artifact at ${at}: count must be a non-negative integer or null for missing data.${retryHint("histogram")}`);
+    });
+    const sorted = [...bins].sort((a, b) => a.start - b.start || a.end - b.end);
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    if (!first || !last)
+        throw new Error(`Invalid histogram artifact at artifacts[${index}]: bins must include finite numeric edges.${retryHint("histogram")}`);
+    const width = first.end - first.start;
+    const scale = Math.max(1, Math.abs(first.start), Math.abs(last.end));
+    const tolerance = Math.max(scale * Number.EPSILON * 16, width * 1e-9);
+    for (let binIndex = 0; binIndex < sorted.length; binIndex += 1) {
+        const bin = sorted[binIndex];
+        if (!bin)
+            throw new Error(`Invalid histogram artifact at artifacts[${index}]: bins must include finite numeric edges.${retryHint("histogram")}`);
+        if (Math.abs((bin.end - bin.start) - width) > tolerance)
+            throw new Error(`Invalid histogram artifact at artifacts[${index}].bins[${binIndex}]: bins must use one equal width so counts stay comparable.${retryHint("histogram")}`);
+        const previous = binIndex > 0 ? sorted[binIndex - 1] : undefined;
+        if (previous && Math.abs(previous.end - bin.start) > tolerance)
+            throw new Error(`Invalid histogram artifact at artifacts[${index}].bins[${binIndex}]: bins must be contiguous without overlaps or missing edge intervals; use count null for an unavailable bin.${retryHint("histogram")}`);
+    }
+    return { ...artifact, bins: sorted };
+}
+
 function normalizeTimeline(artifact: Record<string, unknown>, index: number): Record<string, unknown> {
     if (artifact.kind !== "timeline" || !Array.isArray(artifact.events))
         return artifact;
@@ -649,6 +716,8 @@ export function validateAnswerArtifact(artifact: Record<string, unknown>, index:
         validateTableRows(artifact, index);
     if (kind === "chart")
         validateChartValues(artifact, index);
+    if (kind === "histogram")
+        return validateHistogramBins(artifact, index);
     if (kind === "timeline")
         return normalizeTimeline(artifact, index);
     return kind === "shot_chart" ? normalizeShotChart(artifact) : artifact;
