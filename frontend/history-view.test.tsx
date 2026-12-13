@@ -591,11 +591,10 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     await flush();
     const headingText = Array.from(host.querySelectorAll("h3, h4")).map((node) => node.textContent ?? "").join("\n");
     assert.match(headingText, /Career trajectory/, "the chart stack carries one panel-level heading that scopes its export");
-    const exportButton = host.querySelector("button[aria-label='Download career trajectory as PNG']");
-    assert.ok(exportButton, "the chart stack export keeps an explicit accessible name");
+    const exportButton = Array.from(host.querySelectorAll("button")).find((button) => (button.textContent ?? "").trim() === "Export PNG");
+    assert.ok(exportButton, "the chart stack export renders as a labelled action");
     assert.equal((exportButton as HTMLElement).dataset.variant, "quiet", "export is demoted to a quiet utility action");
-    assert.match(exportButton.getAttribute("aria-label") ?? "", /PNG/, "the export format is named in the accessible label");
-    assert.equal((exportButton.textContent ?? "").trim(), "", "export chrome is a quiet icon — secondary utility, never prime header copy");
+    assert.ok(!(exportButton as HTMLElement).querySelector("svg"), "the labelled export carries no redundant icon — the label states the action");
     const scoringFigure = host.querySelector('figure[aria-label="Scoring trajectory"]');
     const scoringHeader = scoringFigure?.parentElement;
     assert.ok(!Array.from(scoringHeader?.querySelectorAll("button") ?? []).some((button) => (button.getAttribute("aria-label") ?? "").includes("Download")), "the scoring subsection no longer carries the mis-scoped download icon");
@@ -633,8 +632,9 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.equal(scoringReference?.getAttribute("stroke-dasharray"), "2 4", "both twins draw references in the same dashed idiom");
     const raptorYTickCount = raptor.querySelectorAll(".recharts-yAxis .recharts-cartesian-axis-tick").length;
     assert.ok(raptorYTickCount >= 3, `the zero baseline keeps its axis tick beside the labeled pair above it — filtering the colliding tick must spare zero, got ${raptorYTickCount}`);
-    assert.match(raptorSvg, /discontinued/, "the discontinuation note rides the final data point as a terminal annotation");
-    assert.doesNotMatch(raptor.parentElement?.textContent ?? "", /discontinued after/, "no orphaned caption floats in the panel void below the chart");
+    assert.doesNotMatch(raptorSvg, /discontinued/, "the peak annotation states only the peak fact — provenance never dangles off the callout");
+    assert.match(host.textContent ?? "", /RAPTOR was discontinued after the 2021-22 season\./, "discontinuation provenance lives in the small-print footnote layer as a plain statement");
+    assert.match(host.textContent ?? "", /RAPTOR \(FiveThirtyEight\): estimated total impact/, "the metric definition rides the same footnote layer instead of a ghost-icon popover");
     assert.doesNotMatch(raptorSvg, /League average 0/, "the reference label does not restate the value the axis and line already show");
     assert.doesNotMatch(raptorSvg, /Career average 5\.1/, "the career mean lives in the hero band, not duplicated in the chart");
     assert.match(raptorSvg, /Peak RAPTOR 5\.1/, "the impact peak names its metric in the point-anchored callout");
@@ -682,7 +682,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     const headingPanel = heading?.parentElement?.parentElement;
     assert.ok(!headingPanel?.querySelector("button[aria-label='Select a season to compare eras']"), "the trajectory panel carries no context-leaking picker — the control lives in the era-comps section it drives");
 
-    const exportInHeader = heading?.parentElement?.querySelector("button[aria-label='Download career trajectory as PNG']");
+    const exportInHeader = Array.from(heading?.parentElement?.querySelectorAll("button") ?? []).find((button) => (button.textContent ?? "").trim() === "Export PNG");
     assert.ok(exportInHeader, "export is grouped beside the panel heading that scopes what it exports");
     const chartPanel = scoring.parentElement?.parentElement?.parentElement;
     const dataSummaries = Array.from(chartPanel?.querySelectorAll("summary") ?? []).filter((node) => node.textContent === "Chart data");
@@ -700,10 +700,10 @@ test("career hero keeps chrome quiet — switching lives in the identity cluster
     await flush();
     assert.ok(!host.querySelector("#history-player-search"), "no persistent search field crowds the identity masthead");
     assert.equal(host.querySelectorAll("header button[data-variant='primary']").length, 0, "no bright primary chrome outranks the career data");
-    const switcher = host.querySelector("button[aria-label='Switch player']");
+    const switcher = host.querySelector("button[aria-label='Switch player (currently Michael Jordan)']");
     assert.ok(switcher, "player switching renders as a control");
-    const nameRow = Array.from(host.querySelectorAll("header div")).find((node) => node.textContent?.includes("Michael Jordan") && node.className.includes("text-title"));
-    assert.ok(nameRow?.contains(switcher), "the switcher integrates into the player identity cluster rather than the trailing action row");
+    assert.match(switcher?.textContent ?? "", /Michael Jordan/, "the player name itself is the switcher trigger — no separate glyph bolted beside it");
+    assert.ok(switcher?.className.includes("text-title"), "the switcher trigger wears the display-type player name");
     act(() => {
       (switcher as HTMLElement).click();
     });
@@ -721,8 +721,9 @@ test("career hero keeps chrome quiet — switching lives in the identity cluster
     const shotChart = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.trim().startsWith("Shot chart"));
     assert.ok(shotChart, "shot chart action renders");
     assert.equal((shotChart as HTMLElement).dataset.variant, "secondary", "the only navigational exit wears a stronger treatment than the quiet ask affordance");
-    assert.ok((shotChart as HTMLElement).querySelector("svg"), "the navigation control carries a wayfinding glyph so it reads as leaving the surface");
+    assert.ok(!(shotChart as HTMLElement).querySelector("svg"), "the in-app navigation control carries no redundant arrow — the button affordance already communicates clickability");
     assert.ok(!(askArc as HTMLElement).querySelector("svg"), "the ask affordance stays text-only — it goes nowhere");
+    assert.equal((shotChart as HTMLElement).className.includes("h-8"), (askArc as HTMLElement).className.includes("h-8"), "the paired header actions share one size and height policy");
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -794,7 +795,9 @@ test("a rounded peak tie is disclosed once and anchored independent of selection
     await flush();
     const raptor = host.querySelector('figure[aria-label="RAPTOR impact trajectory"]');
     assert.ok(raptor, "impact chart renders");
-    assert.match(raptor.textContent ?? "", /Peak RAPTOR 5\.5 · tied/, "co-equal displayed peaks are disclosed as a tie instead of silently crowning one");
+    assert.match(raptor.textContent ?? "", /Peak RAPTOR 5\.5/, "the peak callout states the plain peak fact");
+    assert.doesNotMatch(raptor.textContent ?? "", /· tied/, "no telegraph-speak dangles off the peak annotation");
+    assert.match(host.textContent ?? "", /Peak RAPTOR tied across two seasons\./, "the tie count moves to the footnote layer as a plain statement");
     assert.equal((raptor.textContent?.match(/Peak RAPTOR 5\.5/g) ?? []).length, 1, "the peak callout still renders exactly once");
     const peakCss = raptor.parentElement?.querySelector("style")?.textContent ?? "";
     assert.match(peakCss, /data-point-index="1"/, "the first tied peak carries the data-encoding key marker");
