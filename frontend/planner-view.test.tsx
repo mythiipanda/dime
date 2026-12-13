@@ -126,8 +126,10 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const beyondMeters = host.querySelectorAll('[role="meter"][aria-label*="unavailable"]');
     assert.ok(beyondMeters.length > 0, "the fixture exercises beyond-coverage seasons");
     for (const beyondMeter of beyondMeters) {
-      assert.match(beyondMeter.parentElement?.textContent ?? "", /figures not yet published/, "each beyond-coverage row annotates its missing threshold figures inline");
+      assert.doesNotMatch(beyondMeter.parentElement?.textContent ?? "", /figures not yet published|not yet published/, "beyond-coverage rows no longer repeat the unpublished note inline");
     }
+    assert.equal((text.match(/not yet published/g) ?? []).length, 1, "one footnote carries the unpublished coverage explanation for the section");
+    assert.match(text, /Cap, tax and apron lines for this season are not yet published\./, "the footnote names what is missing without repeating itself per row");
     assert.doesNotMatch(text, /payroll only/, "the telegraphic provenance sublabel is replaced by the inline coverage annotation");
     assert.match(text, /projected figures are estimates/, "one concise legend annotation covers projected coverage");
     assert.doesNotMatch(text, /Cap, tax and apron figures are estimated for projected seasons/, "the long coverage explanation sentence is collapsed");
@@ -220,8 +222,12 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.ok(initialSigningTrigger, "the zero state offers one signing action");
     assert.equal(initialSigningTrigger.getAttribute("data-variant"), "secondary", "the signing action joins the same quiet action hierarchy as row edits");
     assert.equal(initialSigningTrigger.querySelector("svg"), null, "the disclosure toggle carries no menu chevron");
-    assert.equal(initialSigningTrigger.getAttribute("aria-expanded"), "false", "the zero-state signing composer starts closed");
-    assert.equal(scenarioPanel.querySelector('input[placeholder="Free agent name"]'), null, "blank signing fields stay hidden before intent");
+    assert.equal(initialSigningTrigger.getAttribute("aria-expanded"), "true", "the zero state is the composer itself, open as the working instrument");
+    const zeroStateInput = host.querySelector<HTMLInputElement>('input[placeholder="Free agent name"]');
+    assert.ok(zeroStateInput && scenarioPanel.contains(zeroStateInput), "the zero state opens the signing composer rather than narrating it");
+    assert.notEqual(dom.window.document.activeElement, zeroStateInput, "the default-open composer does not steal keyboard focus on load");
+    await act(async () => initialSigningTrigger.click());
+    assert.equal(scenarioPanel.querySelector('input[placeholder="Free agent name"]'), null, "the trigger collapses the composer");
     await act(async () => initialSigningTrigger.click());
     const playerInput = host.querySelector<HTMLInputElement>('input[placeholder="Free agent name"]');
     const salaryInput = scenarioPanel.querySelector<HTMLInputElement>('input[inputmode="decimal"]');
@@ -285,12 +291,12 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(endpoint.className.includes("border"), false, "the endpoint carries no thumb ring");
     assert.equal(endpoint.style.boxShadow, "", "the endpoint carries no page-colored halo");
     const meterChildren = [...meter.children];
-    const tickNodes = [...meter.querySelectorAll('[class*="w-px"]')];
+    const tickNodes = [...meter.querySelectorAll('[class*="w-[2px]"]')];
     assert.ok(meterChildren.indexOf(endpoint) < Math.min(...tickNodes.map((tick) => meterChildren.indexOf(tick))), "threshold ticks paint above the endpoint");
-    assert.equal(meter.querySelectorAll('[class*="w-px"]').length, 4, "threshold ticks read as quiet number-line hairlines");
+    assert.equal(meter.querySelectorAll('[class*="w-[2px]"]').length, 4, "threshold ticks read as quiet number-line marks");
     assert.equal(meter.parentElement?.querySelector('[class*="origin-left"]'), null, "threshold labels do not use hairline leader lines");
     assert.ok(endpoint.className.includes("bg-ink"), "the payroll endpoint stays neutral while the adjacent text carries status");
-    const tickColors = new Set([...meter.querySelectorAll<HTMLElement>('[class*="w-px"]')].map((tick) => tick.style.backgroundColor));
+    const tickColors = new Set([...meter.querySelectorAll<HTMLElement>('[class*="w-[2px]"]')].map((tick) => tick.style.backgroundColor));
     assert.equal(tickColors.size, 4, "threshold ticks differentiate cap, tax and apron semantics by color");
     const heroColumn = firstSeasonRow?.querySelector(".md\\:text-right");
     assert.doesNotMatch(heroColumn?.textContent ?? "", /apron 2|cap \$165/, "the hero column no longer duplicates the dense threshold microtext the track now labels directly");
