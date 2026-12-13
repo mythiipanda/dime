@@ -111,8 +111,12 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     const laneGroup = host.querySelector("[aria-label='Team trade lane']")!;
     const laneHeader = laneGroup.firstElementChild!;
-    assert.match(laneGroup.className, /rounded-xl|border/, "each trade lane reads as one explicit team column");
-    assert.match(laneHeader.className, /border-b/, "the team header is separated from the asset slot inside its column");
+    assert.doesNotMatch(laneGroup.className, /rounded-xl|shadow|bg-surface/, "each trade lane is a flat column rather than a card nested inside the composer panel");
+    assert.doesNotMatch(laneGroup.className, /\bborder\b/, "the outgoing lane carries no box chrome of its own");
+    const partnerLane = host.querySelector("[aria-label='Partner trade lane']")!;
+    assert.match(partnerLane.className, /sm:border-l/, "a single hairline rule separates the receive column from the send column on wide layouts");
+    assert.doesNotMatch(partnerLane.className, /rounded-xl|shadow|bg-surface/, "the partner lane is flat rather than a nested card");
+    assert.doesNotMatch(laneHeader.className, /border-b/, "the flat lane separates team row from asset slot with whitespace rather than another hairline");
     assert.equal(laneGroup.querySelector(".bg-material-inset"), null, "the lane does not nest an inset search well");
     assert.ok(laneHeader.querySelector("button[aria-label='Team']"), "the compact team picker sits in the lane heading");
     const outgoingComposer = laneGroup.querySelector("#scenario-outgoing-search")!;
@@ -712,7 +716,7 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.match(taxMarginCell.className, /px-2/, "numeric trajectory columns carry explicit gutters");
     assert.equal(host.querySelector("[data-payroll-scale-label]"), null, "the scale carries no floating payroll label detached from the marker position");
     const payrollMentions = host.textContent!.match(/\$190\.0M/g) ?? [];
-    assert.equal(payrollMentions.length, 1, "the payroll figure is stated once, pinned to the scale needle");
+    assert.equal(payrollMentions.length, 1, "the payroll figure is stated once, as the scale's typographic caption");
     assert.match(host.textContent!, /Cap \$154\.0M/, "the salary cap position is direct-labeled with its value");
     assert.match(host.textContent!, /Tax \$187\.0M/, "the tax position is direct-labeled with its value");
     assert.match(host.textContent!, /Apron 1 \$195\.0M/, "the first apron position is direct-labeled with its value");
@@ -737,8 +741,12 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.ok(zoneSegments.every(segment => tickPositions.some(position => Math.abs(position - Number.parseFloat(segment.style.left)) < 0.5)), "zone bands begin at cap-system landmarks rather than imitating slider progress from the payroll needle");
     assert.match(baselineStrip.textContent!, /Tax \$187\.0M/, "the stable threshold legend states the tax line exactly");
     const marginCaption = baselineStrip.querySelector("[data-payroll-margin]")!;
-    assert.equal(marginCaption.textContent, "$190.0M$3.0M over the tax", "payroll and its nearest-line margin travel together in the needle callout");
-    assert.ok(marginCaption instanceof HTMLElement && (marginCaption.style.left.endsWith("%") || marginCaption.style.left.endsWith("px") || marginCaption.style.right.endsWith("%")), "the needle callout is anchored in the scale coordinate system");
+    assert.equal(marginCaption.textContent, "$190.0M$3.0M over the tax", "payroll and its nearest-line margin travel together in the scale caption");
+    assert.ok(marginCaption instanceof HTMLElement && !marginCaption.style.left && !marginCaption.style.right, "the payroll caption is a deliberate typographic element rather than a positioned tooltip");
+    assert.doesNotMatch(marginCaption.innerHTML, /rounded-lg|border-line|shadow-hairline|bg-surface/, "the payroll caption wears no floating-tooltip chrome");
+    assert.match(marginCaption.querySelector("span")!.className, /ds-data-hero/, "the payroll figure reads as a data-hero value");
+    const scaleBar = baselineStrip.querySelector("[role='img']")!;
+    assert.ok(marginCaption.compareDocumentPosition(scaleBar) & Node.DOCUMENT_POSITION_FOLLOWING, "the caption sits above the bar it headlines");
     const positionedLabels = [...baselineStrip.querySelectorAll("span")].filter(element => element.className.includes("absolute") && /^(Cap|Tax|Apron)/.test(element.textContent ?? "") && element.style.left.endsWith("%"));
     assert.equal(positionedLabels.length, 4, "each cap-system landmark is direct-labeled once at its own axis position");
     for (const label of positionedLabels) {
@@ -753,6 +761,67 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.ok(trajectoryHeaders.includes("vs. apron 1"), "the apron column header names the margin the cells carry");
     assert.ok(!trajectoryHeaders.includes("Tax"), "bare threshold names no longer head margin columns");
     assert.doesNotMatch(trajectoryRegion.textContent!, /official lines/, "official lines are the unmarked default rather than repeated shorthand");
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
+test("resting scenarios surface lists saved scenarios as a way back into prior work", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/api/objects?")) {
+      return Response.json({
+        objects: [
+          { object_id: "obj-live", kind: "cap_scenario", title: "BOS multi-move scenario · 2026-27", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z", archived: false },
+          { object_id: "obj-archived", kind: "cap_scenario", title: "DEN multi-move scenario · 2026-27", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", archived: true },
+          { object_id: "obj-custom", kind: "cap_scenario", title: "forked scenario copy", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-03T00:00:00Z", archived: false },
+        ],
+      });
+    }
+    return Response.json({ ok: true });
+  };
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(<ScenarioSimulatorView />);
+      await new Promise(resolve => setTimeout(resolve, 150));
+    });
+    const rail = host.querySelector("section[aria-label='Your scenarios']")!;
+    assert.ok(rail, "the resting surface offers a way back into prior scenarios");
+    const bostonRow = [...rail.querySelectorAll("a")].find(link => link.textContent?.includes("Boston Celtics"))!;
+    assert.ok(bostonRow, "a saved scenario row names its team in plain language");
+    assert.match(bostonRow.textContent!, /2026-27/, "the row carries the scenario season");
+    assert.match(bostonRow.textContent!, /Dec 2/, "the row carries the last-saved date");
+    assert.equal(new URL(bostonRow.href, "https://x.test").searchParams.get("object"), "obj-live", "the row links back into the saved scenario");
+    assert.equal([...rail.querySelectorAll("a")].some(link => link.textContent?.includes("Denver")), false, "archived scenarios stay out of the rail");
+    assert.ok([...rail.querySelectorAll("a")].some(link => link.textContent?.includes("forked scenario copy")), "titles outside the canonical format still render verbatim");
+    assert.doesNotMatch(rail.textContent!, /multi-move scenario/, "the row copy drops the repeated machine-generated title filler");
+  } finally {
+    globalThis.fetch = previousFetch;
+    await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+
+test("resting scenarios surface stays honest when no prior scenarios exist", async () => {
+  const { dom, host } = mountHost("/?tab=scenarios");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.includes("/api/objects?")) return Response.json({ objects: [] });
+    return Response.json({ ok: true });
+  };
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(<ScenarioSimulatorView />);
+      await new Promise(resolve => setTimeout(resolve, 150));
+    });
+    assert.equal(host.querySelector("section[aria-label='Your scenarios']"), null, "a first-time user sees no hollow rail or fabricated rows");
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
