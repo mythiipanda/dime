@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symli
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { performance } from "node:perf_hooks";
 import { canonicalArgsKey, createPiExecution } from "../dist/pi-execution.js";
 import { RunJournal, RunTraceRecorder } from "../dist/run-journal.js";
 
@@ -78,9 +79,10 @@ function makeBridge(options = {}) {
             executions.push({ callId, args });
             const ref = `sql_${callId}`;
             const cleanArgs = args && typeof args === "object" && !Array.isArray(args) ? args : {};
-            const schemaMeta = options.gdrSchema === true
-                ? { gdr_schema: { fingerprint: "a".repeat(64), tables: ["silver_player_season"] }, tables: ["silver_player_season"] }
-                : {};
+            const schemaMeta = {
+                ...(options.gdrSchema === true ? { gdr_schema: { fingerprint: "a".repeat(64), tables: ["silver_player_season"] }, tables: ["silver_player_season"] } : {}),
+                ...(options.meta ?? {})
+            };
             const { record, output } = sourceResultFixture(ref, callId, cleanArgs, options.errors === true, options.rows, schemaMeta);
             results.set(ref, record);
             return output;
@@ -431,6 +433,194 @@ test("simulation: identical repeat executions are intercepted after exactly one 
     }
 });
 
+test("simulation: duplicate submit_answer calls are never repeat-breaker blocked", async () => {
+    const sim = await simulate([
+        { calls: [submitCall(CLEAN_TEXT), submitCall(CLEAN_TEXT)] }
+    ]);
+    try {
+        assert.equal(sim.events.filter(event => event.type === "tool_result" && event.name === "submit_answer" && event.guard === "repeat").length, 0);
+        assert.equal(sim.events.filter(event => event.type === "tool_result" && event.name === "submit_answer" && event.guard === "repeat_stop").length, 0);
+        assert.equal(sim.events.filter(event => event.type === "answer").length, 1);
+    }
+    finally {
+        cleanup(sim);
+    }
+});
+
+test("simulation: cosmetically canonical zero-row repeats are intercepted before execution", async () => {
+    const base = { sql: "select player, pts from synthetic_zero where player = 'missing' limit 10" };
+    const formatted = { sql: "-- rerun\nSELECT  player, pts\nFROM synthetic_zero\nWHERE player = 'missing' LIMIT 10;" };
+    const sim = await simulate([
+        { calls: [{ tool: "sql_exec", args: base }, { tool: "sql_exec", args: formatted }, submitCall(CLEAN_TEXT)] }
+    ], { bridge: makeBridge({ rows: [] }) });
+    try {
+        assertInvariantClean(sim.events, sim.rows);
+        assert.equal(sim.bridge.executions.length, 1, "case whitespace and comment changes must not reach the bridge twice");
+        const reuses = sim.events.filter(event => event.type === "tool_result" && typeof event.result === "string" && event.result.startsWith("reused result of"));
+        assert.equal(reuses.length, 1);
+        assert.equal(sim.events.find(event => event.type === "answer")?.path, "submit", "submit_answer is never blocked by the zero-row guard");
+    }
+    finally {
+        cleanup(sim);
+    }
+});
+
+test("simulation: zero-row row-existence shape variants block with structured pivot guidance", async () => {
+    const base = "select player, pts from synthetic_zero where player = 'missing' and pts > 20 limit 10";
+    const variant = "SELECT pts AS scoring, player FROM synthetic_zero WHERE player = 'missing' AND pts > 20 ORDER BY scoring DESC LIMIT 25";
+    const differentNumber = "select player, pts from synthetic_zero where player = 'missing' and pts > 21 limit 10";
+    const differentEntity = "select player, pts from synthetic_zero where player = 'other' and pts > 20 limit 10";
+    const differentTable = "select player, pts from other_zero where player = 'missing' and pts > 20 limit 10";
+    const sim = await simulate([
+        {
+            calls: [
+                { tool: "sql_exec", args: { sql: base } },
+                { tool: "sql_exec", args: { sql: variant } },
+                { tool: "sql_exec", args: { sql: differentNumber } },
+                { tool: "sql_exec", args: { sql: differentEntity } },
+                { tool: "sql_exec", args: { sql: differentTable } },
+                submitCall(CLEAN_TEXT)
+            ]
+        }
+    ], { bridge: makeBridge({ rows: [] }) });
+    try {
+        assertInvariantClean(sim.events, sim.rows);
+        assert.deepEqual(sim.bridge.executions.map(item => item.args.sql), [base, differentNumber, differentEntity, differentTable], "the shape-equivalent variant is blocked while numerically, entity, and table different queries still execute");
+        const zeroRows = sim.events.filter(event => event.type === "source" && event.record.ref.startsWith("zerorow_"));
+        assert.equal(zeroRows.length, 1);
+        const payload = zeroRows[0].record.response.structuredContent;
+        assert.equal(payload.zero_row_repeat, true);
+        assert.equal(payload.row_existence_shape, true);
+        assert.equal(payload.shape_count, 2);
+        assert.deepEqual(payload.prior_refs, ["sql_sim-0"]);
+        assert.match(payload.recovery_hint, /materially different table\/entity\/season\/filter/);
+        assert.match(payload.recovery_hint, /submit_answer/);
+        assert.ok(payload.next_actions.some(action => /submit_answer/.test(action)));
+        assert.equal(sim.events.find(event => event.type === "answer")?.path, "submit", "submit_answer remains available after the guidance");
+    }
+    finally {
+        cleanup(sim);
+    }
+});
+
+test("simulation: zero-row shape breaker escalates only after repeated ignored guidance", async () => {
+    const variants = [
+        "select player, pts from synthetic_zero where player = 'missing' limit 10",
+        "select pts as scoring, player from synthetic_zero where player = 'missing' order by scoring desc limit 11",
+        "select player as athlete, pts from synthetic_zero z where z.player = 'missing' limit 12",
+        "select pts, player from synthetic_zero where player = 'missing' order by player limit 13",
+        "select player, pts as scoring from synthetic_zero where player = 'missing' limit 14"
+    ];
+    const sim = await simulate([
+        { calls: variants.map(sql => ({ tool: "sql_exec", args: { sql } })) }
+    ], { bridge: makeBridge({ rows: [] }) });
+    try {
+        assertInvariantClean(sim.events, sim.rows);
+        assert.equal(sim.bridge.executions.length, 1, "only the first row-existence shape reaches the bridge");
+        assert.equal(sim.events.filter(event => event.type === "tool_result" && event.guard === "repeat").length, 3, "three guidance injections precede termination");
+        assert.equal(sim.events.filter(event => event.type === "tool_result" && event.guard === "repeat_stop").length, 1);
+        const terminal = sim.events.find(event => event.type === "failure");
+        assert.equal(terminal?.kind, "loop_stop");
+    }
+    finally {
+        cleanup(sim);
+    }
+});
+
+test("offline replay drill: cosmetic zero-row loop control versus guarded production run", async () => {
+    const syntheticExecutionMs = 40;
+    const contextPad = "synthetic-schema-context ".repeat(100);
+    const variants = [
+        "select player, pts from synthetic_zero where player = 'missing' limit 10",
+        "select pts as scoring, player from synthetic_zero where player = 'missing' order by scoring desc limit 11",
+        "select player as athlete, pts from synthetic_zero z where z.player = 'missing' limit 12",
+        "select pts, player from synthetic_zero where player = 'missing' order by player limit 13",
+        "select player, pts as scoring from synthetic_zero where player = 'missing' limit 14"
+    ];
+    const busyWait = ms => {
+        const started = performance.now();
+        while (performance.now() - started < ms) {
+        }
+    };
+    const payloadBytes = () => JSON.stringify({
+        ok: true,
+        rows: [],
+        row_count: 0,
+        meta: { schema_hint: { context: contextPad } }
+    }).length;
+    const controlStarted = performance.now();
+    let controlBytes = 0;
+    for (const sql of variants) {
+        busyWait(syntheticExecutionMs);
+        controlBytes += payloadBytes();
+    }
+    const controlMs = performance.now() - controlStarted;
+    const bridge = makeBridge({ rows: [], meta: { schema_hint: { context: contextPad } } });
+    const innerExecute = bridge.tools[0].execute;
+    bridge.tools[0].execute = async (...params) => {
+        busyWait(syntheticExecutionMs);
+        return innerExecute(...params);
+    };
+    const guardedStarted = performance.now();
+    const sim = await simulate([
+        { calls: variants.map(sql => ({ tool: "sql_exec", args: { sql } })) }
+    ], { bridge });
+    const guardedMs = performance.now() - guardedStarted;
+    try {
+        const repeatGuards = sim.events.filter(event => event.type === "tool_result" && event.guard === "repeat").length;
+        const stopGuards = sim.events.filter(event => event.type === "tool_result" && event.guard === "repeat_stop").length;
+        const guidanceBytes = sim.events
+            .filter(event => event.type === "source" && (event.record.ref.startsWith("zerorow_") || event.record.ref.startsWith("loop_stop_")))
+            .reduce((total, event) => total + String(event.record.response.content?.[0]?.text ?? "").length, 0);
+        const firstExecutionBytes = payloadBytes();
+        const guardedVisibleBytes = firstExecutionBytes + guidanceBytes;
+        const avoidedExecutionBytes = controlBytes - firstExecutionBytes;
+        const measurement = {
+            drill: "cosmetic-zero-row-sql-loop",
+            replay_calls: variants.length,
+            synthetic_execution_ms_per_query: syntheticExecutionMs,
+            unguarded: {
+                bridge_executions: variants.length,
+                elapsed_ms: Number(controlMs.toFixed(3)),
+                execution_payload_bytes: controlBytes,
+                execution_payload_est_tokens: Math.ceil(controlBytes / 4)
+            },
+            guarded: {
+                bridge_executions: sim.bridge.executions.length,
+                repeat_guidance_injections: repeatGuards,
+                repeat_stops: stopGuards,
+                elapsed_ms: Number(guardedMs.toFixed(3)),
+                first_execution_payload_bytes: firstExecutionBytes,
+                guidance_payload_bytes: guidanceBytes,
+                model_visible_bytes: guardedVisibleBytes,
+                model_visible_est_tokens: Math.ceil(guardedVisibleBytes / 4)
+            },
+            savings: {
+                loop_calls_prevented: variants.length - sim.bridge.executions.length,
+                warehouse_executions_prevented: variants.length - sim.bridge.executions.length,
+                model_loop_calls_absorbed: repeatGuards + stopGuards,
+                loop_call_reduction_pct: Number(((variants.length - sim.bridge.executions.length) / variants.length * 100).toFixed(1)),
+                measured_elapsed_ms: Number((controlMs - guardedMs).toFixed(3)),
+                measured_elapsed_pct: Number(((controlMs - guardedMs) / controlMs * 100).toFixed(1)),
+                avoided_execution_payload_bytes: avoidedExecutionBytes,
+                avoided_execution_payload_est_tokens: Math.ceil(avoidedExecutionBytes / 4),
+                net_model_visible_bytes: controlBytes - guardedVisibleBytes,
+                net_model_visible_est_tokens: Math.ceil((controlBytes - guardedVisibleBytes) / 4)
+            }
+        };
+        console.log(`ZERO_ROW_LOOP_REPLAY ${JSON.stringify(measurement)}`);
+        assert.equal(sim.bridge.executions.length, 1);
+        assert.equal(repeatGuards, 3);
+        assert.equal(stopGuards, 1);
+        assert.equal(measurement.savings.loop_calls_prevented, 4);
+        assert.ok(measurement.savings.net_model_visible_est_tokens > 0, JSON.stringify(measurement));
+        assert.ok(guardedMs < controlMs, JSON.stringify(measurement));
+    }
+    finally {
+        cleanup(sim);
+    }
+});
+
 test("simulation: cross-run evidence cache hit re-executes nothing", async () => {
     const cacheRoot = mkdtempSync(join(tmpdir(), "dime-control-loop-cache-"));
     const cachePath = join(cacheRoot, "evidence-cache.sqlite3");
@@ -463,6 +653,98 @@ test("simulation: cross-run evidence cache hit re-executes nothing", async () =>
     }
     finally {
         rmSync(cacheRoot, { recursive: true, force: true });
+    }
+});
+
+test("simulation: zero-row evidence cache hits do not count as shape-loop evidence", async () => {
+    const cacheRoot = mkdtempSync(join(tmpdir(), "dime-zero-cache-shape-"));
+    const cachePath = join(cacheRoot, "evidence-cache.sqlite3");
+    const base = "select player, pts from synthetic_zero_cache where player = 'missing' limit 10";
+    const variant = "select pts as scoring, player from synthetic_zero_cache where player = 'missing' order by scoring desc limit 11";
+    const variantAgain = "select player as athlete, pts from synthetic_zero_cache where player = 'missing' limit 12";
+    try {
+        const first = await simulate([
+            { calls: [{ tool: "sql_exec", args: { sql: base } }, submitCall(CLEAN_TEXT)] }
+        ], { bridge: makeBridge({ rows: [] }), context: { evidenceCache: cachePath } });
+        try {
+            assert.equal(first.bridge.executions.length, 1);
+        }
+        finally {
+            cleanup(first);
+        }
+        const second = await simulate([
+            {
+                calls: [
+                    { tool: "sql_exec", args: { sql: base } },
+                    { tool: "sql_exec", args: { sql: variant } },
+                    { tool: "sql_exec", args: { sql: variantAgain } },
+                    submitCall(CLEAN_TEXT)
+                ]
+            }
+        ], { bridge: makeBridge({ rows: [] }), context: { evidenceCache: cachePath } });
+        try {
+            assert.equal(second.events.filter(event => event.type === "tool_result" && typeof event.result === "string" && event.result.includes("evidence cache hit")).length, 1);
+            assert.deepEqual(second.bridge.executions.map(item => item.args.sql), [variant], "the cache hit stays free evidence: the first fresh shape variant executes, and only its follow-up repeat is blocked");
+            assert.equal(second.events.filter(event => event.type === "source" && event.record.ref.startsWith("zerorow_")).length, 1);
+        }
+        finally {
+            cleanup(second);
+        }
+    }
+    finally {
+        rmSync(cacheRoot, { recursive: true, force: true });
+    }
+});
+
+test("simulation: zero-row GDR plan bank hits do not count as shape-loop evidence", async () => {
+    const shared = mkdtempSync(join(tmpdir(), "dime-zero-gdr-shape-"));
+    const bankPath = join(shared, "gdr-plan-bank.sqlite3");
+    const priorPilot = process.env.DIME_GDR_PILOT;
+    const priorBank = process.env.DIME_GDR_PLAN_BANK;
+    process.env.DIME_GDR_PILOT = "1";
+    process.env.DIME_GDR_PLAN_BANK = bankPath;
+    const base = "select player, pts from silver_player_season where player = 'missing' order by player limit 10";
+    const variant = "select pts as scoring, player from silver_player_season where player = 'missing' order by scoring desc limit 11";
+    const variantAgain = "select player as athlete, pts from silver_player_season where player = 'missing' order by player limit 12";
+    try {
+        const first = await simulate([
+            { calls: [{ tool: "sql_exec", args: { sql: base } }, submitCall(CLEAN_TEXT)] }
+        ], { bridge: makeBridge({ gdrSchema: true, rows: [] }) });
+        try {
+            assert.equal(first.bridge.executions.length, 1);
+        }
+        finally {
+            cleanup(first);
+        }
+        const second = await simulate([
+            {
+                calls: [
+                    { tool: "sql_exec", args: { sql: base } },
+                    { tool: "sql_exec", args: { sql: variant } },
+                    { tool: "sql_exec", args: { sql: variantAgain } },
+                    submitCall(CLEAN_TEXT)
+                ]
+            }
+        ], { bridge: makeBridge({ gdrSchema: true, rows: [] }) });
+        try {
+            assert.equal(second.events.filter(event => event.type === "tool_result" && typeof event.result === "string" && event.result.includes("gdr plan bank hit")).length, 1);
+            assert.deepEqual(second.bridge.executions.map(item => item.args.sql), [variant], "the bank hit stays free evidence: the first fresh shape variant executes, and only its follow-up repeat is blocked");
+            assert.equal(second.events.filter(event => event.type === "source" && event.record.ref.startsWith("zerorow_")).length, 1);
+        }
+        finally {
+            cleanup(second);
+        }
+    }
+    finally {
+        if (priorPilot === undefined)
+            delete process.env.DIME_GDR_PILOT;
+        else
+            process.env.DIME_GDR_PILOT = priorPilot;
+        if (priorBank === undefined)
+            delete process.env.DIME_GDR_PLAN_BANK;
+        else
+            process.env.DIME_GDR_PLAN_BANK = priorBank;
+        rmSync(shared, { recursive: true, force: true });
     }
 });
 
