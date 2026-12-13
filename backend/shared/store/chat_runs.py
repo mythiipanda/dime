@@ -62,6 +62,72 @@ def plain_text(text: str) -> str:
     plain = re.sub(r"[*`>]", "", plain)
     return " ".join(plain.split())
 
+THREAD_TITLE_MAX = 120
+
+def normalize_thread_title(title: str) -> str:
+    normalized = " ".join(str(title).strip().split())
+    if not normalized:
+        raise ValueError("title required")
+    if len(normalized) > THREAD_TITLE_MAX:
+        raise ValueError(f"title must be {THREAD_TITLE_MAX} characters or fewer")
+    return normalized
+
+def _ensure_thread_titles(con) -> None:
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS thread_titles(
+        thread VARCHAR, owner VARCHAR, title VARCHAR, updated_at VARCHAR)"""
+    )
+
+def rename_thread(thread: str, title: str, owner: str = "") -> str:
+    normalized = normalize_thread_title(title)
+    pkg = _pkg()
+    con = pkg.state_connect()
+    try:
+        with pkg.state_write_guard():
+            _ensure_thread_titles(con)
+            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            found = False
+            if "chat_history" in tables:
+                cols = {r[1] for r in con.execute("PRAGMA table_info(chat_history)").fetchall()}
+                if "owner" in cols:
+                    found = con.execute(
+                        "SELECT 1 FROM chat_history WHERE thread = ? AND owner = ? LIMIT 1",
+                        [thread, owner[:80]],
+                    ).fetchone() is not None
+            if not found:
+                raise KeyError("thread not found")
+            con.execute(
+                "DELETE FROM thread_titles WHERE thread = ? AND owner = ?",
+                [thread[:80], owner[:80]],
+            )
+            con.execute(
+                "INSERT INTO thread_titles VALUES (?,?,?,?)",
+                [thread[:80], owner[:80], normalized, datetime.now(timezone.utc).isoformat()],
+            )
+        return normalized
+    finally:
+        con.close()
+
+def rename_thread_detail(thread: str, title: str, owner: str = "") -> dict:
+    try:
+        normalized = rename_thread(thread, title, owner=owner)
+    except ValueError as error:
+        return {"ok": False, "status": 422, "error": str(error)}
+    except KeyError:
+        return {"ok": False, "status": 404, "error": "thread not found"}
+    row = next((item for item in list_threads(owner=owner) if item.get("id") == thread), None)
+    return {"ok": True, "title": normalized, "thread": row or {"id": thread, "title": normalized}}
+
+def _thread_title_overrides(con, owner: str) -> dict[str, str]:
+    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "thread_titles" not in tables:
+        return {}
+    rows = con.execute(
+        "SELECT thread, title FROM thread_titles WHERE owner = ?",
+        [owner[:80]],
+    ).fetchall()
+    return {r[0]: r[1] for r in rows if r[0] and r[1]}
+
 def match_excerpt_detail(text: str, phrase: str, width: int = 120) -> dict:
     plain = plain_text(text)
     needle = " ".join(phrase.strip().split())
@@ -128,15 +194,25 @@ def list_threads(owner: str = "", query: str = "") -> list[dict]:
         if "chat_history" not in tables:
             return []
         cols = {r[1] for r in con.execute("PRAGMA table_info(chat_history)").fetchall()}
+        overrides = _thread_title_overrides(con, owner)
         phrase = query.strip()[:120]
         match_clause = ""
         match_args: list[str] = []
         if phrase:
-            match_clause = (
-                " AND thread IN (SELECT DISTINCT thread FROM chat_history"
-                " WHERE instr(lower(text), lower(?)) > 0)"
-            )
-            match_args = [phrase]
+            if overrides and "owner" in cols:
+                match_clause = (
+                    " AND thread IN (SELECT DISTINCT thread FROM chat_history"
+                    " WHERE instr(lower(text), lower(?)) > 0"
+                    " UNION SELECT thread FROM thread_titles"
+                    " WHERE owner = ? AND instr(lower(title), lower(?)) > 0)"
+                )
+                match_args = [phrase, owner[:80], phrase]
+            else:
+                match_clause = (
+                    " AND thread IN (SELECT DISTINCT thread FROM chat_history"
+                    " WHERE instr(lower(text), lower(?)) > 0)"
+                )
+                match_args = [phrase]
         if "owner" in cols:
             rows = con.execute(
                 """SELECT thread, MAX(created_at), COUNT(*)
@@ -167,6 +243,7 @@ def list_threads(owner: str = "", query: str = "") -> list[dict]:
             else:
                 cut = raw_title[:90].rsplit(" ", 1)[0].rstrip(" ,;:.–—-")
                 title = (cut if len(cut) >= 30 else raw_title[:90].rstrip(" ,;:.–—-")) + "…"
+            title = overrides.get(r[0], title)
             if not title.strip():
                 continue
             last = con.execute(

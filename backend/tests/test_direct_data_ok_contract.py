@@ -61,3 +61,17 @@ def test_delegate_failure_shape_survives_wrapping(monkeypatch):
     res = _op("product_board_fill").invoke({"payload": {}})
     assert res["ok"] is False
     assert res["error"] == "bad board"
+
+
+def test_product_rename_thread_status_shape(monkeypatch):
+    from shared import store
+    monkeypatch.setattr(store, "rename_thread_detail", lambda thread, title, owner="": {"ok": True, "title": title, "thread": {"id": thread, "title": title, "updated": "u", "turns": 2}})
+    res = _op("product_rename_thread").invoke({"thread": "t1", "title": "Renamed chat", "owner": "o"})
+    assert res["ok"] is True
+    assert res["thread"]["title"] == "Renamed chat"
+    monkeypatch.setattr(store, "rename_thread_detail", lambda thread, title, owner="": {"ok": False, "status": 422, "error": "title required"})
+    rejected = _op("product_rename_thread").invoke({"thread": "t1", "title": " ", "owner": "o"})
+    assert rejected == {"ok": False, "status": 422, "error": "title required"}
+    monkeypatch.setattr(store, "rename_thread_detail", lambda thread, title, owner="": {"ok": False, "status": 404, "error": "thread not found"})
+    absent = _op("product_rename_thread").invoke({"thread": "missing", "title": "x", "owner": "o"})
+    assert absent == {"ok": False, "status": 404, "error": "thread not found"}

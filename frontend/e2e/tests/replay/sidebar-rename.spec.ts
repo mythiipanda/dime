@@ -1,0 +1,125 @@
+import type { Page } from "playwright/test";
+import { evidenceShot, expect, installTheme, settle, test } from "../../support/harness";
+
+const INITIAL = { id: "thread-apron", title: "what is the second apron impact for Boston", updated: "2026-12-12T10:10:00Z", turns: 2 };
+const BODY = "Boston sits 4.1m over the second apron line";
+
+async function installRenameBackend(page: Page, state: { failNext: boolean }) {
+  const threads = [{ ...INITIAL }];
+  await page.route("**/api/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const renameMatch = url.pathname.match(/^\/api\/threads\/([^/]+)$/);
+    const runsMatch = url.pathname.match(/^\/api\/threads\/([^/]+)\/runs$/);
+    if (request.method() === "PATCH" && renameMatch) {
+      const payload = request.postDataJSON() as { title?: string };
+      const title = String(payload.title ?? "").trim().replace(/\s+/g, " ");
+      if (!title) {
+        await route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ detail: "title required" }) });
+        return;
+      }
+      if (state.failNext) {
+        state.failNext = false;
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ detail: "store unavailable" }) });
+        return;
+      }
+      threads[0].title = title;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, title, thread: threads[0] }) });
+      return;
+    }
+    const phrase = (url.searchParams.get("query") ?? "").trim().toLowerCase();
+    const matched = phrase && !threads[0].title.toLowerCase().includes(phrase) && !BODY.toLowerCase().includes(phrase) ? [] : threads;
+    const body = url.pathname === "/api/threads"
+      ? { threads: phrase ? matched.map(row => ({ ...row, match: { excerpt: BODY, excerpt_start: BODY.toLowerCase().indexOf(phrase), excerpt_end: BODY.toLowerCase().indexOf(phrase) + phrase.length, turn: 1, role: "ai", occurrence: 0, offset: BODY.toLowerCase().indexOf(phrase) } })) : threads }
+      : url.pathname === "/api/models"
+        ? { models: [{ id: "replay:model", engine: "replay", label: "Replay model", default: true, available: true }], available: { replay: true } }
+        : runsMatch
+          ? { runs: [{ question: INITIAL.title, answer: BODY, tables: [], suggestions: [], created_at: "2026-12-12T10:00:00Z" }] }
+          : { ok: true };
+    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+  });
+}
+
+for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
+  test(`sidebar rename persists, preserves failures, and keeps body search ${entry.name}`, async ({ page, pageErrors }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    const state = { failNext: true };
+    await installRenameBackend(page, state);
+    await page.goto(`/?tab=chat&thread=${INITIAL.id}`);
+    await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
+    if (entry.width < 760) await page.getByRole("button", { name: "Open navigation" }).click();
+    const sidebar = page.locator(".dime-sidebar");
+    const row = sidebar.locator(`button[title="${INITIAL.title}"]`);
+    await expect(row).toBeVisible();
+    await row.hover();
+    await sidebar.getByRole("button", { name: "Pin conversation" }).click();
+    const pinnedRegion = sidebar.getByRole("region", { name: "Pinned conversations" });
+    await expect(pinnedRegion.locator(`button[title="${INITIAL.title}"]`)).toBeVisible();
+
+    const actions = pinnedRegion.getByRole("button", { name: `Actions for ${INITIAL.title}` });
+    if (entry.width < 760) {
+      const hitTarget = await actions.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const probe = (dx: number, dy: number) => {
+          const hit = document.elementFromPoint(x + dx, y + dy);
+          return { same: hit === el, tag: hit?.tagName, cls: hit?.getAttribute("class"), label: hit?.getAttribute("aria-label") };
+        };
+        return { rect: { width: rect.width, height: rect.height }, left: probe(-14, 0), right: probe(14, 0), top: probe(0, -14), bottom: probe(0, 14) };
+      });
+      expect(hitTarget.left.same && hitTarget.right.same, `phone row-menu trigger horizontal touch target ${JSON.stringify(hitTarget)}`).toBe(true);
+      expect(hitTarget.top.same && hitTarget.bottom.same, `phone row-menu trigger vertical touch target ${JSON.stringify(hitTarget)}`).toBe(true);
+    }
+    await actions.click();
+    const renameItem = page.getByRole("button", { name: "Rename" });
+    if (entry.width < 760) {
+      const itemBox = await renameItem.boundingBox();
+      expect(itemBox?.width ?? 0, "phone Rename menu-item width").toBeGreaterThanOrEqual(44);
+      expect(itemBox?.height ?? 0, "phone Rename menu-item height").toBeGreaterThanOrEqual(44);
+    }
+    await renameItem.click();
+    const input = sidebar.getByRole("textbox", { name: `Rename ${INITIAL.title}` });
+    await expect(input).toBeFocused();
+    if (entry.width < 760) {
+      const inputBox = await input.boundingBox();
+      expect(inputBox?.height ?? 0, "phone rename input touch target").toBeGreaterThanOrEqual(44);
+    }
+
+    await input.fill("   ");
+    await input.press("Enter");
+    await expect(sidebar.getByText("Enter a chat title.")).toBeVisible();
+    await expect(input).toHaveValue("   ");
+
+    await input.fill("Boston apron constraints");
+    const consoleBaseline = pageErrors.length;
+    await input.press("Enter");
+    await expect(sidebar.getByText("The title could not be saved. Try again.")).toBeVisible();
+    await expect.poll(() => pageErrors.length).toBeGreaterThan(consoleBaseline);
+    const expectedFailureLogs = pageErrors.splice(consoleBaseline);
+    expect(expectedFailureLogs.some(line => line.includes("503"))).toBe(true);
+    await expect(input).toHaveValue("Boston apron constraints");
+    await expect(input).toBeFocused();
+
+    await input.press("Enter");
+    const renamedRow = pinnedRegion.locator('button[title="Boston apron constraints"]');
+    await expect(renamedRow).toBeVisible();
+    await expect(renamedRow).toBeFocused();
+    await expect(page.locator(".dime-top-tab")).toContainText("Boston apron constraints");
+    await expect(pinnedRegion.locator(`button[title="${INITIAL.title}"]`)).toHaveCount(0);
+
+    await page.reload();
+    if (entry.width < 760) await page.getByRole("button", { name: "Open navigation" }).click();
+    await expect(sidebar.getByRole("region", { name: "Pinned conversations" }).locator('button[title="Boston apron constraints"]')).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".dime-top-tab")).toContainText("Boston apron constraints");
+
+    await sidebar.getByRole("textbox", { name: "Search chats" }).fill("second apron");
+    const results = sidebar.getByRole("region", { name: "Recent conversations" });
+    await expect(results.locator('button[title="Boston apron constraints"]'), "body text remains searchable after rename").toBeVisible({ timeout: 10_000 });
+    await expect(results.locator("mark")).toContainText("second apron");
+
+    await settle(page, 300);
+    await evidenceShot(page, testInfo, "sidebar-rename");
+  });
+}
