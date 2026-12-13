@@ -1,6 +1,7 @@
-import difflib
 import re
 from typing import Any
+
+from shared.tools.sql_error_hints import ranked_name_matches
 
 class _LazySqlglot:
     def __getattr__(self, name):
@@ -49,7 +50,7 @@ _PARAM_RES = (
 _MAX_HINT_TABLES = 4
 _MAX_HINT_COLUMNS = 40
 _MAX_COLUMN_MATCHES = 12
-_MAX_DECLARED_TABLES = 48
+_MAX_CLOSE_COLUMN_MATCHES = 3
 
 _TABLE_CONSTANTS: dict[str, dict[str, Any]] = {
     "silver_hist_shots": {
@@ -196,7 +197,7 @@ def _column_matches(name: str, columns: dict[str, Any]) -> list[str]:
                 exact.append(f"{table}.{col}")
     if exact:
         return sorted(exact)[:_MAX_COLUMN_MATCHES]
-    close = difflib.get_close_matches(name.lower(), sorted(pool.keys()), n=_MAX_COLUMN_MATCHES, cutoff=0.75)
+    close = ranked_name_matches(name.lower(), sorted(pool.keys()), limit=_MAX_CLOSE_COLUMN_MATCHES)
     return [pool[key] for key in close]
 
 
@@ -205,6 +206,10 @@ def collect_unresolvable_columns(sql: str, columns: dict[str, Any]) -> list[dict
         return []
     schema = {
         str(table).lower(): {name.lower() for name in _column_names(entry)}
+        for table, entry in columns.items()
+    }
+    schema_names = {
+        str(table).lower(): {name.lower(): name for name in _column_names(entry)}
         for table, entry in columns.items()
     }
     try:
@@ -257,9 +262,9 @@ def collect_unresolvable_columns(sql: str, columns: dict[str, Any]) -> list[dict
         entry: dict[str, Any] = {"column": col.name}
         if table_hint:
             entry["not_in_table"] = table_hint
-            close = difflib.get_close_matches(cname, sorted(schema[table_hint]), n=4, cutoff=0.6)
+            close = ranked_name_matches(cname, sorted(schema[table_hint]), limit=4)
             if close:
-                entry["close_matches"] = close
+                entry["close_matches"] = [schema_names[table_hint][match] for match in close]
         else:
             matches = _column_matches(col.name, columns)
             if matches:
@@ -306,15 +311,15 @@ def schema_hint_for_sql_failure(sql: str, res: dict[str, Any]) -> dict[str, Any]
     if unknown_table_text:
         unknown_names = [part.strip() for part in re.split(r"[,\s]+", unknown_table_text) if part.strip()]
         declared = sorted(str(name) for name in columns.keys())
-        declared_by_lower = {name.lower(): name for name in declared}
         similar = []
+        seen_similar = set()
         for name in unknown_names[:_MAX_HINT_TABLES]:
-            for match in difflib.get_close_matches(name.lower(), list(declared_by_lower.keys()), n=3, cutoff=0.6):
-                similar.append(declared_by_lower[match])
+            for match in ranked_name_matches(name, declared, limit=3):
+                if match not in seen_similar:
+                    seen_similar.add(match)
+                    similar.append(match)
         hint["unknown_tables"] = unknown_names[:_MAX_HINT_TABLES]
         hint["similar_tables"] = similar[:6]
-        if len(hint["similar_tables"]) == 0 and len(declared) <= _MAX_DECLARED_TABLES:
-            hint["declared_tables"] = declared
     if any(rx.search(error_text) for rx in _PARAM_RES):
         hint["parameter_error"] = {
             "rule": "sql_exec takes a raw SQL string - placeholders cannot be bound",

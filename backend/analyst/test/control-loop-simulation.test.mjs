@@ -98,6 +98,62 @@ function makeBridge(options = {}) {
     };
 }
 
+function makeBinderHintBridge(guarded) {
+    const results = new Map();
+    const executions = [];
+    const correctSql = "SELECT PLAYER_NAME, CAP_HOLD FROM silver_salaries LIMIT 5";
+    const wrongColumns = ["CAP_HOLD_EST", "CAP_HOLD_ESTIMATE", "CAP_HOLD_ESTIMATED"];
+    const sqlExec = {
+        name: "sql_exec",
+        async execute(callId, args) {
+            executions.push({ callId, args });
+            const ref = `sql_${callId}`;
+            const sql = String(args?.sql ?? "");
+            const wrong = wrongColumns.find(column => sql.includes(column));
+            let result;
+            let isError = false;
+            if (sql === correctSql) {
+                result = { ok: true, rows: [{ PLAYER_NAME: "Synthetic Player", CAP_HOLD: 42 }], row_count: 1, meta: {} };
+            }
+            else {
+                isError = true;
+                const column = wrong ?? "UNKNOWN_COLUMN";
+                const duckdbNoise = guarded ? "" : `\nCandidate bindings: "TEAM", "PLAYER_NAME"`;
+                result = {
+                    ok: false,
+                    rows: [],
+                    columns: [],
+                    error: `Binder Error: Referenced column "${column}" not found in FROM clause!${duckdbNoise}\n\nLINE 1: ${sql}\n               ^; sql: ${sql}`
+                };
+                if (guarded && wrong) {
+                    result.recovery_hint = `Column '${column}' was not found. Did you mean: silver_salaries.CAP_HOLD? Rewrite against the exact column names of silver_salaries; use warehouse_schema for units and notes. table_schema below carries exact columns and types — correct the query directly; do not probe with further queries.`;
+                    result.table_schema = { silver_salaries: "PLAYER_NAME VARCHAR, TEAM VARCHAR, CAP_HOLD BIGINT (usd_dollars)" };
+                    result.schema_hint = {
+                        missing_column: column,
+                        tables_with_column: ["silver_salaries.CAP_HOLD"],
+                        unresolved_columns: [{ column, tables_with_column: ["silver_salaries.CAP_HOLD"] }]
+                    };
+                }
+            }
+            const record = { ref, callId, tool: "sql_exec", response: { content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result, isError } };
+            results.set(ref, record);
+            return {
+                content: isError ? [{ type: "text", text: JSON.stringify(result) }] : [],
+                structuredContent: { ref, tool: "sql_exec", result, isError },
+                isError
+            };
+        }
+    };
+    return {
+        tools: [sqlExec],
+        results,
+        executions,
+        pid: undefined,
+        closeCalls: 0,
+        async close() { this.closeCalls += 1; }
+    };
+}
+
 function scriptedSessionFactory(steps, probe) {
     return async options => {
         let rejectHangingPrompt;
@@ -134,6 +190,8 @@ function scriptedSessionFactory(steps, probe) {
                         resultText = output?.content?.[0]?.text ?? JSON.stringify(output?.structuredContent ?? null);
                         if (call.expect)
                             assert.match(String(resultText), call.expect);
+                        if (call.capture)
+                            call.capture(String(resultText ?? ""));
                     }
                     catch (error) {
                         resultText = error instanceof Error ? error.message : String(error);
@@ -618,6 +676,89 @@ test("offline replay drill: cosmetic zero-row loop control versus guarded produc
     }
     finally {
         cleanup(sim);
+    }
+});
+
+test("offline replay drill: wrong-column binder loop bare error versus exact candidates", async () => {
+    const wrongSql = [
+        "SELECT PLAYER_NAME, CAP_HOLD_EST FROM silver_salaries LIMIT 5",
+        "SELECT PLAYER_NAME, CAP_HOLD_ESTIMATE FROM silver_salaries LIMIT 5",
+        "SELECT PLAYER_NAME, CAP_HOLD_ESTIMATED FROM silver_salaries LIMIT 5"
+    ];
+    const correctSql = "SELECT PLAYER_NAME, CAP_HOLD FROM silver_salaries LIMIT 5";
+    const runArm = async guarded => {
+        const visibleBytes = [];
+        const visibleTexts = [];
+        const capture = text => {
+            visibleBytes.push(text.length);
+            visibleTexts.push(text);
+        };
+        const failures = wrongSql.slice(0, guarded ? 1 : wrongSql.length).map(sql => ({
+            tool: "sql_exec",
+            args: { sql },
+            capture
+        }));
+        const sim = await simulate([
+            {
+                calls: [
+                    ...failures,
+                    { tool: "sql_exec", args: { sql: correctSql }, capture },
+                    submitCall(CLEAN_TEXT, { expect: /Answer submitted/ })
+                ]
+            }
+        ], { bridge: makeBinderHintBridge(guarded) });
+        return { sim, visibleBytes, visibleTexts, correctTurn: failures.length + 1 };
+    };
+    const unguarded = await runArm(false);
+    const guarded = await runArm(true);
+    try {
+        assert.equal(unguarded.sim.bridge.executions.length, 4);
+        assert.equal(guarded.sim.bridge.executions.length, 2);
+        assert.equal(unguarded.visibleTexts[0].includes("silver_salaries.CAP_HOLD"), false);
+        assert.equal(guarded.visibleTexts[0].includes("silver_salaries.CAP_HOLD"), true);
+        const measure = arm => {
+            const failedBytes = arm.visibleBytes.slice(0, arm.correctTurn - 1);
+            const contextBytes = failedBytes.reduce((total, bytes, index) => total + bytes * (failedBytes.length - index), 0);
+            const correctBytes = arm.visibleBytes[arm.correctTurn - 1] ?? 0;
+            return {
+                correct_query_turn: arm.correctTurn,
+                failed_turns_before_correct: arm.correctTurn - 1,
+                bridge_executions: arm.sim.bridge.executions.length,
+                failure_payload_bytes: failedBytes.reduce((total, bytes) => total + bytes, 0),
+                failure_payload_est_tokens: Math.ceil(failedBytes.reduce((total, bytes) => total + bytes, 0) / 4),
+                context_carried_bytes_to_correct_turn: contextBytes,
+                context_carried_est_tokens_to_correct_turn: Math.ceil(contextBytes / 4),
+                correct_result_bytes: correctBytes
+            };
+        };
+        const unguardedMeasure = measure(unguarded);
+        const guardedMeasure = measure(guarded);
+        const measurement = {
+            drill: "wrong-column-binder-loop",
+            replay_shape: "three independent wrong-column guesses unguarded; exact schema candidate guarded",
+            unguarded: unguardedMeasure,
+            guarded: guardedMeasure,
+            savings: {
+                failed_turns_avoided: unguardedMeasure.failed_turns_before_correct - guardedMeasure.failed_turns_before_correct,
+                correct_query_turn_reduction_pct: Number(((unguardedMeasure.correct_query_turn - guardedMeasure.correct_query_turn) / unguardedMeasure.correct_query_turn * 100).toFixed(1)),
+                bridge_executions_avoided: unguardedMeasure.bridge_executions - guardedMeasure.bridge_executions,
+                failure_payload_bytes: unguardedMeasure.failure_payload_bytes - guardedMeasure.failure_payload_bytes,
+                failure_payload_est_tokens: unguardedMeasure.failure_payload_est_tokens - guardedMeasure.failure_payload_est_tokens,
+                context_carried_bytes: unguardedMeasure.context_carried_bytes_to_correct_turn - guardedMeasure.context_carried_bytes_to_correct_turn,
+                context_carried_est_tokens: unguardedMeasure.context_carried_est_tokens_to_correct_turn - guardedMeasure.context_carried_est_tokens_to_correct_turn,
+                context_carried_est_token_reduction_pct: Number(((unguardedMeasure.context_carried_est_tokens_to_correct_turn - guardedMeasure.context_carried_est_tokens_to_correct_turn) / unguardedMeasure.context_carried_est_tokens_to_correct_turn * 100).toFixed(1))
+            }
+        };
+        console.log(`SQL_HINT_LOOP_REPLAY ${JSON.stringify(measurement)}`);
+        assert.equal(measurement.savings.failed_turns_avoided, 2);
+        assert.equal(measurement.savings.bridge_executions_avoided, 2);
+        assert.ok(measurement.savings.context_carried_est_tokens > 0, JSON.stringify(measurement));
+        assert.equal(unguarded.sim.events.find(event => event.type === "answer")?.path, "submit");
+        assert.equal(guarded.sim.events.find(event => event.type === "answer")?.path, "submit");
+    }
+    finally {
+        cleanup(unguarded.sim);
+        cleanup(guarded.sim);
     }
 });
 
