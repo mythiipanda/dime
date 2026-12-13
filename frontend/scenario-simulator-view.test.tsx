@@ -731,14 +731,15 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     const marginCaption = baselineStrip.querySelector("[data-payroll-margin]")!;
     assert.equal(marginCaption.textContent, "$3.0M over the tax", "the margin caption names its referent inline so sighted readers get the full fact");
     assert.ok(marginCaption instanceof HTMLElement && (marginCaption.style.left.endsWith("%") || marginCaption.style.right.endsWith("%")), "the margin caption is anchored in the scale coordinate system");
-    const positionedLabels = [...baselineStrip.querySelectorAll("span")].filter(element => element.className.includes("absolute") && /^(Cap|Tax|Apron)/.test(element.textContent ?? ""));
-    assert.equal(positionedLabels.length, 0, "threshold values read in a compact legend row instead of competing for positions on the miniature axis");
-    const legendItems = [...baselineStrip.querySelectorAll("span")].filter(element => /^(Cap|Tax|Apron \d)\s*\$/.test(element.textContent ?? "") && element.className.includes("inline-flex"));
-    assert.equal(legendItems.length, 4, "each cap-system landmark is direct-labeled once in the legend");
-    for (const item of legendItems) {
-      assert.ok(item.querySelector("span"), "each legend item carries its threshold color chip so the row maps back to the track ticks");
+    const positionedLabels = [...baselineStrip.querySelectorAll("span")].filter(element => element.className.includes("absolute") && /^(Cap|Tax|Apron)/.test(element.textContent ?? "") && element.style.left.endsWith("%"));
+    assert.equal(positionedLabels.length, 4, "each cap-system landmark is direct-labeled once at its own axis position");
+    for (const label of positionedLabels) {
+      const tickPosition = tickPositions.reduce((closest, candidate) => Math.abs(candidate - Number.parseFloat(label.style.left)) < Math.abs(closest - Number.parseFloat(label.style.left)) ? candidate : closest, tickPositions[0]);
+      assert.ok(Math.abs(Number.parseFloat(label.style.left) - tickPosition) < 0.5, `the ${label.textContent} label anchors to its tick position instead of floating in a detached legend row`);
     }
-    assert.equal(tickElements.length, 4, "the colored ticks stay on the scale so the legend colors resolve to positions");
+    const legendRow = [...baselineStrip.querySelectorAll("span")].find(element => element.className.includes("flex-wrap") && /Cap\s*\$/.test(element.textContent ?? "") && !element.className.includes("absolute"));
+    assert.equal(legendRow, undefined, "threshold values no longer read in a left-packed legend row detached from the positions they describe");
+    assert.equal(tickElements.length, 4, "the colored ticks stay on the scale so the positioned labels resolve to their marks");
     const trajectoryHeaders = [...trajectoryRegion.querySelectorAll("thead th")].map(cell => cell.textContent ?? "");
     assert.ok(trajectoryHeaders.includes("vs. tax"), "the tax column header names the margin the cells carry");
     assert.ok(trajectoryHeaders.includes("vs. apron 1"), "the apron column header names the margin the cells carry");
