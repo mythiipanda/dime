@@ -24,30 +24,30 @@ const stickyPlayerCell =
   "sticky left-0 z-20 border-r border-line-strong bg-page px-3 text-left transition-colors group-hover:bg-inset";
 const currentSeasonTint = "bg-[color-mix(in_srgb,var(--field)_55%,var(--page))]";
 const seasonCellBox =
-  "block min-h-8 w-full px-[var(--table-cell-x)] py-1.5 text-right max-md:min-h-11 max-md:py-2";
+  "block min-h-8 w-full px-[var(--table-cell-x)] py-1 text-right max-md:min-h-11 max-md:py-2";
 
 function contractTypeLine(tag: string | null | undefined): string | null {
   const label = contractLabel(tag);
   return label === "type unavailable" ? null : label;
 }
 
-function optionCode(option: string | null | undefined): string | null {
-  if (option === "player") return "PO";
-  if (option === "team") return "TO";
+function optionStatus(option: string | null | undefined): string | null {
+  if (option === "player") return "player option";
+  if (option === "team") return "team option";
   return null;
 }
 
 function MoneyWithOption({
   salary,
   option,
-  guaranteeCaveat = false,
+  guarantee = null,
   excluded = false,
   active = false,
   interactive = false,
 }: {
   salary: number | null | undefined;
   option?: string | null;
-  guaranteeCaveat?: boolean;
+  guarantee?: string | null;
   excluded?: boolean;
   active?: boolean;
   interactive?: boolean;
@@ -62,35 +62,28 @@ function MoneyWithOption({
       </span>
     );
   }
-  const code = optionCode(option);
-  const marker = [
-    guaranteeCaveat ? "*" : null,
-    excluded ? "EX" : code,
-  ].filter(Boolean).join(" ");
+  const statuses = [
+    optionStatus(option),
+    guarantee,
+    excluded ? "excluded" : null,
+  ].filter((status): status is string => status != null);
+  const statusTone = active
+    ? "text-accent-ink"
+    : interactive
+      ? "text-ink-3 group-hover/cell:text-accent-ink group-focus-visible/cell:text-accent-ink"
+      : "text-ink-3";
   return (
-    <span className="relative z-10 flex w-full items-baseline justify-end whitespace-nowrap leading-4">
-      <span className="min-w-0 flex-1 text-right">
-        {formatMoneyCompact(salary)}
-      </span>
-      <span
-        aria-hidden="true"
-        className={`ml-[var(--table-marker-gap)] flex w-[var(--table-marker-width)] shrink-0 items-baseline justify-start whitespace-nowrap text-[0.64em] font-bold uppercase leading-none tracking-[0.05em] transition-colors ${
-          active
-            ? "text-accent-ink"
-            : interactive
-              ? "text-ink-3 underline decoration-dotted decoration-ink-3/60 underline-offset-[3px] group-hover/cell:text-accent-ink group-hover/cell:decoration-accent-ink/70 group-focus-visible/cell:text-accent-ink group-focus-visible/cell:decoration-accent-ink/70"
-              : "text-ink-3"
-        }`}
-      >
-        {marker}
-      </span>
-      {guaranteeCaveat ? (
-        <span className="sr-only">salary not fully guaranteed or undeclared</span>
-      ) : null}
-      {code ? <span className="sr-only">{option} option</span> : null}
-      {excluded ? (
-        <span className="sr-only">excluded from roster payroll</span>
-      ) : null}
+    <span className="relative z-10 flex w-full flex-col items-end whitespace-nowrap">
+      <span className="leading-4">{formatMoneyCompact(salary)}</span>
+      {statuses.length > 0 && (
+        <span className="mt-0.5 flex flex-col items-end gap-px text-[0.6875rem] font-normal leading-[0.8125rem]">
+          {statuses.map((status) => (
+            <span key={status} className={`transition-colors ${statusTone}`}>
+              {status}
+            </span>
+          ))}
+        </span>
+      )}
     </span>
   );
 }
@@ -100,8 +93,17 @@ function guaranteeNote(
 ): string | null {
   if (year.salary == null || year.guaranteed === true) return null;
   return year.guaranteed === false
-    ? "The source marks this salary as not fully guaranteed"
-    : "The source does not declare whether this salary is guaranteed";
+    ? "The source marks this salary as not fully guaranteed."
+    : "The source does not declare whether this salary is guaranteed.";
+}
+
+function guaranteeStatus(
+  year: CapPlayer["years"][number],
+): string | null {
+  if (year.salary == null || year.guaranteed === true) return null;
+  return year.guaranteed === false
+    ? "not fully guaranteed"
+    : "guarantee undeclared";
 }
 
 function ColumnGroup({
@@ -147,7 +149,7 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
           <th
             key={season}
             scope="col"
-            className={`sticky top-0 z-30 whitespace-nowrap pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? `${currentSeasonTint} border-b-2 border-accent` : "border-b border-line-strong bg-page"}`}
+            className={`sticky top-0 z-30 whitespace-nowrap px-[var(--table-cell-x)] pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? `${currentSeasonTint} border-b-2 border-accent` : "border-b border-line-strong bg-page"}`}
           >
             <span
               className={`block text-ui font-bold leading-4 ${season === sheet.season ? "text-ink" : "text-ink-2"}`}
@@ -208,14 +210,13 @@ function PlayerSeasonCell({
   const clickable =
     !!year.option && year.salary != null && !removed && !nonStandard;
   const inactive = declined || removed;
-  const guaranteeCaveat =
-    year.guaranteed !== true && year.salary != null && !inactive;
   const guarantee = guaranteeNote(year);
+  const visibleGuarantee = inactive ? null : guaranteeStatus(year);
   const cellNotes = removed
-    ? [`${player.player} is removed by a scenario move in ${removal}; this season and forward are struck`]
+    ? [`${player.player} is removed by a scenario move in ${removal}. This and later seasons are struck.`]
     : [
         nonStandard
-          ? `${player.player} does not count as a standard roster contract in ${year.season}; this amount is excluded from roster payroll`
+          ? `${player.player} does not count as a standard roster contract in ${year.season}. This amount is excluded from roster payroll.`
           : null,
         guarantee,
       ].filter((note): note is string => note != null);
@@ -226,7 +227,7 @@ function PlayerSeasonCell({
       className={`relative p-0 text-right align-middle ds-data-cell text-ink transition-colors group-hover:bg-inset ${
         inactive ? "text-red line-through opacity-60 decoration-red" : ""
       }`}
-      title={cellNotes.length > 0 ? cellNotes.join("; ") : undefined}
+      title={cellNotes.length > 0 ? cellNotes.join(" ") : undefined}
     >
       {clickable ? (
         <button
@@ -240,7 +241,7 @@ function PlayerSeasonCell({
           <MoneyWithOption
             salary={year.salary}
             option={year.option}
-            guaranteeCaveat={guaranteeCaveat}
+            guarantee={visibleGuarantee}
             active={decision != null}
             interactive
           />
@@ -250,7 +251,7 @@ function PlayerSeasonCell({
           <MoneyWithOption
             salary={year.salary}
             option={year.option && year.salary != null ? year.option : null}
-            guaranteeCaveat={guaranteeCaveat}
+            guarantee={visibleGuarantee}
             excluded={nonStandard && !inactive}
           />
         </span>
@@ -339,7 +340,7 @@ function PayrollTotalCell({
   );
   return (
     <td
-      className={`pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] ${row === "payroll" ? "pb-1.5 pt-3" : "py-1.5"} text-right align-middle leading-4 ds-data-cell ${row === "payroll" ? "text-data font-bold text-ink" : "text-data-sm text-ink-2"} ${over ? "text-red" : ""}`}
+      className={`px-[var(--table-cell-x)] ${row === "payroll" ? "pb-1.5 pt-3" : "py-1.5"} text-right align-middle leading-4 ds-data-cell ${row === "payroll" ? "text-data font-bold text-ink" : "text-data-sm text-ink-2"} ${over ? "text-red" : ""}`}
     >
       {row === "payroll" && totals ? (
         <PayrollMathPopover
@@ -392,7 +393,7 @@ function PayrollTotalsRows({
                 <span>{row === "payroll" ? "Payroll estimate" : "Committed salary"}</span>
                 {partial && (
                   <span className="text-meta font-normal leading-3 text-ink-3">
-                    (partial)
+                    · floor
                   </span>
                 )}
               </span>
@@ -444,7 +445,7 @@ function ThresholdValueCell({
   const emphasized = risk === "breached" || risk === "threatened";
   return (
     <td
-      className={`pl-[var(--table-cell-x)] pr-[var(--table-numeric-inset)] ${first ? "pb-1 pt-2.5" : "py-1"} text-right align-middle leading-4 ds-data-cell text-data-sm ${emphasized ? "" : "text-ink-2"}`}
+      className={`px-[var(--table-cell-x)] ${first ? "pb-1 pt-2.5" : "py-1"} text-right align-middle leading-4 ds-data-cell text-data-sm ${emphasized ? "" : "text-ink-2"}`}
       style={emphasized ? { color: thresholdStateColor(risk) } : undefined}
     >
       {formatMoneyCompact(threshold)}
@@ -491,7 +492,7 @@ function ThresholdRows({
 const gridTableWidth = "cap-grid-table table-fixed border-collapse text-meta";
 
 function gridWidthStyle(seasons: string[]): CSSProperties {
-  return { "--cap-grid-seasons-width": `${seasons.length * 112}px` } as CSSProperties;
+  return { "--cap-grid-seasons-width": `${seasons.length * 124}px` } as CSSProperties;
 }
 
 function TotalsFooter({
@@ -601,11 +602,15 @@ function ProvenanceDetail({
         )}
         {partialData && (
           <p>
-            Rows marked partial use the declared salary ledger; incomplete or
-            unknown components make those totals a floor rather than exact
-            apron team salary.
+            Totals marked floor use the declared salary ledger. Incomplete or unknown
+            components make those totals a floor rather than exact apron team
+            salary.
           </p>
         )}
+        <p>
+          Amber marks a payroll estimate within $10M of a threshold. Red marks
+          a breach.
+        </p>
         {(sheet.meta.salary_basis || sheet.meta.ats_exact === false || partialData) && (
           <p>
             Screening estimate from the salary ledger, not exact apron team
@@ -635,31 +640,6 @@ function ProvenanceDetail({
         )}
       </div>
     </>
-  );
-}
-
-const ANNOTATION_KEY_ITEMS: ReadonlyArray<[string, string]> = [
-  ["*", "not fully guaranteed"],
-  ["PO", "player option"],
-  ["TO", "team option"],
-  ["EX", "excluded"],
-  ["\u2013", "not under contract"],
-];
-
-function AnnotationKey() {
-  return (
-    <ul className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-      {ANNOTATION_KEY_ITEMS.map(([glyph, label]) => (
-        <li key={glyph} className="whitespace-nowrap">
-          <span className="font-bold uppercase tracking-[0.05em] text-ink-2">{glyph}</span>{" "}
-          <span>{label}</span>
-        </li>
-      ))}
-      <li className="whitespace-nowrap">
-        <span className="font-bold text-orange">amber</span>{" "}
-        <span>within $10M of the line</span>
-      </li>
-    </ul>
   );
 }
 
@@ -724,8 +704,7 @@ function CapProvenance({
   ).length;
   return (
     <div className={className}>
-      <AnnotationKey />
-      <div className="mt-1 text-ink-3">
+      <div className="text-ink-3">
         <ProvenanceLine
           sheet={sheet}
           partialData={partialData}

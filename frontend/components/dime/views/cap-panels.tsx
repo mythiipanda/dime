@@ -11,7 +11,6 @@ import {
   ThresholdTickMark,
   thresholdTicks,
   type ThresholdTick,
-  type ThresholdTickDetail,
 } from "@/components/ds/ThresholdAxis";
 
 export type ApronState = {
@@ -19,11 +18,6 @@ export type ApronState = {
   over_apron1: boolean;
   over_apron2: boolean;
 };
-
-function deltaCopy(delta: number): string {
-  const amount = formatMoneyCompact(Math.abs(delta));
-  return delta < 0 ? `${amount} over` : `${amount} room`;
-}
 
 function payrollAdditionParts(
   totals: YearTotals,
@@ -85,7 +79,7 @@ function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
   return (
     <span
       aria-hidden="true"
-      className="absolute -inset-y-[3px] z-10 w-[3px] -translate-x-1/2 rounded-full"
+      className="absolute inset-y-0 z-10 w-[5px] -translate-x-1/2"
       style={{
         left: `${leftPercent}%`,
         backgroundColor: "var(--accent)",
@@ -95,12 +89,16 @@ function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
   );
 }
 
-function NeedleTag({
+function PositionedTag({
   percent,
   text,
+  color = "var(--accent-ink)",
+  className = "text-meta font-semibold",
 }: {
   percent: number;
   text: string;
+  color?: string;
+  className?: string;
 }) {
   const stripRef = useRef<HTMLSpanElement>(null);
   const tagRef = useRef<HTMLSpanElement>(null);
@@ -135,10 +133,11 @@ function NeedleTag({
     <span ref={stripRef} className="relative block h-4 select-none">
       <span
         ref={tagRef}
-        className="absolute whitespace-nowrap text-meta font-semibold tabular-nums leading-none text-accent-ink"
+        className={`absolute whitespace-nowrap tabular-nums leading-none ${className}`}
         style={{
           left: `${percent}%`,
           transform: `translateX(calc(-50% + ${shift}px))`,
+          color,
         }}
       >
         {text}
@@ -155,7 +154,7 @@ function ZoneBands({
   positionOf: (value: number) => number;
 }) {
   const ordered = [...ticks].sort((a, b) => a.value - b.value);
-  const alphas = [14, 22, 30, 38];
+  const alphas = [12, 22, 32, 42];
   const bands: { key: string; left: number; width: number; alpha: number }[] = [];
   for (let index = 0; index < ordered.length - 1; index += 1) {
     const from = positionOf(ordered[index].value);
@@ -185,11 +184,11 @@ function ZoneBands({
         <span
           key={band.key}
           aria-hidden="true"
-          className="absolute bottom-0 h-[5px]"
+          className="absolute inset-y-0"
           style={{
             left: `${band.left}%`,
             width: `${band.width}%`,
-            backgroundColor: `color-mix(in srgb, var(--ink-3) ${band.alpha}%, transparent)`,
+            backgroundColor: `color-mix(in srgb, var(--ink) ${band.alpha}%, transparent)`,
           }}
         />
       ))}
@@ -220,26 +219,43 @@ export function thresholdPresentationState(
   return estimate;
 }
 
-function scaleRoomDetail(
+function scaleTickColor(
   tick: ThresholdTick,
   payroll: number,
-  over: boolean | null,
-): ThresholdTickDetail {
-  const margin = tick.value - payroll;
-  if (!Number.isFinite(margin)) return null;
-  if (margin === 0) return { text: "at the line" };
-  const conflicts =
-    over != null && (over ? margin > 0 : margin < 0);
-  const risk = thresholdMarginState(tick.key, payroll, tick.value);
-  const color =
-    !conflicts && (risk === "breached" || risk === "threatened")
-      ? thresholdStateColor(risk)
-      : undefined;
-  const text = deltaCopy(margin);
-  return {
-    text: risk === "threatened" && !conflicts ? `only ${text}` : text,
-    color,
-  };
+  state: ApronState | null | undefined,
+  headlineKey: string | null | undefined,
+): string {
+  const presentation = thresholdPresentationState(tick, payroll, state);
+  if (!headlineKey || tick.key === headlineKey) {
+    if (tick.key === headlineKey && presentation === "clear") return "var(--ink)";
+    return thresholdStateColor(presentation);
+  }
+  return "color-mix(in srgb, var(--ink-3) 64%, transparent)";
+}
+
+function GapMeasure({
+  payrollPercent,
+  thresholdPercent,
+  color,
+}: {
+  payrollPercent: number;
+  thresholdPercent: number;
+  color: string;
+}) {
+  const left = Math.min(payrollPercent, thresholdPercent);
+  const width = Math.abs(thresholdPercent - payrollPercent);
+  if (width < 0.05) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute top-1/2 h-[9px] -translate-y-1/2"
+      style={{
+        left: `${left}%`,
+        width: `${width}%`,
+        backgroundColor: `color-mix(in srgb, ${color} 34%, transparent)`,
+      }}
+    />
+  );
 }
 
 function ThresholdScale({
@@ -247,36 +263,54 @@ function ThresholdScale({
   lines,
   state,
   headlineKey,
-  partial,
+  payrollLabel,
+  estimated,
   className,
 }: {
   payroll: number;
   lines: CapSheetResponse["lines"][string];
   state: ApronState | null | undefined;
   headlineKey?: string | null;
-  partial?: boolean;
+  payrollLabel: string;
+  estimated: boolean;
   className?: string;
 }) {
   const ticks = thresholdTicks(lines).map((tick) => ({
     ...tick,
     name: tick.fullName.charAt(0).toUpperCase() + tick.fullName.slice(1),
-    color: thresholdStateColor(
-      thresholdPresentationState(tick, payroll, state),
-    ),
+    color: scaleTickColor(tick, payroll, state, headlineKey),
+    muted: headlineKey != null && tick.key !== headlineKey,
   }));
   const { positionOf, payrollPosition } = scalePositions(payroll, ticks);
+  const bindingTick = headlineKey
+    ? ticks.find((tick) => tick.key === headlineKey)
+    : undefined;
+  const bindingPosition = bindingTick ? positionOf(bindingTick.value) : null;
+  const margin = bindingTick ? bindingTick.value - payroll : null;
+  const marginDirection = margin != null && margin < 0 ? "over" : "room";
+  const marginColor =
+    margin != null && margin < 0 ? "var(--red)" : "var(--accent-ink)";
+  const marginText =
+    margin == null
+      ? null
+      : margin === 0
+        ? "At the line"
+        : `${estimated ? "Estimated " : ""}${formatMoneyCompact(Math.abs(margin))} ${marginDirection}`;
   return (
     <div className={className}>
       <div className="relative mt-4">
-        <NeedleTag
-          percent={payrollPosition}
-          text={`Payroll ${formatMoneyCompact(payroll)}${partial ? " (partial)" : ""}`}
-        />
-        <span
-          aria-hidden="true"
-          className="relative z-0 mt-1 block h-4 border-b-2 border-line-strong"
-        >
-          <ZoneBands ticks={ticks} positionOf={positionOf} />
+        <PositionedTag percent={payrollPosition} text={payrollLabel} />
+        <span aria-hidden="true" className="relative z-0 mt-1 block h-6">
+          <span className="absolute inset-x-0 top-1/2 h-[9px] -translate-y-1/2 overflow-hidden bg-field">
+            <ZoneBands ticks={ticks} positionOf={positionOf} />
+          </span>
+          {bindingPosition != null && (
+            <GapMeasure
+              payrollPercent={payrollPosition}
+              thresholdPercent={bindingPosition}
+              color={marginColor}
+            />
+          )}
           {ticks.map((tick) => (
             <ThresholdTickMark
               key={tick.key}
@@ -287,17 +321,22 @@ function ThresholdScale({
           ))}
           <PayrollNeedle leftPercent={payrollPosition} />
         </span>
+        {bindingPosition != null && marginText && (
+          <div className="mt-0.5">
+            <PositionedTag
+              percent={(payrollPosition + bindingPosition) / 2}
+              text={marginText}
+              color={marginColor}
+              className="text-ui font-semibold"
+            />
+          </div>
+        )}
       </div>
       <ThresholdPositionedLabels
-        className="mt-2"
+        className="mt-1"
         ticks={ticks}
         positionOf={positionOf}
         format={(value) => formatMoneyCompact(value)}
-        detailOf={(tick) =>
-          tick.key === headlineKey
-            ? null
-            : scaleRoomDetail(tick, payroll, stateOver(tick.key, state))
-        }
         spacious
       />
     </div>
@@ -306,8 +345,7 @@ function ThresholdScale({
 
 type OrientationLead = {
   verdict: string;
-  margin: string | null;
-  bindingKey: string | null;
+  bindingKey: string;
   over: boolean;
   note: string | null;
 };
@@ -316,6 +354,7 @@ function orientationLead(
   state: ApronState | null | undefined,
   lines: CapSheetResponse["lines"][string] | undefined,
   payroll: number,
+  partial: boolean,
 ): OrientationLead | null {
   if (!state) return null;
   let verdict: string;
@@ -335,20 +374,17 @@ function orientationLead(
   }
   const over = bindingKey !== "tax" || state.over_tax;
   const line = lines?.[bindingKey as keyof CapSheetResponse["lines"][string]];
-  let margin: string | null = null;
   let note: string | null = null;
   if (typeof line === "number" && Number.isFinite(line - payroll)) {
     const delta = line - payroll;
-    const amount = formatMoneyCompact(Math.abs(delta));
-    if (over && delta < 0) margin = `by ${amount}`;
-    if (!over && delta > 0) margin = `${amount} of room`;
+    const basis = partial ? "payroll floor" : "payroll estimate";
     if (over && delta > 0) {
-      note = `Verdict reflects exact apron team salary — the floor estimate sits ${amount} under the line.`;
+      note = `Exact apron team salary is over the line. The ${basis} is below it.`;
     } else if (!over && delta < 0) {
-      note = `Verdict reflects exact apron team salary — the estimate sits ${amount} over the line.`;
+      note = `Exact apron team salary is under the line. The ${basis} is above it.`;
     }
   }
-  return { verdict, margin, bindingKey: margin ? bindingKey : null, over, note };
+  return { verdict, bindingKey, over, note };
 }
 
 export function CapOrientation({
@@ -375,8 +411,16 @@ export function CapOrientation({
     totals && payrollDiverges
       ? payrollAdditionParts(totals, includePending)
       : [];
-  const lead = totals ? orientationLead(state, lines, totals.payroll) : null;
   const partial = payrollPartial(totals);
+  const exactApronSalary = sheet.meta.ats_exact === true && !partial;
+  const payrollLabel = exactApronSalary
+    ? "Apron team salary"
+    : partial
+      ? "Payroll floor"
+      : "Payroll estimate";
+  const lead = totals
+    ? orientationLead(state, lines, totals.payroll, partial)
+    : null;
   const partialTitle = partial
     ? "Incomplete or unknown salary components make this total a floor, not exact apron team salary"
     : undefined;
@@ -396,14 +440,13 @@ export function CapOrientation({
                 className={`font-head text-title font-bold leading-[1.15] tracking-tight ${lead.over ? "text-red" : "text-ink"}`}
               >
                 {lead.verdict}
-                {lead.margin ? (lead.over ? ` ${lead.margin}` : ` — ${lead.margin}`) : ""}
               </div>
               <p
-                className="mt-1 text-meta leading-4 text-ink-3"
+                className="mt-1 text-meta leading-4 text-ink-2"
                 title={partialTitle}
               >
-                Payroll estimate
-                {partial && !lines ? " (partial)" : ""} · {cur}
+                {payrollLabel} {formatMoneyCompact(totals.payroll)} · {cur}
+                {partial ? " · salary inputs incomplete" : ""}
               </p>
               {lead.note && (
                 <p className="mt-1 max-w-prose text-pretty text-meta leading-4 text-ink-3">
@@ -417,8 +460,8 @@ export function CapOrientation({
                 {formatMoneyCompact(totals.payroll)}
               </span>
               <span className="text-meta leading-4 text-ink-3" title={partialTitle}>
-                Payroll estimate
-                {partial ? " (partial)" : ""} · {cur}
+                {payrollLabel} · {cur}
+                {partial ? " · salary inputs incomplete" : ""}
               </span>
             </div>
           )}
@@ -428,7 +471,8 @@ export function CapOrientation({
               lines={lines}
               state={state}
               headlineKey={lead?.bindingKey}
-              partial={partial}
+              payrollLabel={payrollLabel}
+              estimated={!exactApronSalary}
               className="min-w-0"
             />
           ) : (
