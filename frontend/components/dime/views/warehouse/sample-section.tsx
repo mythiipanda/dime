@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Search } from "lucide-react";
+import { Check, ChevronDown, Info, Search } from "lucide-react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Button } from "@/components/ds/Button";
@@ -28,10 +28,10 @@ function seasonOptions(seasons: string[]) {
 }
 
 function SmallSampleToggle({ checked, legend, compactLegend, onToggle }: { checked: boolean; legend: string; compactLegend: string; onToggle: () => void }) {
-  return <label className="flex h-8 touch-manipulation select-none items-center gap-1.5 rounded-control px-2 text-meta text-ink-3 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink-2">
+  return <label className="flex h-8 touch-manipulation select-none items-center max-[760px]:h-11 gap-2 rounded-control border border-transparent bg-transparent px-2.5 text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-within:border-accent-ink">
     <Checkbox checked={checked} onChange={onToggle} aria-label={`Include small samples, ${legend}`} />
-    <span className="text-ink-2">Small samples</span>
-    <span className="tabular-nums">{compactLegend}</span>
+    <span>Small samples</span>
+    <span className="text-meta tabular-nums text-ink-3">{compactLegend}</span>
   </label>;
 }
 
@@ -80,15 +80,16 @@ function ProvenanceControl({ detail, settled, visibleCount }: { detail: TableDet
   const accessibleSummary = [rows.text, sourceSummary, freshnessText].filter(Boolean).join(", ");
   return <>
     {rows.loading ? <span role="status" className="sr-only">{rows.detailText}</span> : null}
-    <Popover>
-      <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`${accessibleSummary}. Show source and freshness details`} className="group ml-auto h-8 min-w-0 max-w-full shrink gap-1.5 px-2.5 font-normal text-ink-3 hover:text-ink [&>span]:min-w-0">
-        <span className="block min-w-0 truncate text-meta leading-4">
-          <span className="tabular-nums">{rows.text}</span>
-          {sourceSummary ? <span>{` · ${sourceSummary}`}</span> : null}
-          {freshnessText ? <span className={stale ? "text-orange" : "max-sm:hidden"}>{` · ${freshnessText}`}</span> : null}
-        </span>
-        <ChevronDown aria-hidden="true" width={13} height={13} className="shrink-0 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
-      </Button></PopoverTrigger>
+    <div className="ml-auto flex h-8 min-w-0 max-w-full shrink items-center max-[760px]:h-11 gap-1 text-meta leading-4 text-ink-3">
+      <span className="block min-w-0 truncate px-1">
+        <span className="tabular-nums">{rows.text}</span>
+        {sourceSummary ? <span>{` · ${sourceSummary}`}</span> : null}
+        {freshnessText ? <span className={stale ? "text-orange" : "max-sm:hidden"}>{` · ${freshnessText}`}</span> : null}
+      </span>
+      <Popover>
+        <PopoverTrigger asChild><Button variant="quiet" size="xs" aria-label={`${accessibleSummary}. Show source and freshness details`} className="size-8 rounded-control max-[760px]:size-11 border border-transparent px-0 text-ink-3 hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink">
+          <Info aria-hidden="true" width={13} height={13} />
+        </Button></PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-80 max-w-[calc(100vw-2rem)] gap-2 p-3" aria-label="Table data provenance details">
         <dl className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
           <ProvenanceRow label="Scope">{tableDomainLabel({ name: detail.table, layer: detail.layer })}</ProvenanceRow>
@@ -99,7 +100,8 @@ function ProvenanceControl({ detail, settled, visibleCount }: { detail: TableDet
           {fetched ? <ProvenanceRow label="Updated" stale={stale}><span className="block">{fmtDateTime(fetched)}</span>{age && age !== "today" ? <span className="block">{age}</span> : null}</ProvenanceRow> : null}
         </dl>
       </PopoverContent>
-    </Popover>
+      </Popover>
+    </div>
   </>;
 }
 
@@ -162,13 +164,13 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   const sampleGrid = <WarehouseSampleGrid columns={gridColumns} rows={visibleRows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}:${includeSmallSamples ? "samples-included" : "samples-hidden"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} sampleBasisColumns={detail.columns} />;
   return <section ref={sectionRef}>
     <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-2">
-      {detail.seasons.length > 1 ? <Select aria-label="Season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} prefix="Season" className="h-8 w-auto min-w-0 gap-1.5 rounded-control border-line bg-surface px-2.5 text-ui font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-surface hover:text-ink [&>svg]:size-3.5" contentClassName="min-w-36" /> : null}
+      {detail.seasons.length > 1 ? <Select aria-label="Season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} prefix="Season" className="h-8 w-auto min-w-0 gap-1.5 max-[760px]:h-11 rounded-control border-transparent bg-transparent px-2.5 text-ui font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink focus-visible:bg-transparent [&>svg]:size-3.5" contentClassName="min-w-36" /> : null}
       <div className="relative min-w-40 flex-1 sm:max-w-56">
         <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
-        <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full border-line bg-surface px-2.5 pl-8 text-ui shadow-none transition-colors hover:border-line-strong hover:bg-surface focus:border-accent-ink focus:bg-surface" />
+        <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full border-transparent max-[760px]:h-11 bg-transparent px-2.5 pl-8 text-ui shadow-none transition-colors hover:border-line-strong hover:bg-hover/60 focus:border-accent-ink focus:bg-transparent" />
       </div>
       <Popover>
-        <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 border border-line bg-surface px-2.5 font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-surface hover:text-ink aria-expanded:border-line-strong">
+        <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 border max-[760px]:h-11 border-transparent bg-transparent px-2.5 font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink aria-expanded:border-line-strong">
           <span>Columns</span>
           <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
         </Button></PopoverTrigger>
