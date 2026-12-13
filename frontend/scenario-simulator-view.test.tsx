@@ -117,7 +117,7 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     assert.match(partnerLane.className, /sm:border-l/, "a single hairline rule separates the receive column from the send column on wide layouts");
     assert.doesNotMatch(partnerLane.className, /rounded-xl|shadow|bg-surface/, "the partner lane is flat rather than a nested card");
     assert.doesNotMatch(laneHeader.className, /border-b/, "the flat lane separates team row from asset slot with whitespace rather than another hairline");
-    assert.equal(laneGroup.querySelector(".bg-material-inset"), null, "the lane does not nest an inset search well");
+    assert.ok([...laneGroup.querySelectorAll(".bg-material-inset")].every(element => element.closest("button, input, [role='textbox'], .bg-field") === element || element.className.includes("bg-field")), "the only inset tones inside a lane are its controls, never a nested well");
     assert.ok(laneHeader.querySelector("button[aria-label='Team']"), "the compact team picker sits in the lane heading");
     const outgoingComposer = laneGroup.querySelector("#scenario-outgoing-search")!;
     assert.ok(outgoingComposer, "the player composer sits directly inside the lane");
@@ -246,8 +246,8 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.equal(lanePair.className.includes("border"), false, "the exchange grid carries no redundant outer box around its two team columns");
     assert.equal(lanePair.className.includes("grid-cols-1"), true, "narrow layouts stack the columns at full width");
     assert.equal(lanePair.className.includes("sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"), true, "wider layouts sit the columns beside a real swap control");
-    assert.equal(lanePair.className.includes("sm:items-stretch"), true, "the exchange control centers against the full column height rather than floating at the input baseline");
-    assert.equal(outgoingLane.querySelector(".bg-material-inset"), null, "an empty lane has no nested inset well");
+    assert.equal(lanePair.className.includes("sm:items-stretch"), true, "the exchange lanes stretch as one row so their columns share the same team-row baseline");
+    assert.ok([...outgoingLane.querySelectorAll(".bg-material-inset")].every(element => element.closest("button, input, [role='textbox'], .bg-field") === element || element.className.includes("bg-field")), "the only inset tones inside an empty lane are its controls, never a nested well");
     assert.equal(outgoingLane.className.includes("min-h-"), false, "an empty lane collapses to its composer instead of holding a fixed-height void");
     assert.ok(outgoingLane.contains(outgoingSearch), "the player search composes directly inside the lane");
     const outgoingSearchTrigger = outgoingSearch.closest(".bg-field")!;
@@ -260,12 +260,15 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.match(incomingLane.textContent!, /Partner/, "the partner control keeps a visible persistent label after selection");
     assert.match(outgoingLane.textContent!, /Players/, "the player field keeps a visible persistent label instead of relying on the placeholder");
     const swapSeat = [...lanePair.children].find(child => child.querySelector("[aria-label='Swap teams']"))!;
-    assert.equal(swapSeat.children.length, 1, "the swap control is inline and carries no decorative connector spine");
     const swap = [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Swap teams") as HTMLButtonElement;
     assert.ok(swap, "the swap action is a keyboard-accessible control");
     assert.equal(swap.type, "button");
-    assert.equal(swap.textContent, "Swap", "the swap control states its action in sentence case");
-    assert.equal(swap.dataset.variant, "secondary", "the swap control stays subordinate to the move action");
+    assert.equal(swap.textContent, "", "the swap control is icon-forward instead of a second accent-weight pill");
+    assert.equal(swap.dataset.variant, "quiet", "the swap control reads lighter than either lane control it serves");
+    assert.match(swap.className, /rounded-full/, "the swap control is a compact circular reversal glyph");
+    const swapSpacer = swapSeat.firstElementChild!;
+    assert.match(swapSpacer.className, /invisible/, "a label-metric spacer aligns the swap glyph with the team-select row it reverses");
+    assert.match(swapSpacer.className, /text-meta/, "the spacer shares the field-label metrics so alignment tracks the typography");
     await act(async () => {
       swap.click();
       await new Promise(resolve => setTimeout(resolve, 30));
@@ -682,7 +685,8 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.ok(baselineStrip.className.includes("bg-material-inset"), "the baseline strip fills the composition width as an inset band instead of a floating card");
     assert.ok(restingComposition.compareDocumentPosition(baselineStrip) & Node.DOCUMENT_POSITION_FOLLOWING, "the baseline strip sits beneath the builder so neither column can stretch a void into the other");
     const baselineFacts = baselineStrip.querySelector("p")!;
-    assert.match(baselineFacts.textContent!, /2026-27 payroll \$190\.0M\s+14 players\s+\$3\.0M over the tax/, "the resting strip compresses baseline context into small facts");
+    assert.match(baselineFacts.textContent!, /14 players/, "the resting strip compresses baseline context into small facts");
+    assert.doesNotMatch(baselineFacts.textContent!, /\$190\.0M|\$3\.0M over/, "the facts row defers payroll and margin to the visible scale caption instead of stating them twice");
     assert.match(baselineFacts.className, /flex-wrap/, "baseline facts wrap as complete units instead of dangling separators on narrow widths");
     assert.ok([...baselineFacts.querySelectorAll("span")].every(fact => fact.className.includes("whitespace-nowrap")), "each baseline fact stays on one line when the strip wraps");
     assert.doesNotMatch(baselineStrip.textContent!, /Over the tax|Room to tax/, "the visible strip keeps one canonical margin readout instead of duplicating it as a side fact");
@@ -696,15 +700,14 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.ok(ledgerSection, "the roster ledger remains available as baseline evidence");
     assert.match(ledgerSection.textContent!, /Jayson Tatum/, "real roster rows fill the baseline detail");
     assert.match(ledgerSection.textContent!, /Show 1 more rows/, "long ledgers compress behind a local row-count disclosure");
-    const baselineDetail = [...baselineStrip.querySelectorAll("details")].find(element => element.querySelector("summary")?.textContent?.includes("Baseline detail"))!;
-    assert.ok(baselineDetail, "forward seasons, roster rows and concentration share one progressive disclosure");
-    assert.equal(baselineDetail.open, false, "baseline detail is collapsed until asked for so the composer keeps priority");
-    assert.equal(restingTrajectory.closest("details"), baselineDetail, "the trajectory sits inside the progressive disclosure at rest");
-    assert.equal(ledgerSection.closest("details"), baselineDetail, "the roster ledger sits inside the progressive disclosure at rest");
+    assert.equal([...baselineStrip.querySelectorAll("details")].some(element => element.querySelector("summary")?.textContent?.includes("Baseline detail")), false, "baseline evidence no longer hides behind one whisper-quiet disclosure in the resting state");
+    assert.equal(restingTrajectory.closest("details"), null, "the payroll trajectory is visible by default so the idle canvas teaches the cap position");
+    assert.equal(ledgerSection.closest("details"), null, "the roster ledger leads with real rows instead of hiding every row behind a disclosure");
     const distribution = host.querySelector("section[aria-label='Payroll concentration']")!;
     assert.ok(distribution, "distribution is a titled, labelled section");
-    assert.equal(distribution.closest("details"), baselineDetail, "payroll concentration stays inside baseline detail until requested");
-    assert.equal(baselineStrip.querySelector("section[aria-label='Cap lines before moves']")!.closest("details"), baselineDetail, "the cap-line scale stays inside baseline detail until requested");
+    assert.equal(distribution.closest("details"), null, "payroll concentration is visible by default in the resting composition");
+    assert.equal(baselineStrip.querySelector("section[aria-label='Cap lines before moves']")!.closest("details"), null, "the cap-line scale is visible by default in the resting composition");
+    assert.ok(restingComposition.compareDocumentPosition(restingTrajectory) & Node.DOCUMENT_POSITION_FOLLOWING, "the revealed baseline evidence fills the resting composition beneath the builder form");
     const rowGrid = distribution.querySelector("ul")!;
     assert.match(rowGrid.className, /w-full/, "the ranked meter composition uses the panel width so no dead channel opens beside the bars");
     assert.doesNotMatch(rowGrid.className, /max-w-/, "the meter rows are not narrower than the section head they sit under");
@@ -713,11 +716,6 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.match(distribution.textContent!, /0%30%of payroll/, "the shared scale carries explicit endpoints fitted to the largest share");
     assert.match(distribution.textContent!, /28\.4%/, "rows direct-label payroll share");
     assert.match(distribution.textContent!, /\$54\.0M/, "rows keep the dollar value beside the share");
-    await act(async () => {
-      baselineDetail!.querySelector("summary")!.click();
-      await new Promise(resolve => setTimeout(resolve, 30));
-    });
-    assert.equal(baselineDetail!.open, true, "baseline detail expands on demand");
     assert.doesNotMatch(host.textContent!, /Ordered moves/, "the zero-move composer is the empty state rather than a hollow destination panel");
     assert.doesNotMatch(host.textContent!, /No moves yet\. Add the first one above\./);
     assert.equal((host.textContent!.match(/three moves/g) ?? []).length, 1, "the sequence capacity is stated once in the composed first run");
@@ -728,7 +726,7 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
     assert.match(taxMarginCell.querySelector("span")!.className, /whitespace-nowrap/, "trajectory margins never wrap their numeric value and qualifier into ragged lines");
     assert.match(taxMarginCell.className, /px-2/, "numeric trajectory columns carry explicit gutters");
     assert.equal(host.querySelector("[data-payroll-scale-label]"), null, "the scale carries no floating payroll label detached from the marker position");
-    assert.equal((baselineStrip.querySelector("p")!.textContent!.match(/\$190\.0M/g) ?? []).length, 1, "the compact baseline facts state payroll once");
+    assert.equal((baselineStrip.textContent!.match(/\$190\.0M/g) ?? []).length, 1, "the resting strip states payroll once across facts and scale");
     assert.match(host.textContent!, /Cap \$154\.0M/, "the salary cap position is direct-labeled with its value");
     assert.match(host.textContent!, /Tax \$187\.0M/, "the tax position is direct-labeled with its value");
     assert.match(host.textContent!, /Apron 1 \$195\.0M/, "the first apron position is direct-labeled with its value");
