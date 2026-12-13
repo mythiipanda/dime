@@ -350,9 +350,9 @@ def test_cap_table_payroll_matches_salary_sums(con):
         _season_record_team, get_cap_table, payroll_evidence_season,
         salary_row_cap_status)
     from shared.tools.league.cba_two_way import (
-        two_way_state_for_record, two_way_states)
+        two_way_state_for_record, two_way_states_for_records)
     from shared.tools.league._helpers import _warehouse_tables
-    from shared.contracts import canonical_team_abbr
+    from shared.contracts import canonical_team_abbr, is_dead_money_row, normalize_name
     result = get_cap_table.invoke({})
     rows = result.get("rows") or []
     if not rows:
@@ -361,11 +361,6 @@ def test_cap_table_payroll_matches_salary_sums(con):
     salcol = "SALARY_" + season.replace("-", "_")
     if not _col_exists(con, "silver_salaries", salcol):
         pytest.skip(f"no salary column {salcol}")
-    agg = {r[0]: {"roster": 0.0, "dead_money": 0.0} for r in con.execute(
-        "SELECT DISTINCT TEAM FROM silver_salaries").fetchall()}
-    for team, kind, total in con.execute(
-            f"SELECT TEAM, ROW_KIND, SUM({salcol}) FROM silver_salaries GROUP BY 1, 2").fetchall():
-        agg.setdefault(team, {"roster": 0.0, "dead_money": 0.0})[kind] = float(total or 0)
     cur = con.execute("SELECT * FROM silver_salaries")
     names = [d[0] for d in cur.description]
     records = [dict(zip(names, row)) for row in cur.fetchall()]
@@ -373,61 +368,107 @@ def test_cap_table_payroll_matches_salary_sums(con):
         latest = max(str(row.get("_season") or "") for row in records)
         records = [row for row in records
                    if str(row.get("_season") or "") == latest]
+    agg: dict[str, dict[str, float]] = {}
+    for row in records:
+        team_agg = agg.setdefault(row.get("TEAM"), {"roster": 0.0, "dead_money": 0.0})
+        kind = str(row.get("ROW_KIND") or "roster")
+        if kind in team_agg and row.get(salcol) is not None:
+            team_agg[kind] += float(row.get(salcol))
     tables = _warehouse_tables(con)
     evidence_season = payroll_evidence_season(records, salcol, season)
-    states = two_way_states(con, evidence_season, tables)
+    states = two_way_states_for_records(con, evidence_season, tables, records)
     team_cache: dict[str, str] = {}
-    adjusted: dict[str, list[str]] = {}
+    corrections: dict[str, list[float]] = {}
+
+    def _correct(team, roster=0.0, dead=0.0):
+        entry = corrections.setdefault(team, [0.0, 0.0])
+        entry[0] += roster
+        entry[1] += dead
+
+    def _int_or_none(value):
+        try:
+            return int(value) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    explicit_dead_ids: dict[str, list[tuple]] = {}
+    for row in records:
+        if not is_dead_money_row(row):
+            continue
+        team = canonical_team_abbr(row.get("TEAM"))
+        explicit_dead_ids.setdefault(team, []).append(
+            (_int_or_none(row.get("PLAYER_ID")),
+             normalize_name(str(row.get("PLAYER_NAME") or ""))))
+
+    def _same_dead_identity(pid_a, name_a, pid_b, name_b):
+        if pid_a is not None and pid_b is not None:
+            return pid_a == pid_b
+        return bool(name_a and name_a == name_b)
+
+    seen_inferred: set[tuple] = set()
     for row in records:
         if str(row.get("ROW_KIND") or "roster") != "roster":
             continue
         salary = row.get(salcol)
-        if salary is None:
-            continue
         row_team = canonical_team_abbr(row.get("TEAM"))
         name = str(row.get("PLAYER_NAME") or "")
         state = two_way_state_for_record(states, name, row.get("PLAYER_ID"))
         status = salary_row_cap_status(row, state, row_team, evidence_season)
-        if not status["counts_as_standard"]:
-            adjusted.setdefault(row_team, []).append(
-                f"{name} excluded from standard payroll")
-            continue
-        record_team = canonical_team_abbr(
-            _season_record_team(row, con, season, tables, team_cache))
-        if record_team != row_team:
-            adjusted.setdefault(row_team, []).append(f"{name} out to {record_team}")
-            adjusted.setdefault(record_team, []).append(f"{name} in from {row_team}")
+        if salary is not None:
+            if not status["counts_as_standard"]:
+                _correct(row_team, roster=-float(salary))
+            else:
+                record_team = canonical_team_abbr(
+                    _season_record_team(row, con, season, tables, team_cache))
+                if record_team != row_team:
+                    _correct(row_team, roster=-float(salary))
+                    _correct(record_team, roster=float(salary))
         entry = status.get("dead_entry")
-        if entry is not None:
-            dead_team = canonical_team_abbr(entry.get("team") or row_team)
-            adjusted.setdefault(dead_team, []).append(f"{name} inferred dead money")
+        if entry is None or entry.get("salary") is None:
+            continue
+        dead_team = canonical_team_abbr(entry.get("team") or row_team)
+        try:
+            dead_amount_key = int(entry.get("salary") or 0)
+        except (TypeError, ValueError):
+            dead_amount_key = 0
+        key = (str(entry.get("player") or "").lower(), dead_team, dead_amount_key)
+        if key in seen_inferred:
+            continue
+        entry_pid = _int_or_none(row.get("PLAYER_ID"))
+        entry_name = normalize_name(str(entry.get("player") or ""))
+        suppressed = any(
+            _same_dead_identity(entry_pid, entry_name, ex_pid, ex_name)
+            for ex_pid, ex_name in explicit_dead_ids.get(dead_team, []))
+        if suppressed:
+            continue
+        seen_inferred.add(key)
+        _correct(dead_team, dead=float(entry["salary"]))
     strict = 0
     internal = 0
-    exempted: dict[str, list[str]] = {}
     for row in rows:
         team = row.get("team")
         if team not in agg or agg[team]["roster"] <= 0:
             continue
         want = agg[team]
+        corr = corrections.get(canonical_team_abbr(team), [0.0, 0.0])
+        want_roster = want["roster"] + corr[0]
+        want_dead = want["dead_money"] + corr[1]
         assert float(row.get("payroll")) == pytest.approx(
             float(row.get("roster_payroll")) + float(row.get("dead_money")), abs=1.0), (
             f"{team}: payroll {row.get('payroll')} != roster+dead internally")
         internal += 1
-        if team in adjusted:
-            exempted[team] = adjusted[team]
-            continue
-        assert float(row.get("roster_payroll")) == pytest.approx(want["roster"], abs=1.0), (
-            f"{team}: roster_payroll tool {row.get('roster_payroll')} vs sql {want['roster']}")
-        assert float(row.get("dead_money")) == pytest.approx(want["dead_money"], abs=1.0), (
-            f"{team}: dead_money tool {row.get('dead_money')} vs sql {want['dead_money']}")
+        assert float(row.get("roster_payroll")) == pytest.approx(want_roster, abs=1.0), (
+            f"{team}: roster_payroll tool {row.get('roster_payroll')} vs sql {want_roster}")
+        assert float(row.get("dead_money")) == pytest.approx(want_dead, abs=1.0), (
+            f"{team}: dead_money tool {row.get('dead_money')} vs sql {want_dead}")
         strict += 1
     assert internal >= 25, (
         f"internal payroll decomposition cross-checked for only {internal} teams — "
         f"warehouse salary aggregation is missing teams")
     if strict == 0:
         pytest.skip(
-            "no adjustment-free team available for the external cross-check — "
-            "late-season roster churn exempts every team; nothing comparable to assert")
+            "no team with salary rows available for the external cross-check — "
+            "warehouse salary aggregation is empty; nothing comparable to assert")
 
 
 def _independent_clutch_pts(con, season):
