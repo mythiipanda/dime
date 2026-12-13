@@ -355,17 +355,18 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     return true;
   };
 
-  const submit = (raw?: string, context?: ViewContext) => {
+  const submit = (raw?: string, context?: ViewContext): boolean => {
     const q = (raw ?? draft).trim();
-    if (!q) return;
+    if (!q) return false;
     if (!canSubmit()) {
       if (live && !historyLoading && !pending) {
         setPending({ text: q, context: context ?? editTarget?.context ?? undefined });
         setEditTarget(null);
         setDraftState("");
         clearChatDraft(options?.thread ?? "");
+        return true;
       }
-      return;
+      return false;
     }
     options?.onSubmit?.(q);
     const tabId = thread ?? activeTab;
@@ -381,6 +382,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     setFollowing(true);
     setDraftState("");
     clearChatDraft(options?.thread ?? "");
+    return true;
   };
 
   useEffect(() => {
@@ -396,11 +398,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     }
   }, [live, pending]);
 
-  const cancelPending = () => {
-    if (!pending) return;
+  const cancelPending = (): QueuedMessage | null => {
+    if (!pending) return null;
     const item = pending;
     setPending(null);
-    if (!draft.trim()) setDraft(item.text);
+    return item;
   };
 
   const retry = (index: number) => {

@@ -24,7 +24,7 @@ export function useAskHandoff({
   draft: string;
   setDraft: (text: string) => void;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
-}): { context: ViewContext | null; dismiss: (currentDraft: string) => void; clear: () => void } {
+}): { context: ViewContext | null; dismiss: (currentDraft: string) => void; clear: () => void; restore: (context: ViewContext) => void } {
   const [handoffContext, setHandoffContext] = useState<ViewContext | null>(null);
   const seedRange = useRef<AskSeedRange | null>(null);
   const previousDraft = useRef(draft);
@@ -106,5 +106,10 @@ export function useAskHandoff({
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(focusComposer);
     else setTimeout(focusComposer, 0);
   };
-  return { context: handoffContext, dismiss, clear };
+  const restore = (context: ViewContext) => {
+    seedRange.current = null;
+    appliedSeedDraft.current = null;
+    setHandoffContext(context);
+  };
+  return { context: handoffContext, dismiss, clear, restore };
 }

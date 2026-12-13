@@ -142,6 +142,84 @@ test("a message queued during streaming keeps its staged context, sends exactly 
   }
 });
 
+
+test("a full queue drops nothing — files and context survive the rejected Enter", async () => {
+  const thread = "thread-queue-full";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(session.posted.length, 1);
+    await act(async () => typeTextarea(session.dom, ta(session.host), "queued follow-up"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "first queue accepted");
+
+    const csv = "player,minutes,points\nalpha,12,8\nbeta,9,5";
+    const pasteEvent = new session.dom.window.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { files: [], getData: () => csv } });
+    await act(async () => { ta(session.host).dispatchEvent(pasteEvent); });
+    await flush();
+    assert.ok(session.host.textContent!.includes("Pasted data"), "attachment staged for the newer draft");
+    await act(async () => typeTextarea(session.dom, ta(session.host), "second message with csv"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(ta(session.host).value, "second message with csv", "rejected Enter never clears the newer draft text");
+    assert.ok(session.host.querySelector(".prompt-bar")!.textContent!.includes("Pasted data"), "rejected Enter never drops the newer attachments");
+    assert.equal(session.posted.length, 1, "no send fired");
+
+    await act(async () => session.gates[0].release());
+    await flush(200);
+    assert.equal(session.posted.length, 2, "only the accepted queue drains");
+    assert.equal((session.posted[1].body as { q?: string }).q, "queued follow-up");
+    assert.equal(ta(session.host).value, "second message with csv", "the rejected message still survives the drain");
+    assert.ok(session.host.querySelector(".prompt-bar")!.textContent!.includes("Pasted data"), "attachments still intact after the drain");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("cancel restores attachments and staged context only into a completely empty composer", async () => {
+  const thread = "thread-queue-restore";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+
+    const csv = "player,minutes,points\nalpha,12,8\nbeta,9,5";
+    const pasteEvent = new session.dom.window.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { files: [], getData: () => csv } });
+    await act(async () => { ta(session.host).dispatchEvent(pasteEvent); });
+    await flush();
+    await act(async () => typeTextarea(session.dom, ta(session.host), "compare with data"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(ta(session.host).value, "", "accepted queue clears the composer");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "newer draft in progress"));
+    await act(async () => (session.host.querySelector('[aria-label="Cancel queued message"]') as HTMLButtonElement).click());
+    await flush();
+    assert.equal(ta(session.host).value, "newer draft in progress", "cancel never overwrites a newer draft");
+    assert.ok(!session.host.textContent!.includes("Pasted data"), "attachments are not restored over newer content");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
 test("cancel discards the queued message and restores its text to an empty composer", async () => {
   const thread = "thread-queue-cancel";
   sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
@@ -152,13 +230,21 @@ test("cancel discards the queued message and restores its text to an empty compo
     await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
     await pressEnter(session.dom, ta(session.host));
     await flush();
+    const csv = "player,minutes,points\nalpha,12,8\nbeta,9,5";
+    const pasteEvent = new session.dom.window.Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(pasteEvent, "clipboardData", { value: { files: [], getData: () => csv } });
+    await act(async () => { ta(session.host).dispatchEvent(pasteEvent); });
+    await flush();
+    assert.ok(session.host.textContent!.includes("Pasted data"), "csv staged before queueing");
     await act(async () => typeTextarea(session.dom, ta(session.host), "queued follow-up"));
     await pressEnter(session.dom, ta(session.host));
     await flush();
     assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "cancel control renders");
+    assert.ok(!session.host.querySelector(".prompt-bar")!.textContent!.includes("Pasted data"), "accepted queue takes the attachment out of the composer");
     await act(async () => (session.host.querySelector('[aria-label="Cancel queued message"]') as HTMLButtonElement).click());
     await flush();
     assert.equal(ta(session.host).value, "queued follow-up", "cancel restores the text to the empty composer");
+    assert.ok(session.host.textContent!.includes("Pasted data"), "cancel restores the csv attachment alongside the text");
     await act(async () => session.gates[0].release());
     await flush(160);
     assert.equal(session.posted.length, 1, "cancelled queue never sends");
