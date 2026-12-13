@@ -107,7 +107,7 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
       <div className="mt-2 space-y-1">
         {rows.map((row, index) => {
           const rowIssues = Array.isArray(row.issues) ? row.issues.filter(issue => typeof issue === "string") : [];
-          const hardCap = typeof row.hard_cap === "string" && row.hard_cap ? ` · hard-capped at ${row.hard_cap}` : "";
+          const hardCap = typeof row.hard_cap === "string" && row.hard_cap && row.hard_cap !== "none" ? ` · hard-capped at ${row.hard_cap}` : "";
           return <p key={`${row.team}-${index}`} className="text-ink-2">{row.team}: {row.matching_ok ? "salary matching passes" : "salary matching fails"}{hardCap}{rowIssues.length ? ` · ${rowIssues.join("; ")}` : ""}</p>;
         })}
       </div>
