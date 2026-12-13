@@ -1232,7 +1232,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.match(fitRegion.className, /\bw-full\b/);
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bdraft-fit-table\b/);
-    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: 100%/, "the fit table spans its panel edge-to-edge instead of leaving a dead void");
+    assert.match(host.textContent!, /\.draft-fit-table \{\s*width: fit-content/, "the fit table hugs its column grid instead of stretching dead space between related fields");
     assert.match(host.textContent!, /table-layout: auto/, "the auto layout sizes numeric and type columns close to their content");
     assert.doesNotMatch(host.textContent!, /th\.draft-fit-player \{ width: 100%/, "the player column no longer swallows the table's spare width as one empty channel");
     assert.doesNotMatch(host.textContent!, /th\.draft-fit-player \{ width: 15rem/, "the player column is flexible rather than a fixed channel that starves evidence");
@@ -1351,11 +1351,11 @@ test("Draft fit groups small-sample targets below a labeled divider with dimmed 
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;
     assert.doesNotMatch(fitRegion.textContent!, /lack a 20-game sample|production figures are unproven/, "the sample caveat is encoded in the rows instead of a detached footnote");
-    const divider = [...fitRegion.querySelectorAll("th")].find(cell => cell.textContent === "Small sample · under 20 games");
+    const divider = [...fitRegion.querySelectorAll("th")].find(cell => cell.textContent === "Small-sample watchlist · 2 targets · under 20 games");
     assert.ok(divider, "insufficient samples are grouped under an inline label");
     const rows = [...fitRegion.querySelectorAll("tbody tr")];
     const provenIndex = rows.findIndex(row => row.textContent?.includes("Proven Wing"));
-    const dividerIndex = rows.findIndex(row => row.textContent?.includes("Small sample · under 20 games"));
+    const dividerIndex = rows.findIndex(row => row.textContent?.includes("Small-sample watchlist"));
     const smallIndex = rows.findIndex(row => row.textContent?.includes("Small Sample Wing"));
     const unsampledIndex = rows.findIndex(row => row.textContent?.includes("Unsampled Guard"));
     assert.ok(provenIndex < dividerIndex, "proven samples rank ahead of the divider");
