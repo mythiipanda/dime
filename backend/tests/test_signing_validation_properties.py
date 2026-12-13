@@ -1,8 +1,5 @@
 import copy
 
-import pytest
-
-hypothesis = pytest.importorskip("hypothesis")
 from hypothesis import given, settings, strategies as st
 
 from shared.tools.signing_rules import (
