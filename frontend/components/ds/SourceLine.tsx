@@ -6,9 +6,10 @@ type SourceLineProps = {
   asOf?: string | null;
   extra?: string;
   className?: string;
+  subtle?: boolean;
 };
 
-export function SourceLine({ table, asOf, extra, className = "" }: SourceLineProps) {
+export function SourceLine({ table, asOf, extra, className = "", subtle = false }: SourceLineProps) {
   const fresh = humanDate(asOf);
   const label = table ? humanizeSourceName(table) : "Source unknown";
   const detail = extra ? humanizeProvenanceText(extra) : "";
@@ -22,6 +23,7 @@ export function SourceLine({ table, asOf, extra, className = "" }: SourceLinePro
   return (
     <div className={`mt-4 pt-3 text-meta text-ink-2 ${className}`}>
       <QuietDetails
+        subtle={subtle}
         className="mt-0"
         label={<span className="font-normal text-ink-2">{label}{fresh ? ` · as of ${fresh}` : ""}{detail ? ` · ${detail}` : ""}<span className="sr-only">. Inspect exact source</span></span>}
       >

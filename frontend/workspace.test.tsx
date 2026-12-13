@@ -1129,8 +1129,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.ok(sectionTitles.indexOf(fitHeadline) < sectionTitles.indexOf("Big board · 2027-28"), "team judgment precedes the supporting board");
     const fitLead = host.querySelector("#draft-fit-headline");
     assert.equal(fitLead?.textContent, fitHeadline, "the fit panel heading carries the decision claim");
-    assert.equal(fitLead?.nextElementSibling?.tagName, "P", "the coverage caveat is a supporting line rather than part of the headline");
-    assert.equal(fitLead?.nextElementSibling?.textContent, "No viable shooting targets are available.");
+    assert.doesNotMatch(host.textContent!, /No viable shooting targets are available\./, "the viability caveat lives on the gap row instead of floating under the headline");
     assert.doesNotMatch(host.textContent!, /\bTeam fit\b/, "the inventory label is replaced by the decision claim");
     const fitCard = host.querySelector("#draft-fit-headline")!.closest(".rounded-3xl")!;
     const bottomLineMentions = (fitCard.textContent!.match(/−\$32\.0M/g) || []).length;
@@ -1183,7 +1182,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /up to \$12\.0M of salary relief/);
     assert.doesNotMatch(capBand.parentElement?.innerHTML ?? "", /uppercase/);
     assert.doesNotMatch(host.textContent!, /2027 cap room/);
-    assert.match(host.textContent!, /Ball security13\.9TOV%358th of 360/);
+    assert.match(host.textContent!, /Ball security358thof 36013\.9 TOV%/, "the rank is the primary evidence and the raw measurement follows as secondary context");
     assert.doesNotMatch(host.textContent!, /bottom \d+%/, "rank and percentile are one positional encoding, not two");
     assert.equal(host.textContent!.match(/Ranked across 360 team-seasons, 2015-16–2026-27/g)?.length, 1);
     const fitSection = host.querySelector<HTMLElement>("section[aria-labelledby='draft-fit-headline']")!;
@@ -1200,7 +1199,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.equal([...host.querySelectorAll(".draft-fit-group header p")].find(element => element.textContent === "1 target"), undefined, "a single populated group does not repeat the card-level count");
     assert.doesNotMatch(host.textContent!, /1 ranked target|cap projection/, "the fit cards do not repeat count or team-context metadata");
     assert.doesNotMatch(host.textContent!, /NBA teams/);
-    assert.match(host.textContent!, /Shooting55\.7eFG%344th of 360/);
+    assert.match(host.textContent!, /ShootingNo viable targets344thof 36055\.7 eFG%/, "the unaddressed shooting gap carries its caveat on its own row");
     assert.doesNotMatch(host.textContent!, /higher is better|lower is better/);
     assert.doesNotMatch(host.textContent!, /worst in the league/);
     assert.doesNotMatch(host.textContent!, /Additional roster gap/);
@@ -1221,15 +1220,16 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(fitRegion.className, /\bw-full\b/);
     assert.match(fitRegion.querySelector("table")?.className ?? "", /\bdraft-fit-table\b/);
     assert.match(host.textContent!, /\.draft-fit-table \{\s*width: 100%/, "the fit table spans its panel edge-to-edge instead of leaving a dead void");
-    assert.match(host.textContent!, /table-layout: auto/, "the auto layout lets identity flex while numeric columns stay content-sized");
-    assert.match(host.textContent!, /th\.draft-fit-player \{ width: 100%/, "the player column absorbs the table's spare width");
-    assert.doesNotMatch(host.textContent!, /th\.draft-fit-player \{ width: 13rem/, "the player column no longer carries the fixed clip width");
+    assert.match(host.textContent!, /table-layout: fixed/, "the fixed layout distributes the table's width deliberately across every column");
+    assert.doesNotMatch(host.textContent!, /th\.draft-fit-player \{ width: 100%/, "the player column no longer swallows the table's spare width as one empty channel");
+    assert.match(host.textContent!, /th\.draft-fit-player \{ width: 15rem/, "the player column is sized to identity content while evidence columns share the remaining width");
     assert.doesNotMatch(host.textContent!, /\.draft-fit-player \{[^}]*max-width/, "horizontal scrolling replaces the width cap as the worst-case-name guard");
     assert.doesNotMatch(host.textContent!, /draft-fit-panel-single/, "a single evidence group grows into its grid track instead of capping at a rail width");
     assert.match(host.textContent!, /\.draft-fit-groups \{\s*display: grid/, "populated groups compose on a responsive grid");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the coverage caveat is not detached below the evidence");
-    const caveatCopy = [...host.querySelectorAll("p")].find(element => element.textContent === "No viable shooting targets are available.")!;
+    const caveatCopy = [...host.querySelectorAll("p")].find(element => element.textContent === "No viable targets")!;
     assert.ok(caveatCopy, "the unrepresented shooting gap is disclosed without a fake table");
+    assert.match(caveatCopy.closest("div.border-t")?.textContent ?? "", /^Shooting/, "the viability caveat is attached to the shooting gap row");
     assert.equal(caveatCopy.closest(".draft-fit-scroll"), null, "the empty shooting group does not occupy a scrolling table column");
     assert.equal(fitRegion.querySelectorAll(".draft-fit-group").length, 1, "only populated groups claim grid columns");
     assert.doesNotMatch(fitRegion.parentElement?.className ?? "", /draft-fit-fill/, "a sparse target list keeps natural row height instead of inflating one row");
@@ -1273,7 +1273,8 @@ test("Draft fit lead selects by measured severity and keeps the coverage caveat 
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
     assert.equal(host.querySelector("#draft-fit-headline")?.textContent, "Offense is the actionable weakness");
-    assert.equal(host.querySelector("#draft-fit-headline")?.nextElementSibling?.textContent, "No viable shooting targets are available.");
+    const caveat = [...host.querySelectorAll("p")].find(element => element.textContent === "No viable targets");
+    assert.match(caveat?.closest("div.border-t")?.textContent ?? "", /^Shooting/, "the viability caveat is attached to the shooting gap row");
     const ledger = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!.parentElement!.parentElement!;
     assert.ok((ledger.textContent ?? "").indexOf("Shooting") < (ledger.textContent ?? "").indexOf("Offense"), "the ledger orders gaps by measured severity");
     assert.equal([...host.querySelectorAll("p")].find(element => element.textContent === "No targets are ranked for Shooting."), undefined, "the caveat is not detached below the evidence");
@@ -1477,8 +1478,8 @@ test("Draft fit diagnoses carry measured values, units and league cohort standin
     },
   } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
-    assert.match(host.textContent!, /Offense112\.4ORtg14th of 30/);
-    assert.match(host.textContent!, /Defense111\.2DRtg8th of 30/);
+    assert.match(host.textContent!, /Offense14thof 30112\.4 ORtg/);
+    assert.match(host.textContent!, /8thof 30111\.2 DRtg/);
     assert.doesNotMatch(host.textContent!, /higher is better|lower is better/);
     assert.doesNotMatch(host.textContent!, /worst in the league/);
   });
@@ -1634,7 +1635,7 @@ test("Draft view degrades per block when tables are missing", async () => {
     assert.match(host.textContent!, /silver_draft_boards not in warehouse/);
     assert.match(host.textContent!, /silver_free_agents not in warehouse/);
     assert.match(host.textContent!, /Trae Young/);
-    assert.match(host.textContent!, /Ball security13\.9TOV%358th of 360/);
+    assert.match(host.textContent!, /Ball security358thof 36013\.9 TOV%/);
     assert.doesNotMatch(host.textContent!, /bottom \d+%/, "rank and percentile are one positional encoding, not two");
     assert.doesNotMatch(host.textContent!, /worst in the league/);
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
