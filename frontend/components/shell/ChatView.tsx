@@ -361,6 +361,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     const q = (text ?? chat.draft).trim();
     if (!q) return;
     chat.submit(text, mergeAttachments(baseContext, attachments));
+    handoff.clear();
     setAttachments([]);
   };
   const pendingContext = baseContext ?? null;

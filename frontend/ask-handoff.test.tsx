@@ -49,6 +49,33 @@ test("mergeAskHandoff never overwrites a non-empty draft", async () => {
   assert.equal(mergeAskHandoff("", ""), "", "empty plus empty stays empty");
 });
 
+test("the structural seed range survives typing before and after it and removal preserves both exactly", async () => {
+  const { adjustAskSeedRange, locateAskSeed, mergeAskHandoff, removeAskSeed } = await import("./lib/ask-handoff");
+  const userDraft = "User draft";
+  const seed = "Compare A vs B: season lines.";
+  const merged = mergeAskHandoff(userDraft, seed);
+  const initial = locateAskSeed(userDraft, seed)!;
+  assert.equal(merged.slice(initial.start, initial.end), seed);
+  const typedBefore = `${merged.slice(0, 4)} indeed${merged.slice(4)}`;
+  const shifted = adjustAskSeedRange(initial, merged, typedBefore);
+  assert.ok(shifted, "typing before the seed only shifts its range");
+  assert.equal(typedBefore.slice(shifted!.start, shifted!.end), seed);
+  const typedAfter = `${typedBefore} plus defense`;
+  const after = adjustAskSeedRange(shifted!, typedBefore, typedAfter);
+  assert.deepEqual(after, shifted, "typing after the seed leaves its range untouched");
+  assert.equal(removeAskSeed(typedAfter, after!), "User indeed draft plus defense", "removal preserves user typing before and after the seed exactly");
+});
+
+test("editing inside the seed invalidates stale structured metadata instead of removing the wrong text", async () => {
+  const { adjustAskSeedRange, locateAskSeed, mergeAskHandoff } = await import("./lib/ask-handoff");
+  const userDraft = "User draft";
+  const seed = "Compare A vs B: season lines.";
+  const merged = mergeAskHandoff(userDraft, seed);
+  const range = locateAskSeed(userDraft, seed)!;
+  const edited = merged.replace("Compare A", "Compare C");
+  assert.equal(adjustAskSeedRange(range, merged, edited), null, "a player edit inside the seed drops the structured range");
+});
+
 let sharedStorage: Storage | null = null;
 
 async function boot(thread: string) {
@@ -72,10 +99,26 @@ async function boot(thread: string) {
     IS_REACT_ACT_ENVIRONMENT: true,
   });
   const previousFetch = globalThis.fetch;
-  const posted: string[] = [];
+  const posted: { url: string; body?: Record<string, unknown> }[] = [];
   globalThis.fetch = async (input, init) => {
     const url = String(input);
-    if (init?.method === "POST") posted.push(url);
+    if (init?.method === "POST") {
+      try {
+        posted.push({ url, ...(typeof init.body === "string" ? { body: JSON.parse(init.body) as Record<string, unknown> } : {}) });
+      } catch {
+        posted.push({ url });
+      }
+    }
+    if (url.includes("/api/v2/chat/stream")) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode(`event: graph_end\ndata: {}\n\n`));
+          controller.close();
+        },
+      });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+    }
     if (url.includes("/models")) return Response.json({ ok: true, models: [{ id: "test:model", label: "Test model", available: true }], providers: ["test"] });
     if (url.includes("/threads") || url.includes("/runs")) return Response.json({ ok: true, runs: [], threads: [] });
     return Response.json({ ok: true });
@@ -90,13 +133,28 @@ async function flush(ms = 40) {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
 }
 
-function writeHandoff(text: string, source = "compare") {
+function writeHandoff(text: string, source = "compare", context?: Record<string, unknown>) {
   (globalThis as { window?: Window }).window!.sessionStorage.setItem("dime_ask_handoff_v1", JSON.stringify({
     text,
     source,
     createdAt: Date.now(),
-    context: { kind: "compare", summary: "compare A vs B", entities: { players: [] } },
+    context: context ?? { kind: "compare", summary: "compare A vs B", entities: { players: [{ name: "A", season: "2025-26" }, { name: "B", season: "2025-26" }] } },
   }));
+}
+
+function replaceTextareaValue(dom: JSDOM, textarea: HTMLTextAreaElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, "value")!.set!;
+  textarea.focus();
+  setter.call(textarea, value);
+  textarea.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+  textarea.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: "x", bubbles: true }));
+}
+
+async function sendComposer(dom: JSDOM, host: HTMLElement) {
+  const textarea = host.querySelector("textarea") as HTMLTextAreaElement;
+  await act(async () => {
+    textarea.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
 }
 
 test("a pending handoff populates an empty composer as an editable draft and never auto-sends", async () => {
@@ -194,16 +252,82 @@ test("the staged handoff chip removes the seed text and context without touching
     await flush();
     const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement;
     assert.ok(textarea.value.includes("Compare A vs B"), "seed staged before removal");
+    const suffix = " plus defensive fit";
+    await act(async () => replaceTextareaValue(session.dom, textarea, `${textarea.value}${suffix}`));
+    await flush();
     const chip = session.host.querySelector(".composer-context-remove") as HTMLButtonElement;
-    assert.ok(chip, "removable handoff chip renders");
+    assert.ok(chip, "removable handoff chip renders after typing past the seed");
     await act(async () => chip.click());
     await flush();
-    assert.equal(textarea.value, userDraft, "removal restores exactly the user's own draft");
+    assert.equal(textarea.value, `${userDraft}${suffix}`, "removal preserves the original draft and text typed after the seed exactly");
     assert.ok(!session.host.querySelector(".composer-context-remove"), "chip gone after removal");
     assert.equal(session.posted.length, 0, "no auto-send");
   } finally {
     sharedStorage!.removeItem("dime.chat-draft:thread-handoff-remove");
     sharedStorage!.removeItem("dime.chat-continuity:thread-handoff-remove");
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("editing a player inside the staged seed drops the stale context chip but keeps the edited text", async () => {
+  const session = await boot("thread-handoff-edit-seed");
+  try {
+    writeHandoff("Compare A vs B: season lines and impact.");
+    await act(async () => session.root.render(<session.ChatView thread="thread-handoff-edit-seed" replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement;
+    assert.ok(session.host.querySelector(".composer-context-remove"), "chip starts visible");
+    await act(async () => replaceTextareaValue(session.dom, textarea, textarea.value.replace("Compare A", "Compare C")));
+    await flush();
+    assert.equal(textarea.value, "Compare C vs B: season lines and impact.", "the user's edited seed text remains theirs");
+    assert.ok(!session.host.querySelector(".composer-context"), "stale player metadata is dropped");
+  } finally {
+    sharedStorage!.removeItem("dime.chat-draft:thread-handoff-edit-seed");
+    sharedStorage!.removeItem("dime.chat-continuity:thread-handoff-edit-seed");
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("sending a staged handoff clears its context so the next request carries no players or trade metadata", async () => {
+  const session = await boot("thread-handoff-send-clear");
+  try {
+    writeHandoff("Evaluate this trade: DAL sends Anthony Davis; BOS sends Jaylen Brown.", "trade builder", {
+      kind: "trade",
+      summary: "DAL ↔ BOS trade · 2025-26",
+      entities: {
+        teams: ["DAL", "BOS"],
+        season: "2025-26",
+        packages: [
+          { team: "DAL", players: ["Anthony Davis"], picks: [] },
+          { team: "BOS", players: ["Jaylen Brown"], picks: [] },
+        ],
+      },
+    });
+    await act(async () => session.root.render(<session.ChatView thread="thread-handoff-send-clear" replay={null} skipHistory onRunDone={() => {}} />));
+    await flush(80);
+    assert.ok(session.host.querySelector(".composer-context"), "trade context is staged before the first send");
+    await sendComposer(session.dom, session.host);
+    await flush(120);
+    const firstPosts = session.posted.filter(post => post.url.includes("/api/v2/chat/stream"));
+    assert.equal(firstPosts.length, 1, "the seeded message was accepted and sent");
+    assert.ok(firstPosts[0].body?.context, "first request carries the trade context");
+    assert.ok(!session.host.querySelector(".composer-context"), "staged context clears immediately after send");
+    const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement;
+    await act(async () => replaceTextareaValue(session.dom, textarea, "What is the second apron?"));
+    await flush();
+    await sendComposer(session.dom, session.host);
+    await flush(120);
+    const posts = session.posted.filter(post => post.url.includes("/api/v2/chat/stream"));
+    assert.equal(posts.length, 2, "follow-up sent in the same thread");
+    assert.equal(posts[1].body?.q, "What is the second apron?");
+    assert.equal(posts[1].body?.context, undefined, "second request has no structured context at all");
+    const encoded = JSON.stringify(posts[1].body ?? {});
+    assert.ok(!encoded.includes("Anthony Davis") && !encoded.includes("Jaylen Brown") && !encoded.includes("DAL") && !encoded.includes("BOS"), "second request contains no prior players or trade metadata");
+  } finally {
+    sharedStorage!.removeItem("dime.chat-draft:thread-handoff-send-clear");
+    sharedStorage!.removeItem("dime.chat-continuity:thread-handoff-send-clear");
     await act(async () => session.root.unmount());
     session.restore();
   }

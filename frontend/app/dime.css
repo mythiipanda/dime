@@ -148,8 +148,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .user-turn-context::before { content: "from view · "; font-weight: 700; color: var(--ink-2); }
 .user-turn-context-data::before { content: "attached · "; }
 .composer-context { margin: 0 auto 6px; max-width: 760px; padding: 0 4px; font-size: var(--type-meta); color: var(--ink-3); }
-.composer-context span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding: 3px 8px; border-radius: 6px; background: var(--inset); }
-.composer-context span::before { content: "context attached · "; font-weight: 700; color: var(--ink-2); }
+.composer-context-chip { display: inline-flex; max-width: 100%; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--inset); }
+.composer-context-summary { min-width: 0; overflow-wrap: anywhere; }
+.composer-context-summary::before { content: "context attached · "; font-weight: 700; color: var(--ink-2); }
 .composer-edit { display: flex; align-items: center; gap: 8px; margin: 0 auto 6px; max-width: 760px; padding: 0 4px; font-size: var(--type-meta); }
 .composer-edit span { color: var(--ink-2); font-weight: 700; }
 .composer-edit button { min-height: 28px; padding: 2px 8px; border-radius: 999px; color: var(--accent-ink); font-size: var(--type-meta); font-weight: 700; transition: background-color 120ms var(--ease-out-strong); }
@@ -476,6 +477,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .evidence-drawer-arg { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
 .evidence-drawer-arg dt { color: var(--ink-3); }
 .evidence-drawer-arg dd { margin: 0; overflow-wrap: anywhere; text-align: right; font-weight: 600; }
-.composer-context-remove { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; margin: -6px -4px -6px 2px; padding: 0 4px; border-radius: var(--radius); color: var(--ink-3); vertical-align: middle; cursor: pointer; }
-.composer-context-remove:hover { color: var(--ink); background: var(--hover); }
+.composer-context-remove { display: inline-flex; width: 32px; height: 32px; min-width: 32px; min-height: 32px; flex-shrink: 0; align-items: center; justify-content: center; margin: -3px -2px -3px 2px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink-2); cursor: pointer; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), border-color 120ms var(--ease-out-strong); }
+.composer-context-remove:hover { border-color: var(--ink-3); color: var(--ink); background: var(--hover); }
 .composer-context-remove:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+@media (pointer: coarse), (max-width: 760px) { .composer-context-remove { width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin: -8px -3px -8px 2px; } }

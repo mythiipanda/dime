@@ -5,8 +5,8 @@ import { X } from "lucide-react";
 export function ComposerContextChip({ summary, onRemove }: { summary: string; onRemove?: () => void }) {
   return (
     <div className="composer-context">
-      <span>
-        {summary}
+      <span className="composer-context-chip">
+        <span className="composer-context-summary">{summary}</span>
         {onRemove && (
           <button
             type="button"
@@ -14,7 +14,7 @@ export function ComposerContextChip({ summary, onRemove }: { summary: string; on
             title="Remove the staged handoff text and context from the draft"
             className="composer-context-remove"
             onClick={onRemove}
-          ><X size={12} aria-hidden="true" /></button>
+          ><X size={14} aria-hidden="true" /></button>
         )}
       </span>
     </div>

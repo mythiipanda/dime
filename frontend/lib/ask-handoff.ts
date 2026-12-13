@@ -49,6 +49,55 @@ export function mergeAskHandoff(draft: string, addition: string): string {
   return `${existing}\n\n${seed}`;
 }
 
+export interface AskSeedRange {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export function locateAskSeed(draft: string, addition: string): AskSeedRange | null {
+  const seed = addition.trim();
+  if (!seed) return null;
+  const existing = draft.trimEnd();
+  const start = existing.trim() ? existing.length + 2 : 0;
+  return { start, end: start + seed.length, text: seed };
+}
+
+function editRange(previous: string, next: string) {
+  let start = 0;
+  const shortest = Math.min(previous.length, next.length);
+  while (start < shortest && previous[start] === next[start]) start += 1;
+  let previousEnd = previous.length;
+  let nextEnd = next.length;
+  while (previousEnd > start && nextEnd > start && previous[previousEnd - 1] === next[nextEnd - 1]) {
+    previousEnd -= 1;
+    nextEnd -= 1;
+  }
+  return { start, previousEnd, nextEnd };
+}
+
+export function adjustAskSeedRange(range: AskSeedRange, previous: string, next: string): AskSeedRange | null {
+  if (previous === next) return range;
+  const edit = editRange(previous, next);
+  const insertion = edit.previousEnd === edit.start;
+  const delta = edit.nextEnd - edit.previousEnd;
+  if (insertion) {
+    if (edit.start <= range.start) return { ...range, start: range.start + delta, end: range.end + delta };
+    if (edit.start >= range.end) return range;
+    return null;
+  }
+  if (edit.previousEnd <= range.start) return { ...range, start: range.start + delta, end: range.end + delta };
+  if (edit.start >= range.end) return range;
+  return null;
+}
+
+export function removeAskSeed(draft: string, range: AskSeedRange): string | null {
+  if (draft.slice(range.start, range.end) !== range.text) return null;
+  const separatorStart = range.start - 2;
+  const removeStart = separatorStart >= 0 && draft.slice(separatorStart, range.start) === "\n\n" ? separatorStart : range.start;
+  return `${draft.slice(0, removeStart)}${draft.slice(range.end)}`;
+}
+
 export function sendToAsk(handoff: { text: string; source: string; context?: ViewContext }) {
   const text = handoff.text.trim();
   if (!text) return;
