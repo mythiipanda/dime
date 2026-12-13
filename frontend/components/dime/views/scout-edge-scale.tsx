@@ -25,14 +25,8 @@ function netRating(side: PackTeam): number | null {
   return typeof side.net_rating === "number" && Number.isFinite(side.net_rating) ? side.net_rating : null;
 }
 
-function edgeScaleDomain(aValue: number, bValue: number): readonly [number, number] {
-  const rawMin = Math.min(0, aValue, bValue);
-  const rawMax = Math.max(0, aValue, bValue);
-  const rawSpan = rawMax - rawMin;
-  const targetSpan = Math.max(8, rawSpan * 1.25);
-  const padding = (targetSpan - rawSpan) / 2;
-  return [Math.floor(rawMin - padding), Math.ceil(rawMax + padding)] as const;
-}
+const EDGE_DOMAIN = [-10, 10] as const;
+const HALF_TICK = 5;
 
 function edgePosition(value: number, domain: readonly [number, number]) {
   const [min, max] = domain;
@@ -82,7 +76,7 @@ export function EdgeScale({ a, b }: { a: PackTeam; b: PackTeam }) {
   const aValue = netRating(a);
   const bValue = netRating(b);
   if (aValue == null || bValue == null) return null;
-  const domain = edgeScaleDomain(aValue, bValue);
+  const domain = EDGE_DOMAIN;
   const zeroPosition = edgePosition(0, domain);
   const aPosition = edgePosition(aValue, domain);
   const bPosition = edgePosition(bValue, domain);
@@ -92,23 +86,26 @@ export function EdgeScale({ a, b }: { a: PackTeam; b: PackTeam }) {
   ];
   const low = Math.min(aPosition, bPosition);
   const width = Math.abs(aPosition - bPosition);
+  const halfTicks = [-HALF_TICK, HALF_TICK].map((tick) => edgePosition(tick, domain));
   const edge = edgeLeader(a, b);
   const leader = edge?.tied ? null : edge?.leader;
   const outcome = !edge || edge.tied ? "The ratings are even." : `${leader?.abbrev ?? "The leader"} leads by ${edge.delta.toFixed(1)} points per 100 possessions.`;
-  const ariaLabel = `Net rating comparison on a shared scale from ${formatSignedNumber(domain[0], 0)} to ${formatSignedNumber(domain[1], 0)} points per 100 possessions. Zero is league average. ${a.abbrev} ${formatSigned(aValue)}, ${b.abbrev} ${formatSigned(bValue)}. ${outcome}`;
+  const ariaLabel = `Net rating comparison on a league-wide scale from ${formatSignedNumber(domain[0], 0)} to ${formatSignedNumber(domain[1], 0)} points per 100 possessions. Zero is league average. ${a.abbrev} ${formatSigned(aValue)}, ${b.abbrev} ${formatSigned(bValue)}. ${outcome}`;
   return (
-    <div className="relative mt-4 h-20" role="img" aria-label={ariaLabel}>
+    <div className="relative mt-4 h-20 max-w-xl" role="img" aria-label={ariaLabel}>
       {points.map((point) => <EdgeScaleLabel key={point.side.abbrev ?? point.placement} point={point} />)}
-      {zeroPosition > 0 ? <span aria-hidden="true" className="absolute left-0 top-6 h-7 rounded-l-sm bg-inset" style={{ width: `${zeroPosition}%` }} /> : null}
       <span aria-hidden="true" className="absolute inset-x-0 top-8 h-px bg-line-strong" />
-      <span aria-hidden="true" className="absolute left-0 top-7 h-3 w-px bg-line-strong" />
-      <span aria-hidden="true" className="absolute right-0 top-7 h-3 w-px bg-line-strong" />
-      {width > 0 ? <span aria-hidden="true" className="absolute top-8 h-1 -translate-y-1/2 rounded-full bg-ink" style={{ left: `${low}%`, width: `${width}%` }} /> : null}
-      <span aria-hidden="true" className="absolute top-6 h-5 w-[2px] -translate-x-1/2 bg-ink-2" style={{ left: `${zeroPosition}%` }} />
+      <span aria-hidden="true" className="absolute left-0 top-7 h-2 w-px bg-line-strong" />
+      <span aria-hidden="true" className="absolute right-0 top-7 h-2 w-px bg-line-strong" />
+      {halfTicks.map((position) => (
+        <span key={position} aria-hidden="true" className="absolute top-7 h-2 w-px -translate-x-1/2 bg-line-strong" style={{ left: `${position}%` }} />
+      ))}
+      {width > 0 ? <span aria-hidden="true" className="absolute top-8 h-[3px] -translate-y-1/2 rounded-full bg-ink-2" style={{ left: `${low}%`, width: `${width}%` }} /> : null}
+      <span aria-hidden="true" className="absolute top-6 h-3.5 w-[2px] -translate-x-1/2 bg-ink-2" style={{ left: `${zeroPosition}%` }} />
       {points.map((point) => <EdgeMarker key={`marker-${point.side.abbrev ?? point.placement}`} point={point} />)}
-      <span aria-hidden="true" className="absolute left-0 top-9 bg-surface px-0.5 text-meta tabular-nums leading-4 text-ink-3">{formatSignedNumber(domain[0], 0)}</span>
-      <span aria-hidden="true" className={cx("absolute top-9 bg-surface px-0.5 text-meta tabular-nums leading-4 text-ink-3", scaleAnchorClass(zeroPosition))} style={{ left: `${zeroPosition}%` }}>0</span>
-      <span aria-hidden="true" className="absolute right-0 top-9 bg-surface px-0.5 text-meta tabular-nums leading-4 text-ink-3">{formatSignedNumber(domain[1], 0)}</span>
+      <span aria-hidden="true" className="absolute left-0 top-10 text-meta tabular-nums leading-4 text-ink-3">{formatSignedNumber(domain[0], 0)}</span>
+      <span aria-hidden="true" className={cx("absolute top-10 text-meta tabular-nums leading-4 text-ink-3", scaleAnchorClass(zeroPosition))} style={{ left: `${zeroPosition}%` }}>0</span>
+      <span aria-hidden="true" className="absolute right-0 top-10 text-meta tabular-nums leading-4 text-ink-3">{formatSignedNumber(domain[1], 0)}</span>
     </div>
   );
 }
