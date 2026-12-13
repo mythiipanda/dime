@@ -153,7 +153,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.doesNotMatch(exceptionsText, /\$13M|\$5M(?! left)/, "exception amounts never strip trailing zeros");
     const exceptionsMatrix = exceptionsSection.querySelector("table");
     assert.equal(exceptionsMatrix?.getAttribute("aria-label"), "Available exception amounts by mechanism and season", "exceptions use one compact mechanism-by-season matrix");
-    assert.deepEqual([...exceptionsMatrix.querySelectorAll("thead th")].map((cell) => cell.textContent), ["Mechanism", "2026-27", "2027-28"], "seasons become compact matrix columns");
+    assert.deepEqual([...exceptionsMatrix.querySelectorAll("thead th")].map((cell) => cell.textContent), ["Mechanism", "2026–27", "2027–28"], "seasons become compact matrix columns");
     assert.deepEqual([...exceptionsMatrix.querySelectorAll("tbody th")].map((cell) => cell.textContent), ["Non-tax MLE", "Bi-annual"], "each mechanism uses one plain-language row label");
     assert.equal(exceptionsMatrix.querySelector("[title]"), null, "no exception meaning or value hides inside a hover-only tooltip");
     assert.match(exceptionsMatrix.textContent ?? "", /hard cap/, "the hard-cap consequence stays visible in its affected cell");
@@ -163,7 +163,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     assert.equal(host.querySelector('[role="region"][aria-label="Cap holds by season"]'), null, "cap holds no longer use a horizontally compressed scroll matrix");
     const capHoldsTable = capHoldsSection.querySelector("table")!;
     assert.equal(capHoldsTable.getAttribute("aria-label"), "Cap hold amounts by player and season", "cap holds use one compact player-by-season matrix");
-    assert.deepEqual([...capHoldsTable.querySelectorAll("thead th")].map((cell) => cell.textContent), ["Player", "2026-27", "2027-28"], "seasons become shared matrix columns");
+    assert.deepEqual([...capHoldsTable.querySelectorAll("thead th")].map((cell) => cell.textContent), ["Player", "2026–27", "2027–28"], "seasons become shared matrix columns");
     assert.deepEqual([...capHoldsTable.querySelectorAll("tbody th")].map((cell) => cell.textContent), ["Fixture WingBird rights", "Fixture BigBird rights"], "each player owns one row with its rights context");
     const capHoldsText = capHoldsTable.textContent ?? "";
     assert.match(capHoldsText, /Fixture WingBird rights\s*\$32\.0M\s*\$33\.0M/, "changing cap-hold amounts align under their season columns");
@@ -173,7 +173,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     const renounceTrigger = [...host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "Renounce cap holds for Fixture Wing");
     assert.ok(renounceTrigger, "renounce actions remain keyboard-accessible from each player row");
     await act(async () => renounceTrigger.click());
-    assert.match(host.ownerDocument.body.textContent ?? "", /Renounce in 2026-27/, "season-specific renounce actions stay available without cell hover");
+    assert.match(host.ownerDocument.body.textContent ?? "", /Renounce in 2026–27/, "season-specific renounce actions stay available without cell hover");
     await act(async () => renounceTrigger.click());
     const payrollRegion = host.querySelector('[role="region"][aria-label="Cap planner payroll projection"]')!;
     const minimumRow = [...payrollRegion.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes("Fixture Minimum"));
