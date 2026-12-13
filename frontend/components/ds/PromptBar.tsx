@@ -39,6 +39,7 @@ export type PromptBarProps = {
   onStop: () => void;
   queueFull?: boolean;
   busy: boolean;
+  streaming?: boolean;
   models: ModelOption[];
   model: string | null;
   onModelChange: (id: string) => void;
@@ -111,11 +112,12 @@ function useAttachmentInput(
   return { paste, dragOver, drop, dropActive, setDropActive, addFiles };
 }
 
-export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, busy, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
+export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, busy, streaming, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
   const reduceMotion = useReducedMotion() ?? false;
   const operatorDetails = process.env.NODE_ENV === "development";
   const autoSelected = model === AUTO_MODEL_ID;
   const selected = autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" } : models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
+  const liveResponse = streaming ?? busy;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
   const blocked = modelError || (!modelsLoading && !selected);
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
@@ -195,7 +197,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (canSend || (busy && value.trim().length > 0)) onSend(value);
+    if (canSend || (liveResponse && value.trim().length > 0)) onSend(value);
   };
 
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -412,7 +414,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
               ) : null}
             </PopoverContent>
             </Popover>
-          {busy && value.trim().length > 0 ? (
+          {liveResponse && value.trim().length > 0 ? (
             <button
               type="button"
               className="composer-queue"
@@ -427,29 +429,29 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
           <div className="composer-send-cluster" title={busy ? undefined : disabledReason}>
             <span className="relative flex">
               <button
-                type={busy ? "button" : "submit"}
+                type={liveResponse ? "button" : "submit"}
                 className="composer-send"
-                disabled={!busy && !canSend}
-                aria-label={busy ? "Stop response" : "Send message"}
-                title={busy ? "Stop response" : disabledReason}
+                disabled={!liveResponse && !canSend}
+                aria-label={liveResponse ? "Stop response" : "Send message"}
+                title={liveResponse ? "Stop response" : disabledReason}
                 aria-describedby={!busy && !modelsLoading && modelError ? "model-error-setup" : !busy && !modelsLoading && !selected ? "provider-setup" : undefined}
-                onClick={busy ? onStop : undefined}
+                onClick={liveResponse ? onStop : undefined}
               >
                 <AnimatePresence initial={false}>
                   <motion.span
-                    key={busy ? "stop" : "send"}
+                    key={liveResponse ? "stop" : "send"}
                     initial={reduceMotion ? { opacity: 1 } : { opacity: 0, y: 3, scale: 0.8, filter: "blur(2px)" }}
                     animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
                     exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.8, filter: "blur(2px)" }}
                     transition={reduceMotion ? { duration: 0 } : SPRING_SWAP}
                     className="grid place-items-center"
                   >
-                    {busy ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
+                    {liveResponse ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
                   </motion.span>
                 </AnimatePresence>
               </button>
               <AnimatePresence>
-                {busy ? (
+                {liveResponse ? (
                   <motion.svg
                     key="working"
                     aria-hidden="true"
