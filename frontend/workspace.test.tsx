@@ -1008,7 +1008,8 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(firstExample?.children[0]?.textContent ?? "", /Jokić$/, "the left identity column holds only the short athlete form");
     assert.match(firstExample?.children[1]?.textContent ?? "", /^27\.7/, "the left PTS opens its own fixed numeric column");
     assert.match(firstExample?.children[1]?.textContent ?? "", /\+6\.4/, "the net rating rides as the quiet second signal under PTS");
-    assert.equal(firstExample?.children[2]?.textContent, "vs", "the two values are separated by an explicit versus position");
+    assert.equal(firstExample?.children[2]?.textContent, "", "the central gutter carries no repeated versus label — alignment and stat columns carry the pairing");
+    assert.equal((rail?.textContent?.match(/\bvs\b/gi) ?? []).length, 0, "no row-level versus labels repeat across the rail");
     assert.match(firstExample?.children[3]?.textContent ?? "", /^26\.9/, "the right PTS opens its own fixed numeric column");
     assert.match(firstExample?.children[3]?.textContent ?? "", /\+8\.1/, "the trailing scorer can still lead the impact signal");
     assert.match(firstExample?.children[4]?.textContent ?? "", /^Embiid/, "the right identity column holds only the short athlete form");
@@ -1032,8 +1033,10 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const compareButton = host.querySelector<HTMLButtonElement>("#compare-composer-submit");
     assert.ok(compareButton, "the terminal action is persistent instead of appearing only after two picks");
     assert.equal(compareButton?.disabled, true, "the persistent action is disabled until two picks exist");
-    assert.equal(compareButton?.textContent, "Pick two players", "the disabled action carries the next step instead of separate tiny helper copy");
+    assert.equal(compareButton?.textContent, "Compare", "the terminal action keeps one stable label across states");
     assert.equal(compareButton?.getAttribute("data-variant"), "secondary", "the unavailable action stays quiet until two picks light it up");
+    assert.match(host.textContent!, /Pick two players/, "the requirement rides as supporting copy beside the quiet disabled action");
+    assert.equal(compareButton?.classList.contains("w-full"), false, "the disabled action does not wear the full-width slab of a third field");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
