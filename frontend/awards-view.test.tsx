@@ -126,7 +126,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     assert.doesNotMatch(text, /Pool scale \+1\.0σ is one standard deviation/, "the methods footnote is deleted in favor of one sigma-unit explainer");
     assert.doesNotMatch(text, /Evidence statistics show standard deviations from the pool average/, "the methodology stays behind its info affordance instead of sitting in the footer");
     assert.doesNotMatch(text, /\+1\.9σ/, "pool-relative evidence uses a visual magnitude cue rather than repeating sigma numerals");
-    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 4, "sigma numerals belong to projection index values; the shared scale is explained once in the info popover");
+    assert.equal((host.textContent?.match(/σ/g) ?? []).length, 5, "sigma numerals belong to projection index values plus the rail's one-time index key; the shared scale is explained once in the info popover");
     assert.doesNotMatch(text, /−3σ to \+3σ/, "the meter range lives inside the methodology popover rather than a persistent strip");
     assert.equal(host.querySelector('[aria-label="Evidence"]'), null, "the evidence cluster carries no per-column scale furniture");
     assert.equal(host.querySelectorAll("[data-zero-tick]").length, 0, "no aggregate axis spans the drivers column, because each driver lane carries its own independent baseline");
@@ -621,7 +621,9 @@ test("awards elevates Floorprint while keeping the composite award index visible
     assert.match(text, /points per 100 possessions vs average/, "the plain-language unit is visible rather than tooltip-only");
     assert.match(text, /\+2\.4/, "Floorprint renders signed at one decimal");
     assert.doesNotMatch(text, /\+2\.36/, "Floorprint never carries false precision");
-    assert.match(text, /Award index \+1\.42σ/, "the distinct composite remains visible and honestly labeled");
+    assert.match(text, /\+1\.42σ/, "the distinct composite remains visible beside the floorprint value");
+    assert.doesNotMatch(text, /Award index \+/ , "the per-row award-index label is hoisted out of the rows instead of repeated down the column");
+    assert.equal((text.match(/σ values are the award index/g) ?? []).length, 1, "the small sigma values are explained once in the column header");
     assert.match(text, /Low reliability/, "a low lineup-reliability row carries a visible caveat");
     const infoButton = session.host.querySelector<HTMLButtonElement>('button[aria-label="About the evidence bars and index"]');
     assert.ok(infoButton, "the methodology affordance remains available");
