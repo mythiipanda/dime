@@ -47,61 +47,63 @@ export function WinnerHistory({ winners }: { winners: WinnerReference[] }) {
           <span className="min-w-0 truncate text-ink-3">Award history from {displayWinnerSource(winners[0].source)}</span>
         ) : null}
       </div>
-      <table className="mt-1 w-full table-fixed border-collapse text-meta leading-6">
+      <table className="mx-auto mt-1 w-full max-w-[38rem] table-fixed border-collapse text-meta leading-6">
         <caption className="sr-only">Recent award winners by season</caption>
         <colgroup>
-          <col className="w-[36%] sm:w-[28%]" />
-          <col className="w-[16%]" />
-          <col className="w-[20%]" />
-          <col className="w-[28%] sm:w-[36%]" />
+          <col className="w-[32%]" />
+          <col />
         </colgroup>
         <thead>
           <tr className="text-ink-3">
-            <th scope="col" className="pb-0.5 pr-3 text-left font-normal">Player</th>
-            <th scope="col" className="whitespace-nowrap pb-0.5 pr-3 text-left font-normal">Season</th>
-            <th scope="col" className="whitespace-nowrap pb-0.5 pr-3 text-right font-normal">1st votes</th>
-            <th scope="col" className="whitespace-nowrap pb-0.5 text-right font-normal">Vote share</th>
+            <th scope="col" className="pb-1 pr-4 text-left font-normal">Player</th>
+            <th scope="col" className="pb-1 text-left font-normal">
+              <span className="grid grid-cols-[4.5rem_3.5rem_minmax(0,1fr)] gap-x-2">
+                <span>Season</span>
+                <span className="whitespace-nowrap text-right">1st votes</span>
+                <span className="text-right">Vote share</span>
+              </span>
+            </th>
           </tr>
         </thead>
         <tbody>
-          {entries.flatMap((entry, entryIndex) =>
-            entry.seasons.map((slot, slotIndex) => (
-              <tr
-                key={`${entry.player}-${slot.season}`}
-                className={slotIndex === 0 && entryIndex > 0 ? "border-t border-line-strong" : "border-t border-line-soft"}
-              >
-                {slotIndex === 0 ? (
-                  <th
-                    scope="row"
-                    rowSpan={entry.seasons.length}
-                    className="min-w-0 py-1.5 pr-3 align-top text-left font-semibold text-ink"
-                  >
-                    <span className="whitespace-normal [overflow-wrap:anywhere]" title={entry.player}>{entry.player}</span>
-                  </th>
-                ) : null}
-                <td className="whitespace-nowrap py-1.5 pr-3 align-middle tabular-nums text-ink-2">{slot.season}</td>
-                <td className="whitespace-nowrap py-1.5 pr-3 align-middle text-right tabular-nums text-ink-2">
-                  {slot.firstVotes !== null ? slot.firstVotes : "—"}
-                </td>
-                <td className="whitespace-nowrap py-1.5 align-middle text-right tabular-nums text-ink-2">
-                  {slot.share !== null ? (
-                    <span className="flex items-center justify-end gap-2">
-                      <DataBar
-                        value={slot.share}
-                        domain={[0, 1]}
-                        tone="accent"
-                        className="w-10 shrink-0 sm:w-16 lg:w-20"
-                        trackClassName="h-1.5 min-w-0 overflow-hidden rounded-full bg-line-strong"
-                        trackless
-                        barClassName="bg-accent"
-                      />
-                      <span className="w-11 shrink-0 text-right">{(slot.share * 100).toFixed(1)}%</span>
-                    </span>
-                  ) : "—"}
-                </td>
-              </tr>
-            ))
-          )}
+          {entries.map((entry) => (
+            <tr key={entry.player} className="border-t border-line-strong align-top">
+              <th scope="row" className="min-w-0 py-2 pr-4 align-top text-left font-medium text-ink">
+                <span className="whitespace-normal [overflow-wrap:anywhere]" title={entry.player}>{entry.player}</span>
+              </th>
+              <td className="min-w-0 py-1 align-top">
+                <ol>
+                  {entry.seasons.map((slot, slotIndex) => (
+                    <li
+                      key={slot.season}
+                      className={`grid grid-cols-[4.5rem_3.5rem_minmax(0,1fr)] items-center gap-x-2 py-1 ${slotIndex > 0 ? "border-t border-line-soft" : ""}`}
+                    >
+                      <span className="whitespace-nowrap tabular-nums text-ink-2">{slot.season}</span>
+                      <span className="whitespace-nowrap text-right tabular-nums text-ink-2">
+                        {slot.firstVotes !== null ? slot.firstVotes : "—"}
+                      </span>
+                      <span className="whitespace-nowrap text-right tabular-nums text-ink-2">
+                        {slot.share !== null ? (
+                          <span className="flex items-center justify-end gap-2">
+                            <DataBar
+                              value={slot.share}
+                              domain={[0, 1]}
+                              tone="ink"
+                              className="min-w-0 flex-1 max-sm:hidden"
+                              trackClassName="h-1.5 min-w-0 overflow-hidden rounded-full bg-line-strong"
+                              trackless
+                              barClassName="bg-ink-3/70"
+                            />
+                            <span className="w-11 shrink-0 text-right">{(slot.share * 100).toFixed(1)}%</span>
+                          </span>
+                        ) : "—"}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </section>

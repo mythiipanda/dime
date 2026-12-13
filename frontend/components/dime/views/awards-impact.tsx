@@ -35,7 +35,7 @@ export function ImpactEvidence({ candidate, leader = false, floorprintMode }: { 
         : "text-body font-semibold leading-none tabular-nums text-ink"
       }>{scoreSigma(candidate.score)}</span>
       <span className="whitespace-nowrap text-meta leading-none tabular-nums text-ink-3">
-        floorprint {hasValue ? formatSignedNumber(value, 1) : "—"}
+        Impact {hasValue ? formatSignedNumber(value, 1) : "—"}
       </span>
       {caveat ? <span className="whitespace-nowrap text-meta leading-none text-orange">{caveat}</span> : null}
     </div>
