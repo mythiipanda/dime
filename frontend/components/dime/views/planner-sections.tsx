@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
@@ -12,7 +12,7 @@ import { exactnessNote } from "@/lib/contract-labels";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
-import { BASE_SEASON, EXCEPTIONS, exceptionLabel, moveLabel } from "./planner-panels";
+import { BASE_SEASON, EXCEPTIONS, exceptionLabel, formatSeasonLabel, moveLabel } from "./planner-panels";
 
 type GridRow = {
   player: string;
@@ -164,6 +164,70 @@ function useHorizontalOverflow(ref: RefObject<HTMLDivElement | null>): boolean {
   return overflowing;
 }
 
+let sharedMeasureCanvas: HTMLCanvasElement | null = null;
+
+function canvasMeasureContext(): CanvasRenderingContext2D | null {
+  if (typeof document === "undefined") return null;
+  sharedMeasureCanvas ??= document.createElement("canvas");
+  return sharedMeasureCanvas.getContext("2d");
+}
+
+const SEASON_COLUMN_PADDING = 10;
+const SEASON_COLUMN_FALLBACK_WIDTH = 72;
+
+type SeasonColumnFit = { compact: boolean; columnWidths: number[] };
+
+function useSeasonColumnFit(ref: RefObject<HTMLElement | null>, columns: { season: string; contents: string[] }[], labelHints: string[]): SeasonColumnFit {
+  const count = columns.length;
+  const signature = JSON.stringify([columns.map((column) => [column.season, ...column.contents]), labelHints]);
+  const [fit, setFit] = useState<SeasonColumnFit>({ compact: count > 2, columnWidths: columns.map(() => SEASON_COLUMN_FALLBACK_WIDTH) });
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const decide = () => {
+      const width = node.clientWidth;
+      const context = canvasMeasureContext();
+      if (!width || !context || count === 0) {
+        setFit({ compact: count > 2, columnWidths: columns.map(() => SEASON_COLUMN_FALLBACK_WIDTH) });
+        return;
+      }
+      const style = getComputedStyle(node.querySelector("table") ?? node);
+      context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const measure = (text: string) => context.measureText(text).width;
+      const labelNeed = Math.max(0, ...labelHints.map(measure)) + 10;
+      const widthsFor = (compactHeaders: boolean) =>
+        columns.map((column) =>
+          Math.ceil(Math.max(measure(formatSeasonLabel(column.season, compactHeaders)), ...column.contents.map(measure), 0) + SEASON_COLUMN_PADDING),
+        );
+      const total = (widths: number[]) => widths.reduce((sum, entry) => sum + entry, labelNeed);
+      const select = (widths: number[]) => {
+        const uniform = widths.map(() => Math.max(...widths));
+        return total(uniform) <= width ? uniform : widths;
+      };
+      const fullWidths = select(widthsFor(false));
+      const compactWidths = select(widthsFor(true));
+      const compact = total(fullWidths) > width && total(compactWidths) <= width;
+      setFit({ compact, columnWidths: compact ? compactWidths : fullWidths });
+    };
+    decide();
+    let settled = false;
+    if (typeof document !== "undefined" && document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!settled) decide();
+      }).catch(() => undefined);
+    }
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(decide);
+    observer?.observe(node);
+    window.addEventListener("resize", decide);
+    return () => {
+      settled = true;
+      observer?.disconnect();
+      window.removeEventListener("resize", decide);
+    };
+  }, [ref, count, signature]);
+  return fit;
+}
+
 function LedgerAmount({ value, option, amountClassName = "" }: { value: number | null; option?: string | null; amountClassName?: string }) {
   const amount = <span className={`ds-data-cell min-w-0 flex-1 text-right ${amountClassName}`}>{value == null ? "-" : formatLedgerAmount(value)}</span>;
   return (
@@ -231,7 +295,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
               <th scope="col" className={`ds-table-header sticky left-0 top-0 z-30 w-[15rem] border-b border-r ${edgeLine} bg-page px-3 py-2 text-left`}>Player</th>
               {seasons.map((block) => (
                 <th key={block.season} scope="col" className="ds-table-header sticky top-0 z-20 border-b border-line/70 bg-page px-[var(--table-cell-x)] py-2 text-right">
-                  {block.season}
+                  {formatSeasonLabel(block.season)}
                 </th>
               ))}
               <th scope="col" className={`ds-table-header sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-page px-2.5 py-2 text-right`}>Total</th>
@@ -313,7 +377,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
   function mintShare() {
     if (moves.length === 0 || share.phase === "minting") return;
     setShare({ phase: "minting" });
-    mintObject("cap_scenario", `${team} planner scenario · ${BASE_SEASON}`, {
+    mintObject("cap_scenario", `${team} planner scenario · ${formatSeasonLabel(BASE_SEASON)}`, {
       team,
       season: BASE_SEASON,
       moves,
@@ -344,6 +408,11 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
           {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
         </div>
       </div>
+      {editing && moves.length === 0 && (
+        <p className="mt-1.5 max-w-[17rem] text-meta leading-[1.5] text-ink-3">
+          Moves added here re-project the payroll ledger, season totals and exceptions.
+        </p>
+      )}
       {editing && (
         <div className="mt-2.5">
           <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
@@ -402,11 +471,6 @@ function formatExceptionMillions(value: number): string {
   return `${sign}$${(Math.abs(value) / 1_000_000).toFixed(1)}M`;
 }
 
-function compactSeasonLabel(season: string): string {
-  const match = season.match(/^(\d{4})-(\d{2})$/);
-  return match ? `${match[1].slice(2)}–${match[2]}` : season;
-}
-
 function exceptionCellStatus(row: ExceptionEntry): { color: string; label: string } | null {
   if (row.exceeds != null) return { color: "var(--red)", label: "over limit" };
   if (row.unavailable) return { color: "var(--red)", label: "unavailable" };
@@ -414,19 +478,34 @@ function exceptionCellStatus(row: ExceptionEntry): { color: string; label: strin
   return null;
 }
 
+function exceptionColumnContents(block: ProjectionSeason, mechanisms: readonly string[], showUsed: boolean): string[] {
+  return mechanisms.flatMap((name) => {
+    const row = (block.exceptions ?? []).find((entry) => entry.exception === name);
+    if (!row) return [];
+    const contents = [formatExceptionMillions(row.remaining)];
+    if (row.used > 0 && showUsed) contents.push(`${formatExceptionMillions(row.used)} used`);
+    const status = exceptionCellStatus(row);
+    if (status) contents.push(status.label);
+    return contents;
+  });
+}
+
 export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
   const visible = seasons.filter((block) => (block.exceptions ?? []).length > 0);
-  if (visible.length === 0) return null;
   const mechanisms = EXCEPTION_ORDER.filter((name) => visible.some((block) => (block.exceptions ?? []).some((entry) => entry.exception === name)));
-  const compactSeasons = visible.length > 2;
-  if (mechanisms.length === 0) return null;
+  const fitRef = useRef<HTMLDivElement>(null);
+  const showUsed = visible.length <= 2;
+  const columns = visible.map((block) => ({ season: block.season, contents: exceptionColumnContents(block, mechanisms, showUsed) }));
+  const fit = useSeasonColumnFit(fitRef, columns, mechanisms.map(exceptionRowLabel));
+  if (visible.length === 0 || mechanisms.length === 0) return null;
   return (
     <section aria-labelledby="planner-exceptions-title" className="mt-6 max-w-full border-t border-line-soft pt-4">
       <h3 id="planner-exceptions-title" className="text-ui font-semibold text-ink">Exceptions</h3>
+      <div ref={fitRef}>
       <table className="mt-2 w-full table-fixed border-collapse text-meta" aria-label="Available exception amounts by mechanism and season">
         <colgroup>
-          <col className="w-[5.5rem]" />
-          {visible.map((block) => <col key={block.season} />)}
+          <col />
+          {visible.map((block, index) => <col key={block.season} style={{ width: fit.columnWidths[index] }} />)}
         </colgroup>
         <thead>
           <tr>
@@ -435,7 +514,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
             </th>
             {visible.map((block) => (
               <th key={block.season} scope="col" aria-label={block.season} className="pb-1.5 pl-1.5 text-right font-semibold leading-4 text-ink-3">
-                <span aria-hidden="true">{compactSeasons ? compactSeasonLabel(block.season) : block.season}</span>
+                <span aria-hidden="true">{formatSeasonLabel(block.season, fit.compact)}</span>
               </th>
             ))}
           </tr>
@@ -453,7 +532,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
                     <span className={`whitespace-nowrap font-medium tabular-nums ${row.unavailable ? "text-ink-3" : "text-ink"}`}>
                       {formatExceptionMillions(row.remaining)}
                     </span>
-                    {row.used > 0 && visible.length <= 2 && (
+                    {row.used > 0 && showUsed && (
                       <span className="mt-0.5 block whitespace-nowrap text-meta leading-3 text-ink-3">
                         {formatExceptionMillions(row.used)} used
                       </span>
@@ -470,6 +549,7 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }
@@ -549,21 +629,33 @@ function capHoldTotalsNote(blocks: ProjectionSeason[]): string | null {
   return "Hold totals are estimated";
 }
 
+function capHoldCellText(cell: CapHoldCell): string {
+  if (!cell) return "—";
+  return cell.amount != null ? formatMoneyCompact(cell.amount) : "†";
+}
+
 export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: ProjectionSeason[]; editing: boolean; onAddMove: (move: ScenarioMove) => void }) {
-  if (!editing) return null;
   const withHolds = seasons.filter((block) => (block.cap_hold_details ?? []).length > 0);
-  if (withHolds.length === 0) return null;
   const rows = capHoldRows(withHolds);
-  const compactSeasons = withHolds.length > 2;
+  const fitRef = useRef<HTMLDivElement>(null);
+  const columns = withHolds.map((block, index) => ({
+    season: block.season,
+    contents: [...rows.map((row) => capHoldCellText(row.cells[index])), capHoldTotalLabel(block.cap_holds)],
+  }));
+  const labelHints = [...rows.flatMap((row) => [...row.player.split(/\s+/), ...row.faTypes.flatMap((type) => type.split(/\s+/))]), "Total"];
+  const fit = useSeasonColumnFit(fitRef, columns, labelHints);
+  if (!editing) return null;
+  if (withHolds.length === 0) return null;
   const hasUnknownAmount = rows.some((row) => row.cells.some((cell) => cell != null && cell.amount == null));
   const totalsNote = capHoldTotalsNote(withHolds);
   return (
     <section aria-labelledby="planner-capholds-title" className="mt-6 max-w-full border-t border-line-soft pt-4">
       <h3 id="planner-capholds-title" className="text-ui font-semibold text-ink">Cap holds</h3>
+      <div ref={fitRef}>
       <table className="mt-2 w-full table-fixed border-collapse text-meta" aria-label="Cap hold amounts by player and season">
         <colgroup>
-          <col className={withHolds.length > 3 ? "w-[4.5rem]" : "w-[5.5rem]"} />
-          {withHolds.map((block) => <col key={block.season} />)}
+          <col />
+          {withHolds.map((block, index) => <col key={block.season} style={{ width: fit.columnWidths[index] }} />)}
         </colgroup>
         <thead>
           <tr>
@@ -572,7 +664,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
             </th>
             {withHolds.map((block) => (
               <th key={block.season} scope="col" aria-label={block.season} className="pb-1.5 pl-1.5 text-right font-semibold leading-4 text-ink-3">
-                <span aria-hidden="true">{compactSeasons ? compactSeasonLabel(block.season) : block.season}</span>
+                <span aria-hidden="true">{formatSeasonLabel(block.season, fit.compact)}</span>
               </th>
             ))}
           </tr>
@@ -596,7 +688,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                               key={entry.season}
                               onSelect={() => onAddMove({ kind: "renounce", player: row.player, season: entry.season })}
                             >
-                              Renounce in {entry.season}
+                              Renounce in {formatSeasonLabel(entry.season)}
                             </OverflowMenuItem>
                           ))}
                         </OverflowMenu>
@@ -624,6 +716,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
           </tr>
         </tfoot>
       </table>
+      </div>
       {(hasUnknownAmount || totalsNote) && (
         <div className="mt-1.5 space-y-1 text-meta text-ink-3">
           {hasUnknownAmount && <p>† amount unknown</p>}
@@ -643,7 +736,7 @@ export function EffectsSection({ seasons }: { seasons: ProjectionSeason[] }) {
       <div className="mt-2 space-y-3">
         {withEffects.map((block) => (
           <div key={block.season}>
-            <p className="text-meta text-ink-3">{block.season}</p>
+            <p className="text-meta text-ink-3">{formatSeasonLabel(block.season)}</p>
             <ul className="mt-1 space-y-1">
               {(block.effects ?? []).map((effect, i) => (
                 <li key={i} className="flex flex-wrap items-baseline gap-x-2 text-ui">

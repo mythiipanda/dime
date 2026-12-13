@@ -10,6 +10,13 @@ import { THRESHOLD_LINES, ThresholdPositionedLabels, ThresholdTickMark, threshol
 
 export const BASE_SEASON = "2026-27";
 
+export function formatSeasonLabel(season: string, compact = false): string {
+  const match = season.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return season;
+  const start = compact ? match[1].slice(2) : match[1];
+  return `${start}\u2013${match[2]}`;
+}
+
 export const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 
 const EXCEPTION_LABELS: Record<string, string> = {
@@ -188,7 +195,7 @@ function PayrollContinuationRail({ block, domain, className = "" }: { block: Pro
 function SeasonIdentityLine({ season }: { season: string }) {
   return (
     <span className="flex min-w-0 flex-col justify-start">
-      <span className="whitespace-nowrap text-ui font-bold leading-5 text-ink">{season}</span>
+      <span className="whitespace-nowrap text-ui font-bold leading-5 text-ink">{formatSeasonLabel(season)}</span>
     </span>
   );
 }
