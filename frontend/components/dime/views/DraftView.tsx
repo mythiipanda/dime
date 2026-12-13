@@ -107,12 +107,12 @@ function impliedCapCeiling(cap: FitCap) {
   return (cap.committed ?? 0) + (cap.option_salary ?? 0) + (cap.roster_charges ?? 0) + (cap.projected_room ?? 0);
 }
 
-function CapTerm({ operator = "", label, value, final = false }: { operator?: string; label: string; value: number | null; final?: boolean }) {
+function CapTerm({ operator = "", label, note, value, final = false }: { operator?: string; label: string; note?: string; value: number | null; final?: boolean }) {
   const negative = final && value != null && value < 0;
   return (
     <div className={`grid grid-cols-[1.1rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-t ${final ? "border-line py-2.5" : "border-line-soft py-1.5"}`}>
       <span aria-hidden="true" className={`leading-none text-ink-3 ${final ? "font-head text-lg font-semibold" : "text-ui"}`}>{operator}</span>
-      <span className={`min-w-0 text-ui leading-5 ${final ? "font-semibold text-ink" : "text-ink-3"}`}>{label}</span>
+      <span className={`min-w-0 text-ui leading-5 ${final ? "font-semibold text-ink" : "text-ink-3"}`}>{label}{note ? <span className="text-meta">{" · "}{note}</span> : null}</span>
       <span
         className={final
           ? `whitespace-nowrap font-head text-xl font-semibold tabular-nums leading-none tracking-tight ${negative ? "text-red" : "text-ink"}`
@@ -135,18 +135,18 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   return (
     <div className="min-w-0">
       <h3 className="text-ui font-medium leading-5 text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap text-ink-3">{" · "}{capSeason}</span> : null}</h3>
-      {cap.option_salary != null && cap.option_salary > 0 ? (
-        <p className="mt-1 text-meta leading-4 text-ink-3">Counted as exercised. If not exercised, up to {money(cap.option_salary)} of salary relief is offset by recalculated roster charges.</p>
-      ) : null}
       <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="mt-2 border-b border-line-soft">
         <CapTerm label="Cap ceiling" value={ceiling} />
         {!zeroTerm(cap.committed) ? <CapTerm operator="−" label="Committed salary" value={cap.committed} /> : null}
-        {!zeroTerm(cap.option_salary) ? <CapTerm operator="−" label="Pending options" value={cap.option_salary} /> : null}
+        {!zeroTerm(cap.option_salary) ? <CapTerm operator="−" label="Pending options" note="counted as exercised" value={cap.option_salary} /> : null}
         {!zeroTerm(cap.roster_charges ?? null) ? <CapTerm operator="−" label="Roster charges" value={cap.roster_charges ?? null} /> : null}
         <CapTerm operator="=" label="Projected room" value={cap.projected_room} final={retainedRoom == null} />
         {retainedRoom != null ? <CapTerm operator="−" label="Active holds" value={holds} /> : null}
         {retainedRoom != null ? <CapTerm operator="=" label="Room after holds" value={retainedRoom} final /> : null}
       </div>
+      {cap.option_salary != null && cap.option_salary > 0 ? (
+        <p className="mt-2 text-meta leading-4 text-ink-3">If the options are declined, up to {money(cap.option_salary)} in relief is offset by recalculated roster charges.</p>
+      ) : null}
     </div>
   );
 }
@@ -329,51 +329,41 @@ function adequateSample(row: Target) {
   return row.gp != null && row.gp >= FIT_TARGET_MIN_SAMPLE_GP;
 }
 
-type FitSampleEntry = { kind: "row"; row: Target; small: boolean } | { kind: "divider"; count: number };
-
-function fitSampleRows(rows: Target[]): FitSampleEntry[] {
-  const adequate = rows.filter(adequateSample);
-  const small = rows.filter(row => !adequateSample(row));
-  if (!small.length) return adequate.map(row => ({ kind: "row" as const, row, small: false }));
-  const entries: FitSampleEntry[] = adequate.map(row => ({ kind: "row" as const, row, small: false }));
-  entries.push({ kind: "divider", count: small.length });
-  small.forEach(row => entries.push({ kind: "row", row, small: true }));
-  return entries;
-}
-
 function FitTargetRow({ row, group, contextStats, dimmed, capPath }: { row: Target; group: FitGroup; contextStats: FitContextStat[]; dimmed: boolean; capPath: string | null }) {
   const keyValue = fitKeyStatValue(row, group.key);
   const holdKind = capHoldKind(row);
   const contractLabel = targetContractLabel(row, holdKind);
   const statTone = dimmed ? "text-ink-3" : "text-ink-2";
   const rowEdge = dimmed ? "border-line-soft/60" : "border-line-soft";
+  const rowPad = dimmed ? "py-1" : "py-1.5";
+  const rowLeading = dimmed ? "leading-4" : "leading-5";
   return (
-    <tr className="group transition-colors duration-150 hover:bg-inset/70">
-      <EvidenceTd className={`draft-fit-player border-b ${rowEdge} py-1.5 pr-2 align-middle`} title={row.name}>
-        <span className="flex items-baseline gap-x-2 leading-5">
-          <span className={`min-w-0 truncate text-body font-medium ${dimmed ? "text-ink-2" : "text-ink"}`}>{row.name}</span>
+    <tr className={`group transition-colors duration-150 hover:bg-inset/70 ${dimmed ? "text-meta" : ""}`}>
+      <EvidenceTd className={`draft-fit-player border-b ${rowEdge} ${rowPad} pr-2 align-middle`} title={row.name}>
+        <span className={`flex items-baseline gap-x-2 ${rowLeading}`}>
+          <span className={`min-w-0 truncate font-medium ${dimmed ? "text-ui text-ink-2" : "text-body text-ink"}`}>{row.name}</span>
           {row.team ? <span className="shrink-0 text-meta text-ink-3">{row.team}</span> : null}
         </span>
       </EvidenceTd>
       {contextStats.map(stat => (
-        <EvidenceTd key={stat.key} numeric className={`draft-fit-ctx border-b ${rowEdge} py-1.5 pl-4 pr-2 align-middle tabular-nums`}>
-          <span className={`block leading-5 ${statTone}`}>{formatFitStat(stat.key, fitKeyStatValue(row, stat.key))}</span>
+        <EvidenceTd key={stat.key} numeric className={`draft-fit-ctx border-b ${rowEdge} ${rowPad} pl-4 pr-2 align-middle tabular-nums`}>
+          <span className={`block ${rowLeading} ${statTone}`}>{formatFitStat(stat.key, fitKeyStatValue(row, stat.key))}</span>
         </EvidenceTd>
       ))}
-      <EvidenceTd numeric className={`border-b ${rowEdge} py-1.5 pl-4 pr-2 align-middle tabular-nums`}>
-        <span className={`block font-semibold leading-5 ${dimmed ? "text-ink-3" : "text-ink"}`}>{formatFitStat(group.key, keyValue)}</span>
+      <EvidenceTd numeric className={`border-b ${rowEdge} ${rowPad} pl-4 pr-2 align-middle tabular-nums`}>
+        <span className={`block ${rowLeading} ${dimmed ? "text-ink-3" : "font-semibold text-ink"}`}>{formatFitStat(group.key, keyValue)}</span>
       </EvidenceTd>
-      <EvidenceTd numeric className={`border-b ${rowEdge} py-1.5 pl-4 pr-2 align-middle tabular-nums`}>
-        <span className={`block leading-5 ${dimmed ? "text-ink-3" : "text-ink-2"}`}>{row.gp ?? "-"}</span>
+      <EvidenceTd numeric className={`border-b ${rowEdge} ${rowPad} pl-4 pr-2 align-middle tabular-nums`}>
+        <span className={`block ${rowLeading} ${dimmed ? "text-ink-3" : "text-ink-2"}`}>{row.gp ?? "-"}</span>
       </EvidenceTd>
-      <EvidenceTd className={`draft-fit-type border-b ${rowEdge} py-1.5 pl-4 pr-2 align-middle`} title={contractLabel}>
-        <span className={`block truncate text-meta leading-5 ${dimmed ? "text-ink-3" : "text-ink-2"}`}>{contractLabel}</span>
+      <EvidenceTd className={`draft-fit-type border-b ${rowEdge} ${rowPad} pl-4 pr-2 align-middle`} title={contractLabel}>
+        <span className={`block truncate text-meta ${rowLeading} ${dimmed ? "text-ink-3" : "text-ink-2"}`}>{contractLabel}</span>
       </EvidenceTd>
-      <EvidenceTd numeric className={`draft-fit-prior border-b ${rowEdge} py-1.5 pl-4 pr-2 align-middle tabular-nums`}>
-        <span className={`block leading-5 ${dimmed ? "text-ink-3" : "text-ink-2"}`}>{money(row.prior_salary)}</span>
+      <EvidenceTd numeric className={`draft-fit-prior border-b ${rowEdge} ${rowPad} pl-4 pr-2 align-middle tabular-nums`}>
+        <span className={`block ${rowLeading} ${dimmed ? "text-ink-3" : "text-ink-2"}`}>{money(row.prior_salary)}</span>
       </EvidenceTd>
-      <EvidenceTd numeric className={`border-b ${rowEdge} py-1.5 pl-4 pr-2 align-middle tabular-nums`}>
-        <span className={`block font-medium leading-5 ${dimmed ? "text-ink-3" : "text-ink-2"}`}>{money(row.cap_hold)}</span>
+      <EvidenceTd numeric className={`border-b ${rowEdge} ${rowPad} pl-4 pr-2 align-middle tabular-nums`}>
+        <span className={`block ${rowLeading} ${dimmed ? "text-ink-3" : "font-medium text-ink-2"}`}>{money(row.cap_hold)}</span>
         {capPath ? <span className="block whitespace-nowrap text-meta leading-4 text-ink-3">{capPath}</span> : null}
       </EvidenceTd>
     </tr>
@@ -397,6 +387,48 @@ function capFramingText(room: { value: number; label: string } | null, targets: 
   return `${room.label} ${money(room.value)}: ${fits} of ${holds.length} targets fit within room.`;
 }
 
+type FitDisplayGroup = FitGroup & { totalCount: number; allRows: Target[]; rows: Target[] };
+
+function FitGroupTable({ group, capPathFor }: { group: FitDisplayGroup; capPathFor: (row: Target) => string | null }) {
+  const contextStats = fitContextStats(group.allRows, group.key);
+  const adequate = group.rows.filter(adequateSample);
+  const small = group.rows.filter(row => !adequateSample(row));
+  const qualifiedPresent = adequate.length > 0;
+  const watchlistLabel = `Small-sample watchlist · ${small.length} target${small.length === 1 ? "" : "s"} · under ${FIT_TARGET_MIN_SAMPLE_GP} games`;
+  return (
+    <table className="draft-fit-table text-left text-ui">
+      <thead className="text-meta text-ink-3">
+        <tr>
+          <EvidenceTh className="draft-fit-player pb-2 pr-2 font-normal">Player</EvidenceTh>
+          {contextStats.map(stat => (
+            <EvidenceTh key={stat.key} numeric className="draft-fit-ctx whitespace-nowrap pb-2 pr-2 font-normal">{stat.label}</EvidenceTh>
+          ))}
+          <EvidenceTh numeric className="draft-fit-key whitespace-nowrap pb-2 pr-2 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
+          <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-2 font-normal">GP</EvidenceTh>
+          <EvidenceTh className="draft-fit-type whitespace-nowrap pb-2 pl-3 pr-2 font-normal">Type</EvidenceTh>
+          <EvidenceTh numeric className="draft-fit-prior whitespace-nowrap pb-2 pr-2 font-normal">Prior salary</EvidenceTh>
+          <EvidenceTh numeric className="draft-fit-hold whitespace-nowrap pb-2 font-normal">Cap hold</EvidenceTh>
+        </tr>
+      </thead>
+      <tbody>
+        {adequate.map(row => (
+          <FitTargetRow key={row.name} row={row} group={group} contextStats={contextStats} dimmed={false} capPath={capPathFor(row)} />
+        ))}
+        {small.length ? (
+          <tr>
+            <th scope="rowgroup" colSpan={contextStats.length + 6} className="border-b border-line pb-1.5 pt-3 text-left text-meta font-medium text-ink-2">
+              {qualifiedPresent ? `${watchlistLabel} · not comparable to the rows above` : watchlistLabel}
+            </th>
+          </tr>
+        ) : null}
+        {small.map(row => (
+          <FitTargetRow key={row.name} row={row} group={group} contextStats={contextStats} dimmed capPath={capPathFor(row)} />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function FitTargets({ teamName, targets, grouping, room }: { teamName: string; targets: Target[]; grouping: FitGrouping; room: { value: number; label: string } | null }) {
   const { groups, omitted, keyLabels } = grouping;
   const poolHolds = targets.map(row => row.cap_hold).filter((value): value is number => value != null);
@@ -406,7 +438,6 @@ function FitTargets({ teamName, targets, grouping, room }: { teamName: string; t
   const [showAllTargets, setShowAllTargets] = useState(false);
   const previewLimit = visibleGroups.length > 1 ? FIT_TARGET_GROUP_PREVIEW_ROWS : FIT_TARGET_PREVIEW_ROWS;
   const totalRows = visibleGroups.reduce((sum, group) => sum + group.rows.length, 0);
-  const previewRows = visibleGroups.reduce((sum, group) => sum + Math.min(group.rows.length, previewLimit), 0);
   const displayGroups = visibleGroups.map(group => {
     const sampleOrdered = [...group.rows.filter(adequateSample), ...group.rows.filter(row => !adequateSample(row))];
     return {
@@ -416,7 +447,7 @@ function FitTargets({ teamName, targets, grouping, room }: { teamName: string; t
       rows: showAllTargets ? sampleOrdered : sampleOrdered.slice(0, previewLimit),
     };
   });
-  const expandable = totalRows > previewRows;
+  const expandable = visibleGroups.some(group => group.rows.length > previewLimit);
   const fillSingleGroup = displayGroups.length === 1 && displayGroups[0].rows.length >= FIT_TARGET_PREVIEW_ROWS;
   return (
     <div className={fillSingleGroup ? "draft-fit-fill flex min-h-0 flex-1 flex-col" : ""}>
@@ -424,45 +455,17 @@ function FitTargets({ teamName, targets, grouping, room }: { teamName: string; t
         {!displayGroups.length ? <p className="py-3 text-meta text-ink-3">No ranked targets.</p> : null}
         {displayGroups.length ? (
           <div className="draft-fit-groups">
-            {displayGroups.map(group => {
-              const contextStats = fitContextStats(group.allRows, group.key);
-              return (
-                <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
-                  {displayGroups.length > 1 ? (
-                    <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
-                      <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
-                      <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.totalCount} target{group.totalCount === 1 ? "" : "s"} · ranked by {group.keyLabel}</p>
-                    </header>
-                  ) : null}
-                  <table className="draft-fit-table text-left text-ui">
-                    <thead className="text-meta text-ink-3">
-                      <tr>
-                        <EvidenceTh className="draft-fit-player pb-2 pr-2 font-normal">Player</EvidenceTh>
-                        {contextStats.map(stat => (
-                          <EvidenceTh key={stat.key} numeric className="draft-fit-ctx whitespace-nowrap pb-2 pr-2 font-normal">{stat.label}</EvidenceTh>
-                        ))}
-                        <EvidenceTh numeric className="draft-fit-key whitespace-nowrap pb-2 pr-2 font-semibold text-ink-2">{group.keyLabel}</EvidenceTh>
-                        <EvidenceTh numeric className="whitespace-nowrap pb-2 pr-2 font-normal">GP</EvidenceTh>
-                        <EvidenceTh className="draft-fit-type whitespace-nowrap pb-2 pl-3 pr-2 font-normal">Type</EvidenceTh>
-                        <EvidenceTh numeric className="draft-fit-prior whitespace-nowrap pb-2 pr-2 font-normal">Prior salary</EvidenceTh>
-                        <EvidenceTh numeric className="draft-fit-hold whitespace-nowrap pb-2 font-normal">Cap hold</EvidenceTh>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {fitSampleRows(group.rows).map(entry => entry.kind === "divider" ? (
-                        <tr key="small-sample-divider">
-                          <th scope="rowgroup" colSpan={contextStats.length + 6} className="border-b border-line pb-1.5 pt-3 text-left text-meta font-medium text-ink-2">
-                            Small-sample watchlist · {entry.count} target{entry.count === 1 ? "" : "s"} · under {FIT_TARGET_MIN_SAMPLE_GP} games
-                          </th>
-                        </tr>
-                      ) : (
-                        <FitTargetRow key={entry.row.name} row={entry.row} group={group} contextStats={contextStats} dimmed={entry.small} capPath={capPathFor(entry.row)} />
-                      ))}
-                    </tbody>
-                  </table>
-                </article>
-              );
-            })}
+            {displayGroups.map(group => (
+              <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
+                {displayGroups.length > 1 ? (
+                  <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
+                    <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
+                    <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.totalCount} target{group.totalCount === 1 ? "" : "s"} · ranked by {group.keyLabel}</p>
+                  </header>
+                ) : null}
+                <FitGroupTable group={group} capPathFor={capPathFor} />
+              </article>
+            ))}
           </div>
         ) : null}
       </div>
@@ -498,12 +501,12 @@ function fitLeadText(gaps: Gap[], grouping: FitGrouping | null): { headline: str
   const unaddressed: ReadonlySet<string> = new Set(ordered.filter(gap => !rankedFactors.has(gap.factor)).map(gap => gap.factor));
   if (!lead) return { headline: "No viable targets for the measured gaps", detail: null, unaddressed };
   const leadIndex = ordered.indexOf(lead);
-  const headline = leadIndex === 0 ? `${lead.label} is the deepest measured gap` : `${lead.label} is the deepest gap with viable targets`;
+  const headline = leadIndex === 0 ? `${lead.label} is the deepest measured gap` : `${lead.label} is the deepest addressable gap`;
   const group = rankedGroups.find(candidate => candidate.gap!.factor === lead.factor)!;
   const provenRow = group.rows.find(row => row.gp != null && row.gp >= FIT_TARGET_MIN_SAMPLE_GP);
   const topValue = provenRow ? fitKeyStatValue(provenRow, group.key) : null;
   const unit = group.key === "fg3_pct" ? "3P" : group.keyLabel;
-  const detail = provenRow && topValue != null ? `Top target: ${provenRow.name} · ${formatFitStat(group.key, topValue)} ${unit}` : null;
+  const detail = provenRow && topValue != null ? `Top qualified target: ${provenRow.name} · ${formatFitStat(group.key, topValue)} ${unit}` : null;
   return { headline, detail, unaddressed };
 }
 
@@ -557,8 +560,7 @@ const draftWorkspaceCss = `
   gap: 28px 36px;
 }
 .draft-fit-table {
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
   table-layout: auto;
   border-collapse: collapse;
 }
