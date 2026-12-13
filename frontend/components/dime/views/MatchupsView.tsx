@@ -6,7 +6,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { DataState } from "@/components/ds/DataState";
 import { MatchupDossierWorkspace } from "./MatchupDossierWorkspace";
-import { FinalEvidenceAvailability, MatchupGameEvidencePanel } from "./MatchupGameEvidencePanel";
+import { FinalDetailMissing, MatchupGameEvidencePanel, evidencePresent, useGameEvidence } from "./MatchupGameEvidencePanel";
 import { apiPath, rerunSql } from "@/lib/api";
 import { surfaceTeamColor, surfaceTeamColorPair } from "@/lib/team-colors";
 import { BACKEND } from "@/lib/chat";
@@ -325,7 +325,6 @@ function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" |
 function MatchupMasthead({ game }: { game: MatchupGame }) {
   const colors = surfaceTeamColorPair(game.away.abbr, game.home.abbr);
   const hasScore = game.away_score != null && game.home_score != null;
-  const isFinal = slateState(game) === "final";
   return (
     <div className="w-full" role="group" aria-label={`${teamDisplayName(game.away)} at ${teamDisplayName(game.home)}`}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-8">
@@ -340,7 +339,6 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
               </span>
               <span className="mt-1.5 flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
                 <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"><span aria-hidden className="mx-1">·</span>{game.network}</span> : null}</span>
-                {isFinal ? <FinalEvidenceAvailability game={game} /> : null}
               </span>
             </>
           ) : (
@@ -358,10 +356,13 @@ function MatchupMasthead({ game }: { game: MatchupGame }) {
   );
 }
 
-function MatchupEvidenceContext({ game }: { game: MatchupGame }) {
+function MatchupEvidenceContext({ game, evidence, evidenceLoading }: { game: MatchupGame; evidence: import("@/lib/matchup-game-evidence").MatchupGameEvidence | null; evidenceLoading: boolean }) {
   const rows = statRows(game.away, game.home);
   const state = slateState(game);
-  if (state === "final") return <MatchupGameEvidencePanel game={game} />;
+  if (state === "final") {
+    if (!evidenceLoading && !evidencePresent(evidence)) return <FinalDetailMissing />;
+    return <MatchupGameEvidencePanel game={game} evidence={evidence} loading={evidenceLoading} />;
+  }
   const seasonEvidence = rows.length ? <SeasonComparison rows={rows} aName={game.away.abbr} bName={game.home.abbr} /> : null;
   if (!rows.length) {
     return (
@@ -519,6 +520,8 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
     return list;
   }, [data]);
   const active = games.find((m) => m.id === activeId) ?? games[0];
+  const finalGame = active && slateState(active) === "final" ? active : null;
+  const { evidence: gameEvidence, loading: gameEvidenceLoading } = useGameEvidence(finalGame);
   const workspaceTeamA = active?.away.abbr ?? "LAL";
   const workspaceTeamB = active?.home.abbr ?? "BOS";
   const dossierWorkspace = (
@@ -529,7 +532,8 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       initialMode={active && slateState(active) === "final" ? "postgame" : active && slateState(active) === "live" ? "live" : "prep"}
       selectedGame={active ? { date: active.date, awayAbbr: active.away.abbr, homeAbbr: active.home.abbr, awayScore: active.away_score ?? null, homeScore: active.home_score ?? null } : undefined}
       masthead={active ? <MatchupMasthead game={active} /> : undefined}
-      evidence={active ? <MatchupEvidenceContext key={active.id} game={active} /> : undefined}
+      evidence={active ? <MatchupEvidenceContext key={active.id} game={active} evidence={gameEvidence} evidenceLoading={gameEvidenceLoading} /> : undefined}
+      finalDetailUnavailable={!!active && slateState(active) === "final" && !gameEvidenceLoading && !evidencePresent(gameEvidence)}
       onAsk={onAsk}
     />
   );
