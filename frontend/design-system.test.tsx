@@ -362,7 +362,8 @@ test("history trajectories outrank their chrome and references", () => {
   assert.ok(!career.includes('href="#era-comps"'), "the trajectory panel title row carries no jump link — the era-comps section below already owns the season picker");
   assert.ok(!career.includes("Select a season for era comparisons"), "no helper copy narrates the selection interaction in the panel header");
   assert.ok(!career.includes("TeamDot"), "season-log team cells render as plain repeated values — no status-looking decoration in every row");
-  assert.ok(career.includes('aria-label="Download career trajectory as PNG"'), "export remains available as a quiet action scoped to the trajectory panel heading");
+  assert.ok(career.includes("Export PNG"), "export remains available as a labelled quiet action scoped to the trajectory panel heading");
+  assert.ok(!career.includes("ArrowRight"), "in-app navigation actions carry no trailing wayfinding arrow — the button affordance already communicates clickability");
   assert.ok(!career.includes("rowSpan") && !career.includes("teamSpans"), "repeated teams repeat as muted values in every row — no rowspan compression reads as missing data");
   assert.ok(!career.includes("QuietDetails label=\"Chart data\""), "the redundant chart-data disclosure stays removed — the season log carries exact values");
   assert.ok(!shared.includes("recharts-cartesian-axis-tick-value]:[font-weight:600]"), "axis ticks stay regular-weight metadata");
