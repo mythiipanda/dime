@@ -190,11 +190,11 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(region.locator('button[title="Newest rotation talk"]')).toHaveCount(0);
     expect(queryRequests.some(q => q.includes("stealth")), "server search fired with the phrase").toBe(true);
 
+    await settle(page, 300);
+    await evidenceShot(page, testInfo, "sidebar-body-search");
+
     await searchBox.fill("zzzz nothing matches");
     await expect(region.locator('button[title]')).toHaveCount(0, { timeout: 10_000 });
     await expect(region.getByText("No matching chats.")).toBeVisible();
-
-    await settle(page, 300);
-    await evidenceShot(page, testInfo, "sidebar-body-search");
   });
 }
