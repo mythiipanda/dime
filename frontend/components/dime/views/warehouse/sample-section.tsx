@@ -172,7 +172,7 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
         <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full px-2.5 pl-8 text-ui" />
       </div>
       <Popover>
-        <PopoverTrigger asChild><Button variant="secondary" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-2 px-3">
+        <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 px-2 font-normal text-ink-2 hover:text-ink">
           <span>Columns</span>
           <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
         </Button></PopoverTrigger>
