@@ -166,7 +166,12 @@ function GapPoolLabel({ count }: { count: number }) {
   return <>Ranked across {count} team-seasons, <span className="whitespace-nowrap">{RATINGS_POOL_SPAN}</span></>;
 }
 
-function FitGapLedger({ gaps }: { gaps: Gap[] }) {
+function ordinalParts(value: number) {
+  const text = ordinal(Math.max(1, value));
+  return { numeral: text.replace(/[a-z]+$/, ""), suffix: text.replace(/^\d+/, "") };
+}
+
+function FitGapLedger({ gaps, unaddressed }: { gaps: Gap[]; unaddressed?: ReadonlySet<string> }) {
   if (!gaps.length) return null;
   const orderedGaps = gapsBySeverity(gaps);
   const uniformOf = orderedGaps.every(gap => gap.of === orderedGaps[0].of) ? orderedGaps[0].of : null;
@@ -181,17 +186,22 @@ function FitGapLedger({ gaps }: { gaps: Gap[] }) {
       <div className="mt-3 border-b border-line-soft">
         {orderedGaps.map(gap => {
           const parts = gapValueParts(gap);
+          const rank = ordinalParts(gap.rank);
+          const measurement = parts ? `${parts.numeral} ${parts.unit}` : null;
           return (
             <div key={gap.factor} className="flex items-baseline gap-x-4 border-t border-line-soft py-2.5">
-              <p className="min-w-0 flex-1 text-ui font-medium leading-5 text-ink">{gap.label}</p>
-              <div className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2.5 text-right">
-                {parts ? (
-                  <p className="flex items-baseline justify-end gap-1 leading-none">
-                    <span className="font-head text-lg font-semibold tracking-tight text-ink tabular-nums">{parts.numeral}</span>
-                    <span className="text-meta text-ink-3">{parts.unit}</span>
-                  </p>
+              <div className="min-w-0 flex-1">
+                <p className="text-ui font-medium leading-5 text-ink">{gap.label}</p>
+                {unaddressed?.has(gap.factor) ? <p className="mt-0.5 text-meta leading-4 text-ink-2">No viable targets</p> : null}
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="flex items-baseline justify-end gap-1 leading-none">
+                  <span className="font-head text-lg font-semibold tracking-tight text-ink tabular-nums">{rank.numeral}<span className="text-meta font-normal tracking-normal text-ink-3">{rank.suffix}</span></span>
+                  <span className="text-meta text-ink-3">of {gap.of}</span>
+                </p>
+                {measurement || (gap.season && gap.season !== uniformSeason) ? (
+                  <p className="mt-1 whitespace-nowrap text-meta leading-4 text-ink-3">{[gap.season !== uniformSeason ? gap.season ?? null : null, measurement].filter(Boolean).join(" · ")}</p>
                 ) : null}
-                <p className="whitespace-nowrap text-meta leading-4 text-ink-3">{[gap.season !== uniformSeason ? gap.season ?? null : null, `${ordinal(Math.max(1, gap.rank))} of ${gap.of}`].filter(Boolean).join(" · ")}</p>
               </div>
             </div>
           );
@@ -366,8 +376,8 @@ function FitTargets({ teamName, targets, grouping }: { teamName: string; targets
                         return (
                           <tr key={row.name} className="group transition-colors duration-150 hover:bg-inset/70">
                             <EvidenceTd className="draft-fit-player border-b border-line-soft py-1.5 pr-2 align-middle" title={row.name}>
-                              <span className="grid grid-cols-[max-content_minmax(1.75rem,1fr)] items-baseline gap-x-2 leading-5">
-                                <span className="whitespace-nowrap text-body font-medium text-ink">{row.name}</span>
+                              <span className="grid grid-cols-[minmax(0,max-content)_minmax(1.75rem,1fr)] items-baseline gap-x-2 leading-5">
+                                <span className="truncate text-body font-medium text-ink">{row.name}</span>
                                 <span className="draft-fit-playermeta min-w-0 truncate whitespace-nowrap text-meta text-ink-3">
                                   {row.team ? <span>{row.team}</span> : null}
                                   {row.gp != null ? <span className={row.team ? "draft-fit-gp" : ""}>{row.team ? " · " : ""}{row.gp} GP</span> : null}
@@ -425,23 +435,14 @@ function fitPanelHeading(grouping: FitGrouping) {
   };
 }
 
-function naturalList(items: string[]) {
-  if (items.length <= 2) return items.join(" or ");
-  return `${items.slice(0, -1).join(", ")}, or ${items[items.length - 1]}`;
-}
-
-function fitLeadText(gaps: Gap[], grouping: FitGrouping | null): { headline: string; detail: string | null } | null {
+function fitLeadText(gaps: Gap[], grouping: FitGrouping | null): { headline: string; unaddressed: ReadonlySet<string> } | null {
   const ordered = gapsBySeverity(gaps);
   if (!ordered.length) return null;
   const rankedFactors = new Set((grouping?.groups ?? []).filter(group => group.rows.length && group.gap).map(group => group.gap!.factor));
   const lead = ordered.find(gap => rankedFactors.has(gap.factor));
-  if (!lead) return { headline: "Target pool unavailable", detail: `No viable ${naturalList(ordered.map(gap => gap.label.toLowerCase()))} targets are available.` };
-  const unaddressed = ordered.filter(gap => !rankedFactors.has(gap.factor));
-  const missing = naturalList(unaddressed.map(item => item.label.toLowerCase()));
-  return {
-    headline: `${lead.label} is the actionable weakness`,
-    detail: unaddressed.length ? `No viable ${missing} targets are available.` : null,
-  };
+  const unaddressed: ReadonlySet<string> = new Set(ordered.filter(gap => !rankedFactors.has(gap.factor)).map(gap => gap.factor));
+  if (!lead) return { headline: "Target pool unavailable", unaddressed };
+  return { headline: `${lead.label} is the actionable weakness`, unaddressed };
 }
 
 function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: number; stats_matched?: number; stats_missing?: number }) {
@@ -498,11 +499,13 @@ const draftWorkspaceCss = `
 .draft-fit-table {
   width: 100%;
   max-width: 100%;
-  table-layout: auto;
+  min-width: 38rem;
+  table-layout: fixed;
   border-collapse: collapse;
 }
+.draft-fit-table th.draft-fit-player { width: 15rem; }
+.draft-fit-table th.draft-fit-type { width: 18%; }
 .draft-fit-player { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
-.draft-fit-table th.draft-fit-player { width: 100%; }
 .draft-fit-fill .draft-fit-groups,
 .draft-fit-fill .draft-fit-group {
   height: 100%;
@@ -561,7 +564,7 @@ function Section({ title, cite, pin, actions, children, sourceDetail, className 
         ) : null}
       </div>
       <div className="min-h-12 flex-1">{children}</div>
-      <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} extra={sourceDetail} className="mt-1.5! pt-0!" />
+      <SourceLine subtle table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} extra={sourceDetail} className="mt-1.5! pt-0!" />
     </section>
   );
 }
@@ -809,10 +812,9 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           <section aria-labelledby="draft-fit-headline" className={`draft-section grid gap-5 sm:col-span-2 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)] ${fillFitHero ? "items-stretch" : "items-start"}`}>
             <div className="min-w-0 rounded-3xl bg-material-panel px-5 py-6 shadow-material-panel sm:px-7 lg:px-8 lg:py-7">
               <h2 id="draft-fit-headline" className="max-w-[26rem] font-head text-lg font-semibold leading-6 tracking-tight text-ink">{fitLead?.headline ?? "Team fit"}</h2>
-              {fitLead?.detail ? <p className="mt-2 max-w-[26rem] text-meta leading-5 text-ink-3">{fitLead.detail}</p> : null}
               {!fitLead && !fitCap && fit ? <BlockError block={fit} empty="No fit coverage is available." /> : null}
               <div className="mt-6">
-                <FitGapLedger gaps={fit?.gaps ?? []} />
+                <FitGapLedger gaps={fit?.gaps ?? []} unaddressed={fitLead?.unaddressed} />
               </div>
               {fitCap ? <div className="mt-8"><FitCapSummary cap={fitCap} capSeason={fitCapSeason} /></div> : null}
             </div>
@@ -831,7 +833,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             </div>
             <div className="px-1 lg:col-span-2">
               {Boolean(fit?.errors.length) && <p className="mb-1 text-meta leading-5 text-ink-3">{fit!.errors.join(" · ")}</p>}
-              <SourceLine table={fit?.provenance?.table} asOf={fit?.provenance?.as_of ? String(fit.provenance.as_of) : null} className="mt-0! pt-0!" />
+              <SourceLine subtle table={fit?.provenance?.table} asOf={fit?.provenance?.as_of ? String(fit.provenance.as_of) : null} className="mt-0! pt-0!" />
             </div>
           </section>
 
