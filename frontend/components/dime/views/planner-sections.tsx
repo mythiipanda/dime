@@ -21,7 +21,7 @@ type GridRow = {
 
 const QUIET_ROW_ACTION = "opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100 any-pointer-coarse:opacity-100 motion-reduce:transition-none";
 
-function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; onClose?: () => void }) {
+function SigningForm({ onAdd, onClose, autoFocus = true }: { onAdd: (move: ScenarioMove) => void; onClose?: () => void; autoFocus?: boolean }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const [signName, setSignName] = useState("");
   const [signAmount, setSignAmount] = useState("");
@@ -30,8 +30,8 @@ function SigningForm({ onAdd, onClose }: { onAdd: (move: ScenarioMove) => void; 
   const amount = Number(signAmount) * 1_000_000;
   const canAdd = signName.trim().length > 0 && Number.isFinite(amount) && amount > 0;
   useEffect(() => {
-    nameRef.current?.focus();
-  }, []);
+    if (autoFocus) nameRef.current?.focus();
+  }, [autoFocus]);
   const submit = () => {
     if (!canAdd) return;
     const years = Math.max(1, Math.min(4, Number(signYears) || 1));
@@ -362,11 +362,12 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
 export type ShareState = { phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; moves: ScenarioMove[] } | { phase: "error" };
 
 export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, share, setShare }: { moves: ScenarioMove[]; groups: MoveGroupsMap; editing: boolean; team: string; onChange: (next: ScenarioMove[]) => void; share: ShareState; setShare: (next: ShareState | ((current: ShareState) => ShareState)) => void }) {
-  const [signingOpen, setSigningOpen] = useState(false);
+  const [signingToggled, setSigningToggled] = useState<boolean | null>(null);
   const signingTriggerRef = useRef<HTMLButtonElement>(null);
+  const signingOpen = signingToggled ?? (editing && moves.length === 0);
 
   function closeSigningForm() {
-    setSigningOpen(false);
+    setSigningToggled(false);
     window.setTimeout(() => signingTriggerRef.current?.focus(), 0);
   }
 
@@ -408,17 +409,12 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
           {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
         </div>
       </div>
-      {editing && moves.length === 0 && (
-        <p className="mt-1.5 max-w-[17rem] text-meta leading-[1.5] text-ink-3">
-          Moves added here re-project the payroll ledger, season totals and exceptions.
-        </p>
-      )}
       {editing && (
         <div className="mt-2.5">
-          <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningOpen((open) => !open)}>
+          <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningToggled(!signingOpen)}>
             Sign a free agent
           </Button>
-          {signingOpen && <SigningForm onAdd={addMove} onClose={closeSigningForm} />}
+          {signingOpen && <SigningForm onAdd={addMove} onClose={closeSigningForm} autoFocus={signingToggled !== null} />}
         </div>
       )}
       {moves.length > 0 && (
