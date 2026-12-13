@@ -12,14 +12,14 @@ export function comparePinArtifact(players: ComparePlayer[]): DimeArtifact {
   return {
     kind: "table",
     title: `Player comparison · ${players.map(player => player.name).join(" vs ")}`,
-    columns: [{ key: "metric", label: "metric" }, ...players.map(player => ({ key: `p${player.player_id}`, label: `${player.name} (${player.season})` }))],
+    columns: [{ key: "metric", label: "Metric" }, ...players.map(player => ({ key: `p${player.player_id}`, label: `${player.name} (${player.season})` }))],
     rows: [
       ...METRICS.map(metric => [metric.label, ...players.map(player => formatSeasonMetric(player, metric))]),
-      ["raptor", ...players.map(player => player.impact.raptor_total != null ? player.impact.raptor_total.toFixed(1) : "-")],
-      ["impact rank", ...players.map(player => player.impact.rank != null ? `${player.impact.rank}/${player.impact.of}` : "-")],
-      ["war", ...players.map(player => player.impact.war_total != null ? player.impact.war_total.toFixed(1) : "-")],
-      ["salary", ...players.map(player => player.contract.row ? money(player.contract.row.salary) : "-")],
-      ["contract", ...players.map(player => player.contract.row ? contractLabel(player.contract.row.contract_type) : "-")],
+      ["RAPTOR", ...players.map(player => player.impact.raptor_total != null ? player.impact.raptor_total.toFixed(1) : "-")],
+      ["Impact rank", ...players.map(player => player.impact.rank != null ? `${player.impact.rank}/${player.impact.of}` : "-")],
+      ["WAR", ...players.map(player => player.impact.war_total != null ? player.impact.war_total.toFixed(1) : "-")],
+      ["Salary", ...players.map(player => player.contract.row ? money(player.contract.row.salary) : "-")],
+      ["Contract", ...players.map(player => player.contract.row ? contractLabel(player.contract.row.contract_type) : "-")],
     ],
     provenance: { origin: "warehouse", liveSources: [], capability: "product_compare" },
   };

@@ -19,7 +19,10 @@ import MatchupsView from "./components/dime/views/MatchupsView";
 import { MatchupDossierSections } from "./components/dime/views/MatchupDossierSections";
 import CompareView from "./components/dime/views/CompareView";
 import { CompareEmptyState } from "./components/dime/views/compare-starter";
-import { shortPlayerName } from "./components/dime/views/compare-slots";
+import { playerSlotColor, shortPlayerName } from "./components/dime/views/compare-slots";
+import { ComparePlayerStrip } from "./components/dime/views/compare-player-strip";
+import { CompareVerdict } from "./components/dime/views/compare-verdict";
+import { compareBlockError } from "./components/dime/views/compare-errors";
 import DraftView from "./components/dime/views/DraftView";
 import type { HomeSnapshot } from "./lib/warehouse";
 import { loadMatchupGameEvidence } from "./lib/matchup-game-evidence";
@@ -878,6 +881,62 @@ test("Compare view renders cited sections for two players", async () => {
     assert.match(host.textContent!, /silver_shots/);
     assert.match(host.textContent!, /Points per game by age/);
   });
+});
+
+test("compare player slots keep identity colors categorical and hide the add control at capacity", async () => {
+  const fourPlayers = [
+    { ...compareFixture.players[0], player_id: 2544, name: "LeBron James" },
+    { ...compareFixture.players[1], player_id: 201142, name: "Kevin Durant" },
+    { ...compareFixture.players[0], player_id: 203999, name: "Nikola Jokić" },
+    { ...compareFixture.players[1], player_id: 203954, name: "Joel Embiid" },
+  ];
+  assert.notEqual(playerSlotColor(2), playerSlotColor(3));
+  assert.notEqual(playerSlotColor(2), "var(--ink)");
+  assert.notEqual(playerSlotColor(3), "var(--ink-3)");
+  assert.match(playerSlotColor(2), /oklch\(0\.64 0\.17 175\)/);
+  assert.match(playerSlotColor(3), /oklch\(0\.64 0\.17 340\)/);
+  await mount(
+    <ComparePlayerStrip players={fourPlayers} picksFull onSetSeason={() => {}} onRemovePick={() => {}} onAddPick={() => {}} />,
+    async () => Response.json({ ok: true }),
+    async host => {
+      assert.equal(host.querySelector("#compare-player-search"), null, "capacity removes the dead disabled combobox");
+      const removeButtons = [...host.querySelectorAll("button[aria-label^='Remove']")];
+      assert.equal(removeButtons.length, 4);
+      for (const button of removeButtons) assert.match(button.parentElement?.className ?? "", /relative flex min-w-0/, "each remove control lives inside its player slot");
+    },
+  );
+  await mount(
+    <ComparePlayerStrip players={fourPlayers.slice(0, 2)} picksFull={false} onSetSeason={() => {}} onRemovePick={() => {}} onAddPick={() => {}} />,
+    async () => Response.json({ ok: true }),
+    async host => {
+      assert.ok(host.querySelector("#compare-player-search"), "open capacity keeps one functional add-player slot");
+    },
+  );
+});
+
+test("compare block errors translate machine noise without inventing detail", () => {
+  assert.equal(compareBlockError("warehouse_unreachable", "Season line unavailable"), "warehouse unreachable");
+  assert.equal(compareBlockError('{"error_kind":"warehouse_unreachable"}', "Season line unavailable"), "Season line unavailable");
+  assert.equal(compareBlockError("no impact row for 2025-26", "No impact rating"), "no impact row for 2025-26");
+});
+
+test("compare verdict leads with a grammatical synthesis and ranked detail", () => {
+  const players = [
+    { ...compareFixture.players[0], player_id: 2544, name: "LeBron James" },
+    { ...compareFixture.players[1], player_id: 201142, name: "Kevin Durant" },
+    { ...compareFixture.players[0], player_id: 203999, name: "Nikola Jokić" },
+    { ...compareFixture.players[1], player_id: 203954, name: "Joel Embiid" },
+  ];
+  const html = renderToStaticMarkup(<CompareVerdict players={players} metricLeadCounts={[0, 4, 11, 2]} comparableMetricCount={18} tiedMetricCount={1} />);
+  assert.match(html, /Jokić<\/span> leads <span class="tabular-nums">11<\/span> of <span class="tabular-nums">18<\/span> metrics/);
+  assert.match(html, /Embiid <span class="tabular-nums">2<\/span>/);
+  assert.match(html, /Durant <span class="tabular-nums">4<\/span>/);
+  assert.match(html, /James <span class="tabular-nums">0<\/span>/);
+  assert.match(html, />1<\/span> metric tied/);
+  assert.doesNotMatch(html, /of 18 metrics led|1 even/);
+  const tiedHtml = renderToStaticMarkup(<CompareVerdict players={players} metricLeadCounts={[0, 6, 6, 2]} comparableMetricCount={18} tiedMetricCount={1} />).replace(/<[^>]+>/g, "");
+  assert.match(tiedHtml, /Durant and Jokić each lead 6 of 18 metrics/);
+  assert.equal((tiedHtml.match(/Durant/g) ?? []).length, 1, "tied leaders are not repeated in the ranked detail");
 });
 
 test("Compare view empty state offers direct slot search and examples", async () => {

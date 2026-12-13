@@ -329,7 +329,7 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
                   </div>
                 )}
               </div>
-              {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load those players right now. Try the search instead.</p>}
+              {starterError && <p role="alert" className="mt-4 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load that matchup. Search for the players instead.</p>}
               <div className="mt-5">
                 <Button
                   id="compare-composer-submit"
