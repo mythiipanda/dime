@@ -989,7 +989,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
   const exampleIds = [203999, 203954, 1641705, 1631096, 1630162, 1628983, 1629029, 1628369, 203076, 203507, 2544, 201142];
   const teaserFixture = {
     ok: true, season: "2025-26",
-    players: exampleIds.map(id => ({ player_id: id, season_line: { ok: true, row: { ppg: id === 203999 ? 27.7 : id === 203954 ? 26.9 : 26.4, rpg: 12.4, apg: 9.0, net_rating: id === 203999 ? 6.4 : id === 203954 ? 8.1 : 5.2 } } })),
+    players: exampleIds.map(id => ({ player_id: id, season_line: { ok: true, provenance: { table: "silver_player_season", as_of: "2026-04-13T04:00:00Z" }, row: { ppg: id === 203999 ? 27.7 : id === 203954 ? 26.9 : 26.4, rpg: 12.4, apg: 9.0, net_rating: id === 203999 ? 6.4 : id === 203954 ? 8.1 : 5.2 } } })),
   };
   const compareCalls: string[] = [];
   await mount(<CompareView initialPicks={[]} />, async input => {
@@ -1007,9 +1007,11 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const title = host.querySelector("#compare-composer-title");
     assert.equal(title?.textContent, "Compare players");
     assert.equal(title?.classList.contains("sr-only"), false);
-    assert.match(host.textContent!, /Season lines, impact, contracts, shooting zones, and age curves for two to four players\./);
+    assert.doesNotMatch(host.textContent!, /Season lines, impact, contracts, shooting zones, and age curves/, "the composer does not repeat the comparison premise as furniture copy");
     assert.match(host.textContent!, /Start with a matchup/);
     assert.equal(host.querySelector("details"), null);
+    assert.match(host.textContent!, /Player season stats · as of Apr 13, 2026/, "the examples carry one quiet source line at the viewport baseline");
+    assert.doesNotMatch(host.textContent!, /silver_player_season/, "the exact warehouse slug stays out of the resting copy");
     const rail = host.querySelector("[aria-labelledby='compare-examples-title']");
     assert.equal(rail?.querySelectorAll("button").length, 4);
     assert.match(host.textContent!, /Jokić/);
@@ -1036,7 +1038,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const leaderValue = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "27.7");
     const trailingValue = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "26.9");
     assert.match(leaderValue?.className ?? "", /font-bold text-ink/, "the leading teaser value carries the stronger emphasis");
-    assert.match(trailingValue?.className ?? "", /font-medium text-ink-2/, "the trailing teaser value stays quieter");
+    assert.match(trailingValue?.className ?? "", /font-semibold text-ink/, "every primary teaser value carries enough contrast to sell the data");
     const impactLeader = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "+8.1");
     const impactTrailer = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "+6.4");
     assert.match(impactLeader?.className ?? "", /font-semibold text-ink-2/, "the impact leader is readable without matching the primary weight");
@@ -1056,9 +1058,11 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.ok(compareButton, "the terminal action is persistent instead of appearing only after two picks");
     assert.equal(compareButton?.disabled, false, "the terminal action stays enabled and validates on click");
     assert.equal(compareButton?.textContent, "Compare", "the terminal action keeps one stable label across states");
-    assert.equal(compareButton?.getAttribute("data-variant"), "accent", "the primary action carries the accent treatment instead of a dead gray slab");
+    assert.equal(compareButton?.getAttribute("data-variant"), "secondary", "the unavailable action stays quiet until two players are picked");
     assert.doesNotMatch(host.textContent!, /Pick two players|Pick one more player/, "no standing helper restates what the input placeholders already say");
     assert.equal(host.querySelector("[role='alert']")?.textContent == null || !/Add two players/.test(host.querySelector("[role='alert']")?.textContent ?? ""), true, "the validation copy appears only after a click attempt");
+    await act(async () => compareButton!.click());
+    assert.equal(host.querySelector("[role='alert']")?.textContent, "Add two players to compare.");
     assert.equal(compareCalls.length, 2);
     for (const call of compareCalls) {
       const players = new URL(call).searchParams.get("players")?.split(",") ?? [];
@@ -1067,7 +1071,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
   });
 });
 
-test("Compare composer keeps all four slots visible with the active search first", async () => {
+test("Compare composer starts with two slots and reveals extra players progressively", async () => {
   const twoPicks = [
     { id: 2544, name: "LeBron James", season: "2025-26" },
     { id: 201939, name: "Stephen Curry", season: "2025-26" },
@@ -1077,17 +1081,25 @@ test("Compare composer keeps all four slots visible with the active search first
     async () => Response.json({ ok: true }),
     async host => {
       assert.doesNotMatch(host.textContent!, /2 of 4 players/);
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search"), null, "the optional third search stays collapsed until requested");
+      const addThird = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Add a third player");
+      assert.ok(addThird, "the third player is disclosed as a lightweight optional action");
+      await act(async () => addThird!.click());
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Third player…");
-      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search-slot-3")?.placeholder, "Fourth player…");
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search-slot-3"), null, "the fourth player stays collapsed");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.textContent, "Compare");
-      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "accent");
+      assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "accent", "the action earns the accent treatment once two players exist");
     },
   );
   await mount(
     <CompareEmptyState picks={[...twoPicks, { id: 203999, name: "Nikola Jokić", season: "2025-26" }]} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
     async () => Response.json({ ok: true }),
     async host => {
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search"), null, "the optional fourth search stays collapsed until requested");
+      const addFourth = [...host.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Add a fourth player");
+      assert.ok(addFourth, "the fourth player is disclosed separately");
+      await act(async () => addFourth!.click());
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Fourth player…");
     },
   );
