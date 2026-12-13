@@ -1,18 +1,14 @@
-import type { DataBarTone } from "../../ds/DataBar";
+const slotColor = (hue: number) => `color-mix(in oklch, oklch(0.64 0.17 ${hue}) 75%, var(--ink))`;
 
-const PLAYER_SLOT_COLORS = ["var(--accent)", "var(--orange)", "var(--ink)", "var(--ink-3)"];
-const PLAYER_SLOT_BAR_CLASSES: (string | undefined)[] = [undefined, "bg-orange", undefined, "bg-ink-3"];
+const PLAYER_SLOT_COLORS = [
+  slotColor(255),
+  slotColor(65),
+  slotColor(175),
+  slotColor(340),
+];
 
 export function playerSlotColor(index: number) {
   return PLAYER_SLOT_COLORS[index % PLAYER_SLOT_COLORS.length];
-}
-
-export function playerBarClassName(index: number) {
-  return PLAYER_SLOT_BAR_CLASSES[index % PLAYER_SLOT_BAR_CLASSES.length];
-}
-
-export function playerBarTone(index: number): DataBarTone {
-  return index === 0 ? "accent" : "ink";
 }
 
 export function PlayerSlotDot({ index, className }: { index: number; className?: string }) {

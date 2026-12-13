@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { DataBar } from "../../ds/DataBar";
 import type { ComparePlayer, SeasonLine } from "./compare-types";
-import { playerBarClassName, playerBarTone, PlayerSlotDot, shortPlayerName } from "./compare-slots";
+import { playerSlotColor, PlayerSlotDot, shortPlayerName } from "./compare-slots";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 export const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -64,7 +64,7 @@ function zeroAnchoredValueDomain(values: (number | null)[], key: keyof SeasonLin
   return [lo, hi];
 }
 
-type MetricEntry = { value: unknown; formatted: string; team?: string | null };
+type MetricEntry = { value: unknown; formatted: string };
 
 function metricNumericValues(entries: MetricEntry[]): (number | null)[] {
   return entries.map(entry => (typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null));
@@ -112,9 +112,8 @@ function PairedMetricBars({
               domain={domain}
               anchor="left"
               signed={signed}
-              tone={playerBarTone(index)}
-              team={entry.team}
-              barClassName={playerBarClassName(index)}
+              tone="team"
+              color={playerSlotColor(index)}
               trackClassName="h-2"
               className="w-full min-w-0"
               labelPosition="hidden"
@@ -171,7 +170,7 @@ export function MetricCompareRows({
 }: {
   metricDefs: MetricDef[];
   playerNames: string[];
-  entriesFor: (metric: MetricDef) => { value: unknown; formatted: string; team?: string | null }[];
+  entriesFor: (metric: MetricDef) => { value: unknown; formatted: string }[];
   valuesFor: (metric: MetricDef) => unknown[];
   showGroups: boolean;
 }) {
