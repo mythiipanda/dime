@@ -117,7 +117,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
       assert.match(wellClass, /\bborder-material-line-strong\b/, "the resting empty well keeps a lower-intensity edge than the active state");
       assert.match(wellClass, /\bshadow-inset-field\b/, "the resting empty well shares the active inset treatment");
       assert.match(zone.textContent ?? "", /Drop players or picks here/, "the empty workspace says how assets enter it");
-      assert.match(zone.textContent ?? "", /click a player to add them/, "the empty workspace names the click path as well as dragging");
+      assert.equal(zone.textContent?.includes("click a player"), false, "the concise well leaves the click path to the row affordance");
       assert.equal(well.textContent?.includes("$0"), false, "the empty well carries no zero telemetry");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
@@ -197,9 +197,16 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     for (const row of rows) {
       assert.match(row.getAttribute("class") ?? "", /\bh-11\b/, "player rows use one fixed cross-seam grid height");
       assert.equal(row.tagName, "BUTTON", "the row is a native keyboard-operable control");
-      assert.equal(row.querySelector(".opacity-60"), null, "no dimmed plus hint repeats on every resting row");
-      assert.equal(row.querySelector("svg"), null, "an unpicked row carries no trailing icon furniture at rest");
-      assert.equal(row.querySelector("span[aria-hidden='true']"), null, "an unresolved headshot renders no monogram disc");
+      const addHint = row.querySelector("span.rounded-full.border");
+      assert.ok(addHint, "an unpicked row carries a persistent add control in its state column");
+      assert.match(addHint?.getAttribute("class") ?? "", /opacity-50/, "the resting add control stays subtle against the row");
+      assert.match(addHint?.getAttribute("class") ?? "", /group-hover:opacity-100/, "the add control strengthens on row hover");
+      assert.match(addHint?.getAttribute("class") ?? "", /group-focus-visible:opacity-100/, "the add control strengthens on keyboard focus");
+      assert.ok(addHint?.querySelector("svg"), "the add control reads as a ringed action, not a signed value");
+      const avatar = row.querySelector("span[aria-hidden='true']");
+      assert.ok(avatar, "every row reserves an avatar box even before imagery resolves");
+      assert.match(avatar?.getAttribute("class") ?? "", /\bsize-7\b/, "the avatar box keeps one stable size across loading and error states");
+      assert.match(avatar?.textContent ?? "", /^[A-Z]{2}$/, "an unresolved headshot falls back to player initials");
       assert.match(row.getAttribute("class") ?? "", /hover:bg-material-panel/, "the row hover tint carries the click affordance");
       assert.match(row.getAttribute("class") ?? "", /cursor-grab/, "the row exposes its drag behavior");
     }

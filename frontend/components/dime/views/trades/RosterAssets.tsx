@@ -4,7 +4,7 @@ import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { teamColor } from "@/lib/team-colors";
-import { Check, ChevronDown, ListFilter } from "lucide-react";
+import { Check, ChevronDown, ListFilter, Plus } from "lucide-react";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
 import {
@@ -503,7 +503,7 @@ function RosterTotalRow({
   return (
     <div
       data-roster-total
-      className={`${rosterGridClass(showContract, mirrored)} h-9 px-4`}
+      className={`${rosterGridClass(showContract, mirrored)} h-9 border-t border-material-line-strong bg-material-panel px-4`}
     >
       {labelCell}
       {contractCell}
@@ -516,6 +516,7 @@ function RosterTotalRow({
 function RosterPlayerRow({
   player,
   side,
+  abbr,
   showContract,
   mirrored,
   pkg,
@@ -527,6 +528,7 @@ function RosterPlayerRow({
 }: {
   player: RosterPlayer;
   side: number;
+  abbr: string;
   showContract: boolean;
   mirrored: boolean;
   pkg: Package;
@@ -547,6 +549,8 @@ function RosterPlayerRow({
     <span className={`flex min-w-0 items-center gap-2 ${mirrored ? "order-4 flex-row-reverse text-right" : "order-1"}`}>
       <Headshot
         id={playerIds[normalizePlayerName(player.name)]}
+        name={player.name}
+        team={abbr}
         shape="row"
       />
       <span className="min-w-0 truncate text-body font-medium">{player.name}</span>
@@ -579,7 +583,14 @@ function RosterPlayerRow({
         >
           <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
         </span>
-      ) : null}
+      ) : (
+        <span
+          aria-hidden="true"
+          className="grid size-4 shrink-0 place-items-center rounded-full border border-current text-ink-3 opacity-50 transition-[opacity,color] duration-100 motion-reduce:transition-none group-hover:text-accent-ink group-hover:opacity-100 group-focus-visible:text-accent-ink group-focus-visible:opacity-100"
+        >
+          <Plus className="size-2.5" strokeWidth={2.5} />
+        </span>
+      )}
     </span>
   );
   return (
@@ -654,6 +665,7 @@ export function TeamPlayerRows({
           key={player.name}
           player={player}
           side={side}
+          abbr={abbr}
           showContract={showContract}
           mirrored={mirrored}
           pkg={pkg}

@@ -135,18 +135,15 @@ function PlayerLedgerRegion({
         role="region"
         aria-label="Available players comparison"
         tabIndex={0}
-        className="min-h-0 min-w-full flex-1 overflow-y-auto overscroll-contain bg-material-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="min-h-0 min-w-full flex-1 overflow-y-auto overscroll-contain bg-material-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
         data-player-ledger-scroll
       >
-        <div className="flex min-w-full items-start">
+        <div className="flex min-w-full items-start gap-3">
           {teams.map((abbr, index) => {
             const view = rosterViews[index] ?? defaultRosterView;
             return (
               <Fragment key={`${index}-${abbr}`}>
-                {index > 0 && (
-                  <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
-                )}
-                <div className="@container min-w-[20rem] flex-1" {...dropHandlers(index)}>
+                <div className="@container min-w-[20rem] flex-1 border-x border-b border-material-line bg-material-inset" {...dropHandlers(index)}>
                   <TeamPlayerRows
                     side={index}
                     abbr={abbr}
