@@ -20,13 +20,14 @@ import { citationDetails } from "../../lib/citation-details";
 import { AUTO_MODEL_ID } from "../../lib/modelCapability";
 import { answerContentEmpty, normalizeAnswerText } from "../../lib/stream/sanitize";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
-import { splitViewContext } from "../../lib/view-context";
+import { splitViewContext, type ViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
 import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continuity";
 import { caretInsertion } from "../../lib/caret-insert";
 import { QueuedTurnRow, queuedRestorePieces, queuedWireText } from "./QueuedTurn";
 import { useContinuityCaret, useContinuityScrollRestore } from "./chat-continuity-hooks";
 import { useAskHandoff } from "./use-ask-handoff";
+import { useEditPark } from "./use-edit-park";
 import { ComposerContextChip } from "./composer-context-chip";
 import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
@@ -400,6 +401,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     if (pieces.attachments.length) setAttachments(pieces.attachments);
     if (pieces.stagedContext) handoff.restore(pieces.stagedContext, item.seed ?? null, item.text);
   };
+  const { startEdit } = useEditPark({ editing: chat.editing, draft: chat.draft, inputRef: chat.inputRef, beginEdit: chat.beginEdit, attachments, setAttachments, handoff });
   const composer = <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
     {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : undefined} />}
@@ -452,7 +454,6 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const pendingServerVisible = !!chat.pendingServerRun && !chat.live;
   const pendingQuestionMissing = pendingServerVisible && !chat.messages.some(message => message.role === "user" && message.text === chat.pendingServerRun?.question);
   const lastAssistantIndex = lastActiveAssistantIndex(chat.messages);
-  const retryIdle = !busy && !chat.historyLoading;
   const conversationRows: ReactNode[] = [];
   for (let index = 0; index < chat.messages.length; index += 1) {
     const message = chat.messages[index];
@@ -463,11 +464,11 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
         if (chat.messages[back].role === "user") { userIndex = chat.messages[back].superseded ? -1 : back; break; }
       }
       const canEdit = userIndex >= 0 && !busy && !chat.historyLoading;
-      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={insertFollowUp} onRetry={index === lastAssistantIndex && retryIdle ? () => chat.retry(index) : undefined} onEditQuestion={canEdit ? () => chat.beginEdit(userIndex) : undefined} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
+      conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={insertFollowUp} onRetry={index === lastAssistantIndex && !busy && !chat.historyLoading ? () => chat.retry(index) : undefined} onEditQuestion={canEdit ? () => startEdit(userIndex) : undefined} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
       continue;
     }
     if (!message.superseded) {
-      conversationRows.push(<UserTurn key={index} text={message.text} onEdit={busy || chat.historyLoading ? undefined : () => chat.beginEdit(index)} />);
+      conversationRows.push(<UserTurn key={index} text={message.text} onEdit={busy || chat.historyLoading ? undefined : () => startEdit(index)} />);
       continue;
     }
     const replaced: ReactNode[] = [<UserTurn key={`${index}-user`} text={message.text} />];
