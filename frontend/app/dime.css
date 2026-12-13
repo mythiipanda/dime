@@ -469,9 +469,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .evidence-drawer-table th.evidence-col-anchored { color: var(--accent-ink); }
 .evidence-drawer-table td { border-bottom: 1px solid var(--line); padding: 6px 10px 6px 0; color: var(--ink); overflow-wrap: break-word; vertical-align: top; }
 .evidence-drawer-table tr.evidence-row-target { outline: none; }
-.evidence-drawer-table tr.evidence-row-target td { background: var(--accent-tint); }
 .evidence-drawer-table tr.evidence-row-target:focus-visible td:first-child { outline: 2px solid var(--accent-ink); outline-offset: -2px; }
-.evidence-drawer-table td.evidence-cell-anchored { font-weight: 700; border-left: 3px solid var(--accent-ink); padding-left: 5px; }
+.evidence-drawer-table td.evidence-cell-anchored { background: var(--accent-tint); font-weight: 700; border-left: 3px solid var(--accent-ink); padding-left: 5px; }
 .evidence-drawer-provenance { margin-top: 14px; font-size: var(--type-meta); }
 .evidence-drawer-provenance summary { min-height: 32px; cursor: pointer; color: var(--ink-2); font-weight: 600; }
 .evidence-drawer-arg { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }

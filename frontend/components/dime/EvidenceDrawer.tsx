@@ -10,6 +10,7 @@ export interface EvidenceRequest {
   source: PiSource;
   row: number;
   columns: string[];
+  figureKey?: string;
 }
 
 interface EvidenceDrawerHandle {
@@ -48,11 +49,15 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
   const target = row >= 0 && row < rows.length ? row : null;
   const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
   const anchored = new Set(columns);
+  const targetColumn = headers.find(header => anchored.has(header));
   const rowRef = useRef<HTMLTableRowElement | null>(null);
+  const cellRef = useRef<HTMLTableCellElement | null>(null);
   useEffect(() => {
+    const cell = cellRef.current;
+    if (cell) cell.scrollIntoView({ block: "center", inline: "nearest" });
     const node = rowRef.current;
     if (!node) return;
-    node.scrollIntoView({ block: "center" });
+    if (!cell) node.scrollIntoView({ block: "center" });
     node.focus({ preventScroll: true });
   }, [source.ref, target]);
   const season = metaText(source.data, "season", "as_of");
@@ -105,7 +110,13 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
                     className={isTarget ? "evidence-row-target" : undefined}
                   >
                     {headers.map(column => (
-                      <td key={column} className={isTarget && anchored.has(column) ? "evidence-cell-anchored" : undefined} data-col={column}>
+                      <td
+                        key={column}
+                        ref={isTarget && column === targetColumn ? cellRef : undefined}
+                        className={isTarget && anchored.has(column) ? "evidence-cell-anchored" : undefined}
+                        data-col={column}
+                        data-evidence-cell={isTarget && anchored.has(column) ? "target" : undefined}
+                      >
                         {cellText(entry[column])}
                       </td>
                     ))}
@@ -138,20 +149,27 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
 export function EvidenceDrawerHost({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<EvidenceRequest | null>(null);
   const [open, setOpen] = useState(false);
-  const returnFocusRef = useRef<{ element: HTMLElement | null; label: string | null }>({ element: null, label: null });
+  const returnFocusRef = useRef<{ element: HTMLElement | null; label: string | null; key: string | null }>({ element: null, label: null, key: null });
   const openEvidence = useCallback((next: EvidenceRequest) => {
     const active = document.activeElement;
     returnFocusRef.current = active instanceof HTMLElement
-      ? { element: active, label: active.getAttribute("aria-label") }
-      : { element: null, label: null };
+      ? { element: active, label: active.getAttribute("aria-label"), key: next.figureKey ?? null }
+      : { element: null, label: null, key: next.figureKey ?? null };
     setRequest(next);
     setOpen(true);
   }, []);
   const restoreFocus = useCallback(() => {
-    const { element, label } = returnFocusRef.current;
+    const { element, label, key } = returnFocusRef.current;
     if (element && element.isConnected) {
       element.focus({ preventScroll: true });
       return;
+    }
+    if (key) {
+      const byKey = document.querySelector<HTMLElement>(`.evidence-figure-link[data-figure-key=${JSON.stringify(key)}]`);
+      if (byKey) {
+        byKey.focus({ preventScroll: true });
+        return;
+      }
     }
     if (!label) return;
     const fallback = document.querySelector<HTMLElement>(`.evidence-figure-link[aria-label=${JSON.stringify(label)}]`);

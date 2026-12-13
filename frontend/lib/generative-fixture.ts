@@ -145,11 +145,13 @@ export const generativeEvents: [string, unknown][] = [
   ["token", { ms: 90, text: "No provider or warehouse call was made.\n\n" }],
   ["token", { ms: 90, text: "Alex Example has 24.6 points per game in this sample. " }],
   ["token", { ms: 90, text: "Source values are not a verification.\n" }],
+  ["token", { ms: 90, text: "\nAlex Example repeats at 24.6 points and adds 7.2 assists in this fixture.\n" }],
   ["custom_data", { artifacts: generativeFixtures }],
-  ["final_answer", { text: "## Generative answer fixture\n\nFictional players and values. No provider or warehouse call was made.\n\nAlex Example has 24.6 points per game in this sample. Source values are not a verification.", carry: {
+  ["final_answer", { ms: 1500, text: "## Generative answer fixture\n\nFictional players and values. No provider or warehouse call was made.\n\nAlex Example has 24.6 points per game in this sample. Source values are not a verification.\n\nAlex Example repeats at 24.6 points and adds 7.2 assists in this fixture.", carry: {
     verification: "unknown", verified_claims: 0, gaps: [],
     submission: { blocks: [
       { text: "## Generative answer fixture\n\nFictional players and values. No provider or warehouse call was made.\n\nAlex Example has 24.6 points per game in this sample. Source values are not a verification.", anchors: [{ ref: "fx-leaders", row: 0, columns: ["pts"] }] },
+      { text: "Alex Example repeats at 24.6 points and adds 7.2 assists in this fixture.", anchors: [{ ref: "fx-leaders", row: 0, columns: ["pts"] }, { ref: "fx-leaders", row: 0, columns: ["ast"] }] },
     ], followups: [] },
     source_refs: ["fx-leaders"],
     sources: [

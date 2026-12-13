@@ -56,7 +56,7 @@ interface Candidate {
   value: number;
   ref: string;
   row: number;
-  columns: string[];
+  column: string;
 }
 
 function insideCodeSpan(text: string, position: number): boolean {
@@ -85,6 +85,7 @@ export function findFigureLinks(
 ): FigureLink[] {
   if (!text || anchors.length === 0) return [];
   const candidates: Candidate[] = [];
+  const cells = new Set<string>();
   for (const anchor of anchors) {
     const source = sourcesByRef.get(anchor.ref);
     const row = source?.rows[anchor.row];
@@ -92,7 +93,10 @@ export function findFigureLinks(
     for (const column of anchor.columns) {
       const value = numericCell(row[column]);
       if (value === null) continue;
-      candidates.push({ value, ref: anchor.ref, row: anchor.row, columns: anchor.columns });
+      const cellKey = `${anchor.ref}:${anchor.row}:${column}`;
+      if (cells.has(cellKey)) continue;
+      cells.add(cellKey);
+      candidates.push({ value, ref: anchor.ref, row: anchor.row, column });
     }
   }
   if (candidates.length === 0) return [];
@@ -105,21 +109,23 @@ export function findFigureLinks(
     if (insideCodeSpan(text, start) || insideMarkdownLink(text, start)) continue;
     const parsed = parseToken(token);
     if (!parsed) continue;
-    const candidate = candidates.find(entry => matchesFigure(parsed, entry.value));
-    if (!candidate) continue;
-    const key = `${token}:${candidate.ref}:${candidate.row}`;
+    const matching = candidates.filter(entry => matchesFigure(parsed, entry.value));
+    if (matching.length !== 1) continue;
+    const candidate = matching[0];
+    const key = `${token}:${candidate.ref}:${candidate.row}:${candidate.column}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    links.push({ start, end: start + token.length, token, ref: candidate.ref, row: candidate.row, columns: candidate.columns });
+    links.push({ start, end: start + token.length, token, ref: candidate.ref, row: candidate.row, columns: [candidate.column] });
   }
   return links;
 }
 
-export function evidenceHref(ref: string, row: number, columns: string[]): string {
-  return `#evidence:${encodeURIComponent(ref)}:${row}:${columns.map(column => encodeURIComponent(column)).join(",")}`;
+export function evidenceHref(ref: string, row: number, columns: string[], occurrence?: number): string {
+  const base = `#evidence:${encodeURIComponent(ref)}:${row}:${columns.map(column => encodeURIComponent(column)).join(",")}`;
+  return occurrence === undefined ? base : `${base}:${occurrence}`;
 }
 
-export function parseEvidenceHref(href: string | undefined): { ref: string; row: number; columns: string[] } | null {
+export function parseEvidenceHref(href: string | undefined): { ref: string; row: number; columns: string[]; occurrence: number | null } | null {
   if (!href || !href.startsWith("#evidence:")) return null;
   const parts = href.slice("#evidence:".length).split(":");
   if (parts.length < 2) return null;
@@ -134,7 +140,9 @@ export function parseEvidenceHref(href: string | undefined): { ref: string; row:
     return null;
   }
   if (!ref) return null;
-  return { ref, row, columns };
+  const occurrenceRaw = parts[3] ?? "";
+  const occurrence = occurrenceRaw !== "" && /^\d+$/.test(occurrenceRaw) ? Number.parseInt(occurrenceRaw, 10) : null;
+  return { ref, row, columns, occurrence };
 }
 
 export function injectFigureLinks(text: string, links: FigureLink[]): string {
@@ -142,10 +150,12 @@ export function injectFigureLinks(text: string, links: FigureLink[]): string {
   const sorted = [...links].sort((a, b) => a.start - b.start);
   let out = "";
   let cursor = 0;
+  let occurrence = 0;
   for (const link of sorted) {
     if (link.start < cursor) continue;
     out += text.slice(cursor, link.start);
-    out += `[${link.token}](${evidenceHref(link.ref, link.row, link.columns)})`;
+    out += `[${link.token}](${evidenceHref(link.ref, link.row, link.columns, occurrence)})`;
+    occurrence += 1;
     cursor = link.end;
   }
   out += text.slice(cursor);

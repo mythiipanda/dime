@@ -65,21 +65,85 @@ describe("findFigureLinks", () => {
     const sources = new Map([["s1", source([])]]);
     assert.equal(findFigureLinks("24.6 points.", [{ ref: "s1", row: 0, columns: ["pts"] }], sources).length, 0);
   });
+
+  it("carries exactly the matched column", () => {
+    const links = linksFor("Alex has 24.6 points per game.");
+    assert.deepEqual(links[0].columns, ["pts"]);
+  });
+
+  it("leaves a figure unlinked when two anchored rows share the value", () => {
+    const rows = [
+      { player: "Alex Example", pts: 24.6 },
+      { player: "Blake Example", pts: 24.6 },
+    ];
+    const sources = new Map([["s1", source(rows)]]);
+    const links = findFigureLinks("Someone averages 24.6 points.", [
+      { ref: "s1", row: 0, columns: ["pts"] },
+      { ref: "s1", row: 1, columns: ["pts"] },
+    ], sources);
+    assert.equal(links.length, 0);
+  });
+
+  it("links when the anchor contract names only one of the tied rows", () => {
+    const rows = [
+      { player: "Alex Example", pts: 24.6 },
+      { player: "Blake Example", pts: 24.6 },
+    ];
+    const sources = new Map([["s1", source(rows)]]);
+    const links = findFigureLinks("Alex averages 24.6 points.", [{ ref: "s1", row: 0, columns: ["pts"] }], sources);
+    assert.equal(links.length, 1);
+    assert.equal(links[0].row, 0);
+  });
+
+  it("leaves a figure unlinked when two anchored columns of one row share the value", () => {
+    const rows = [{ player: "Alex Example", pts: 24.6, avg: 24.6 }];
+    const sources = new Map([["s1", source(rows)]]);
+    const links = findFigureLinks("He averages 24.6.", [{ ref: "s1", row: 0, columns: ["pts", "avg"] }], sources);
+    assert.equal(links.length, 0);
+  });
+
+  it("collapses duplicate anchors to the same cell instead of treating them as ambiguous", () => {
+    const sources = new Map([["s1", source([row])]]);
+    const links = findFigureLinks("Alex has 24.6 points.", [
+      { ref: "s1", row: 0, columns: ["pts"] },
+      { ref: "s1", row: 0, columns: ["pts", "gp"] },
+    ], sources);
+    assert.equal(links.length, 1);
+  });
+
+  it("links distinct figures in one block to their own cells", () => {
+    const sources = new Map([["s1", source([row])]]);
+    const links = findFigureLinks("24.6 points across 48 games.", [{ ref: "s1", row: 0, columns: ["pts", "gp"] }], sources);
+    assert.equal(links.length, 2);
+    assert.deepEqual(links.find(link => link.token === "24.6")?.columns, ["pts"]);
+    assert.deepEqual(links.find(link => link.token === "48")?.columns, ["gp"]);
+  });
 });
 
 describe("injectFigureLinks", () => {
-  it("wraps tokens in evidence links", () => {
+  it("wraps tokens in evidence links with occurrence ordinals", () => {
     const text = "Alex has 24.6 points per game.";
     const links = linksFor(text);
     const out = injectFigureLinks(text, links);
-    assert.equal(out, `Alex has [24.6](${evidenceHref("s1", 0, ["pts"])}) points per game.`);
-    const parts = parseEvidenceHref(evidenceHref("s1", 0, ["pts"]));
-    assert.deepEqual(parts, { ref: "s1", row: 0, columns: ["pts"] });
+    assert.equal(out, `Alex has [24.6](${evidenceHref("s1", 0, ["pts"], 0)}) points per game.`);
+    const parts = parseEvidenceHref(evidenceHref("s1", 0, ["pts"], 0));
+    assert.deepEqual(parts, { ref: "s1", row: 0, columns: ["pts"], occurrence: 0 });
+  });
+
+  it("assigns increasing ordinals in document order", () => {
+    const text = "24.6 points across 48 games.";
+    const sources = new Map([["s1", source([row])]]);
+    const links = findFigureLinks(text, [{ ref: "s1", row: 0, columns: ["pts", "gp"] }], sources);
+    const out = injectFigureLinks(text, links);
+    const hrefs = [...out.matchAll(/#evidence:[^)]+/g)].map(match => match[0]);
+    assert.equal(hrefs.length, 2);
+    assert.deepEqual(parseEvidenceHref(hrefs[0])?.occurrence, 0);
+    assert.deepEqual(parseEvidenceHref(hrefs[1])?.occurrence, 1);
   });
 
   it("round-trips encoded refs", () => {
     const href = evidenceHref("ref/with space", 3, ["a,b", "c"]);
-    assert.deepEqual(parseEvidenceHref(href), { ref: "ref/with space", row: 3, columns: ["a,b", "c"] });
+    assert.deepEqual(parseEvidenceHref(href), { ref: "ref/with space", row: 3, columns: ["a,b", "c"], occurrence: null });
     assert.equal(parseEvidenceHref("#other"), null);
     assert.equal(parseEvidenceHref(undefined), null);
   });
