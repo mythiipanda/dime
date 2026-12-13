@@ -1,5 +1,7 @@
+import { Info } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { RotationPlayer, ScoutModel } from "./scout-data";
 
 function impactNumber(value: unknown) {
@@ -133,6 +135,27 @@ function ImpactRow({ player, limit }: { player: RotationPlayer; limit: number })
   );
 }
 
+function ImpactMethodology() {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+        >
+          <Info className="size-3.5" aria-hidden="true" />
+          Method
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" aria-label="How Floorprint is measured" className="w-80 max-w-[92vw]">
+        <h3 className="text-ui font-bold text-ink">How Floorprint is measured</h3>
+        <p className="text-meta leading-5 text-ink-2">Floorprint blends box-score and lineup evidence into net point impact per 100 possessions versus an average player. Offense plus defense equals the total, and positive defense helps.</p>
+        <p className="text-meta leading-5 text-ink-2">Reliability rises with lineup possessions; low percentages are noisier.</p>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function RotationImpactPanel({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
   const players = rotationImpactPlayers(tiers);
   if (players.length === 0) return null;
@@ -140,9 +163,10 @@ export function RotationImpactPanel({ tiers }: { tiers: ScoutModel["rotationTier
   const limit = impactLimit(players);
   return (
     <div>
-      <p className="max-w-2xl text-meta leading-5 text-ink-2">
-        Floorprint blends box-score and lineup evidence into net point impact per 100 possessions versus an average player. Offense plus defense equals the total, and positive defense helps. Reliability rises with lineup possessions; low percentages are noisier.
-      </p>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <p className="text-meta leading-5 text-ink-3">Net point impact per 100 possessions versus an average player</p>
+        <ImpactMethodology />
+      </div>
       <ImpactLegend limit={limit} />
       <div className="mt-4 hidden grid-cols-[minmax(8rem,1fr)_minmax(9rem,10rem)_3rem] gap-x-5 text-meta font-bold leading-4 text-ink-3 sm:grid">
         <span>Player</span>
