@@ -176,7 +176,7 @@ export function EvidenceDrawerHost({ children }: { children: ReactNode }) {
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="evidence-drawer-backdrop" />
           <DialogPrimitive.Content
-            className="evidence-drawer"
+            className="evidence-drawer shadow-overlay"
             aria-label="Evidence behind this figure"
             onOpenAutoFocus={event => event.preventDefault()}
           >
