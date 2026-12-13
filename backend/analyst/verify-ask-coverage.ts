@@ -61,13 +61,25 @@ const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|apply
 const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
 const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
 const EVIDENCE_ANCHOR_RE = /\b[A-Z][A-Z0-9]{1,}\b|\b\d+(?:[.,]\d+)*%?\b/g;
+const ASK_MANNER_IMPERATIVE_RE = /^(?:confirm|ensure|double[- ]check|make\s+sure|be\s+(?:precise|exact|accurate|careful|thorough)|remember\s+to|verify|validate|cross[- ]check)\b/i;
+const ASK_ENTITY_TOKEN_RE = /\b[A-Z][A-Za-z0-9]+\b|\b[a-z]+[A-Z][\w%]*\b/g;
+
+function mannerOnlyClause(clause: string): boolean {
+    if (!ASK_MANNER_IMPERATIVE_RE.test(clause))
+        return false;
+    if (numericAskAnchors(clause).size > 0 || askSubstanceAnchors(clause).size > 0)
+        return false;
+    const rest = clause.replace(ASK_MANNER_IMPERATIVE_RE, "");
+    return (rest.match(ASK_ENTITY_TOKEN_RE) ?? []).length === 0;
+}
 
 export function askClauses(question: string): string[] {
     return question
         .split(/[?;!\n]+|(?<=\.)\s+(?=[A-Z])/)
         .map(clause => clause.trim())
         .filter(clause => clause.length >= 12 && !ASK_SKIP_RE.test(clause) && !ASK_TIEBREAK_RE.test(clause) && !ASK_CONSTRAINT_RE.test(clause) && !ASK_STIPULATION_RE.test(clause)
-            && !(clause.length <= ASK_FORMAT_DIRECTIVE_MAX_CHARS && ASK_FORMAT_DIRECTIVE_RE.test(clause)));
+            && !(clause.length <= ASK_FORMAT_DIRECTIVE_MAX_CHARS && ASK_FORMAT_DIRECTIVE_RE.test(clause))
+            && !mannerOnlyClause(clause));
 }
 
 function legacyAskAnchors(clause: string): Set<string> {
