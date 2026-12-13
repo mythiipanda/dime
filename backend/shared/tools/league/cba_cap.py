@@ -373,18 +373,15 @@ def _season_record_team(row: dict, con: object, season: str | None,
     if not season:
         return str(row.get('TEAM') or '')
     key = name.lower()
-    if key in cache:
-        return cache[key]
-    if lookup_index is None:
-        team = _season_player_team(con, name, season, tables,
-                                   row.get('PLAYER_ID'))
-    else:
-        team = _season_team_from_index(lookup_index, name,
+    if key not in cache:
+        if lookup_index is None:
+            team = _season_player_team(con, name, season, tables,
                                        row.get('PLAYER_ID'))
-    if team:
-        cache[key] = team
-        return team
-    return str(row.get('TEAM') or '')
+        else:
+            team = _season_team_from_index(lookup_index, name,
+                                           row.get('PLAYER_ID'))
+        cache[key] = team or str(row.get('TEAM') or '')
+    return cache[key]
 
 
 def _known_salary_span(row: dict) -> tuple[str, str] | None:
@@ -591,9 +588,8 @@ def _silver_salary_payroll_all(con: object, season: str | None,
     evidence_season = payroll_evidence_season(records, scol, season)
     contract_coverage = _target_contract_coverage(con, tables, evidence_season)
     states_by_player = two_way_states_for_records(con, evidence_season, tables, records)
-    movement_season = evidence_season
-    lookup_index = (_season_team_lookup_index(con, movement_season, tables)
-                    if movement_season else None)
+    lookup_index = (_season_team_lookup_index(con, evidence_season, tables)
+                    if evidence_season else None)
     team_cache: dict[str, str] = {}
     per_team_rows: dict[str, list] = {}
     per_team_players: dict[str, list[dict]] = {}
@@ -609,7 +605,7 @@ def _silver_salary_payroll_all(con: object, season: str | None,
                 canonical_team_abbr(entry.get("team") or row_team), []).append(entry)
         if not status["counts_as_standard"]:
             continue
-        record_team = _season_record_team(row, con, movement_season, tables,
+        record_team = _season_record_team(row, con, evidence_season, tables,
                                           team_cache, lookup_index)
         salary = row.get('salary')
         if salary is None and not _null_salary_amount_unknown(
