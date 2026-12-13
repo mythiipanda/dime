@@ -1019,7 +1019,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(host.textContent!, /PTS/);
     assert.match(host.textContent!, /26\.4/);
     const firstExample = rail?.querySelector("button");
-    assert.equal(firstExample?.children.length, 5);
+    assert.equal(firstExample?.children.length, 6);
     assert.match(firstExample?.children[0]?.textContent ?? "", /Jokić$/, "the left identity column holds only the short athlete form");
     assert.match(firstExample?.children[1]?.textContent ?? "", /^27\.7/, "the left PTS opens its own fixed numeric column");
     assert.match(firstExample?.children[1]?.textContent ?? "", /\+6\.4/, "the net rating rides as the quiet second signal under PTS");
@@ -1044,7 +1044,9 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.match(rail?.textContent ?? "", /PTS · Net · 2025-26 season lines/);
     assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /Nikola Jokić/, "the rail uses the intentionally short athlete form");
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
-    assert.equal(firstExample?.querySelector("svg"), null, "no decorative chevron column — the row itself is the clickable button");
+    const rowChevron = firstExample?.querySelector("svg");
+    assert.ok(rowChevron, "a trailing chevron marks the row as clickable at rest");
+    assert.equal(rowChevron?.closest("[aria-hidden='true']") != null, true, "the chevron is presentational and stays out of the accessibility tree");
     assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /PTS/, "the stat unit is declared once in the rail header, not repeated per player");
     const searchInput = host.querySelector<HTMLInputElement>("#compare-player-search");
     assert.equal(searchInput?.placeholder, "First player…");
@@ -1065,7 +1067,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
   });
 });
 
-test("Compare composer reveals optional slots progressively", async () => {
+test("Compare composer keeps all four slots visible with the active search first", async () => {
   const twoPicks = [
     { id: 2544, name: "LeBron James", season: "2025-26" },
     { id: 201939, name: "Stephen Curry", season: "2025-26" },
@@ -1074,10 +1076,9 @@ test("Compare composer reveals optional slots progressively", async () => {
     <CompareEmptyState picks={twoPicks} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
     async () => Response.json({ ok: true }),
     async host => {
-      assert.doesNotMatch(host.textContent!, /Player 3/);
       assert.doesNotMatch(host.textContent!, /2 of 4 players/);
-      assert.doesNotMatch(host.textContent!, /Player 4/);
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Third player…");
+      assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search-slot-3")?.placeholder, "Fourth player…");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.disabled, false);
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.textContent, "Compare");
       assert.equal(host.querySelector<HTMLButtonElement>("#compare-composer-submit")?.getAttribute("data-variant"), "accent");
@@ -1087,7 +1088,6 @@ test("Compare composer reveals optional slots progressively", async () => {
     <CompareEmptyState picks={[...twoPicks, { id: 203999, name: "Nikola Jokić", season: "2025-26" }]} starterLoading={null} starterError={false} onAddPick={() => {}} onRemovePick={() => {}} onCompare={() => {}} onLoadExample={() => {}} />,
     async () => Response.json({ ok: true }),
     async host => {
-      assert.doesNotMatch(host.textContent!, /Player 4/);
       assert.equal(host.querySelector<HTMLInputElement>("#compare-player-search")?.placeholder, "Fourth player…");
     },
   );
