@@ -307,7 +307,7 @@ export function TeamDraftCapitalControl({
 }) {
   const summary = draftCapitalSummary(roster);
   if (roster?.state !== "ready") {
-    return <span className={draftCapitalStatusClass}>{summary.compact}</span>;
+    return null;
   }
   if (roster.picks.length === 0) {
     return <span className={draftCapitalStatusClass}>No picks</span>;

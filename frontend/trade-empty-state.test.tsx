@@ -105,32 +105,32 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.equal(composerText.includes("Click players or picks"), false, "the composer carries no detached manual instruction strip");
     const dropZones = [...host.querySelectorAll("[data-drop-target]")];
     assert.equal(dropZones.length, 2, "each side still exposes an outgoing-package target");
-    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("DAL sends")), [true, false], "the first package stage names its sending side");
-    assert.deepEqual(dropZones.map((zone) => zone.textContent?.includes("NYK sends")), [false, true], "the second package stage names its sending side");
+    assert.deepEqual(dropZones.map((zone) => zone.getAttribute("aria-label")), ["DAL outgoing package", "NYK outgoing package"], "each package stage names its sending side accessibly");
     for (const zone of dropZones) {
       const className = zone.getAttribute("class") ?? "";
       assert.match(className, /\bmin-h-10\b/, "the resting package target has deliberate drop-zone presence");
       const well = zone.querySelector("[data-package-well]");
       assert.ok(well, "the empty package lane renders inside the strip");
       const wellClass = well.getAttribute("class") ?? "";
-      assert.match(wellClass, /\bborder-dashed\b/, "the resting empty well reads as a drop target");
-      assert.match(wellClass, /\bborder-material-line-strong\b/, "the resting empty well keeps a lower-intensity edge than the active state");
-      assert.match(wellClass, /\bshadow-inset-field\b/, "the resting empty well shares the active inset treatment");
+      assert.equal(wellClass.includes("border-dashed"), false, "dashed emphasis is reserved for the drag-over state");
+      assert.match(wellClass, /\bborder-material-line\b/, "the resting empty well keeps a quiet solid edge");
       assert.match(zone.textContent ?? "", /Drop players or picks here/, "the empty workspace says how assets enter it");
       assert.equal(zone.textContent?.includes("click a player"), false, "the concise well leaves the click path to the row affordance");
-      assert.match(well.textContent ?? "", /Outgoing\s*\$0/, "the ticket anchors the outgoing-salary readout before any selection");
+      assert.equal(/Outgoing\s*\$0/.test(well.textContent ?? ""), false, "an empty ticket never performs zero salary telemetry");
+      assert.equal(well.textContent?.includes("Outgoing"), false, "the well drops the redundant direction label");
       assert.match(well.getAttribute("class") ?? "", /\bmin-h-12\b/, "the ticket holds a substantial working height at rest");
     }
     assert.equal(host.textContent?.includes("Picks 12"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(host.textContent?.includes("Picks 1"), false, "team headers do not duplicate inventory telemetry");
     assert.equal(composerText.includes("Available players"), false, "roster filtering does not consume a separate toolbar band");
     assert.equal(host.querySelectorAll("[data-team-header] button[title='Filter and sort players']").length, 2, "each team header carries the compressed roster control");
-    const firstCapitalToggle = dropZones[0]!.querySelector("[data-draft-capital-toggle]");
-    assert.ok(firstCapitalToggle, "stocked draft capital rides inside the outgoing-asset strip");
     const firstWell = dropZones[0]!.querySelector("[data-package-well]");
-    assert.ok(
-      [...dropZones[0]!.children].indexOf(firstCapitalToggle as Element) < [...dropZones[0]!.children].indexOf(firstWell as Element),
-      "the compact draft-capital readout groups at the leading edge instead of pinning to the far right",
+    const firstCapitalToggle = firstWell!.querySelector("[data-draft-capital-toggle]");
+    assert.ok(firstCapitalToggle, "stocked draft capital rides inside the package well as a bounded control");
+    assert.equal(
+      firstWell!.firstElementChild?.contains(firstCapitalToggle as Element) ?? false,
+      true,
+      "the compact draft-capital control anchors the outer edge of the well",
     );
     assert.equal(dropZones[1]!.querySelector("[data-draft-capital-toggle]"), null, "an empty pick inventory exposes no dead disclosure");
     assert.match(dropZones[1]!.textContent ?? "", /No picks/, "an empty pick inventory says so without zero telemetry");

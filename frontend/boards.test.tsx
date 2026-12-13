@@ -199,7 +199,7 @@ test("creates a template, fills real row ids, saves its cache and opens a source
     assert.equal(m.host.querySelector("thead th")!.textContent, "Player");
     assert.ok([...m.host.querySelectorAll("thead th")].every(el => !el.textContent!.includes("▲") && !el.textContent!.includes("▼")), "the sortable board reserves directional arrows for actual sort state");
     assert.ok(m.host.querySelector("thead")!.textContent!.includes("Higher is better"), "the sortable board keeps better-direction context available to assistive technology");
-    assert.ok(m.host.querySelector('tbody th img[src*="cdn.nba.com/headshots"]'));
+    assert.ok(m.host.querySelector('tbody th img[src*="/headshot/"]'));
     assert.doesNotMatch(m.host.querySelector("tbody th")!.textContent!, /^1SC/);
     assert.doesNotMatch(m.host.textContent!, /Warehouse only|No model required/);
     const fill = requests.find((r) => r.path.endsWith("/fill"))!;

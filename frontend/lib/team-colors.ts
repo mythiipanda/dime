@@ -128,5 +128,5 @@ export function liftTeamColor(color: string, floor: number = TEAM_DARK_LUMINANCE
 export function playerHeadshotUrl(playerId: unknown): string | null {
   const id = typeof playerId === "number" ? playerId : typeof playerId === "string" && /^\d+$/.test(playerId) ? Number(playerId) : null;
   if (id == null || id <= 0) return null;
-  return `https://cdn.nba.com/headshots/nba/latest/260x190/${id}.png`;
+  return `/headshot/${id}.png`;
 }
