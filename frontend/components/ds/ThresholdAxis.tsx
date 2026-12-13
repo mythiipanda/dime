@@ -186,10 +186,15 @@ export function ThresholdPositionedLabels({
       const width = container.clientWidth;
       const next: PositionedLayout = {};
       if (width > 0) {
-        const items = ordered.map((tick) => {
+        const items = ordered.map((tick, index) => {
           const measured = labelRefs.current.get(tick.key)?.offsetWidth ?? 0;
           const center = (positionOf(tick.value) / 100) * width;
-          const clamped = Math.min(Math.max(center, measured / 2 + 1), Math.max(measured / 2 + 1, width - measured / 2 - 1));
+          let clamped = Math.min(Math.max(center, measured / 2 + 1), Math.max(measured / 2 + 1, width - measured / 2 - 1));
+          if (ordered.length > 1 && index === 0 && center - measured / 2 < 1) {
+            clamped = center + measured / 2;
+          } else if (ordered.length > 1 && index === ordered.length - 1 && center + measured / 2 > width - 1) {
+            clamped = center - measured / 2;
+          }
           return { key: tick.key, width: measured, center, clamped };
         });
         if (overflow === "drop") {
