@@ -249,8 +249,11 @@ test("scenario composer keeps the optional date collapsed and validates an incom
     assert.equal(outgoingLane.className.includes("min-h-"), false, "an empty lane collapses to its composer instead of holding a fixed-height void");
     assert.ok(outgoingLane.contains(outgoingSearch), "the player search composes directly inside the lane");
     assert.ok(outgoingSearch.closest(".bg-field"), "the flat lane still gives the search control its own field affordance");
-    assert.match(outgoingLane.textContent!, /Send/, "the outgoing lane carries its direction in the lane header");
-    assert.match(incomingLane.textContent!, /Receive/, "the incoming lane carries its direction in the lane header");
+    assert.match(outgoingLane.textContent!, /Boston\s*sends/, "the outgoing lane header attributes what the scenario team sends");
+    assert.match(incomingLane.textContent!, /Denver\s*sends/, "the incoming lane header attributes what the partner sends");
+    assert.match(outgoingLane.textContent!, /Team/, "the team control keeps a visible persistent label after selection");
+    assert.match(incomingLane.textContent!, /Partner/, "the partner control keeps a visible persistent label after selection");
+    assert.match(outgoingLane.textContent!, /Players/, "the player field keeps a visible persistent label instead of relying on the placeholder");
     const swapSeat = [...lanePair.children].find(child => child.querySelector("[aria-label='Swap teams']"))!;
     assert.equal(swapSeat.children.length, 1, "the swap control is inline and carries no decorative connector spine");
     const swap = [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-label") === "Swap teams") as HTMLButtonElement;
