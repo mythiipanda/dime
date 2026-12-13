@@ -353,7 +353,7 @@ test("history trajectories outrank their chrome and references", () => {
   assert.ok(!career.includes('name: "RAPTOR impact", tone: "muted"'), "the impact trajectory is not muted beneath its references");
   assert.equal((career.match(/variant="primary"/g) ?? []).length, 0, "no control in the career surface spends the primary color budget — accent means selection, not chrome");
   assert.match(career, /variant="quiet" size="sm" onClick=\{analyzeArc\}/, "the ask affordance is demoted to a quiet contextual action beneath the data");
-  assert.match(career, /variant="quiet" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "shot chart navigation shares the one consistent quiet treatment");
+  assert.match(career, /variant="secondary" size="sm" onClick=\{\(\) => navigateToWarehouseShotChart\(player\)\}/, "the only navigational exit wears a stronger treatment than the quiet in-place actions");
   assert.ok(!career.includes('stroke: var(--accent-ink); stroke-width: 2.3px'), "data-extrema markers never wear the user-selection accent");
   assert.match(career, /fill: var\(--surface\); stroke: var\(--ink\)/, "peak markers encode data as quiet hollow ink rings");
   const comps = readFileSync(new URL("./components/dime/views/history-comps.tsx", import.meta.url), "utf8");
