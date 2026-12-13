@@ -373,15 +373,15 @@ def _season_record_team(row: dict, con: object, season: str | None,
     if not season:
         return str(row.get('TEAM') or '')
     key = name.lower()
-    if key not in cache:
-        if lookup_index is None:
-            team = _season_player_team(con, name, season, tables,
-                                       row.get('PLAYER_ID'))
-        else:
-            team = _season_team_from_index(lookup_index, name,
-                                           row.get('PLAYER_ID'))
-        cache[key] = team or str(row.get('TEAM') or '')
-    return cache[key]
+    if key in cache:
+        return cache[key]
+    if lookup_index is None:
+        team = _season_player_team(con, name, season, tables, row.get('PLAYER_ID'))
+    else:
+        team = _season_team_from_index(lookup_index, name, row.get('PLAYER_ID'))
+    if team:
+        cache[key] = team
+    return team or str(row.get('TEAM') or '')
 
 
 def _known_salary_span(row: dict) -> tuple[str, str] | None:
