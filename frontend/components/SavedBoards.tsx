@@ -10,7 +10,7 @@ function HeadshotStrip({ board }: { board: Board }) {
   if (!shown.length) return null;
   return (
     <span className="flex shrink-0 items-center gap-1" aria-hidden="true">
-      {shown.map((row) => <PlayerHeadshot key={row.player_id} id={row.player_id} name={row.name} team={row.team} className="flex size-6" />)}
+      {shown.map((row) => <PlayerHeadshot key={row.player_id} id={row.player_id} name={row.name} className="flex size-6" />)}
     </span>
   );
 }
@@ -24,7 +24,7 @@ export function SavedBoards({ onOpen }: { onOpen: (id: string) => void }) {
   }, []);
   if (!boards.length) return null;
   return <section aria-labelledby="saved-boards-heading" className="mt-10 border-t border-line-soft pt-5">
-    <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-boards-heading" className="text-meta font-semibold uppercase tracking-[0.07em] text-ink-3">Saved boards</h2><span className="text-meta tabular-nums text-ink-3">{boards.length}</span></div>
+    <div className="mb-3 flex items-baseline gap-3"><h2 id="saved-boards-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Player boards</h2><span className="text-meta tabular-nums text-ink-3">{boards.length}</span></div>
     <div className="mt-3 border-t border-line-soft">{boards.map(board => <div key={board.id} className="grid gap-3 border-b border-line-soft px-1 py-2.5 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <button type="button" className="flex min-w-0 items-center gap-3 text-left" onClick={() => onOpen(board.id)}>
         <HeadshotStrip board={board} />
