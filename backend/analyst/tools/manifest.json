@@ -616,15 +616,6 @@
       "schema_description": "Player matchup history vs one opponent team or opposing player's team."
     },
     {
-      "name": "get_lineup_matchup_matrix",
-      "namespace": "matchup",
-      "schema_description": "Lineup-vs-lineup matrix for a team matchup crossing qualifying 5-man units.",
-      "network_source": "stats.nba.com",
-      "guidelines": [
-        "Use for lineup-vs-lineup shared-minute net ratings between two teams' qualifying five-man units. Do not treat estimated shared minutes as play-clock minutes or ignore sample flags; cells are unit-pair matchup grains."
-      ]
-    },
-    {
       "name": "get_transactions",
       "namespace": "cba",
       "schema_description": "Team front-office transactions: signings, waivers, trades, and conversions.",
@@ -658,11 +649,6 @@
       "name": "get_raptor_history",
       "namespace": "player",
       "schema_description": "Season-by-season RAPTOR and WAR for one player name."
-    },
-    {
-      "name": "get_season_series",
-      "namespace": "matchup",
-      "schema_description": "Head-to-head between two teams across a season: every meeting (regular season and playoffs) with winner, scores, date, matchup."
     },
     {
       "name": "get_team_game_log",
@@ -797,14 +783,6 @@
       "name": "get_matchup_preview",
       "namespace": "matchup",
       "network_source": "stats.nba.com"
-    },
-    {
-      "name": "get_matchup_splits",
-      "namespace": "matchup",
-      "network_source": "stats.nba.com",
-      "params": {
-        "n": "Last-N games window for the splits. Default: {d}."
-      }
     },
     {
       "name": "get_regression_check",

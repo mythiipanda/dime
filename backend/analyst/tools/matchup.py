@@ -78,15 +78,6 @@ def _h2h_rows(res: dict[str, Any], player: str, opponent: str) -> list[dict[str,
     return []
 
 
-def _matrix_rows(res: dict[str, Any]) -> list[dict[str, Any]]:
-    raw_rows = res.get("rows")
-    if isinstance(raw_rows, list):
-        return [r for r in raw_rows if isinstance(r, dict)]
-    if isinstance(raw_rows, dict):
-        return [raw_rows]
-    return []
-
-
 def register() -> dict[str, Any]:
     from shared.tools.prediction import get_game_prediction as _orig_get_game_prediction
     from shared.tools.wpa import get_wpa_leaders as _orig_get_wpa_leaders
@@ -95,21 +86,15 @@ def register() -> dict[str, Any]:
     except ImportError:
         from backend.shared.tools.headtohead import get_head_to_head as _orig_get_head_to_head
     try:
-        from shared.tools.lineup_matrix import get_lineup_matchup_matrix as _orig_get_lineup_matchup_matrix
-    except ImportError:
-        from backend.shared.tools.lineup_matrix import get_lineup_matchup_matrix as _orig_get_lineup_matchup_matrix
-    try:
         from shared.tools.preview import get_matchup_preview as _orig_get_matchup_preview
     except ImportError:
         from backend.shared.tools.preview import get_matchup_preview as _orig_get_matchup_preview
     try:
         from shared.tools.splits import (
-            get_matchup_splits as _orig_get_matchup_splits,
             get_regression_check as _orig_get_regression_check,
         )
     except ImportError:
         from backend.shared.tools.splits import (
-            get_matchup_splits as _orig_get_matchup_splits,
             get_regression_check as _orig_get_regression_check,
         )
     try:
@@ -190,28 +175,6 @@ def register() -> dict[str, Any]:
         return finish_strict_rows(res, "get_head_to_head", cols, "Head-to-head lookup failed",
                                   lambda r: _h2h_rows(r, player, opponent))
 
-    @tool("get_lineup_matchup_matrix", description=_orig_get_lineup_matchup_matrix.description)
-    def get_lineup_matchup_matrix(team_a: str, team_b: str, min_minutes: float = 10,
-                                  season: str | None = None) -> dict:
-        cols = ["team_a_lineup", "team_b_lineup", "poss", "est_minutes", "OFF_RATING_A", "DEF_RATING_A", "NET_RATING_A", "blowout_share"]
-        try:
-            res = _orig_get_lineup_matchup_matrix.invoke({
-                "team_a": team_a, "team_b": team_b, "min_minutes": min_minutes, "season": season,
-            })
-            if not isinstance(res, dict) or not res.get("ok"):
-                err = res.get("error") if isinstance(res, dict) else res
-                return sanitize_for_wire(enrich_error("get_lineup_matchup_matrix", {
-                    "ok": False, "tool": "get_lineup_matchup_matrix", "rows": [],
-                    "columns": cols, "error": str(err or "Lineup matchup matrix lookup failed"),
-                }))
-        except Exception as exc:
-            return sanitize_for_wire(enrich_error("get_lineup_matchup_matrix", {
-                "tool": "get_lineup_matchup_matrix", "ok": False, "error": str(exc),
-                "rows": [], "columns": [],
-            }))
-        return finish_strict_rows(res, "get_lineup_matchup_matrix", cols,
-                                  "Lineup matchup matrix lookup failed", _matrix_rows)
-
     @tool("get_matchup_brief", description=_orig_get_matchup_brief.description)
     async def get_matchup_brief(a: str = "", b: str = "", season: str | None = None) -> dict:
         return await _sectioned_result(_orig_get_matchup_brief, "get_matchup_brief",
@@ -245,11 +208,6 @@ def register() -> dict[str, Any]:
                                        {"team": team, "season": season,
                                         "min_possessions": min_possessions, "top_units": top_units})
 
-    @tool("get_matchup_splits", description=_orig_get_matchup_splits.description)
-    async def get_matchup_splits(player: str, n: int = 15, season: str | None = None) -> dict:
-        return await _sectioned_result(_orig_get_matchup_splits, "get_matchup_splits",
-                                       {"player": player, "n": n, "season": season})
-
     @tool("get_regression_check", description=_orig_get_regression_check.description)
     async def get_regression_check(player: str, stat: str = "PTS", n: int = 10,
                                    season: str | None = None) -> dict:
@@ -266,14 +224,12 @@ def register() -> dict[str, Any]:
         "get_game_prediction": get_game_prediction,
         "get_wpa_leaders": get_wpa_leaders,
         "get_head_to_head": get_head_to_head,
-        "get_lineup_matchup_matrix": get_lineup_matchup_matrix,
         "get_matchup_brief": get_matchup_brief,
         "get_matchup_preview": get_matchup_preview,
         "get_scout_pack": get_scout_pack,
         "get_opponent_scout": get_opponent_scout,
         "get_injury_impact": get_injury_impact,
         "get_rotation_check": get_rotation_check,
-        "get_matchup_splits": get_matchup_splits,
         "get_regression_check": get_regression_check,
         "get_recap": get_recap,
         "get_games_on_date": get_games_on_date,

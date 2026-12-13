@@ -430,7 +430,7 @@ def test_network_inventory_derives_real_warehouse_alternatives(monkeypatch):
     declared = [t["name"] for t in manifest["tools"]]
     tools = _catalogue(monkeypatch, {})
 
-    assert len(python_tools.NETWORK_TOOL_SOURCES) == 34
+    assert len(python_tools.NETWORK_TOOL_SOURCES) == 32
     assert set(python_tools.NETWORK_TOOL_SOURCES) <= set(declared)
     assert python_tools.LIVE_ONLY_TOOLS == {"get_recap": "sql_exec"}
     for name in python_tools.NETWORK_TOOL_SOURCES:

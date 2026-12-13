@@ -588,8 +588,7 @@ async def get_matchup_preview(a: str = "", b: str = "",
         "meta": {
             "season": season,
             "source": "nba_api+warehouse" if live_used else "warehouse",
-            "note": "for head-to-head situational splits call get_matchup_splits;"
-                    " no score predictions by design",
+            "note": "no score predictions by design",
         },
     }
 

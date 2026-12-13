@@ -95,7 +95,6 @@ test("tool contract metadata covers high-risk analyst tools", () => {
     "get_lineup_leaders",
     "get_lineups",
     "get_wowy",
-    "get_lineup_matchup_matrix",
     "get_shot_zones",
     "get_shot_compare",
     "get_zone_deltas",

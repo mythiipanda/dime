@@ -197,12 +197,8 @@ def test_splits_verdict_branches():
     assert "rebound" in note
 
 def test_splits_unknown_player():
-    from shared.tools.splits import get_matchup_splits, get_regression_check
+    from shared.tools.splits import get_regression_check
 
-    res = get_matchup_splits.invoke(
-        {"player": "Zzz Quux Nonexistent", "n": 5})
-    assert res["ok"] is False
-    assert "unknown player" in res["error"]
     res = get_regression_check.invoke(
         {"player": "Zzz Quux Nonexistent", "stat": "xyz", "n": 5})
     assert res["ok"] is False
@@ -230,22 +226,6 @@ def _warehouse_has_durant():
     finally:
         con.close()
 
-def test_splits_matchup_smoke():
-    try:
-        if not _warehouse_has_durant():
-            return
-    except Exception:
-        return
-    try:
-        from shared.tools.splits import get_matchup_splits
-
-        res = get_matchup_splits.invoke(
-            {"player": "Kevin Durant", "n": 15, "season": "2025-26"})
-    except Exception:
-        return
-    assert res["ok"] is True
-    assert len(res["rows"]["splits"]) > 0
-    assert all("low_sample" in s for s in res["rows"]["splits"])
 
 def test_splits_regression_smoke():
     try:

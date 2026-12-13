@@ -2802,50 +2802,6 @@
         "type": "object"
       }
     },
-    "get_lineup_matchup_matrix": {
-      "name": "get_lineup_matchup_matrix",
-      "description": "Lineup-vs-lineup matrix for a team matchup. Names, abbrevs, or ids.\n\nCrosses every qualifying 5-man unit of team A against every qualifying\nunit of team B over their shared play-level possessions: shared minutes,\nnet rating in those minutes, sample-size flags. Lineups qualify at\nmin_minutes season minutes (poss/2); shared minutes are estimated from\npossessions (~2 per minute), never play-clock minutes. Warehouse-backed with live fallback.",
-      "args_schema": {
-        "description": "Lineup-vs-lineup matrix for a team matchup crossing qualifying 5-man units.",
-        "properties": {
-          "team_a": {
-            "description": "First team's 3-letter abbreviation, e.g. 'BOS'.",
-            "title": "Team A",
-            "type": "string"
-          },
-          "team_b": {
-            "description": "Second team's 3-letter abbreviation.",
-            "title": "Team B",
-            "type": "string"
-          },
-          "min_minutes": {
-            "default": 10,
-            "description": "Minimum minutes floor. Default: 10.",
-            "title": "Min Minutes",
-            "type": "number"
-          },
-          "season": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
-            "title": "Season"
-          }
-        },
-        "required": [
-          "team_a",
-          "team_b"
-        ],
-        "title": "get_lineup_matchup_matrix",
-        "type": "object"
-      }
-    },
     "get_transactions": {
       "name": "get_transactions",
       "description": "Team transactions: signings, waivers, trades by team and date range.",
@@ -3002,44 +2958,6 @@
           }
         },
         "title": "get_raptor_history",
-        "type": "object"
-      }
-    },
-    "get_season_series": {
-      "name": "get_season_series",
-      "description": "Head-to-head between two TEAMS: every meeting this season, regular\nseason and playoffs, with winner and scores when tracked. Use for\n\"how did X do against Y\", \"X vs Y record\", \"season series\".",
-      "args_schema": {
-        "description": "Head-to-head between two teams across a season: every meeting (regular season and playoffs) with winner, scores, date, matchup.",
-        "properties": {
-          "team_a": {
-            "description": "First team's 3-letter abbreviation, e.g. 'BOS'.",
-            "title": "Team A",
-            "type": "string"
-          },
-          "team_b": {
-            "description": "Second team's 3-letter abbreviation.",
-            "title": "Team B",
-            "type": "string"
-          },
-          "season": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
-            "title": "Season"
-          }
-        },
-        "required": [
-          "team_a",
-          "team_b"
-        ],
-        "title": "get_season_series",
         "type": "object"
       }
     },
@@ -4023,43 +3941,6 @@
           }
         },
         "title": "get_matchup_preview",
-        "type": "object"
-      }
-    },
-    "get_matchup_splits": {
-      "name": "get_matchup_splits",
-      "description": "Situational splits over the last N games: defense tier, home/away, rest. Warehouse-backed with live fallback.",
-      "args_schema": {
-        "properties": {
-          "player": {
-            "description": "Full player name, e.g. 'Jayson Tatum' (not a numeric id).",
-            "title": "Player",
-            "type": "string"
-          },
-          "n": {
-            "default": 15,
-            "description": "Last-N games window for the splits. Default: 15.",
-            "title": "N",
-            "type": "integer"
-          },
-          "season": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
-            "title": "Season"
-          }
-        },
-        "required": [
-          "player"
-        ],
-        "title": "get_matchup_splits",
         "type": "object"
       }
     },

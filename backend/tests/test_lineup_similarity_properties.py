@@ -10,7 +10,6 @@ from backend.shared.tools.lineup import (
     _best_net_unit,
     _dedupe_lineup_rows,
 )
-from backend.shared.tools.lineup_matrix import _pair_row, _pair_flags
 from backend.shared.tools.player.comps import (
     _comps_mins,
     _feature_stats,
@@ -54,28 +53,6 @@ class TestLineupRatings:
         high = _ratings(50.0, p, pa, p)["OFF_RATING"]
         assert high >= low
 
-
-class TestPairRow:
-
-    @given(
-        poss=poss, off_a=poss, off_b=poss,
-        pts_a=pts, pts_b=pts, blowout=st.integers(min_value=0, max_value=2000),
-    )
-    @settings(max_examples=200)
-    def test_finite_outputs_zero_safe(self, poss, off_a, off_b, pts_a, pts_b, blowout):
-        assume(blowout <= poss or poss == 0)
-        agg = {"poss": poss, "off_poss_a": off_a, "off_poss_b": off_b,
-               "pts_a": pts_a, "pts_b": pts_b, "blowout": blowout}
-        row = _pair_row((1, 2, 3, 4, 5), (6, 7, 8, 9, 10), agg, "A", "B")
-        for key in ("OFF_RATING_A", "DEF_RATING_A", "NET_RATING_A", "blowout_share", "est_minutes"):
-            assert math.isfinite(row[key])
-        assert 0.0 <= row["blowout_share"] <= 1.001
-
-    @given(poss=poss, share=st.floats(min_value=0.0, max_value=1.0, allow_nan=False))
-    @settings(max_examples=100)
-    def test_pair_flags_zero_possession_tiny_sample(self, poss, share):
-        flags = _pair_flags(poss, share)
-        assert any("tiny-sample" in f for f in flags) or poss >= 30
 
 
 class TestCompsSimilarity:

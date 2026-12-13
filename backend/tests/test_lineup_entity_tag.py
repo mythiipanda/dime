@@ -5,7 +5,6 @@ import duckdb
 
 from shared import store
 from shared.sources import nba_stats
-from shared.tools import lineup_matrix as matrix_mod
 from shared.tools._core import coerce_team_id
 from shared.tools.lineup import get_lineup_stats
 
@@ -87,5 +86,3 @@ def test_lineup_entity_tag_serves_backfill_rows(monkeypatch, tmp_path):
     assert set(names) <= {CLE_STARTERS, CLE_BENCH}
     assert names.count(CLE_STARTERS) == 1
     assert res["meta"]["rows_after_dedupe"] == 2
-    got, _ = matrix_mod._lineup_names(CLE_ID, SEASON)
-    assert len(got) == 2
