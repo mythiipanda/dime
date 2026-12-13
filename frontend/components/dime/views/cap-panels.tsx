@@ -46,7 +46,7 @@ function scalePositions(
   const low = Math.min(...values);
   const high = Math.max(...values);
   const span = Math.max(high - low, 1);
-  const pad = span * 0.025;
+  const pad = span * 0.04;
   const positionOf = (value: number) =>
     ((value - low + pad) / (span + pad * 2)) * 100;
   return { positionOf, payrollPosition: positionOf(payroll) };
@@ -79,7 +79,7 @@ function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
   return (
     <span
       aria-hidden="true"
-      className="absolute inset-y-0 z-10 w-[5px] -translate-x-1/2"
+      className="absolute inset-y-0 z-10 w-[7px] -translate-x-1/2 rounded-full"
       style={{
         left: `${leftPercent}%`,
         backgroundColor: "var(--accent)",
@@ -146,6 +146,28 @@ function PositionedTag({
   );
 }
 
+function zoneBandFill(toKey: string, beyondLast: boolean): string {
+  if (beyondLast) {
+    if (toKey === "apron2") {
+      return "color-mix(in srgb, var(--red) 40%, transparent)";
+    }
+    if (toKey === "apron1") {
+      return "color-mix(in srgb, var(--orange) 46%, transparent)";
+    }
+    if (toKey === "tax") {
+      return "color-mix(in srgb, var(--orange) 20%, transparent)";
+    }
+    return "color-mix(in srgb, var(--ink) 14%, transparent)";
+  }
+  if (toKey === "apron2") {
+    return "color-mix(in srgb, var(--orange) 46%, transparent)";
+  }
+  if (toKey === "apron1") {
+    return "color-mix(in srgb, var(--orange) 20%, transparent)";
+  }
+  return "color-mix(in srgb, var(--ink) 14%, transparent)";
+}
+
 function ZoneBands({
   ticks,
   positionOf,
@@ -154,8 +176,7 @@ function ZoneBands({
   positionOf: (value: number) => number;
 }) {
   const ordered = [...ticks].sort((a, b) => a.value - b.value);
-  const alphas = [12, 22, 32, 42];
-  const bands: { key: string; left: number; width: number; alpha: number }[] = [];
+  const bands: { key: string; left: number; width: number; fill: string }[] = [];
   for (let index = 0; index < ordered.length - 1; index += 1) {
     const from = positionOf(ordered[index].value);
     const to = positionOf(ordered[index + 1].value);
@@ -163,7 +184,7 @@ function ZoneBands({
       key: `${ordered[index].key}-${ordered[index + 1].key}`,
       left: from,
       width: to - from,
-      alpha: alphas[Math.min(index, alphas.length - 1)],
+      fill: zoneBandFill(ordered[index + 1].key, false),
     });
   }
   const last = ordered[ordered.length - 1];
@@ -174,7 +195,7 @@ function ZoneBands({
         key: `beyond-${last.key}`,
         left: from,
         width: 100 - from,
-        alpha: alphas[alphas.length - 1],
+        fill: zoneBandFill(last.key, true),
       });
     }
   }
@@ -188,7 +209,7 @@ function ZoneBands({
           style={{
             left: `${band.left}%`,
             width: `${band.width}%`,
-            backgroundColor: `color-mix(in srgb, var(--ink) ${band.alpha}%, transparent)`,
+            backgroundColor: band.fill,
           }}
         />
       ))}
@@ -248,7 +269,7 @@ function GapMeasure({
   return (
     <span
       aria-hidden="true"
-      className="absolute top-1/2 h-[9px] -translate-y-1/2"
+      className="absolute top-1/2 h-[14px] -translate-y-1/2"
       style={{
         left: `${left}%`,
         width: `${width}%`,
@@ -285,7 +306,13 @@ function ThresholdScale({
   const margin = bindingTick ? bindingTick.value - payroll : null;
   const marginDirection = margin != null && margin < 0 ? "over" : "room";
   const marginColor =
-    margin != null && margin < 0 ? "var(--red)" : "var(--accent-ink)";
+    margin == null
+      ? "var(--accent-ink)"
+      : margin < 0
+        ? "var(--red)"
+        : margin < THREAT_ZONE
+          ? "var(--orange)"
+          : "var(--accent-ink)";
   const marginText =
     margin == null
       ? null
@@ -295,8 +322,16 @@ function ThresholdScale({
   return (
     <div className={className}>
       <div className="relative mt-3">
-        <span aria-hidden="true" className="relative z-0 block h-6">
-          <span className="absolute inset-x-0 top-1/2 h-[9px] -translate-y-1/2 overflow-hidden bg-field">
+        <span aria-hidden="true">
+          <PositionedTag
+            percent={payrollPosition}
+            text={formatMoneyCompact(payroll)}
+            color="var(--accent-ink)"
+            className="text-ui font-bold"
+          />
+        </span>
+        <span aria-hidden="true" className="relative z-0 mt-1 block h-8">
+          <span className="absolute inset-x-0 top-1/2 h-[14px] -translate-y-1/2 overflow-hidden rounded-full bg-field">
             <ZoneBands ticks={ticks} positionOf={positionOf} />
           </span>
           {bindingPosition != null && (
@@ -312,6 +347,7 @@ function ThresholdScale({
               color={tick.color}
               leftPercent={positionOf(tick.value)}
               hairline
+              short
             />
           ))}
           <PayrollNeedle leftPercent={payrollPosition} />
@@ -429,16 +465,21 @@ export function CapOrientation({
         <div>
           {lead ? (
             <div>
-              <div
-                className={`font-head text-title font-bold leading-[1.15] tracking-tight ${lead.over ? "text-red" : "text-ink"}`}
-              >
-                {lead.verdict}
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="font-head text-title font-bold leading-[1.15] tracking-tight tabular-nums text-ink">
+                  {formatMoneyCompact(totals.payroll)}
+                </span>
+                <span
+                  className={`font-head text-title font-bold leading-[1.15] tracking-tight ${lead.over ? "text-red" : "text-ink"}`}
+                >
+                  {lead.verdict}
+                </span>
               </div>
               <p
                 className="mt-1 text-meta leading-4 text-ink-2"
                 title={partialTitle}
               >
-                {payrollLabel} {formatMoneyCompact(totals.payroll)} · {cur}
+                {payrollLabel} · {cur}
               </p>
               {lead.note && (
                 <p className="mt-1 max-w-prose text-pretty text-meta leading-4 text-ink-3">

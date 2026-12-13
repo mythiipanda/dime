@@ -56,11 +56,14 @@ function MoneyWithOption({
 }) {
   if (salary == null) {
     return (
-      <span className="relative z-10 flex w-full justify-end leading-4">
-        <span aria-hidden="true" className="text-ink-3/45">
-          &ndash;
+      <span className="relative z-10 flex w-full flex-col items-end whitespace-nowrap">
+        <span className="flex items-baseline leading-4">
+          <span aria-hidden="true" className="text-ink-3/45">
+            &ndash;
+          </span>
+          <span className="sr-only">not under contract</span>
         </span>
-        <span className="sr-only">not under contract</span>
+        <span aria-hidden="true" className="block h-3" />
       </span>
     );
   }
@@ -86,13 +89,12 @@ function MoneyWithOption({
         </span>
         {guarantee && <span className="sr-only">{guarantee}</span>}
       </span>
-      {statusText && (
-        <span
-          className={`block h-3 max-w-full truncate text-[0.6875rem] font-normal leading-3 transition-colors ${statusTone}`}
-        >
-          {statusText}
-        </span>
-      )}
+      <span
+        aria-hidden={statusText == null ? true : undefined}
+        className={`block h-3 max-w-full truncate text-[0.6875rem] font-normal leading-3 transition-colors ${statusTone}`}
+      >
+        {statusText}
+      </span>
     </span>
   );
 }
