@@ -72,7 +72,7 @@ test("desktop sidebar preserves populated chat search while grouped destinations
     const aside = document.querySelector(".dime-sidebar");
     const nav = document.querySelector('nav[aria-label="Main navigation"]');
     const search = document.querySelector(".sidebar-search")?.getBoundingClientRect();
-    const chats = document.querySelector(".sidebar-search")?.parentElement;
+    const chats = document.querySelector(".sidebar-recents");
     return {
       searchTop: search?.top ?? -1,
       searchBottom: search?.bottom ?? -1,

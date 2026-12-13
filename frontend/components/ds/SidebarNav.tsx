@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Search, UserRound } from "lucide-react";
+import { ChevronDown, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Search, UserRound } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -107,12 +107,112 @@ function SidebarToolFamily({ family, activeNav, open, onToggle, onNavigate }: { 
   </div>;
 }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], onNavigate, onNewChat, onPick, onCommand, onCloseMobile }: {
+const RECENTS_CAP = 10;
+
+type MeasuredRecent = { recent: SidebarRecent; text: string; date: string | null };
+
+function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined): MeasuredRecent[] {
+  const titles = railTitles(list.map((r) => r.label));
+  const stamps = list.map((recent) => railDate(recent.updated));
+  const uniform = stamps.length > 1 && stamps.every((stamp) => stamp !== null && stamp === stamps[0]);
+  const times = uniform ? list.map((entry) => railTime(entry.updated)) : [];
+  const timesUniform = times.length > 0 && times.every((time) => time !== null && time === times[0]);
+  return list.map((recent, index) => {
+    const title = titles[index];
+    let date = stamps[index];
+    if (uniform) date = timesUniform ? null : times[index];
+    let text = title.text;
+    if (measure && listWidth > 0) {
+      const active = activeThread === recent.id;
+      const weight = active ? 650 : 400;
+      const dateWidth = date ? measure(date, 400) + ROW_GAP : 0;
+      const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY - 24;
+      text = truncateAtWordBoundary((value) => measure(value, weight), text, available);
+    }
+    return { recent, text, date };
+  });
+}
+
+function SidebarConversationRow({ row, active, streaming, pinned, onPick, onTogglePin }: {
+  row: MeasuredRecent; active: boolean; streaming: boolean; pinned: boolean;
+  onPick: (id: string) => void; onTogglePin?: (id: string) => void;
+}) {
+  const { recent, text, date } = row;
+  return <div className="sidebar-recent-row">
+    <button type="button" className="sidebar-row" title={recent.label} aria-current={active ? "page" : undefined} onClick={() => onPick(recent.id)}>
+      {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
+      <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
+      {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
+    </button>
+    {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><Pin size={12} strokeWidth={1.75} aria-hidden="true" /></button>}
+  </div>;
+}
+
+function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin }: {
+  recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
+  onPick: (id: string) => void; onTogglePin?: (id: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const measure = useRailMeasurer();
+  const [listRef, listWidth] = useRowWidth(recents.length > 0);
+  const searching = search.trim().length > 0;
+  const filtered = useMemo(() => {
+    if (!searching) return recents;
+    const needle = search.trim().toLowerCase();
+    return recents.filter((r) => r.label.toLowerCase().includes(needle));
+  }, [recents, search, searching]);
+  const pinnedSet = useMemo(() => new Set(pinned), [pinned]);
+  const workingSet = useMemo(() => new Set(working), [working]);
+  const pinnedList = useMemo(() => searching ? [] : filtered.filter((r) => pinnedSet.has(r.id)), [filtered, pinnedSet, searching]);
+  const recentList = useMemo(() => searching ? filtered : filtered.filter((r) => !pinnedSet.has(r.id)), [filtered, pinnedSet, searching]);
+  const capped = !searching && !showAll && recentList.length > RECENTS_CAP;
+  const capSlice = capped ? recentList.slice(0, RECENTS_CAP) : recentList;
+  const activeBeyondCap = capped && activeThread && !capSlice.some((r) => r.id === activeThread) ? recentList.find((r) => r.id === activeThread) : null;
+  const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
+  const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, activeThread);
+  const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, activeThread);
+  useLayoutEffect(() => {
+    if (searching || !activeThread) return;
+    const list = listRef.current;
+    const row = list?.querySelector('[aria-current="page"]');
+    if (!list || !row) return;
+    const rowBox = row.getBoundingClientRect();
+    const listBox = list.getBoundingClientRect();
+    if (rowBox.bottom > listBox.bottom - 4) list.scrollTop += rowBox.bottom - listBox.bottom + 8;
+    else if (rowBox.top < listBox.top + 4) list.scrollTop -= listBox.top - rowBox.top + 8;
+  }, [activeThread, searching, visibleRecents.length, showAll, listRef]);
+  const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} onPick={onPick} onTogglePin={onTogglePin} />;
+  return <>
+    <label className="sidebar-search">
+      <Search width={13} height={13} aria-hidden="true" />
+      <input aria-label="Search chats" placeholder="Search chats" value={search} onChange={(e) => setSearch(e.target.value)} />
+    </label>
+    {pinnedRowData.length > 0 && <div className="sidebar-recents sidebar-copy">
+      <p className="sidebar-recents-heading">Pinned</p>
+      <div className="sidebar-recents-list" role="region" aria-label="Pinned conversations">
+        {pinnedRowData.map(renderRow)}
+      </div>
+    </div>}
+    {recents.length > 0 && <div className="sidebar-recents sidebar-copy">
+      <p className="sidebar-recents-heading">Chats</p>
+      <div ref={listRef} className="sidebar-recents-list" role="region" aria-label="Recent conversations" tabIndex={0}>
+        {recentRowData.map(renderRow)}
+        {capped && <button type="button" className="sidebar-row sidebar-show-all" onClick={() => setShowAll(true)}>Show all</button>}
+        {searching && !filtered.length && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
+      </div>
+    </div>}
+  </>;
+}
+
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], pinned = [], working = [], onNavigate, onNewChat, onPick, onTogglePin, onCommand, onCloseMobile }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
+  pinned?: string[]; working?: string[];
   mobileOpen?: boolean;
   defaultCollapsed?: boolean;
   utilities?: SidebarUtility[];
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void;
+  onTogglePin?: (id: string) => void;
   onCommand?: () => void;
   onCloseMobile?: () => void;
 }) {
@@ -126,39 +226,6 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
     setPreference(next);
     window.localStorage.setItem("dime-sidebar-collapsed", next ? "1" : "0");
   }
-  const [search, setSearch] = useState("");
-  const measure = useRailMeasurer();
-  const [listRef, listWidth] = useRowWidth(!collapsed && recents.length > 0);
-  const searchEnabled = recents.length >= 4;
-  const filtered = useMemo(() => {
-    if (!searchEnabled) return recents;
-    const needle = search.toLowerCase();
-    return recents.filter((r) => r.label.toLowerCase().includes(needle));
-  }, [recents, search, searchEnabled]);
-  const rows = useMemo(() => {
-    const titles = railTitles(filtered.map((r) => r.label));
-    const stamps = filtered.map((recent) => railDate(recent.updated));
-    const uniform = stamps.length > 1 && stamps.every((stamp) => stamp !== null && stamp === stamps[0]);
-    const times = uniform ? filtered.map((entry) => railTime(entry.updated)) : [];
-    const timesUniform = times.length > 0 && times.every((time) => time !== null && time === times[0]);
-    return filtered.map((recent, index) => {
-      const title = titles[index];
-      let date = stamps[index];
-      if (uniform) date = timesUniform ? null : times[index];
-      let text = title.text;
-      if (measure && listWidth > 0) {
-        const active = activeThread === recent.id;
-        const weight = active ? 650 : 400;
-        const dateWidth = date ? measure(date, 400) + ROW_GAP : 0;
-        const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY;
-        text = truncateAtWordBoundary((value) => measure(value, weight), text, available);
-      }
-      return { recent, text, date };
-    });
-  }, [filtered, measure, listWidth, activeThread]);
-  const recentsCopy = activeNav === "boards"
-    ? { search: "Search boards", noMatch: "No matching boards.", region: "Recent boards", heading: "Recent boards" }
-    : { search: "Search chats", noMatch: "No matching chats.", region: "Recent conversations", heading: "Chats" };
   const primaryItems = useMemo(() => items.filter(item => !item.group), [items]);
   const toolItems = useMemo(() => items.filter(item => item.group), [items]);
   const activeItem = items.find(item => item.id === activeNav);
@@ -198,21 +265,8 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
           <button type="button" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
             <Pencil size={17} strokeWidth={1.5} aria-hidden="true" />New chat
           </button>
+          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} onPick={onPick} onTogglePin={onTogglePin} />
           <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
-          {recents.length > 0 && <div className="sidebar-recents sidebar-copy">
-            <p className="sidebar-recents-heading">{recentsCopy.heading}</p>
-            {searchEnabled && <label className="sidebar-search">
-              <Search width={13} height={13} aria-hidden="true" />
-              <input aria-label={recentsCopy.search} placeholder={recentsCopy.search} value={search} onChange={(e) => setSearch(e.target.value)} />
-            </label>}
-            <div ref={listRef} className="sidebar-recents-list" role="region" aria-label={recentsCopy.region} tabIndex={0}>
-              {rows.map(({ recent, text, date }) => <button key={recent.id} type="button" className="sidebar-row" title={recent.label} aria-current={activeThread === recent.id ? "page" : undefined} onClick={() => onPick(recent.id)}>
-                <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
-                {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
-              </button>)}
-              {searchEnabled && !filtered.length && <p className="px-2 py-2 text-meta text-ink-3">{recentsCopy.noMatch}</p>}
-            </div>
-          </div>}
           {shortcuts.length > 0 && <div className="sidebar-shortcuts">
             <p className="sidebar-recents-heading">Tools</p>
             <ToolMenuItems items={shortcuts} activeNav={activeNav} onNavigate={onNavigate} />
