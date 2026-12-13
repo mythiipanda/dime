@@ -288,7 +288,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   const canSubmit = () => !live && !historyLoading && (options?.replay || model === AUTO_MODEL_ID || modelOptions.some(item => item.id === model && item.available !== false));
 
-  type QueuedMessage = { text: string; context?: ViewContext };
+  type QueuedMessage = { text: string; context?: ViewContext; seed?: { start: number; end: number; text: string } | null };
   const [pending, setPending] = useState<QueuedMessage | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
 
@@ -355,12 +355,12 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     return true;
   };
 
-  const submit = (raw?: string, context?: ViewContext): boolean => {
+  const submit = (raw?: string, context?: ViewContext, queueMeta?: { seed?: { start: number; end: number; text: string } | null }): boolean => {
     const q = (raw ?? draft).trim();
     if (!q) return false;
     if (!canSubmit()) {
       if (live && !historyLoading && !pending) {
-        setPending({ text: q, context: context ?? editTarget?.context ?? undefined });
+        setPending({ text: q, context: context ?? editTarget?.context ?? undefined, seed: queueMeta?.seed ?? null });
         setEditTarget(null);
         setDraftState("");
         clearChatDraft(options?.thread ?? "");

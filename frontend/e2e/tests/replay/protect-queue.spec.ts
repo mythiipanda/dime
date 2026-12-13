@@ -65,6 +65,17 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(page.getByRole("button", { name: "Cancel queued message" }), "queued message exposes a cancel control").toBeVisible();
     await expect(composer, "composer clears only the accepted content").toHaveValue("");
     expect(probe.count(), "queueing fires no outgoing request").toBe(1);
+    const queuedBubble = page.locator('[aria-label="Queued message sends when the current answer finishes"] .user-turn').first();
+    await expect(queuedBubble).toBeVisible();
+    await expect.poll(async () => queuedBubble.evaluate(el => {
+      let node: HTMLElement | null = el;
+      let opacity = 1;
+      while (node) {
+        opacity *= Number.parseFloat(getComputedStyle(node).opacity || "1");
+        node = node.parentElement;
+      }
+      return opacity;
+    }), { timeout: 10_000, message: "queued bubble settles to full opacity before capture" }).toBeGreaterThan(0.99);
     await evidenceShot(page, testInfo, "queued-visible");
 
     await composer.pressSequentially("a brand new draft", { delay: 5 });

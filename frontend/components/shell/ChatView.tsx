@@ -362,7 +362,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const submitWithContext = (text?: string) => {
     const q = (text ?? chat.draft).trim();
     if (!q) return;
-    const accepted = chat.submit(text, mergeAttachments(baseContext, attachments));
+    const accepted = chat.submit(text, mergeAttachments(baseContext, attachments), { seed: handoff.captureSeed() });
     if (!accepted) return;
     handoff.clear();
     setAttachments([]);
@@ -391,7 +391,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     chat.setDraft(item.text);
     const pieces = queuedRestorePieces(item);
     if (pieces.attachments.length) setAttachments(pieces.attachments);
-    if (pieces.stagedContext) handoff.restore(pieces.stagedContext);
+    if (pieces.stagedContext) handoff.restore(pieces.stagedContext, item.seed ?? null, item.text);
   };
   const composer = <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
