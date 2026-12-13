@@ -7,9 +7,11 @@ import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
 import { searchThreads } from "@/lib/api";
+import { excerptWindow, fitExcerptToWidth, type ExcerptWindow } from "@/lib/search-excerpt";
+import type { SearchJump } from "@/lib/search-jump";
 
 export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; shortcut?: boolean }
-export interface SidebarRecent { id: string; label: string; updated?: string }
+export interface SidebarRecent { id: string; label: string; updated?: string; excerpt?: string; excerptStart?: number; excerptEnd?: number; jump?: SearchJump }
 export interface SidebarUtility { id: string; label: string; icon: ReactNode; onSelect: () => void }
 
 const RAIL_FONT = (weight: number) => `${weight} 13px "IBM Plex Sans Variable", sans-serif`;
@@ -110,7 +112,7 @@ function SidebarToolFamily({ family, activeNav, open, onToggle, onNavigate }: { 
 
 const RECENTS_CAP = 10;
 
-type MeasuredRecent = { recent: SidebarRecent; text: string; date: string | null };
+type MeasuredRecent = { recent: SidebarRecent; text: string; date: string | null; excerpt?: ExcerptWindow };
 
 function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined): MeasuredRecent[] {
   const titles = railTitles(list.map((r) => r.label));
@@ -118,6 +120,7 @@ function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weigh
   const uniform = stamps.length > 1 && stamps.every((stamp) => stamp !== null && stamp === stamps[0]);
   const times = uniform ? list.map((entry) => railTime(entry.updated)) : [];
   const timesUniform = times.length > 0 && times.every((time) => time !== null && time === times[0]);
+  const fallbackMeasure = (value: string) => Array.from(value).length * 7.8;
   return list.map((recent, index) => {
     const title = titles[index];
     let date = stamps[index];
@@ -130,35 +133,85 @@ function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weigh
       const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY - 24;
       text = truncateAtWordBoundary((value) => measure(value, weight), text, available);
     }
-    return { recent, text, date };
+    let excerpt: ExcerptWindow | undefined;
+    if (recent.excerpt) {
+      const raw = excerptWindow(recent.excerpt, recent.excerptStart ?? -1, recent.excerptEnd ?? -1);
+      const available = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - 24 : 148;
+      excerpt = fitExcerptToWidth(raw.text, raw.matchStart, raw.matchEnd, Math.max(72, available), measure ?? fallbackMeasure);
+    }
+    return { recent, text, date, excerpt };
   });
+}
+
+function excerptIndexes(excerpt: string, start: number | undefined, end: number | undefined, phrase: string): { start?: number; end?: number } {
+  const needle = phrase.trim().replace(/\s+/g, " ").toLowerCase();
+  if (typeof start === "number" && typeof end === "number" && excerpt.slice(start, end).toLowerCase() === needle) return { start, end };
+  const at = excerpt.toLowerCase().indexOf(needle);
+  return at >= 0 ? { start: at, end: at + needle.length } : { start, end };
+}
+
+function SidebarExcerpt({ excerpt }: { excerpt: ExcerptWindow }) {
+  if (excerpt.matchEnd <= excerpt.matchStart) return <>{excerpt.text}</>;
+  return <>{excerpt.text.slice(0, excerpt.matchStart)}<mark className="sidebar-hit-mark">{excerpt.text.slice(excerpt.matchStart, excerpt.matchEnd)}</mark>{excerpt.text.slice(excerpt.matchEnd)}</>;
 }
 
 function SidebarConversationRow({ row, active, streaming, pinned, onPick, onTogglePin }: {
   row: MeasuredRecent; active: boolean; streaming: boolean; pinned: boolean;
-  onPick: (id: string) => void; onTogglePin?: (id: string) => void;
+  onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
 }) {
-  const { recent, text, date } = row;
+  const { recent, text, date, excerpt } = row;
+  const pickRow = () => onPick(recent.id, recent.jump);
   return <div className="sidebar-recent-row">
-    <button type="button" className="sidebar-row" title={recent.label} aria-current={active ? "page" : undefined} onClick={() => onPick(recent.id)}>
+    {excerpt ? <button type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
+      {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
+      <span className="sidebar-hit-copy">
+        <span className="sidebar-hit-title">
+          <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
+          {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
+        </span>
+        <span className="sidebar-hit-excerpt"><SidebarExcerpt excerpt={excerpt} /></span>
+      </span>
+    </button> : <button type="button" className="sidebar-row" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
       {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
       <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
       {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
-    </button>
+    </button>}
     {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><Pin size={12} strokeWidth={1.75} aria-hidden="true" /></button>}
   </div>;
 }
 
 function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin }: {
   recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
-  onPick: (id: string) => void; onTogglePin?: (id: string) => void;
+  onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [serverResult, setServerResult] = useState<{ query: string; rows: SidebarRecent[] | null } | null>(null);
+  const searchUrlReady = useRef(false);
   const measure = useRailMeasurer();
   const [listRef, listWidth] = useRowWidth(recents.length > 0);
   const searching = search.trim().length > 0;
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const value = (new URL(window.location.href).searchParams.get("sq") ?? "").slice(0, 120);
+      setSearch(current => current === value ? current : value);
+    };
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
+  }, []);
+  useEffect(() => {
+    if (!searchUrlReady.current) {
+      searchUrlReady.current = true;
+      return;
+    }
+    const url = new URL(window.location.href);
+    const value = search.trim();
+    if ((url.searchParams.get("sq") ?? "") === value) return;
+    if (value) url.searchParams.set("sq", value);
+    else url.searchParams.delete("sq");
+    window.history.replaceState({}, "", url);
+  }, [search]);
   useEffect(() => {
     const phrase = search.trim();
     if (phrase.length < 2) { setServerResult(null); return; }
@@ -166,7 +219,25 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
     const timer = window.setTimeout(async () => {
       const rows = await searchThreads(phrase);
       if (cancelled) return;
-      setServerResult({ query: phrase, rows: rows ? rows.map((row) => ({ id: row.id, label: row.title || "Untitled conversation", updated: row.updated })) : null });
+      setServerResult({
+        query: phrase,
+        rows: rows ? rows.map((row) => {
+          const match = row.match;
+          const jump = match && (match.role === "human" || match.role === "ai") && match.turn >= 1
+            ? { thread: row.id, turn: match.turn, role: match.role, query: phrase, occurrence: match.occurrence ?? 0, offset: match.offset ?? 0 }
+            : undefined;
+          const indexes = match?.excerpt ? excerptIndexes(match.excerpt, match.excerpt_start, match.excerpt_end, phrase) : {};
+          return {
+            id: row.id,
+            label: row.title || "Untitled conversation",
+            updated: row.updated,
+            excerpt: match?.excerpt,
+            excerptStart: indexes.start,
+            excerptEnd: indexes.end,
+            jump,
+          };
+        }) : null,
+      });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [search]);
@@ -228,7 +299,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   mobileOpen?: boolean;
   defaultCollapsed?: boolean;
   utilities?: SidebarUtility[];
-  onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string) => void;
+  onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string, jump?: SearchJump) => void;
   onTogglePin?: (id: string) => void;
   onCommand?: () => void;
   onCloseMobile?: () => void;

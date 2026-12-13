@@ -268,6 +268,15 @@ export interface ThreadInfo {
   updated: string;
   turns: number;
   preview?: string;
+  match?: {
+    excerpt: string;
+    excerpt_start?: number;
+    excerpt_end?: number;
+    turn: number;
+    role?: "human" | "ai";
+    occurrence?: number;
+    offset?: number;
+  };
 }
 
 const THREADS_KEY = () => `dime_threads_${getClientId()}`;

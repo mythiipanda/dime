@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continuity";
+import { readSearchJump, type SearchJump } from "../../lib/search-jump";
 
 type ScrollChatShape = {
     historyLoading: boolean;
@@ -7,6 +8,158 @@ type ScrollChatShape = {
     messages: unknown[];
     scrollRef: RefObject<HTMLElement | null>;
 };
+
+export type JumpTarget = { element: HTMLElement; range?: Range };
+
+function normalizedNeedle(query: string): string {
+    return query.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function normalizedText(value: string): string {
+    return value.replace(/\s+/g, " ").toLowerCase();
+}
+
+function occurrenceCount(text: string, needle: string): number {
+    if (!needle) return 0;
+    let count = 0;
+    let at = 0;
+    while ((at = text.indexOf(needle, at)) !== -1) {
+        count += 1;
+        at += needle.length;
+    }
+    return count;
+}
+
+function escapeRegExp(value: string): string {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function queryPatternSource(query: string): string {
+    return query.trim().split(/\s+/).filter(Boolean).map(escapeRegExp).join("\\s+");
+}
+
+function directTurns(container: HTMLElement): HTMLElement[] {
+    return Array.from(container.querySelectorAll<HTMLElement>(".conversation > .user-turn-wrap"));
+}
+
+function assistantForTurn(userTurn: HTMLElement): HTMLElement | null {
+    let node = userTurn.nextElementSibling;
+    while (node && !node.classList.contains("user-turn-wrap")) {
+        if (node.classList.contains("assistant-turn")) return node as HTMLElement;
+        node = node.nextElementSibling;
+    }
+    return null;
+}
+
+function passageBlock(scope: HTMLElement, query: string, occurrence: number): { element: HTMLElement; occurrence: number } | null {
+    const needle = normalizedNeedle(query);
+    if (!needle) return null;
+    const blocks = Array.from(scope.querySelectorAll<HTMLElement>("p, li, blockquote, pre, td, th, h1, h2, h3, h4, h5, h6"));
+    let seen = 0;
+    for (const block of blocks) {
+        const count = occurrenceCount(normalizedText(block.textContent ?? ""), needle);
+        if (count > 0 && seen + count > occurrence) return { element: block, occurrence: occurrence - seen };
+        seen += count;
+    }
+    if (occurrenceCount(normalizedText(scope.textContent ?? ""), needle) > occurrence) return { element: scope, occurrence };
+    return null;
+}
+
+function textRangeFor(element: HTMLElement, query: string, occurrence: number): Range | null {
+    const source = queryPatternSource(query);
+    if (!source) return null;
+    const doc = element.ownerDocument;
+    const walker = doc.createTreeWalker(element, 4);
+    let seen = 0;
+    let node = walker.nextNode();
+    while (node) {
+        const text = node.nodeValue ?? "";
+        const pattern = new RegExp(source, "gi");
+        let match: RegExpExecArray | null;
+        while ((match = pattern.exec(text)) !== null) {
+            if (seen === occurrence) {
+                const range = doc.createRange();
+                range.setStart(node, match.index);
+                range.setEnd(node, match.index + match[0].length);
+                return range;
+            }
+            seen += 1;
+        }
+        node = walker.nextNode();
+    }
+    return null;
+}
+
+function passageWithin(scope: HTMLElement, jump: SearchJump): JumpTarget | null {
+    const block = passageBlock(scope, jump.query, jump.occurrence);
+    if (!block) return null;
+    return { element: block.element, range: textRangeFor(block.element, jump.query, block.occurrence) ?? undefined };
+}
+
+export function jumpTargetFor(container: HTMLElement, jump: SearchJump): JumpTarget | null {
+    const userTurn = directTurns(container)[jump.turn - 1];
+    if (!userTurn) return null;
+    if (jump.role === "human") {
+        const bubble = userTurn.querySelector<HTMLElement>(".user-turn") ?? userTurn;
+        return passageWithin(bubble, jump) ?? { element: bubble };
+    }
+    const assistant = assistantForTurn(userTurn);
+    if (!assistant) return null;
+    const scope = assistant.querySelector<HTMLElement>(".agent-response-content") ?? assistant;
+    return passageWithin(scope, jump) ?? { element: scope };
+}
+
+function consumeJumpParam(): void {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("jump")) return;
+    url.searchParams.delete("jump");
+    window.history.replaceState({}, "", url);
+}
+
+function unwrapMark(mark: HTMLElement): void {
+    const parent = mark.parentNode;
+    if (!parent) return;
+    while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+    parent.removeChild(mark);
+    if (parent instanceof HTMLElement) parent.normalize();
+}
+
+function markRange(range: Range): HTMLElement | null {
+    const doc = range.startContainer.ownerDocument;
+    if (!doc) return null;
+    const mark = doc.createElement("mark");
+    mark.className = "search-jump-match";
+    try {
+        range.surroundContents(mark);
+        return mark;
+    } catch {
+        return null;
+    }
+}
+
+function targetRect(target: JumpTarget, viewportHeight: number): DOMRect {
+    const element = target.element.getBoundingClientRect();
+    const ranged = target.range?.getBoundingClientRect();
+    if (ranged && (ranged.width > 0 || ranged.height > 0) && element.height > viewportHeight * 0.65) return ranged;
+    return element;
+}
+
+function scrollToJumpTarget(el: HTMLElement, jumpTarget: JumpTarget): void {
+    consumeJumpParam();
+    const rect = targetRect(jumpTarget, el.clientHeight);
+    const view = el.getBoundingClientRect();
+    const header = document.querySelector(".dime-header")?.getBoundingClientRect();
+    const covered = header ? Math.max(0, header.bottom - view.top) : 0;
+    const top = Math.max(0, el.scrollTop + rect.top - view.top - covered - 18);
+    if (typeof el.scrollTo === "function") el.scrollTo({ top, behavior: "auto" });
+    else el.scrollTop = top;
+    const mark = jumpTarget.range ? markRange(jumpTarget.range) : null;
+    jumpTarget.element.classList.add("search-jump-hit");
+    window.setTimeout(() => {
+        jumpTarget.element.classList.remove("search-jump-hit");
+        if (mark?.isConnected) unwrapMark(mark);
+    }, 5000);
+}
 
 export function useContinuityScrollRestore(thread: string, replay: string | null, chat: ScrollChatShape) {
     const sawHistoryLoad = useRef(false);
@@ -20,21 +173,27 @@ export function useContinuityScrollRestore(thread: string, replay: string | null
         const el = chat.scrollRef.current;
         if (!el) return;
         const saved = replay ? null : loadChatContinuity(thread);
+        const jump = replay ? null : readSearchJump(window.location.search, thread);
         const applyScroll = (top: number) => {
             if (typeof el.scrollTo === "function") el.scrollTo({ top, behavior: "auto" });
             else el.scrollTop = top;
         };
         const reveal = () => {
+            const target = jump ? jumpTargetFor(el, jump) : null;
+            if (target) {
+                scrollToJumpTarget(el, target);
+                return;
+            }
             if (saved && typeof saved.scrollTop === "number") {
                 const max = Math.max(0, el.scrollHeight - el.clientHeight);
                 applyScroll(saved.following === false ? Math.min(saved.scrollTop, max) : el.scrollHeight);
                 return;
             }
-            const target = Array.from(el.querySelectorAll<HTMLElement>("[data-artifact-anchor]")).reverse().find(node => node.getBoundingClientRect().width > 0);
+            const artifactTarget = Array.from(el.querySelectorAll<HTMLElement>("[data-artifact-anchor]")).reverse().find(node => node.getBoundingClientRect().width > 0);
             const view = el.getBoundingClientRect();
             const header = document.querySelector(".dime-header")?.getBoundingClientRect();
             const covered = header ? Math.max(0, header.bottom - view.top) : 0;
-            const top = target ? Math.max(0, el.scrollTop + target.getBoundingClientRect().top - view.top - covered - 24) : el.scrollHeight;
+            const top = artifactTarget ? Math.max(0, el.scrollTop + artifactTarget.getBoundingClientRect().top - view.top - covered - 24) : el.scrollHeight;
             applyScroll(top);
         };
         const settle = () => {
@@ -47,6 +206,19 @@ export function useContinuityScrollRestore(thread: string, replay: string | null
         if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(settle));
         else setTimeout(settle, 0);
     }, [thread, replay, chat.historyLoading, chat.live, chat.messages, chat.scrollRef]);
+    useEffect(() => {
+        if (replay) return;
+        const onJump = () => {
+            const el = chat.scrollRef.current;
+            if (!el || chat.messages.length === 0) return;
+            const jump = readSearchJump(window.location.search, thread);
+            if (!jump) return;
+            const target = jumpTargetFor(el, jump);
+            if (target) scrollToJumpTarget(el, target);
+        };
+        window.addEventListener("dime:search-jump", onJump);
+        return () => window.removeEventListener("dime:search-jump", onJump);
+    }, [thread, replay, chat.messages, chat.scrollRef]);
 }
 
 export function useContinuityCaret(thread: string, replay: string | null, historyLoading: boolean, live: unknown, inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>) {
