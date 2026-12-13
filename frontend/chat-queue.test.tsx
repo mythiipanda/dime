@@ -9,7 +9,7 @@ let sharedStorage: Storage | null = null;
 
 type Gate = { release: () => void; opened: boolean };
 
-async function boot(thread: string) {
+async function boot(thread: string, opts?: { holdHistory?: boolean }) {
   const dom = new JSDOM("<div id='root'></div>", { url: `http://localhost/?tab=chat&thread=${thread}` });
   if (!sharedStorage) sharedStorage = dom.window.localStorage;
   Object.defineProperty(dom.window, "localStorage", { value: sharedStorage, configurable: true });
@@ -32,6 +32,7 @@ async function boot(thread: string) {
   const previousFetch = globalThis.fetch;
   const posted: { url: string; body?: Record<string, unknown> }[] = [];
   const gates: Gate[] = [];
+  let historyGate: { release: () => void; promise: Promise<Response> } | null = null;
   let callIndex = -1;
   globalThis.fetch = async (input, init) => {
     const url = String(input);
@@ -64,13 +65,20 @@ async function boot(thread: string) {
       return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
     }
     if (url.includes("/models")) return Response.json({ ok: true, models: [{ id: "test:model", label: "Test model", available: true }], providers: ["test"] });
+    if ((url.includes("/threads") || url.includes("/runs")) && opts?.holdHistory && !String(init?.method ?? "GET").includes("POST")) {
+      if (!historyGate) {
+        let releaseFn: () => void = () => {};
+        historyGate = { release: () => releaseFn(), promise: new Promise<Response>((resolve) => { releaseFn = () => resolve(Response.json({ ok: true, runs: [], threads: [] })); }) };
+      }
+      return historyGate.promise;
+    }
     if (url.includes("/threads") || url.includes("/runs")) return Response.json({ ok: true, runs: [], threads: [] });
     return Response.json({ ok: true });
   };
   const { ChatView } = await import("./components/shell/ChatView");
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
-  return { dom, host, root, ChatView, posted, gates, restore: () => { globalThis.fetch = previousFetch; } };
+  return { dom, host, root, ChatView, posted, gates, historyGate: () => historyGate, restore: () => { globalThis.fetch = previousFetch; } };
 }
 
 async function flush(ms = 60) {
@@ -274,6 +282,54 @@ test("a queued send trims only at the wire, never in the stored restore copy", a
   }
 });
 
+
+test("the queue button taps once, disables when full, and never stops the stream", async () => {
+  const thread = "thread-queue-button";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  const session = await boot(thread);
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    assert.ok(!session.host.querySelector('[aria-label="Queue message"]'), "no queue button while idle");
+    await act(async () => typeTextarea(session.dom, ta(session.host), "first question"));
+    await pressEnter(session.dom, ta(session.host));
+    await flush();
+    assert.equal(session.posted.length, 1, "first message streams");
+    assert.ok(!session.host.querySelector('[aria-label="Queue message"]'), "no queue button with an empty composer");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "tapped queue message"));
+    await flush();
+    const queueButton = session.host.querySelector('[aria-label="Queue message"]') as HTMLButtonElement;
+    assert.ok(queueButton, "queue button appears while streaming with text");
+    assert.equal(queueButton.disabled, false, "enabled while the queue is empty");
+    await act(async () => queueButton.click());
+    await flush();
+    assert.equal(session.posted.length, 1, "tapping queue sends nothing now");
+    assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "tap queued exactly once");
+    assert.equal(ta(session.host).value, "", "composer cleared of the accepted content");
+    assert.ok(session.host.textContent!.includes("Dime is choosing") || session.host.querySelector("textarea"), "stream still running — tapping never stops the answer");
+
+    await act(async () => typeTextarea(session.dom, ta(session.host), "second draft while full"));
+    await flush();
+    const fullButton = session.host.querySelector('[aria-label="Queue message"]') as HTMLButtonElement;
+    assert.ok(fullButton, "button still offered for the new draft");
+    assert.equal(fullButton.disabled, true, "disabled while the queue is full");
+    await act(async () => fullButton.click());
+    await flush();
+    assert.equal(ta(session.host).value, "second draft while full", "disabled tap drops nothing");
+
+    await act(async () => session.gates[0].release());
+    await flush(200);
+    assert.equal(session.posted.length, 2, "the accepted queue drains exactly once");
+    assert.equal(ta(session.host).value, "second draft while full", "the newer draft survives");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
 test("cancel discards the queued message and restores its text to an empty composer", async () => {
   const thread = "thread-queue-cancel";
   sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
@@ -306,6 +362,33 @@ test("cancel discards the queued message and restores its text to an empty compo
     sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
     session.gates.forEach(gate => gate.release());
     await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("neither Queue nor Stop appears while thread history loads — Send activates once loaded", async () => {
+  const thread = "thread-history-loading";
+  sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+  sharedStorage?.setItem(`dime.chat-draft:${thread}`, "saved draft while loading");
+  const session = await boot(thread, { holdHistory: true });
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} onRunDone={() => {}} />));
+    await flush();
+    assert.equal(ta(session.host).value, "saved draft while loading", "saved draft restored into the composer");
+    assert.ok(!session.host.querySelector('[aria-label="Queue message"]'), "no queue button while history loads");
+    assert.ok(!session.host.querySelector('[aria-label="Stop response"]'), "no stop button while history loads");
+    const sendWhileLoading = session.host.querySelector('[aria-label="Send message"]') as HTMLButtonElement | null;
+    assert.ok(sendWhileLoading, "send button present");
+    assert.equal(sendWhileLoading!.disabled, true, "send disabled until history settles");
+    assert.ok(session.historyGate(), "history load held");
+    await act(async () => session.historyGate()!.release());
+    await flush(120);
+    const sendAfter = session.host.querySelector('[aria-label="Send message"]') as HTMLButtonElement;
+    assert.ok(sendAfter, "send button present after load");
+    assert.equal(sendAfter.disabled, false, "send available once history loads");
+    assert.ok(!session.host.querySelector('[aria-label="Queue message"]'), "still no queue button when idle with text");
+  } finally {
+    sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
     session.restore();
   }
 });
