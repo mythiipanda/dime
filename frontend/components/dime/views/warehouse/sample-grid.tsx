@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ArrowLeftRight, Pin } from "lucide-react";
 import { columnSizingFeature, createColumnHelper, metaHelper, rowSortingFeature, tableFeatures, useTable, type SortingState } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
 import { Tooltip } from "@/components/motion/tooltip";
+import { Button } from "@/components/ds/Button";
 import { analyticalColumnGroup, columnDecimalPrecision, columnLabel, columnScaleHint, fmtCell, isFractionUnit, isIdColumn, isNumericType, type WarehouseColumnGroup } from "./format";
 import { TableScrollRegion } from "./scroll-region";
+import { addPlayerToCompare, openPlayerDetail, playerReferenceForRow, playerReferenceKey, type PlayerReference } from "./row-actions";
 
 export type WarehouseRow = Record<string, unknown>;
 
@@ -26,37 +28,91 @@ const gridFeatures = tableFeatures({
   columnMeta: metaHelper<GridColumnMeta>(),
 });
 const columnHelper = createColumnHelper<typeof gridFeatures, WarehouseRow>();
-const getRowId = (_row: WarehouseRow, index: number) => String(index);
+const rowIdentityIds = new WeakMap<WarehouseRow, string>();
+let nextRowIdentity = 0;
+const getRowId = (row: WarehouseRow) => {
+  const existing = rowIdentityIds.get(row);
+  if (existing) return existing;
+  nextRowIdentity += 1;
+  const created = `row-${nextRowIdentity}`;
+  rowIdentityIds.set(row, created);
+  return created;
+};
 
-type ScaleHintLayout = { solo: (string | null)[]; runs: { start: number; length: number; hint: string }[] };
-
-function scaleHintLayout(columns: WarehouseColumn[]): ScaleHintLayout {
-  const hints = columns.map(column => columnScaleHint(column));
-  const grouped = new Array<boolean>(columns.length).fill(false);
-  const runs: ScaleHintLayout["runs"] = [];
-  let index = 0;
-  while (index < columns.length) {
-    const hint = hints[index];
-    if (!hint) {
-      index += 1;
-      continue;
-    }
-    let end = index + 1;
-    while (end < columns.length && hints[end] === hint) end += 1;
-    if (end - index >= 2) {
-      runs.push({ start: index, length: end - index, hint });
-      for (let member = index; member < end; member += 1) grouped[member] = true;
-    }
-    index = end;
-  }
-  return { solo: hints.map((hint, columnIndex) => grouped[columnIndex] ? null : hint), runs };
-}
-
-const HINT_CHAR_WIDTH = 6.4;
 const CELL_PADDING = 26;
 
-function hintWidthNeed(hint: string | null): number {
-  return hint ? hint.length * HINT_CHAR_WIDTH + CELL_PADDING : 0;
+const HEADER_PRIMARY: Record<string, string> = {
+  ast: "Assists",
+  blk: "Blocks",
+  bpm: "Box Plus-Minus",
+  dbpm: "Defensive BPM",
+  def_rating: "Defensive Rating",
+  defrtg: "Defensive Rating",
+  defensive_rating: "Defensive Rating",
+  drtg: "Defensive Rating",
+  efg: "Effective FG",
+  fg: "Field Goals",
+  fg2: "Two-Point FG",
+  fg3: "Three-Point FG",
+  ft: "Free Throws",
+  g: "Games",
+  games: "Games",
+  games_played: "Games",
+  gp: "Games",
+  l: "Losses",
+  losses: "Losses",
+  min: "Minutes",
+  minutes: "Minutes",
+  minutes_per_game: "Minutes",
+  mpg: "Minutes",
+  net_rating: "Net Rating",
+  netrtg: "Net Rating",
+  obpm: "Offensive BPM",
+  off_rating: "Offensive Rating",
+  offensive_rating: "Offensive Rating",
+  offrtg: "Offensive Rating",
+  ortg: "Offensive Rating",
+  per: "Efficiency",
+  pie: "Impact Estimate",
+  pts: "Points",
+  ppg: "Points",
+  reb: "Rebounds",
+  rebounds: "Rebounds",
+  rpg: "Rebounds",
+  stl: "Steals",
+  steals: "Steals",
+  ts: "True Shooting",
+  usg: "Usage Rate",
+  vorp: "Replacement Value",
+  w_pct: "Win Rate",
+  win_pct: "Win Rate",
+  winpct: "Win Rate",
+  l_pct: "Loss Rate",
+  loss_pct: "Loss Rate",
+  losspct: "Loss Rate",
+  w: "Wins",
+  wins: "Wins",
+  ws: "Win Shares",
+};
+
+function headerBaseName(name: string): string {
+  return name.toLowerCase().replace(/^(e|sp_work)_/, "").replace(/_(pct|percent)$/, "");
+}
+
+function headerText(column: WarehouseColumn): { primary: string; secondary: string | null } {
+  const base = headerBaseName(column.name);
+  const unprefixed = column.name.toLowerCase().replace(/^(e|sp_work)_/, "");
+  const estimated = /^(e|sp_work)_/i.test(column.name);
+  const mapped = HEADER_PRIMARY[unprefixed] ?? HEADER_PRIMARY[base];
+  const primary = `${estimated ? "Est. " : ""}${mapped ?? columnLabel(column)}`;
+  return { primary, secondary: columnScaleHint(column) };
+}
+
+function headerTextNeed(column: WarehouseColumn): number {
+  const { primary, secondary } = headerText(column);
+  const primaryNeed = primary.length * 5.5 + 8;
+  const secondaryNeed = secondary ? secondary.length * 4.9 + 8 : 0;
+  return Math.max(primaryNeed, secondaryNeed);
 }
 
 function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null): number {
@@ -68,15 +124,9 @@ function cellContentLength(column: WarehouseColumn, rows: WarehouseRow[], precis
   return cellLength;
 }
 
-function headerTextNeed(column: WarehouseColumn, visibleHint: string | null): number {
-  const labelNeed = columnLabel(column).length * 7.4 + 15;
-  if (!visibleHint) return labelNeed;
-  return Math.max(labelNeed, visibleHint.length * HINT_CHAR_WIDTH);
-}
-
-function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null, visibleHint: string | null): number {
+function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: number | null): number {
   const cellLength = cellContentLength(column, rows, precision);
-  const headerLength = headerTextNeed(column, visibleHint);
+  const headerLength = headerTextNeed(column);
   const contentLength = Math.max(headerLength, Math.min(cellLength, 24) * 7.7);
   return contentLength + CELL_PADDING;
 }
@@ -89,9 +139,9 @@ const TEXT_WIDTH_MIN = 72;
 const ORDINAL_WIDTH = 40;
 
 const NUMERIC_WIDTHS: Record<WarehouseColumnGroup, { min: number; max: number; floor: number }> = {
-  context: { min: 46, max: 68, floor: 42 },
+  context: { min: 46, max: 76, floor: 42 },
   rating: { min: 88, max: 116, floor: 72 },
-  shooting: { min: 64, max: 86, floor: 56 },
+  shooting: { min: 70, max: 106, floor: 58 },
   production: { min: 64, max: 92, floor: 54 },
   other: { min: 68, max: 96, floor: 56 },
 };
@@ -105,18 +155,16 @@ function numericWidthFloor(column: WarehouseColumn): number {
   return NUMERIC_WIDTHS[analyticalColumnGroup(column.name)].floor;
 }
 
-function columnWidthFloor(column: WarehouseColumn, visibleHint: string | null, index: number): number {
-  const hintNeed = hintWidthNeed(visibleHint);
-  if (!isNumericType(column.type)) return Math.max(index === 0 ? IDENTITY_WIDTH_MIN : TEXT_WIDTH_MIN, hintNeed);
-  return Math.max(numericWidthFloor(column), hintNeed);
+function columnWidthFloor(column: WarehouseColumn, index: number): number {
+  if (!isNumericType(column.type)) return index === 0 ? IDENTITY_WIDTH_MIN : TEXT_WIDTH_MIN;
+  return numericWidthFloor(column);
 }
 
 function contentWidths(columns: WarehouseColumn[], rows: WarehouseRow[], precisionByColumn: Map<string, number | null>): Map<string, number> {
-  const hints = scaleHintLayout(columns).solo;
   const widths = columns.map((column, index) => {
-    const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null, hints[index]);
+    const need = columnNeed(column, rows, precisionByColumn.get(column.name) ?? null);
     if (!isNumericType(column.type)) return Math.min(index === 0 ? IDENTITY_WIDTH_CAP : TEXT_WIDTH_CAP, need);
-    return Math.max(numericWidthTarget(column, need), hintWidthNeed(hints[index]));
+    return numericWidthTarget(column, need);
   });
   return new Map(columns.map((column, index) => [column.name, widths[index]]));
 }
@@ -141,15 +189,14 @@ function reduceTowardFloor(widths: number[], indexes: number[], floors: number[]
 }
 
 function shrunkWidths(columns: WarehouseColumn[], content: Map<string, number>, available: number): Map<string, number> {
-  const hints = scaleHintLayout(columns).solo;
-  const floors = columns.map((column, index) => columnWidthFloor(column, hints[index], index));
+  const floors = columns.map((column, index) => columnWidthFloor(column, index));
   const widths = columns.map(column => content.get(column.name) ?? 96);
   let deficit = widths.reduce((sum, width) => sum + width, 0) - available;
   const textIndexes = columns.map((column, index) => index).filter(index => !isNumericType(columns[index].type));
   const numericIndexes = columns.map((column, index) => index).filter(index => isNumericType(columns[index].type));
   deficit = reduceTowardFloor(widths, textIndexes.filter(index => index !== 0), floors, deficit);
   deficit = reduceTowardFloor(widths, textIndexes.filter(index => index === 0), floors, deficit);
-  (["other", "production", "shooting", "rating", "context"] as WarehouseColumnGroup[]).forEach(group => {
+  (["context", "other", "production", "shooting", "rating"] as WarehouseColumnGroup[]).forEach(group => {
     const indexes = numericIndexes.filter(index => analyticalColumnGroup(columns[index].name) === group);
     if (!indexes.length || deficit <= 0.5) return;
     deficit = reduceTowardFloor(widths, indexes, floors, deficit);
@@ -173,8 +220,8 @@ function numericPrecision(column: WarehouseColumn, rows: WarehouseRow[]): number
   return columnDecimalPrecision(rows.map(row => row[column.name]));
 }
 
-export function countFittingColumns(columns: WarehouseColumn[], rows: WarehouseRow[], width: number, minimum: number): number {
-  if (width < 100) return minimum;
+export function countFittingColumns(columns: WarehouseColumn[], rows: WarehouseRow[], width: number, minimum = 1): number {
+  if (width < 100) return Math.min(minimum, columns.length);
   const budget = Math.max(320, width - ORDINAL_WIDTH - 4);
   const precisionByColumn = new Map<string, number | null>(columns.map(column => [column.name, numericPrecision(column, rows)]));
   const widths = contentWidths(columns, rows, precisionByColumn);
@@ -186,7 +233,7 @@ export function countFittingColumns(columns: WarehouseColumn[], rows: WarehouseR
     used += need;
     count += 1;
   }
-  return Math.max(count, minimum);
+  return Math.max(count, Math.min(minimum, columns.length));
 }
 
 function widthStyle(width: number | undefined): React.CSSProperties | undefined {
@@ -439,15 +486,19 @@ function SortCaret({ direction }: { direction: "asc" | "desc" }) {
   return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-accent-ink" />;
 }
 
-function HoverSortHint({ numeric }: { numeric: boolean }) {
-  return <span aria-hidden="true" className={`pointer-events-none absolute inset-y-0 flex items-center ${numeric ? "left-0" : "right-0"}`}>
-    <ArrowUpDown width={11} height={11} className="text-ink-3 opacity-0 transition-opacity duration-150 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60 motion-reduce:transition-none" />
-  </span>;
+function PlayerRowActions({ player, pinned, pending, onPin, onCompare }: { player: PlayerReference; pinned: boolean; pending: boolean; onPin: () => void; onCompare: () => void }) {
+  return <div className="pointer-events-none invisible absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:visible group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto group-focus-within:opacity-100 any-pointer-coarse:visible any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
+    <Button type="button" variant="quiet" size="xs" loading={pending} aria-label={`Compare ${player.name}`} title={`Compare ${player.name}`} className="h-8 w-5 justify-center px-0 text-ink-3 hover:text-ink" onClick={event => { event.stopPropagation(); onCompare(); }}>
+      <ArrowLeftRight aria-hidden="true" width={12} height={12} />
+    </Button>
+    <Button type="button" variant="quiet" size="xs" aria-pressed={pinned} aria-label={pinned ? `Unpin ${player.name}` : `Pin ${player.name}`} title={pinned ? `Unpin ${player.name}` : `Pin ${player.name}`} className={`h-8 w-5 justify-center px-0 ${pinned ? "text-accent-ink" : "text-ink-3 hover:text-ink"}`} onClick={event => { event.stopPropagation(); onPin(); }}>
+      <Pin aria-hidden="true" width={12} height={12} />
+    </Button>
+  </div>;
 }
 
 function minimumFittedWidth(columns: WarehouseColumn[]): number {
-  const hints = scaleHintLayout(columns).solo;
-  return ORDINAL_WIDTH + columns.reduce((sum, column, index) => sum + columnWidthFloor(column, hints[index], index), 0);
+  return ORDINAL_WIDTH + columns.reduce((sum, column, index) => sum + columnWidthFloor(column, index), 0);
 }
 
 export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, version, sorting, onSortingChange, sortable, stabilizedDefault, sampleBasisColumns = columns }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; version: unknown; sorting: SortingState; onSortingChange: React.Dispatch<React.SetStateAction<SortingState>>; sortable: boolean; stabilizedDefault?: boolean; sampleBasisColumns?: WarehouseColumn[] }) {
@@ -455,7 +506,13 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const forcedOverflow = fitted && width > 0 && fitWidth < minimumFittedWidth(columns);
   const useFitted = fitted && !forcedOverflow;
   const precisionByColumn = useMemo(() => new Map<string, number | null>(columns.map(column => [column.name, numericPrecision(column, rows)])), [columns, rows]);
-  const widths = useMemo(() => useFitted ? fittedWidths(columns, rows, fitWidth, precisionByColumn) : expandedWidths(columns, rows, precisionByColumn), [columns, rows, useFitted, fitWidth, precisionByColumn]);
+  const widths = useMemo(() => {
+    const base = useFitted ? fittedWidths(columns, rows, fitWidth, precisionByColumn) : expandedWidths(columns, rows, precisionByColumn);
+    const active = sorting[0]?.id;
+    const activeWidth = active ? base.get(active) : undefined;
+    if (!active || activeWidth == null) return base;
+    return new Map(base).set(active, activeWidth + 14);
+  }, [columns, rows, useFitted, fitWidth, precisionByColumn, sorting]);
   const tableColumns = useMemo(() => columnHelper.columns(columns.map(column => columnHelper.accessor(row => row[column.name], {
     id: column.name,
     header: columnLabel(column),
@@ -466,34 +523,52 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   }))), [columns, widths]);
   const sampleKey = useMemo(() => sampleKeyFor(sampleBasisColumns, rows), [sampleBasisColumns, rows]);
   const stabilized = Boolean(stabilizedDefault) && sortable;
-  const sortedRows = useMemo(() => sortWarehouseRows(rows, sorting, stabilized, sampleKey), [rows, sorting, stabilized, sampleKey]);
+  const [pinnedPlayer, setPinnedPlayer] = useState<PlayerReference | null>(null);
+  const [comparePending, setComparePending] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const sortedRows = useMemo(() => {
+    const sorted = sortWarehouseRows(rows, sorting, stabilized, sampleKey);
+    if (!pinnedPlayer) return sorted;
+    const pinnedKey = playerReferenceKey(pinnedPlayer);
+    const index = sorted.findIndex(row => {
+      const player = playerReferenceForRow(row, shape);
+      return player != null && playerReferenceKey(player) === pinnedKey;
+    });
+    if (index <= 0) return sorted;
+    return [sorted[index], ...sorted.slice(0, index), ...sorted.slice(index + 1)];
+  }, [rows, sorting, stabilized, sampleKey, pinnedPlayer, shape]);
+  const comparePlayer = (player: PlayerReference) => {
+    const key = playerReferenceKey(player);
+    setComparePending(key);
+    setActionError(null);
+    void addPlayerToCompare(player, pinnedPlayer).then(result => {
+      if (result === "missing") setActionError(`${player.name} could not be matched for comparison.`);
+      if (result === "full") setActionError("Compare already has four players. Remove one before adding another.");
+    }).finally(() => setComparePending(current => current === key ? null : current));
+  };
   const table = useTable({ features: gridFeatures, columns: tableColumns, data: sortedRows, getRowId, state: { sorting }, onSortingChange, manualSorting: true, autoResetSorting: false });
+  const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
+  const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
+  const interactiveRowIds = table.getRowModel().rows.filter(row => playerReferenceForRow(row.original, shape)).map(row => row.id);
+  const focusableRowId = focusedRowId && interactiveRowIds.includes(focusedRowId) ? focusedRowId : interactiveRowIds[0] ?? null;
+  const moveRowFocus = (currentId: string, direction: 1 | -1) => {
+    const index = interactiveRowIds.indexOf(currentId);
+    if (index < 0) return;
+    const nextId = interactiveRowIds[Math.min(interactiveRowIds.length - 1, Math.max(0, index + direction))];
+    if (!nextId || nextId === currentId) return;
+    setFocusedRowId(nextId);
+    requestAnimationFrame(() => rowRefs.current.get(nextId)?.focus());
+  };
   const firstColumnWidth = useFitted ? 0 : widths.get(columns[0]?.name ?? "") ?? 176;
   const fittedTableWidth = useMemo(() => ORDINAL_WIDTH + [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
-  const hintLayout = useMemo(() => scaleHintLayout(columns), [columns]);
-  const hasSoloHints = hintLayout.solo.some(Boolean);
-  const hasScaleTier = hasSoloHints || hintLayout.runs.length > 0;
   return <>
+  {actionError ? <p role="alert" className="mb-1 text-meta text-red">{actionError}</p> : null}
   <TableScrollRegion label="Table rows" maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} compact bottomReserve={0}>
       <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-ui ${useFitted ? "table-fixed" : "w-max"}`}>
       <colgroup><col style={widthStyle(ORDINAL_WIDTH)} />{columns.map(column => <col key={column.name} style={widthStyle(widths.get(column.name))} />)}</colgroup>
       <thead className="sticky top-0 z-20 bg-page">
-      {hasScaleTier ? <tr aria-hidden="true">
-        <th style={widthStyle(ORDINAL_WIDTH)} className="px-1 pb-0.5 pt-1" />
-        {columns.map((column, columnIndex) => {
-          const run = hintLayout.runs.find(entry => entry.start === columnIndex);
-          const insideRun = hintLayout.runs.some(entry => columnIndex > entry.start && columnIndex < entry.start + entry.length);
-          if (insideRun) return null;
-          const pinned = columnIndex === 0 && !useFitted;
-          const pinnedChrome = pinned ? "sticky left-0 z-30 border-r border-line bg-page" : "";
-          const soloHint = hintLayout.solo[columnIndex];
-          if (!run && !soloHint) return <th key={column.name} className={`px-2 pb-0.5 pt-1 ${pinnedChrome}`} />;
-          if (!run) return <th key={column.name} className={`overflow-hidden whitespace-nowrap border-b border-line px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{soloHint}</th>;
-          return <th key={column.name} colSpan={run.length} className={`overflow-hidden whitespace-nowrap border-b border-line px-2 pb-0.5 pt-1 text-center align-bottom text-meta font-normal leading-3 text-ink-3 ${pinnedChrome}`}>{run.hint}</th>;
-        })}
-      </tr> : null}
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>
-        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className={`border-b border-line-strong px-1 ${hasScaleTier ? "pb-1 pt-0.5" : "py-1"} text-center align-bottom font-head text-meta font-semibold text-ink-3`}><span aria-hidden="true">#</span></th>
+        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-line-strong px-1 py-1.5 text-center align-bottom font-head text-meta font-semibold text-ink-3"><span aria-hidden="true">#</span></th>
         {headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
@@ -502,9 +577,14 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const activeSort = sorting.find(entry => entry.id === column.name);
         const sorted: false | "asc" | "desc" = sortable && activeSort ? (activeSort.desc ? "desc" : "asc") : false;
         const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : sortable ? "none" : undefined;
-        const labelContent = <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-4 ${numeric ? "justify-end text-right" : "justify-start text-left"}`}>
-          <span className="min-w-0 truncate">{columnLabel(column)}</span>
-          {sortable && sorted ? <SortCaret direction={sorted} /> : null}
+        const headerCopy = headerText(column);
+        const labelContent = <span className={`flex w-full min-w-0 flex-col whitespace-nowrap ${numeric ? "items-end text-right" : "items-start text-left"}`}>
+          <span className="flex max-w-full items-center gap-1 leading-4">
+            {sorted && numeric ? <SortCaret direction={sorted} /> : null}
+            <span className="min-w-0 truncate">{headerCopy.primary}</span>
+            {sorted && !numeric ? <SortCaret direction={sorted} /> : null}
+          </span>
+          {headerCopy.secondary ? <span className="mt-px max-w-full truncate text-meta font-normal leading-3 text-ink-3">{headerCopy.secondary}</span> : null}
         </span>;
         const tooltip = headerTooltip(column);
         const expansion = metricExpansion(column);
@@ -513,27 +593,51 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const buttonLabel = rawHint && !scaleIsInExpansion(expansion, rawHint) ? `${accessibleLabel}, ${scaleDescription(rawHint)}` : expansion ? accessibleLabel : undefined;
         const sortControl = <button type="button" aria-label={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex min-h-0 w-full min-w-0 cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           {labelContent}
-          {!sorted ? <HoverSortHint numeric={numeric} /> : null}
         </button>;
         const headRule = sorted ? "border-accent-ink" : "border-line-strong";
-        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b ${headRule} px-2 ${hasScaleTier ? "pb-1 pt-0.5" : "py-1"} align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        const previous = columnIndex > 0 ? columns[columnIndex - 1] : null;
+        const boundary = previous != null && (analyticalColumnGroup(previous.name) !== analyticalColumnGroup(column.name) || columnScaleHint(previous) !== columnScaleHint(column));
+        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b ${headRule} px-2 py-1.5 align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${boundary ? "border-l border-line" : ""} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? tooltip ? <Tooltip content={tooltip} side="bottom" align={numeric ? "end" : "start"} sideOffset={5}>{sortControl}</Tooltip> : sortControl : labelContent}
         </th>;
       })}</tr>)}</thead>
       <tbody>{table.getRowModel().rows.map((row, rowIndex) => {
         const lowSample = rowIsLowSample(row.original, sampleKey);
-        return <tr key={row.id} className="group transition-colors motion-reduce:transition-none hover:bg-hover">
-          <td style={widthStyle(ORDINAL_WIDTH)} className={`border-b border-line px-1 py-2 text-center text-meta tabular-nums text-ink-3 transition-colors motion-reduce:transition-none`}>{rowIndex + 1}</td>
+        const player = playerReferenceForRow(row.original, shape);
+        const playerKey = player ? playerReferenceKey(player) : null;
+        const playerPinned = playerKey != null && pinnedPlayer != null && playerReferenceKey(pinnedPlayer) === playerKey;
+        const openDetail = player ? () => openPlayerDetail(player) : null;
+        return <tr key={row.id} ref={element => {
+          if (element) rowRefs.current.set(row.id, element);
+          else rowRefs.current.delete(row.id);
+        }} tabIndex={player && row.id === focusableRowId ? 0 : player ? -1 : undefined} aria-label={player ? `${player.name} row` : undefined} onFocus={player ? () => setFocusedRowId(row.id) : undefined} onClick={openDetail ?? undefined} onKeyDown={player ? event => {
+          if (event.target !== event.currentTarget) return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            moveRowFocus(row.id, event.key === "ArrowDown" ? 1 : -1);
+            return;
+          }
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openPlayerDetail(player);
+          }
+        } : undefined} className={`group transition-colors motion-reduce:transition-none hover:bg-hover ${player ? "cursor-pointer focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" : ""}`}>
+          <td style={widthStyle(ORDINAL_WIDTH)} className="relative border-b border-line px-1 py-2 text-center text-meta tabular-nums text-ink-3 transition-colors motion-reduce:transition-none">
+            <span className="transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0 any-pointer-coarse:opacity-0 motion-reduce:transition-none">{playerPinned ? <Pin aria-label={`${player?.name ?? "Player"} pinned`} width={10} height={10} className="mx-auto text-accent-ink" /> : rowIndex + 1}</span>
+            {player ? <PlayerRowActions player={player} pinned={playerPinned} pending={comparePending === playerKey} onPin={() => setPinnedPlayer(current => current && playerReferenceKey(current) === playerKey ? null : player)} onCompare={() => comparePlayer(player)} /> : null}
+          </td>
           {row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
         const numeric = meta?.numeric ?? false;
         const raw = cell.getValue();
         const cellWidth = widths.get(column.name);
-        const pinned = columnIndex === 0 && !useFitted;
+        const pinnedColumn = columnIndex === 0 && !useFitted;
         const precision = precisionByColumn.get(column.name) ?? null;
         const titled = numeric && typeof raw === "number" ? fmtCell(displayNumber(raw, column, precision).value, displayNumber(raw, column, precision).precision) : fmtCell(raw);
-        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinned ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
+        const previous = columnIndex > 0 ? columns[columnIndex - 1] : null;
+        const boundary = previous != null && (analyticalColumnGroup(previous.name) !== analyticalColumnGroup(column.name) || columnScaleHint(previous) !== columnScaleHint(column));
+        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinnedColumn ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${boundary ? "border-l" : ""} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample)}</span>
         </td>;
       })}</tr>;

@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { DataState } from "@/components/ds/DataState";
 import { Checkbox } from "@/components/ds/Checkbox";
 import { Tooltip } from "@/components/motion/tooltip";
-import { fmtDate, fmtDateTime, fmtRelativeAge, fmtRows, PRIORITY_COLUMN_COUNT, sourceLabel } from "./format";
+import { fmtCell, fmtDate, fmtDateTime, fmtRelativeAge, fmtRows, PRIORITY_COLUMN_COUNT, sourceLabel } from "./format";
 import { tableDomainLabel } from "./table-identity";
 import { SchemaTable } from "./schema-disclosure";
 import { countFittingColumns, splitSmallSamples, WarehouseSampleGrid, type SampleShape } from "./sample-grid";
@@ -41,8 +41,12 @@ function fmtDateOrRaw(value: string): string {
   return parsed === "Not recorded" ? value : parsed;
 }
 
-function rowsTextFor(detail: TableDetail, settled: boolean): { text: string; detailText: string; loading: boolean } {
+function rowsTextFor(detail: TableDetail, settled: boolean, visibleCount?: number): { text: string; detailText: string; loading: boolean } {
   const loaded = detail.rows.length;
+  if (visibleCount != null && visibleCount !== loaded) {
+    const count = `${fmtRows(visibleCount)} of ${fmtRows(loaded)} rows`;
+    return { text: count, detailText: `${count} match the row filter`, loading: false };
+  }
   const target = rowsTarget(detail.count);
   const count = `${fmtRows(loaded)} of ${fmtRows(detail.count)} rows`;
   if (!settled && loaded < target) return { text: count, detailText: `${count} loaded`, loading: true };
@@ -62,8 +66,8 @@ function ProvenanceRow({ label, children, stale = false }: { label: string; chil
   </div>;
 }
 
-function ProvenanceControl({ detail, settled }: { detail: TableDetail; settled: boolean }) {
-  const rows = rowsTextFor(detail, settled);
+function ProvenanceControl({ detail, settled, visibleCount }: { detail: TableDetail; settled: boolean; visibleCount?: number }) {
+  const rows = rowsTextFor(detail, settled, visibleCount);
   const sourceText = detail.sources.length ? detail.sources.map(sourceLabel).join(", ") : null;
   const sourceSummary = detail.sources.length === 1 ? sourceLabel(detail.sources[0]) : detail.sources.length > 1 ? `${detail.sources.length} sources` : null;
   const coverage = coverageText(detail);
@@ -82,7 +86,7 @@ function ProvenanceControl({ detail, settled }: { detail: TableDetail; settled: 
         <span className="block min-w-0 truncate text-meta leading-4">
           <span className="tabular-nums">{rows.text}</span>
           {sourceSummary ? <span>{` · ${sourceSummary}`}</span> : null}
-          {freshnessText ? <span className={stale ? "text-orange" : undefined}>{` · ${freshnessText}`}</span> : null}
+          {freshnessText ? <span className={stale ? "text-orange" : "max-sm:hidden"}>{` · ${freshnessText}`}</span> : null}
         </span>
         <ChevronDown aria-hidden="true" width={13} height={13} className="shrink-0 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
       </Button></PopoverTrigger>
@@ -136,11 +140,20 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   }, [detail]);
   const gridColumns = useMemo(() => {
     if (showAllColumns || sampleColumns.length <= PRIORITY_COLUMN_COUNT + 2) return sampleColumns;
-    return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, gridWidth, PRIORITY_COLUMN_COUNT));
+    if (!gridWidth) return sampleColumns.slice(0, PRIORITY_COLUMN_COUNT);
+    return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, gridWidth, 4));
   }, [sampleColumns, showAllColumns, detail.rows, gridWidth]);
   const sampleSplit = useMemo(() => splitSmallSamples(detail.columns, detail.rows), [detail.columns, detail.rows]);
   const [includeSmallSamples, setIncludeSmallSamples] = useState(true);
-  const visibleRows = includeSmallSamples ? detail.rows : sampleSplit.standard;
+  const [rowQuery, setRowQuery] = useState("");
+  const rowFilteredRows = useMemo(() => {
+    const needle = rowQuery.trim().toLowerCase();
+    if (!needle) return detail.rows;
+    return detail.rows.filter(row => gridColumns.some(column => fmtCell(row[column.name]).toLowerCase().includes(needle)));
+  }, [detail.rows, gridColumns, rowQuery]);
+  const smallSampleRows = useMemo(() => new Set(sampleSplit.small), [sampleSplit.small]);
+  const visibleRows = includeSmallSamples ? rowFilteredRows : rowFilteredRows.filter(row => !smallSampleRows.has(row));
+  const rowFiltering = Boolean(rowQuery.trim());
   const hiddenColumnCount = sampleColumns.length - gridColumns.length;
   const defaultHiddenCount = detail.columns.length - sampleColumns.length;
   const filtering = Boolean(query.trim());
@@ -154,6 +167,10 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
         <label htmlFor="warehouse-season-filter" className="shrink-0 text-meta font-medium text-ink-3">Season</label>
         <Select id="warehouse-season-filter" aria-label="Season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} className="h-8 w-auto min-w-28 px-3 text-ui text-ink" contentClassName="min-w-36" />
       </div> : null}
+      <div className="relative min-w-40 flex-1 sm:max-w-56">
+        <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
+        <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full px-2.5 pl-8 text-ui" />
+      </div>
       <Popover>
         <PopoverTrigger asChild><Button variant="secondary" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-2 px-3">
           <span>Columns</span>
@@ -174,8 +191,8 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
         </PopoverContent>
       </Popover>
       {sampleSplit.legend ? <SmallSampleToggle checked={includeSmallSamples} legend={sampleSplit.legend} onChange={setIncludeSmallSamples} /> : null}
-      <ProvenanceControl detail={detail} settled={settled} />
+      <ProvenanceControl detail={detail} settled={settled} visibleCount={rowFiltering ? visibleRows.length : undefined} />
     </div>
-    {detail.rows.length ? visibleRows.length ? sampleGrid : <DataState tone="absent" label="All rows are small samples" detail="Turn on Include small samples to show them." /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
+    {detail.rows.length ? visibleRows.length ? sampleGrid : rowFiltering ? <DataState tone="absent" label="No rows match this filter" detail="Clear the row filter to show more rows." /> : <DataState tone="absent" label="All rows are small samples" detail="Turn on Include small samples to show them." /> : settled || detail.returned === 0 ? <DataState tone="absent" label="No rows match this selection" /> : null}
   </section>;
 }
