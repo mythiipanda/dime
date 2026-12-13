@@ -1,15 +1,16 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, LoaderCircle, X } from "lucide-react";
+import { ChevronRight, LoaderCircle, Plus, X } from "lucide-react";
 import { EASE_OUT } from "@/lib/ease";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { Button } from "../../ds/Button";
 import PlayerSearch from "../PlayerSearch";
-import { DEFAULT_SEASON, type CompareData, type ExampleMatchup, type Pick, type ResolvePlayer, type SeasonLine } from "./compare-types";
+import { DEFAULT_SEASON, type Cite, type CompareData, type ExampleMatchup, type Pick, type ResolvePlayer, type SeasonLine } from "./compare-types";
 import { CompareHeadshot } from "./compare-headshot";
 import { playerSlotColor, shortPlayerName } from "./compare-slots";
 import { METRICS, metricComparison } from "./compare-metrics";
+import { humanDate, humanizeSourceName } from "@/lib/provenance";
 
 const EXAMPLES: ExampleMatchup[] = [
   {
@@ -52,14 +53,17 @@ const TEASER_CAPTION = `${TEASER_METRICS.map(metric => metric.label).join(" · "
 type TeaserLines = (SeasonLine | null)[];
 
 const teaserCache = new Map<string, TeaserLines | null>();
+const teaserCiteCache = new Map<string, Cite | null>();
 
-function useExampleTeasers(): Record<string, TeaserLines | null | undefined> {
-  const [teasers, setTeasers] = useState<Record<string, TeaserLines | null | undefined>>(() => {
-    const initial: Record<string, TeaserLines | null | undefined> = {};
+function useExampleTeasers(): { teasers: Record<string, TeaserLines | null | undefined>; cites: Record<string, Cite | null | undefined> } {
+  const [state, setState] = useState<{ teasers: Record<string, TeaserLines | null | undefined>; cites: Record<string, Cite | null | undefined> }>(() => {
+    const teasers: Record<string, TeaserLines | null | undefined> = {};
+    const cites: Record<string, Cite | null | undefined> = {};
     for (const example of EXAMPLES) {
-      if (teaserCache.has(example.key)) initial[example.key] = teaserCache.get(example.key);
+      if (teaserCache.has(example.key)) teasers[example.key] = teaserCache.get(example.key);
+      if (teaserCiteCache.has(example.key)) cites[example.key] = teaserCiteCache.get(example.key);
     }
-    return initial;
+    return { teasers, cites };
   });
   useEffect(() => {
     let active = true;
@@ -73,30 +77,38 @@ function useExampleTeasers(): Record<string, TeaserLines | null | undefined> {
       try {
         const response = await fetch(`${BACKEND}${apiPath(`/compare?players=${encodeURIComponent(playersParam)}`)}`);
         const value = (await response.json()) as CompareData;
-        if (!value?.ok || !Array.isArray(value.players)) return group.map(example => ({ key: example.key, lines: null }));
+        if (!value?.ok || !Array.isArray(value.players)) return group.map(example => ({ key: example.key, lines: null, cite: null }));
         return group.map(example => ({
           key: example.key,
           lines: example.players.map(player => {
             const entry = value.players.find(candidate => candidate.player_id === player.id);
             return entry?.season_line?.ok && entry.season_line.row ? entry.season_line.row : null;
           }),
+          cite: example.players.map(player => value.players.find(candidate => candidate.player_id === player.id)?.season_line.provenance).find(cite => cite?.table) ?? null,
         }));
       } catch {
-        return group.map(example => ({ key: example.key, lines: null }));
+        return group.map(example => ({ key: example.key, lines: null, cite: null }));
       }
     })).then(groupsResults => {
       const results = groupsResults.flat();
       if (!active) return;
-      for (const result of results) teaserCache.set(result.key, result.lines);
-      setTeasers(current => {
-        const next = { ...current };
-        for (const result of results) next[result.key] = result.lines;
-        return next;
+      for (const result of results) {
+        teaserCache.set(result.key, result.lines);
+        teaserCiteCache.set(result.key, result.cite);
+      }
+      setState(current => {
+        const teasers = { ...current.teasers };
+        const cites = { ...current.cites };
+        for (const result of results) {
+          teasers[result.key] = result.lines;
+          cites[result.key] = result.cite;
+        }
+        return { teasers, cites };
       });
     });
     return () => { active = false; };
   }, []);
-  return teasers;
+  return state;
 }
 
 function teaserMetricValue(line: SeasonLine | null, metric: (typeof TEASER_METRICS)[number]): string {
@@ -105,7 +117,7 @@ function teaserMetricValue(line: SeasonLine | null, metric: (typeof TEASER_METRI
 }
 
 function ExampleIdentity({ player, index, side }: { player: ExampleMatchup["players"][number]; index: number; side: "left" | "right" }) {
-  const headshot = <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-7 shrink-0 rounded-full" />;
+  const headshot = <CompareHeadshot id={player.id} name={player.name} team={player.team} slotIndex={index} className="size-6 shrink-0 rounded-full sm:size-7" />;
   const name = (
     <span className="min-w-0 text-ui font-medium leading-tight text-ink line-clamp-2">
       {shortPlayerName(player.name)}
@@ -122,11 +134,11 @@ function ExampleStat({ primary, secondary, primaryLeader, secondaryLeader }: { p
   const primaryMissing = primary == null || primary === "—";
   const secondaryMissing = secondary == null || secondary === "—";
   return (
-    <span className="hidden flex-col items-center gap-1 sm:flex">
-      <span className={`text-center text-data-sm tabular-nums leading-none ${primaryMissing ? "font-medium text-ink-3" : primaryLeader ? "font-bold text-ink" : "font-medium text-ink-2"}`}>
+    <span className="flex flex-col items-center gap-1">
+      <span className={`text-center text-data-sm tabular-nums leading-none sm:text-data-lg ${primaryMissing ? "font-medium text-ink-3" : primaryLeader ? "font-bold text-ink" : "font-semibold text-ink"}`}>
         {primary ?? ""}
       </span>
-      <span className={`text-center text-meta tabular-nums leading-none ${secondaryMissing ? "text-ink-3" : secondaryLeader ? "font-semibold text-ink-2" : "text-ink-3"}`}>
+      <span className={`text-center text-meta tabular-nums leading-none sm:text-data-sm ${secondaryMissing ? "text-ink-3" : secondaryLeader ? "font-semibold text-ink-2" : "text-ink-3"}`}>
         {secondary ?? ""}
       </span>
     </span>
@@ -136,8 +148,7 @@ function ExampleStat({ primary, secondary, primaryLeader, secondaryLeader }: { p
 function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: ExampleMatchup; lines: TeaserLines | null | undefined; loading: boolean; disabled: boolean; onLoad: () => void }) {
   const [primaryMetric, secondaryMetric] = TEASER_METRICS;
   const pending = lines === undefined;
-  const hasTeaser = Array.isArray(lines) && lines.some(Boolean);
-  const statValues = (metric: (typeof TEASER_METRICS)[number]) => example.players.map((_, index) => pending || !hasTeaser ? null : teaserMetricValue(lines?.[index] ?? null, metric));
+  const statValues = (metric: (typeof TEASER_METRICS)[number]) => example.players.map((_, index) => pending ? null : teaserMetricValue(lines?.[index] ?? null, metric));
   const primaryStats = statValues(primaryMetric);
   const secondaryStats = statValues(secondaryMetric);
   const leaderFor = (metric: (typeof TEASER_METRICS)[number]) => {
@@ -153,7 +164,7 @@ function ExampleRow({ example, lines, loading, disabled, onLoad }: { example: Ex
       aria-busy={loading || undefined}
       disabled={disabled}
       onClick={onLoad}
-      className="group grid min-h-14 w-full min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_1.5rem_minmax(0,1fr)_1rem] items-center gap-x-2 px-4 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 sm:grid-cols-[minmax(0,1fr)_3.25rem_1.5rem_3.25rem_minmax(0,1fr)_1rem]"
+      className="group grid min-h-15 w-full min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_2.25rem_1.125rem_2.25rem_minmax(0,1fr)_0.625rem] items-center gap-x-0.5 px-2 py-2 text-left transition-[background-color] duration-150 hover:bg-accent-tint/45 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink active:bg-accent-tint/70 disabled:cursor-not-allowed disabled:opacity-70 sm:min-h-14 sm:grid-cols-[minmax(0,1fr)_4rem_1.5rem_4rem_minmax(0,1fr)_1rem] sm:gap-x-2 sm:px-4"
     >
       <ExampleIdentity player={example.players[0]} index={0} side="left" />
       <ExampleStat primary={loading ? null : primaryStats[0]} secondary={loading ? null : secondaryStats[0]} primaryLeader={primaryLeader === 0} secondaryLeader={secondaryLeader === 0} />
@@ -214,8 +225,8 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
           onPick={onAddPick}
           disabled={picksFull}
           placeholder={SLOT_PLACEHOLDERS[index] ?? "Another player…"}
-          triggerClassName="h-13 min-w-0! rounded-control border-line bg-field px-3.5 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-accent-ink"
-          inputClassName="h-13 text-ui focus-visible:outline-none!"
+          triggerClassName="h-14 min-w-0! rounded-control border-line bg-field px-3.5 shadow-inset-field transition-[border-color,box-shadow,background-color] duration-150 hover:border-ink-3 focus-within:outline focus-within:outline-2 focus-within:outline-accent-ink"
+          inputClassName="h-14 text-ui focus-visible:outline-none!"
         />
       </div>
     );
@@ -225,7 +236,7 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
       initial={reduce ? false : { opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.18, ease: EASE_OUT }}
-      className="relative flex h-13 items-center rounded-control border border-line-soft bg-surface px-2.5 shadow-btn"
+      className="relative flex h-14 items-center rounded-control border border-line-soft bg-surface px-2.5 shadow-btn"
     >
       <span className="shrink-0 rounded-full" style={{ boxShadow: `0 0 0 2px color-mix(in srgb, ${playerSlotColor(index)} 65%, transparent)` }}>
         <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-9 rounded-full" />
@@ -241,6 +252,28 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
         onClick={() => onRemovePick(pick.id)}
       ><X size={13} aria-hidden="true" /></button>
     </motion.div>
+  );
+}
+
+function AddSlotButton({ index, onReveal }: { index: number; onReveal: () => void }) {
+  return (
+    <Button
+      variant="quiet"
+      onClick={onReveal}
+      className="h-11 w-full border border-dashed border-material-line-strong font-medium text-ink-2 hover:border-ink-3 hover:text-ink"
+    >
+      <Plus size={15} aria-hidden="true" />
+      Add a {index === 2 ? "third" : "fourth"} player
+    </Button>
+  );
+}
+
+function ExampleSourceLine({ cite }: { cite: Cite }) {
+  const fresh = humanDate(cite.as_of ? String(cite.as_of) : null);
+  return (
+    <p className="text-meta text-ink-3" title={cite.table}>
+      {humanizeSourceName(cite.table ?? "")}{fresh ? ` · as of ${fresh}` : ""}
+    </p>
   );
 }
 
@@ -260,12 +293,13 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   onLoadExample: (key: string, names: string[]) => void;
 }) {
   const canCompare = picks.length >= 2;
-  const teasers = useExampleTeasers();
+  const { teasers, cites } = useExampleTeasers();
   const previousPickCount = useRef(picks.length);
   const focusAfterPick = useRef(false);
-  const visibleSlots = 4;
-  const addFromSlot = (player: ResolvePlayer) => {
+  const [revealedSlot, setRevealedSlot] = useState<number | null>(null);
+  const addFromSlot = (index: number, player: ResolvePlayer) => {
     focusAfterPick.current = true;
+    if (revealedSlot === index) setRevealedSlot(null);
     onAddPick(player);
   };
   useEffect(() => {
@@ -276,6 +310,13 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
     const targetId = picks.length === 1 ? "compare-player-search" : "compare-composer-submit";
     requestAnimationFrame(() => document.getElementById(targetId)?.focus({ preventScroll: true }));
   }, [picks.length]);
+  useEffect(() => {
+    if (picks.length < 2) setRevealedSlot(null);
+  }, [picks.length]);
+  useEffect(() => {
+    if (revealedSlot == null) return;
+    requestAnimationFrame(() => document.getElementById("compare-player-search")?.focus({ preventScroll: true }));
+  }, [revealedSlot]);
   const renderSlot = (index: number) => (
     <ComposerSlot
       key={index}
@@ -283,10 +324,14 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
       index={index}
       picksFull={picks.length >= 4}
       activeSearch={index === picks.length}
-      onAddPick={addFromSlot}
+      onAddPick={player => addFromSlot(index, player)}
       onRemovePick={onRemovePick}
     />
   );
+  const baseSlotCount = Math.min(4, Math.max(2, picks.length));
+  const slotIndexes = Array.from({ length: baseSlotCount }, (_, index) => index);
+  if (revealedSlot != null && picks.length >= 2 && revealedSlot < 4 && !slotIndexes.includes(revealedSlot)) slotIndexes.push(revealedSlot);
+  const canRevealSlot = picks.length >= 2 && picks.length < 4 && revealedSlot == null;
   const [submitAttempted, setSubmitAttempted] = useState(false);
   useEffect(() => {
     if (canCompare) setSubmitAttempted(false);
@@ -302,33 +347,35 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
   const missingCount = Math.max(0, 2 - picks.length);
   const validationLabel = missingCount === 1 ? "Add one more player to compare." : "Add two players to compare.";
   const examplesCaption = teaserCaption(teasers);
+  const exampleCites = EXAMPLES.map(example => cites[example.key]).filter((cite): cite is Cite => Boolean(cite?.table));
+  const exampleCite = exampleCites.length === EXAMPLES.length && new Set(exampleCites.map(cite => `${cite.table}:${cite.as_of ?? ""}`)).size === 1 ? exampleCites[0] : null;
   return (
     <div className="flex w-full min-h-0 flex-1 flex-col bg-material-canvas px-4 py-5 sm:px-8 sm:py-6 lg:px-10 lg:py-8">
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center">
-        <header className="w-full max-w-2xl">
-          <h1 id="compare-composer-title" className="ds-page-title font-head">Compare players</h1>
-          <p className="mt-2 text-body leading-normal text-ink-2">Season lines, impact, contracts, shooting zones, and age curves for two to four players.</p>
-        </header>
         <section
           aria-labelledby="compare-composer-title"
-          className="mt-5 grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:min-h-[26rem] lg:max-h-[30rem] lg:flex-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+          className="grid w-full min-w-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
         >
           <div className="flex min-w-0 flex-col px-5 py-5 sm:px-6 lg:px-7 lg:py-6">
-            <div className="flex flex-1 flex-col justify-center py-2">
-              <div className="grid gap-3">
-                {Array.from({ length: visibleSlots }, (_, index) => renderSlot(index))}
+            <div className="flex h-full flex-col">
+              <header>
+                <h1 id="compare-composer-title" className="ds-page-title font-head">Compare players</h1>
+              </header>
+              <div className="mt-5 grid gap-3">
+                {slotIndexes.map(renderSlot)}
               </div>
-              <div className="pt-5">
+              {canRevealSlot && <div className="pt-3"><AddSlotButton index={picks.length} onReveal={() => setRevealedSlot(picks.length)} /></div>}
+              <div className="mt-auto pt-5">
                 {starterError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">Could not load that matchup. Search for the players instead.</p>}
                 {submitAttempted && !canCompare && (
                   <p role="alert" className="mb-2 text-meta leading-snug text-red">{validationLabel}</p>
                 )}
                 <Button
                   id="compare-composer-submit"
-                  variant="accent"
+                  variant={canCompare ? "accent" : "secondary"}
                   size="md"
                   onClick={handleCompareClick}
-                  className="h-11 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200"
+                  className="h-11 w-full transition-[background-color,color,box-shadow,border-color,opacity] duration-200 sm:w-auto sm:min-w-40"
                 >Compare</Button>
               </div>
             </div>
@@ -344,6 +391,11 @@ export function CompareEmptyState({ picks, starterLoading, starterError, onAddPi
           </aside>
         </section>
       </div>
+      {exampleCite && (
+        <div className="mx-auto w-full max-w-6xl border-t border-line-soft pt-3">
+          <ExampleSourceLine cite={exampleCite} />
+        </div>
+      )}
     </div>
   );
 }
