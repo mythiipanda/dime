@@ -77,7 +77,7 @@ async function renderSampleSection(host: HTMLElement, adjust?: (detail: TableDet
   return root;
 }
 
-test("sample controls keep provenance quiet and units attached to plain-language headers", async () => {
+test("sample controls share one quiet filter system and headers use exact compact metric language", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = await renderSampleSection(host);
@@ -93,7 +93,7 @@ test("sample controls keep provenance quiet and units attached to plain-language
     const seasonSelect = host.querySelector<HTMLElement>('button[aria-label="Season"]');
     assert.ok(seasonSelect);
     assert.match(seasonSelect.className, /h-8/, "season stays on the 32px control grid");
-    assert.match(seasonSelect.className, /border-transparent/, "season joins the quiet pill language of the filter bar");
+    assert.match(seasonSelect.className, /border-line/, "season carries the same hairline affordance as the other filter controls");
     assert.match(seasonSelect.textContent ?? "", /Season\s*2025-26/, "season carries its prefix inside the trigger");
     assert.equal(host.querySelector('label[for="warehouse-season-filter"]'), null, "no floating external label breaks the strip");
     assert.ok(host.querySelector('input[aria-label="Filter rows"]'), "the grid owns a quiet row filter");
@@ -102,21 +102,23 @@ test("sample controls keep provenance quiet and units attached to plain-language
     assert.equal(columnsButton.dataset.variant, "quiet", "columns sits at the same quiet weight as the rest of the filter bar");
     assert.equal(columnsButton.textContent?.includes("9/9"), false, "the columns count stays inside the popover instead of crowding the trigger");
     assert.equal(host.querySelector(".bg-inset"), null, "filter controls no longer sit inside one inset lozenge");
-    const smallSamples = [...host.querySelectorAll<HTMLElement>("button[aria-pressed]")].find(button => button.textContent?.includes("Include small samples"));
-    assert.ok(smallSamples, "small samples renders as the same toggle treatment the columns popover ships");
-    assert.match(smallSamples?.className ?? "", /h-8/, "the small-samples toggle shares the strip's one height");
-    assert.equal(host.querySelector('input[type="checkbox"]'), null, "no naked checkbox dialect survives in the strip");
+    const smallSamples = host.querySelector<HTMLInputElement>('input[type="checkbox"][aria-label^="Include small samples"]');
+    assert.ok(smallSamples, "small samples renders as a compact checkbox state");
+    assert.equal(smallSamples.checked, true, "small samples are included by default");
+    assert.match(smallSamples.closest("label")?.className ?? "", /h-8/, "the small-samples control shares the strip's one height");
+    assert.match(smallSamples.closest("label")?.textContent ?? "", /under 150 total min/, "the sample threshold is visible inline");
     assert.equal(host.querySelectorAll('input[type="range"]').length, 0);
     assert.equal(host.querySelectorAll("thead tr").length, 1, "labels and units share one persistent header row");
     const headerText = host.querySelector("thead")?.textContent ?? "";
-    assert.ok(headerText.includes("per game"), "minutes keep their per-game scale attached");
-    assert.equal((headerText.match(/per 100/g) ?? []).length, 2, "each rating keeps the shared scale legible in its own header");
+    assert.ok(headerText.includes("MIN/G"), "minutes keep their per-game scale attached inline");
+    assert.equal((headerText.match(/\/100/g) ?? []).length, 2, "each rating keeps the shared scale legible in its own header");
     assert.equal((headerText.match(/%/g) ?? []).length, 3, "each shooting rate keeps its percent scale attached");
     const headerNamed = (label: string) => [...host.querySelectorAll<HTMLElement>("thead th")].find(th => th.textContent?.includes(label));
-    assert.ok(headerNamed("Net Rating"), "ratings use plain-language labels");
-    assert.ok(headerNamed("True Shooting"), "shooting expansions no longer hide behind tooltips");
-    assert.ok(headerNamed("Usage Rate"), "usage uses a plain-language label");
-    assert.doesNotMatch(headerNamed("Net Rating")?.className ?? "", /bg-surface/, "the analytical key does not fill the header");
+    assert.ok(headerNamed("NET RTG/100"), "ratings use exact compact labels");
+    assert.ok(headerNamed("TS%"), "true shooting uses exact metric language");
+    assert.ok(headerNamed("eFG%"), "effective field goal percentage uses exact metric language");
+    assert.ok(headerNamed("USG%"), "usage uses exact metric language");
+    assert.doesNotMatch(headerNamed("NET RTG/100")?.className ?? "", /bg-surface/, "the analytical key does not fill the header");
     assert.equal([...host.querySelectorAll<HTMLElement>("thead th")].some(cell => /\bborder-l\b/.test(cell.className)), false, "the header reserves ink for its own rule, not vertical ticks");
     const firstBodyCells = host.querySelectorAll("tbody tr:first-child td");
     assert.equal([...firstBodyCells].some(cell => cell.className.includes("bg-surface")), false, "sorted priority never paints a body-column slab");
@@ -127,10 +129,27 @@ test("sample controls keep provenance quiet and units attached to plain-language
     host.remove();
   }
 });
-test("priority column fitting reduces the set before compressing plain-language headers", () => {
+test("field-goal percentage columns use exact percent language", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const columns = [column("player", "VARCHAR"), column("fg", "DOUBLE", "pct_0_100")];
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<WarehouseSampleGrid columns={columns} rows={[{ player: "Aiden Anderson", fg: 54.3 }]} shape={{ playerNameCol: "player", teamCols: new Set() }} fitted={false} width={500} version="fixture" sorting={[]} onSortingChange={() => {}} sortable />));
+    const header = [...host.querySelectorAll<HTMLElement>("thead th")].find(cell => cell.textContent?.includes("FG"));
+    assert.equal(header?.textContent, "FG%");
+    assert.doesNotMatch(host.textContent ?? "", /Field Goals/);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+test("priority column fitting reduces the set before compressing compact metric headers", () => {
   const detail = detailFixture();
   assert.equal(countFittingColumns(detail.columns, detail.rows, 900, 8), 9);
-  assert.equal(countFittingColumns(detail.columns, detail.rows, 700, 4), 7);
+  assert.equal(countFittingColumns(detail.columns, detail.rows, 700, 4), 8);
   assert.equal(countFittingColumns(detail.columns, detail.rows, 0, 8), 8, "the first paint keeps the priority set until the grid measures itself");
 });
 
