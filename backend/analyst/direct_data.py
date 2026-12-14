@@ -351,7 +351,6 @@ def classify_pick_row(row: dict, abbr: str, canonical) -> dict | None:
         base['detail'] = None
     return base
 
-
 def _drop_dead_money_only_rows(con, records: list[dict], abbr: str) -> list[dict]:
     from shared.contracts import canonical_team_abbr, normalize_name, normalized_row_kind, row_kind_column
     try:
@@ -379,7 +378,6 @@ def _drop_dead_money_only_rows(con, records: list[dict], abbr: str) -> list[dict
         return records
     return [r for r in records
             if (normalize_name(r.get('PLAYER_NAME')), abbr) not in dead_keys - live_keys]
-
 
 @tool(description='List one team\'s trade assets: roster salaries and owned draft picks.')
 
@@ -620,12 +618,10 @@ def _stamp_ok(result):
         result.setdefault("ok", True)
     return result
 
-
 @tool(description='Read the current today data.')
 def product_today(season: str = '2025-26') -> dict:
     from shared.tools.today import get_today
     return _stamp_ok(_decoded(get_today.invoke({'season':season})))
-
 
 def _live_scoreboard_games(timeout: float = 8.0) -> tuple[list, str | None]:
     try:
@@ -1129,7 +1125,6 @@ def _draft_empty_extras(con, tables: set, use: str, available: list) -> dict:
             pass
     return out
 
-
 def _draft_board(con, tables: set, season: str) -> dict:
     if "silver_draft_boards" not in tables:
         return {"ok": False, "error": "silver_draft_boards not in warehouse",
@@ -1223,7 +1218,6 @@ def _draft_hold_payload(con):
     except Exception:
         return None
 
-
 def _draft_holds_by_team(payload: dict | None) -> dict[str, dict[str, int]]:
     out: dict[str, dict[str, int]] = {}
     for row in (payload or {}).get("rows") or []:
@@ -1238,7 +1232,6 @@ def _draft_holds_by_team(payload: dict | None) -> dict[str, dict[str, int]]:
             if int(amount) > 0:
                 entry["active_count"] += 1
     return out
-
 
 def _draft_free_agents(con, tables: set, payload=None) -> dict:
     if "silver_free_agents" not in tables:
@@ -1283,10 +1276,8 @@ def _draft_cap_projection(con, tables: set) -> dict:
         return {"cap_season": None, "error": "cap projection season unavailable: no valid FA_YEAR rows"}
     return {"cap_season": cap_season, "error": None}
 
-
 def _draft_cap_room_columns(con) -> set:
     return {r[1] for r in con.execute("PRAGMA table_info(silver_cap_room)").fetchall()}
-
 
 def _draft_cap_room_error(con, rows: list[dict], projection: dict, team: str = "") -> str | None:
     if projection.get("error"):
@@ -1302,7 +1293,6 @@ def _draft_cap_room_error(con, rows: list[dict], projection: dict, team: str = "
     if team:
         return f"no cap room row for {team} in cap season {cap_season}"
     return f"no cap room rows for cap season {cap_season}"
-
 
 def _draft_cap_room_rows(con, team: str = "", cap_season: str | None = None) -> list[dict]:
     have = _draft_cap_room_columns(con)
@@ -1323,7 +1313,6 @@ def _draft_cap_room_rows(con, team: str = "", cap_season: str | None = None) -> 
     rows = con.execute(sql, params).fetchall()
     return [dict(zip(pick, row)) for row in rows]
 
-
 def _corrected_room_values(row: dict, derived: dict, has_derived: bool) -> tuple[int, int]:
     if not has_derived:
         return int(row.get("INCOMPLETE_ROSTER_CHARGES") or 0), int(row.get("PROJECTED_ROOM") or 0)
@@ -1334,7 +1323,6 @@ def _corrected_room_values(row: dict, derived: dict, has_derived: bool) -> tuple
     room = (int(row.get("PROJECTED_CAP") or 0) - int(row.get("COMMITTED_SALARY") or 0)
             - int(row.get("PENDING_OPTION_SALARY") or 0) - charges)
     return charges, room
-
 
 def _draft_cap_room(con, tables: set, payload=None, cap_projection=None) -> dict:
     if "silver_cap_room" not in tables:
@@ -1473,7 +1461,6 @@ def _draft_fit(con, tables: set, abbr: str, hold_payload=None, cap_projection=No
             "cap": cap, "targets": targets,
             "errors": errors, "provenance": {"table": " + ".join(tables_used), "as_of": ratings_as_of},
             **({} if ok else {"error": "; ".join(errors)})}
-
 
 @tool(description='Compare two to four draft prospects across boards, college production, pick-slot history, and combine measurables.')
 def product_prospect_compare(prospect_names: str, draft_year: str = '') -> dict:

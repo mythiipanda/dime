@@ -6,8 +6,8 @@ import { SidebarNav } from "../ds/SidebarNav";
 import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalette";
 import { ShellContent } from "./ShellContent";
 import { ThreadShareControl } from "./ThreadShareControl";
-import { getThreads, renameThread, setThreadArchived, type ThreadInfo } from "../../lib/api";
-import { toast } from "sonner";
+import { getThreads, renameThread, type ThreadInfo } from "../../lib/api";
+import { archiveThreadWithUndo } from "./archive-thread";
 import { parseShellTab, shellNavigation, shellUrl, tabFromPath, tabFromUrl, validThread, type ShellTab } from "../../lib/shell-navigation";
 import { WORKBENCH_EVENT, type CapScenarioSeed, type TradeConstructionSeed, type WorkbenchSeed } from "../../lib/workbench-navigation";
 import { consumeTradeSeed } from "../../lib/fork-landing";
@@ -137,30 +137,7 @@ export function DimeShell() {
     setThreads(current => current.map(item => item.id === id ? { ...item, ...renamed, title: renamed.title, updated: item.updated, turns: renamed.turns || item.turns } : item));
   }, []);
   const archiveThread = useCallback((id: string) => {
-    const label = threadsRef.current.find(item => item.id === id)?.title || "Conversation";
-    void setThreadArchived(id, true).then(result => {
-      if (!result.ok) {
-        toast.error("Could not archive the conversation", { description: result.error || "Try again in a moment." });
-        return;
-      }
-      reload();
-      toast(`Archived “${label.length > 60 ? `${label.slice(0, 60)}…` : label}”`, {
-        id: `archive-${id}`,
-        duration: 8000,
-        action: {
-          label: "Undo",
-          onClick: () => {
-            void setThreadArchived(id, false).then(undoResult => {
-              if (!undoResult.ok) {
-                toast.error("Could not restore the conversation", { description: undoResult.error || "Try again in a moment." });
-                return;
-              }
-              reload();
-            });
-          },
-        },
-      });
-    });
+    archiveThreadWithUndo(id, threadsRef.current.find(item => item.id === id)?.title || "Conversation", reload);
   }, [reload]);
   navigateRef.current = (nextTab: ShellTab) => navigate(nextTab);
   const navigate = (nextTab: ShellTab, nextThread = thread) => {
