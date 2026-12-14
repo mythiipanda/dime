@@ -9,18 +9,16 @@ from .count_evidence import count_evidence_meta
 from .league import (
     RERUN_ROW_CAP,
     RERUN_TIMEOUT_S,
-    _SQL_TABLES,
-    _compact_type,
     _get_warehouse_schema,
     rerun_sql,
 )
 from .season_semantics import annotate_result, annotate_schema, decode_season_value, table_has_declared_season_columns
+from .sql_info_schema import TABLES, _info_schema_result, _schema_rows_for
 from .sql_error_hints import ranked_name_matches, strip_duckdb_name_guesses
 from .scope_evidence import scope_evidence_meta
 from .gdr_schema import schema_identity_meta
 
 TOOL = "sql_exec"
-TABLES = tuple(sorted(_SQL_TABLES))
 SOURCE = "warehouse"
 MAX_SQL_CHARS = 32000
 
@@ -158,71 +156,6 @@ def _strip_leading_comments(sql: str) -> str:
         if not m:
             return out.strip()
         out = out[m.end():]
-
-
-def _schema_rows_for(table: str) -> list[dict[str, Any]] | None:
-    try:
-        _present, columns = _get_warehouse_schema()
-    except Exception:
-        columns = {}
-    by_lower = {t.lower(): t for t in columns}
-    real = by_lower.get(table.lower(), table)
-    if real.lower() not in {t.lower() for t in TABLES}:
-        return None
-    try:
-        from .league._helpers import _owned_connection
-        with _owned_connection(None, read_only=True) as con:
-            info = con.execute(f"PRAGMA table_info({real})").fetchall()
-    except Exception:
-        info = []
-    if not info:
-        return None
-    catalog = columns.get(real, {})
-    rows = []
-    for r in info:
-        row: dict[str, Any] = {"column_name": r[1], "column_type": _compact_type(str(r[2]))}
-        meta = catalog.get(r[1], {})
-        if meta.get("unit"):
-            row["unit"] = meta["unit"]
-        if meta.get("note"):
-            row["note"] = meta["note"]
-        rows.append(row)
-    return rows
-
-
-_INFO_SCHEMA_RE = _re.compile(r"information_schema", _re.I)
-
-
-def _info_schema_result(query: str) -> dict[str, Any] | None:
-    if not _INFO_SCHEMA_RE.search(query):
-        return None
-    mentioned = [t for t in TABLES if _re.search(rf"\b{_re.escape(t)}\b", query, _re.I)]
-    if "information_schema.tables" in query.lower() or (not mentioned and "columns" not in query.lower()):
-        rows = [{"table_name": t} for t in TABLES]
-        return {"tool": TOOL, "ok": True, "rows": rows,
-                "columns": ["table_name"], "row_count": len(rows),
-                "sql": query,
-                "meta": {"source": SOURCE, "dataset": "warehouse",
-                         **warehouse_identity_meta(),
-                         "sql": query[:500], "tables": [],
-                         "result_type": "schema_listing",
-                         "coverage": "Declared silver table allowlist answered from the schema catalog (information_schema itself is not queryable); warehouse_schema carries columns, units and season notes per table."}}
-    scope = mentioned or list(TABLES)
-    rows = []
-    for table in scope:
-        for row in _schema_rows_for(table) or []:
-            rows.append({"table_name": table, **row})
-    if not rows:
-        return _failure(query, "no declared tables matched the query",
-                        "warehouse_schema lists every declared table with columns, units and season notes.")
-    cols = list(rows[0].keys())
-    return {"tool": TOOL, "ok": True, "rows": rows, "columns": cols,
-            "row_count": len(rows), "sql": query,
-            "meta": {"source": SOURCE, "dataset": "warehouse",
-                     **warehouse_identity_meta(),
-                     "sql": query[:500], "tables": scope,
-                     "result_type": "schema_listing",
-                     "coverage": f"information_schema is not queryable in the warehouse; answered from the declared schema catalog for {', '.join(scope[:6])} with types, units and notes."}}
 
 
 def _introspection_result(query: str) -> dict[str, Any] | None:
