@@ -5130,6 +5130,31 @@
         "type": "object"
       }
     },
+    "product_thread_detail": {
+      "name": "product_thread_detail",
+      "description": "Read one owner-scoped product state thread metadata row by thread id, including its saved title and archive state.",
+      "args_schema": {
+        "description": "Read one owner-scoped product state thread metadata row by thread id, including its saved title and archive state.",
+        "properties": {
+          "thread": {
+            "description": "Thread identifier for the message.",
+            "title": "Thread",
+            "type": "string"
+          },
+          "owner": {
+            "description": "Owner key for the record.",
+            "title": "Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "thread",
+          "owner"
+        ],
+        "title": "product_thread_detail",
+        "type": "object"
+      }
+    },
     "product_rename_thread": {
       "name": "product_rename_thread",
       "description": "Persist a per-owner display title override for one product state thread.",
