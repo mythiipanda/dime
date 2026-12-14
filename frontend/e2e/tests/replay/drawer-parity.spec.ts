@@ -74,6 +74,30 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const pinnedIdentity = drawer.locator("tbody tr", { hasText: "Rowan Example" }).first().locator("td").first();
     await expect(pinnedIdentity).toContainText("Rowan Example");
 
+    await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Illustrative impact");
+    const details = drawer.locator(".evidence-drawer-provenance");
+    const detailsSummary = details.locator("summary");
+    await expect(detailsSummary).toHaveText("Source details");
+    const wrapScrollBeforeDetails = await drawer.locator(".evidence-drawer-tablewrap").evaluate(el => el.scrollTop);
+    const rowPositionBefore = await drawer.locator("tr.evidence-row-target").evaluate(el => el.getBoundingClientRect().top);
+    if (entry.name === "phone") await detailsSummary.tap();
+    else {
+      await detailsSummary.focus();
+      await page.keyboard.press("Enter");
+    }
+    await expect(details.locator("dd", { hasText: "illustrative_impact" })).toBeVisible();
+    expect(await drawer.locator(".evidence-drawer-tablewrap").evaluate(el => el.scrollTop), "expanding source details never moves the cited row").toBe(wrapScrollBeforeDetails);
+    expect(await drawer.locator("tr.evidence-row-target").evaluate(el => el.getBoundingClientRect().top), "the cited row stays put through expansion").toBe(rowPositionBefore);
+    await settle(page, 300);
+    await evidenceShot(page, testInfo, `${entry.name}-drawer-details`);
+    if (entry.name === "phone") await detailsSummary.tap();
+    else {
+      await detailsSummary.focus();
+      await page.keyboard.press("Enter");
+    }
+    await expect(details.locator("dd", { hasText: "illustrative_impact" })).toBeHidden();
+    expect(await drawer.locator("tr.evidence-row-target").evaluate(el => el.getBoundingClientRect().top), "the cited row stays put through collapse").toBe(rowPositionBefore);
+
     expect(await transcript.evaluate(el => el.scrollTop), "the transcript never moves while the drawer opens").toBe(transcriptBefore);
     await expect(composer).toHaveValue("multiline draft line one\nline two\nline three");
 
@@ -102,5 +126,15 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(await transcript.evaluate(el => el.scrollTop), "the transcript never moves through close").toBe(transcriptBefore);
     await expect(composer).toHaveValue("multiline draft line one\nline two\nline three");
     await evidenceShot(page, testInfo, `${entry.name}-drawer-closed`);
+
+    const turn = page.locator(".assistant-turn").first();
+    const outerSummary = turn.locator("summary", { hasText: "sources" }).first();
+    if (entry.name === "phone") await outerSummary.tap();
+    else await outerSummary.click();
+    const sourceSummary = turn.locator("summary", { hasText: "Illustrative impact" }).first();
+    await expect(sourceSummary).toBeVisible();
+    if (entry.name === "phone") await sourceSummary.tap();
+    else await sourceSummary.click();
+    await expect(turn.getByText("illustrative_impact", { exact: true }).first()).toBeVisible();
   });
 }

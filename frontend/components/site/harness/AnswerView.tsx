@@ -5,6 +5,7 @@ import { RotateCcw } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { failureCopy } from "@/lib/stream/labels";
+import { humanizeSourceName } from "@/lib/provenance";
 import {
   gapSentence,
   mergeArtifactProvenance,
@@ -223,7 +224,8 @@ export function SourceRefDetails({ carry, prefix = "" }: { carry: VerificationCa
     <QuietDetails label={<>{label}</>}>
       {carry.sources?.map((source) => (
         <details key={source.ref} id={`${prefix}source-${source.ref}`} className="mt-2 text-meta">
-          <summary>{source.label}</summary>
+          <summary>{humanizeSourceName(source.label)}</summary>
+          <p className="mt-1 text-meta text-ink-3">{source.label}</p>
           {source.rows.length > 0 && (
             <div className="overflow-auto source-table-wrap">
               <table className="mt-2 w-full text-left">
