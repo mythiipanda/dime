@@ -217,6 +217,10 @@ export function createProductServer(options: {
         const result = await data.call("product_archive_thread", { thread: (params[0] ?? "").slice(0, 80), owner: input.client.trim().slice(0, 80), archived: input.archived });
         json(res, result, result.ok === false ? (typeof result.status === "number" ? result.status : 422) : 200);
     });
+    route("GET", /^\/api\/threads\/([^/]+)$/, async ({ res, url, params }) => {
+        const result = await data.call("product_thread_detail", { thread: (params[0] ?? "").slice(0, 80), owner: (url.searchParams.get("client") ?? "").slice(0, 80) });
+        json(res, result, result.ok === false ? (typeof result.status === "number" ? result.status : 404) : 200);
+    });
     route("GET", /^\/api\/threads\/([^/]+)\/runs$/, async ({ res, url, params }) => json(res, await data.call("product_runs", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), thread: params[0] })));
     route("GET", /^\/api\/threads\/([^/]+)\/export$/, async ({ res, url, params }) => {
         const result = await data.call("product_runs", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), thread: params[0] });

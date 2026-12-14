@@ -96,3 +96,30 @@ test("threads listing route forwards the archived scope parameter", async () => 
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+test("thread detail route returns one owner-scoped row keyed by thread id", async () => {
+    const calls = [];
+    const { server, root } = fixture(async (name, args) => {
+        calls.push([name, args]);
+        if (args.thread === "missing") return { ok: false, status: 404, error: "thread not found" };
+        return { ok: true, thread: { id: args.thread, title: "Boston second apron constraints", archived: true, archived_at: "2026-01-01T00:00:00+00:00" } };
+    });
+    try {
+        const base = await listen(server);
+        const response = await fetch(`${base}/api/threads/thread-9?client=anon:test`);
+        assert.equal(response.status, 200);
+        assert.deepEqual(calls, [["product_thread_detail", { thread: "thread-9", owner: "anon:test" }]]);
+        const body = await response.json();
+        assert.equal(body.thread.title, "Boston second apron constraints");
+        assert.equal(body.thread.archived, true);
+        calls.length = 0;
+        const missing = await fetch(`${base}/api/threads/missing?client=anon:test`);
+        assert.equal(missing.status, 404);
+        const nested = await fetch(`${base}/api/threads/thread-9/runs?client=anon:test`);
+        assert.equal(nested.status, 200);
+        assert.deepEqual(calls[calls.length - 1][0], "product_runs", "the detail route never swallows the runs route");
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});

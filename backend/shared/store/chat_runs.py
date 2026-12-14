@@ -303,54 +303,86 @@ def list_threads(owner: str = "", query: str = "", archived: str = "exclude", wi
             ).fetchall()
         out = []
         for r in rows:
-            archived_at = archive_map.get(r[0], "")
-            first = con.execute(
-                """SELECT text FROM chat_history
-                WHERE thread = ? AND role = 'human'
-                ORDER BY created_at LIMIT 1""",
-                [r[0]],
-            ).fetchone()
-            raw_title = strip_view_context((first[0] if first else "") or "")
-            if len(raw_title) <= 90:
-                title = raw_title
-            else:
-                cut = raw_title[:90].rsplit(" ", 1)[0].rstrip(" ,;:.–—-")
-                title = (cut if len(cut) >= 30 else raw_title[:90].rstrip(" ,;:.–—-")) + "…"
-            title = overrides.get(r[0], title)
-            if not title.strip():
-                continue
-            last = con.execute(
-                """SELECT text FROM chat_history
-                WHERE thread = ? AND role = 'ai'
-                ORDER BY created_at DESC LIMIT 1""",
-                [r[0]],
-            ).fetchone()
-            preview = ""
-            if last and last[0]:
-                preview = preview_text(last[0])
-            row = {"id": r[0], "title": title, "updated": r[1], "turns": r[2], "preview": preview}
-            if archived_at:
-                row["archived"] = True
-                row["archived_at"] = archived_at
-            if phrase:
-                hit = con.execute(
-                    """SELECT text, created_at, role FROM chat_history
-                    WHERE thread = ? AND instr(lower(text), lower(?)) > 0
-                    ORDER BY created_at LIMIT 1""",
-                    [r[0], phrase],
-                ).fetchone()
-                if hit:
-                    detail = match_excerpt_detail(hit[0], phrase, max(32, min(200, int(width))))
-                    turn_row = con.execute(
-                        """SELECT COUNT(*) FROM chat_history
-                        WHERE thread = ? AND role = 'human' AND created_at <= ?""",
-                        [r[0], hit[1]],
-                    ).fetchone()
-                    turn = max(1, int(turn_row[0]) if turn_row else 1)
-                    if detail:
-                        row["match"] = {**detail, "turn": turn, "role": hit[2]}
-            out.append(row)
+            row = _describe_thread_row(con, r[0], r[1], r[2], overrides, archive_map, phrase, width)
+            if row is not None:
+                out.append(row)
         return out
+    finally:
+        con.close()
+
+def _describe_thread_row(con, thread: str, updated, turns, overrides: dict, archive_map: dict, phrase: str = "", width: int = 120) -> dict | None:
+    archived_at = archive_map.get(thread, "")
+    first = con.execute(
+        """SELECT text FROM chat_history
+        WHERE thread = ? AND role = 'human'
+        ORDER BY created_at LIMIT 1""",
+        [thread],
+    ).fetchone()
+    raw_title = strip_view_context((first[0] if first else "") or "")
+    if len(raw_title) <= 90:
+        title = raw_title
+    else:
+        cut = raw_title[:90].rsplit(" ", 1)[0].rstrip(" ,;:.–—-")
+        title = (cut if len(cut) >= 30 else raw_title[:90].rstrip(" ,;:.–—-")) + "…"
+    title = overrides.get(thread, title)
+    if not title.strip():
+        return None
+    last = con.execute(
+        """SELECT text FROM chat_history
+        WHERE thread = ? AND role = 'ai'
+        ORDER BY created_at DESC LIMIT 1""",
+        [thread],
+    ).fetchone()
+    preview = ""
+    if last and last[0]:
+        preview = preview_text(last[0])
+    row = {"id": thread, "title": title, "updated": updated, "turns": turns, "preview": preview}
+    if archived_at:
+        row["archived"] = True
+        row["archived_at"] = archived_at
+    if phrase:
+        hit = con.execute(
+            """SELECT text, created_at, role FROM chat_history
+            WHERE thread = ? AND instr(lower(text), lower(?)) > 0
+            ORDER BY created_at LIMIT 1""",
+            [thread, phrase],
+        ).fetchone()
+        if hit:
+            detail = match_excerpt_detail(hit[0], phrase, max(32, min(200, int(width))))
+            turn_row = con.execute(
+                """SELECT COUNT(*) FROM chat_history
+                WHERE thread = ? AND role = 'human' AND created_at <= ?""",
+                [thread, hit[1]],
+            ).fetchone()
+            turn = max(1, int(turn_row[0]) if turn_row else 1)
+            if detail:
+                row["match"] = {**detail, "turn": turn, "role": hit[2]}
+    return row
+
+def thread_detail(thread: str, owner: str = "") -> dict | None:
+    con = _pkg().state_connect()
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if "chat_history" not in tables:
+            return None
+        cols = {r[1] for r in con.execute("PRAGMA table_info(chat_history)").fetchall()}
+        if "owner" in cols:
+            summary = con.execute(
+                """SELECT MAX(created_at), COUNT(*) FROM chat_history
+                WHERE thread = ? AND owner = ?""",
+                [thread, owner[:80]],
+            ).fetchone()
+        else:
+            summary = con.execute(
+                """SELECT MAX(created_at), COUNT(*) FROM chat_history
+                WHERE thread = ?""",
+                [thread],
+            ).fetchone()
+        if not summary or not summary[1]:
+            return None
+        overrides = _thread_title_overrides(con, owner)
+        archive_map = _thread_archive_map(con, owner)
+        return _describe_thread_row(con, thread, summary[0], summary[1], overrides, archive_map)
     finally:
         con.close()
 

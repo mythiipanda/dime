@@ -14,6 +14,7 @@ from .chat_runs import (
     save_chat,
     save_run,
     set_thread_archived as set_thread_archived,
+    thread_detail as thread_detail,
     set_thread_archived_detail as set_thread_archived_detail,
 )
 from .connections import (

@@ -62,6 +62,14 @@ def product_threads(owner: str, query: str = '', archived: str = 'exclude', widt
     from shared import store
     return {"ok": True, "threads": store.list_threads(owner=owner, query=query, archived=archived, width=width)}
 
+@tool(description='Read one owner-scoped product state thread metadata row by thread id, including its saved title and archive state.')
+def product_thread_detail(thread: str, owner: str) -> dict:
+    from shared import store
+    row = store.thread_detail(thread, owner=owner)
+    if row is None:
+        return {"ok": False, "status": 404, "error": "thread not found"}
+    return {"ok": True, "thread": row}
+
 @tool(description='Archive or restore one owner-scoped product state thread without mutating its messages or recency.')
 def product_archive_thread(thread: str, owner: str, archived: bool) -> dict:
     from shared import store
@@ -1529,7 +1537,7 @@ def product_draft(team: str, season: str = '') -> dict:
         con.close()
 
 def internal_catalogue():
-    operations = (product_board_metrics, product_board_fill, product_board_seed, product_save_chat, product_save_run, product_threads, product_rename_thread, product_archive_thread, product_runs,
+    operations = (product_board_metrics, product_board_fill, product_board_seed, product_save_chat, product_save_run, product_threads, product_thread_detail, product_rename_thread, product_archive_thread, product_runs,
         product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_warehouse_catalog, product_home, product_comparison_board_evaluate, product_lineup_search,
         product_rerun, product_resolve, product_trade, product_trade_partners, product_trade_assets, product_morning, product_debate, product_today,
         product_watchlist, product_watchlist_add, product_watchlist_remove, product_movers, product_briefing,

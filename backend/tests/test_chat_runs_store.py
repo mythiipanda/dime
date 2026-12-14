@@ -251,3 +251,30 @@ def test_active_thread_survives_limit_when_newer_threads_archived(monkeypatch, t
     archived_rows = store.list_threads(owner="o1", archived="only")
     assert len(archived_rows) == 100
     assert "t-active-old" not in {r["id"] for r in archived_rows}
+
+
+def test_thread_detail_returns_saved_title_and_archive_state_by_id(monkeypatch, tmp_path):
+    store = _fresh_state(monkeypatch, tmp_path)
+    store.save_chat("t-apron", "human", "seeded question text", owner="o1")
+    store.save_chat("t-apron", "ai", "Boston sits 4.1m over the second apron line", owner="o1")
+    store.save_chat("t-apron", "human", "follow-up question", owner="o1")
+    store.save_chat("t-other", "human", "unrelated question", owner="o1")
+    store.rename_thread("t-apron", "Boston second apron constraints", owner="o1")
+    row = store.thread_detail("t-apron", owner="o1")
+    assert row is not None
+    assert row["id"] == "t-apron"
+    assert row["title"] == "Boston second apron constraints"
+    assert row["turns"] == 3
+    assert "archived" not in row
+    store.set_thread_archived_detail("t-apron", True, owner="o1")
+    archived = store.thread_detail("t-apron", owner="o1")
+    assert archived is not None
+    assert archived["archived"] is True
+    assert archived["archived_at"]
+    assert archived["title"] == "Boston second apron constraints"
+    store.set_thread_archived_detail("t-apron", False, owner="o1")
+    restored = store.thread_detail("t-apron", owner="o1")
+    assert restored is not None
+    assert "archived" not in restored
+    assert store.thread_detail("missing", owner="o1") is None
+    assert store.thread_detail("t-apron", owner="o2") is None

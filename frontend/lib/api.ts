@@ -309,10 +309,35 @@ function threadInArchiveScope(thread: ThreadInfo, scope: ThreadArchiveScope): bo
   return scope === "only" ? thread.archived === true : thread.archived !== true;
 }
 
+const ARCHIVES_KEY = () => `dime_thread_archives_${getClientId()}`;
+
+export function loadThreadArchiveMap(): Record<string, string> {
+  const v = lsGet(ARCHIVES_KEY());
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const out: Record<string, string> = {};
+  for (const [id, stamp] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof stamp === "string") out[id] = stamp;
+  }
+  return out;
+}
+
+function saveThreadArchiveMap(map: Record<string, string>): void {
+  lsSet(ARCHIVES_KEY(), map);
+}
+
+function withArchiveOverlay(rows: ThreadInfo[]): ThreadInfo[] {
+  const map = loadThreadArchiveMap();
+  return rows.map(row => {
+    const stamp = map[row.id];
+    if (stamp && row.archived !== true) return { ...row, archived: true, archived_at: row.archived_at || stamp };
+    return row;
+  });
+}
+
 function loadCachedThreads(scope: ThreadArchiveScope = "all"): ThreadInfo[] {
   const v = lsGet(THREADS_KEY());
   const rows = Array.isArray(v) ? (v as ThreadInfo[]) : [];
-  return rows.filter(row => threadInArchiveScope(row, scope));
+  return withArchiveOverlay(rows).filter(row => threadInArchiveScope(row, scope));
 }
 
 function saveThreads(list: ThreadInfo[]): void {
@@ -324,11 +349,11 @@ function saveThreads(list: ThreadInfo[]): void {
 
 function mergeThreads(server: ThreadInfo[], scope: ThreadArchiveScope): ThreadInfo[] {
   const byId = new Map<string, ThreadInfo>();
-  for (const t of loadCachedThreads(scope)) byId.set(t.id, t);
+  for (const t of loadCachedThreads()) byId.set(t.id, t);
   for (const t of server) byId.set(t.id, t);
-  const merged = [...byId.values()].filter(row => threadInArchiveScope(row, scope));
+  const merged = [...byId.values()];
   saveThreads(merged);
-  return merged;
+  return merged.filter(row => threadInArchiveScope(row, scope));
 }
 
 export function rememberCachedThread(thread: string, question: string): void {
@@ -340,6 +365,10 @@ export function rememberCachedThread(thread: string, question: string): void {
     updated: new Date().toISOString(),
     turns: (existing?.turns ?? 0) + 2,
   };
+  if (existing?.archived) {
+    row.archived = true;
+    if (existing.archived_at) row.archived_at = existing.archived_at;
+  }
   saveThreads([row, ...cached.filter(item => item.id !== thread)]);
 }
 
@@ -492,8 +521,17 @@ export async function listArchivedThreads(): Promise<ThreadInfo[] | null> {
   }
 }
 
-function forgetCachedThread(id: string): void {
-  saveThreads(loadCachedThreads().filter(item => item.id !== id));
+function writeCachedThreadArchive(thread: string, archived: boolean, archivedAt: string, server?: ThreadInfo): void {
+  const cached = loadCachedThreads();
+  const existing = cached.find(item => item.id === thread);
+  const fallback: ThreadInfo = { id: thread, title: "", updated: new Date().toISOString(), turns: 0 };
+  const base: ThreadInfo = existing ?? server ?? fallback;
+  const row: ThreadInfo = { ...base, ...(server ?? {}), archived, archived_at: archived ? archivedAt : undefined };
+  if (!archived) {
+    delete row.archived;
+    delete row.archived_at;
+  }
+  saveThreads([row, ...cached.filter(item => item.id !== thread)]);
 }
 
 export async function setThreadArchived(thread: string, archived: boolean): Promise<{ ok: boolean; archived?: boolean; archived_at?: string; error?: string }> {
@@ -503,12 +541,29 @@ export async function setThreadArchived(thread: string, archived: boolean): Prom
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ client: getClientId(), archived }),
     });
-    const body = await res.json().catch(() => null) as { ok?: boolean; archived?: boolean; archived_at?: string; error?: string } | null;
+    const body = await res.json().catch(() => null) as { ok?: boolean; archived?: boolean; archived_at?: string; error?: string; thread?: ThreadInfo } | null;
     if (!res.ok) return { ok: false, error: body?.error || `Could not update the archive state (HTTP ${res.status}).` };
-    if (archived) forgetCachedThread(thread);
+    const stamp = body?.archived_at ?? (archived ? new Date().toISOString() : "");
+    const map = loadThreadArchiveMap();
+    if (archived) map[thread] = stamp;
+    else delete map[thread];
+    saveThreadArchiveMap(map);
+    writeCachedThreadArchive(thread, archived, stamp, body?.thread && typeof body.thread.id === "string" ? body.thread : undefined);
     return { ok: true, archived: body?.archived ?? archived, archived_at: body?.archived_at };
   } catch (error) {
     return { ok: false, error: error instanceof Error ? error.message : "Could not update the archive state." };
+  }
+}
+
+export async function getThreadMeta(thread: string): Promise<ThreadInfo | null> {
+  try {
+    const res = await fetch(`${BACKEND}${apiPath(`/threads/${encodeURIComponent(thread)}?client=${encodeURIComponent(getClientId())}`)}`);
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null) as { thread?: ThreadInfo } | null;
+    if (!data?.thread || typeof data.thread.id !== "string") return null;
+    return data.thread;
+  } catch {
+    return null;
   }
 }
 export interface RunInfo {
