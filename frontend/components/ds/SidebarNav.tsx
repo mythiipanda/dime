@@ -6,7 +6,7 @@ import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { railDate, railTime } from "@/lib/thread-titles";
+import { collisionAwareTitles, railDate, railTime } from "@/lib/thread-titles";
 import { excerptWidthForViewports, searchThreads } from "@/lib/api";
 import { excerptWindow, fitExcerptToWidth, type ExcerptWindow } from "@/lib/search-excerpt";
 import type { SearchJump } from "@/lib/search-jump";
@@ -114,18 +114,20 @@ const RECENTS_CAP = 10;
 
 type MeasuredRecent = { recent: SidebarRecent; text: string; date: string | null; excerpt?: ExcerptWindow };
 
-function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, menuReserve = 30): MeasuredRecent[] {
+function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, menuReserve = 30): MeasuredRecent[] {
   const stamps = list.map((recent) => railDate(recent.updated));
   const uniform = stamps.length > 1 && stamps.every((stamp) => stamp !== null && stamp === stamps[0]);
   const times = uniform ? list.map((entry) => railTime(entry.updated)) : [];
   const timesUniform = times.length > 0 && times.every((time) => time !== null && time === times[0]);
   const fallbackMeasure = (value: string) => Array.from(value).length * 7.8;
   const chrome = 24 + menuReserve;
+  const titleWidth = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - chrome : 0;
+  const titles = collisionAwareTitles(list.map((recent) => recent.label), titleWidth, measure, list.map((recent) => activeThread === recent.id ? 650 : 400));
   return list.map((recent, index) => {
     let date = stamps[index];
     if (uniform) date = timesUniform ? null : times[index];
     if (recent.excerpt) date = null;
-    const text = recent.label;
+    const text = titles[index];
     let excerpt: ExcerptWindow | undefined;
     if (recent.excerpt) {
       const raw = excerptWindow(recent.excerpt, recent.excerptStart ?? -1, recent.excerptEnd ?? -1);
@@ -207,7 +209,7 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
       </div>
       {rename.error && <p id={errorId} className="sidebar-rename-error">{rename.error}</p>}
     </div> : <>
-      {excerpt ? <button ref={rowRef} type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
+      {excerpt ? <button ref={rowRef} type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-label={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
         {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
         <span className="sidebar-hit-copy">
           <span className="sidebar-hit-title">
@@ -216,7 +218,7 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
           </span>
           <span className="sidebar-hit-excerpt"><SidebarExcerpt excerpt={excerpt} /></span>
         </span>
-      </button> : <button ref={rowRef} type="button" className="sidebar-row sidebar-row-thread" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
+      </button> : <button ref={rowRef} type="button" className="sidebar-row sidebar-row-thread" title={recent.label} aria-label={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
         {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
         <span className="sidebar-thread-copy">
           <span className="sidebar-thread-title">{text}</span>
@@ -327,8 +329,9 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
   const touchLayout = useTouchLayout();
   const menuReserve = touchLayout ? 54 : 30;
-  const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, menuReserve);
-  const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, menuReserve);
+  const rowData = measureRecentRows([...pinnedList, ...visibleRecents], measure, listWidth, activeThread, menuReserve);
+  const pinnedRowData = rowData.slice(0, pinnedList.length);
+  const recentRowData = rowData.slice(pinnedList.length);
   useLayoutEffect(() => {
     if (searching || !activeThread) return;
     const list = listRef.current;

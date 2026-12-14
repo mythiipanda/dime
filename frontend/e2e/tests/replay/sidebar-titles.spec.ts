@@ -3,6 +3,8 @@ import { evidenceShot, expect, installTheme, screenshotsEnabled, settle, test } 
 
 const FIRST_TITLE = "How much cap space can the Lakers create without moving Austin Reaves?";
 const SECOND_TITLE = "How much cap space can the Celtics create without moving Derrick White?";
+const REAVES_TITLE = "How much cap space could the Lakers create without moving Austin Reaves?";
+const LEBRON_TITLE = "How much cap space could the Lakers create without moving LeBron James?";
 
 function fixedIso(hour: number, minute: number): string {
   return new Date(2026, 11, 12, hour, minute, 0, 0).toISOString();
@@ -11,6 +13,8 @@ function fixedIso(hour: number, minute: number): string {
 const THREADS = [
   { id: "thread-lakers-cap", title: FIRST_TITLE, updated: fixedIso(10, 10), turns: 4 },
   { id: "thread-celtics-cap", title: SECOND_TITLE, updated: fixedIso(10, 30), turns: 6 },
+  { id: "thread-lakers-reaves", title: REAVES_TITLE, updated: fixedIso(11, 10), turns: 5 },
+  { id: "thread-lakers-lebron", title: LEBRON_TITLE, updated: fixedIso(11, 10), turns: 5 },
 ];
 
 async function installTitlesBackend(page: Page): Promise<void> {
@@ -40,18 +44,43 @@ async function titleMetrics(page: Page, title: string, distinguishingWord: strin
     const style = getComputedStyle(el);
     const text = el.firstChild;
     let wordVisible = false;
-    let wordBox: { top: number; bottom: number; width: number } | null = null;
+    let wordComplete = false;
+    let wordRects: { left: number; right: number; top: number; bottom: number; width: number }[] = [];
     if (text) {
       const at = text.textContent?.indexOf(word) ?? -1;
       if (at >= 0) {
         const range = document.createRange();
         range.setStart(text, at);
         range.setEnd(text, at + word.length);
-        const rect = range.getClientRects()[0];
-        if (rect) {
-          wordBox = { top: rect.top, bottom: rect.bottom, width: rect.width };
-          wordVisible = rect.width > 0 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1;
-        }
+        wordRects = [...range.getClientRects()].map(rect => ({ left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width }));
+        const probe = document.createElement("span");
+        probe.style.position = "absolute";
+        probe.style.visibility = "hidden";
+        probe.style.whiteSpace = "nowrap";
+        probe.style.fontFamily = style.fontFamily;
+        probe.style.fontSize = style.fontSize;
+        probe.style.fontWeight = style.fontWeight;
+        probe.style.letterSpacing = style.letterSpacing;
+        probe.textContent = word;
+        document.body.appendChild(probe);
+        const probeWidth = probe.getBoundingClientRect().width;
+        probe.textContent = " ";
+        const spaceWidth = probe.getBoundingClientRect().width;
+        const partWidths = word.split(/\s+/).filter(Boolean).map(part => {
+          probe.textContent = part;
+          return probe.getBoundingClientRect().width;
+        });
+        probe.remove();
+        const visibleWidth = wordRects.reduce((sum, rect) => sum + rect.width, 0);
+        const expectedWidth = wordRects.length > 1 && partWidths.length === wordRects.length
+          ? partWidths.reduce((sum, partWidth) => sum + partWidth, 0)
+          : probeWidth - spaceWidth * Math.max(0, wordRects.length - 1);
+        wordComplete = wordRects.length > 0 && visibleWidth >= expectedWidth - 2;
+        wordVisible = wordComplete && wordRects.every(rect => rect.width > 0
+          && rect.left >= box.left - 1
+          && rect.right <= box.right + 1
+          && rect.top >= box.top - 1
+          && rect.bottom <= box.bottom + 1);
         range.detach();
       }
     }
@@ -75,10 +104,26 @@ async function titleMetrics(page: Page, title: string, distinguishingWord: strin
       menuRight: menuBox?.right ?? 0,
       pinLeft: pinBox?.left ?? 0,
       pinRight: pinBox?.right ?? 0,
+      text: el.textContent ?? "",
       wordVisible,
-      wordBox,
+      wordComplete,
+      wordRects,
     };
   }, distinguishingWord);
+}
+
+function expectRowLayout(metrics: Awaited<ReturnType<typeof titleMetrics>>): void {
+  expect(metrics.clamp, "titles are limited to two lines").toBe("2");
+  expect(metrics.height, `long titles use two lines ${JSON.stringify(metrics)}`).toBeGreaterThan(metrics.lineHeight * 1.5);
+  expect(metrics.height, `long titles do not exceed two lines ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(metrics.lineHeight * 2.15);
+  expect(metrics.wordVisible, `distinguishing words are visible without hover ${JSON.stringify(metrics)}`).toBe(true);
+  expect(metrics.dateTop, "timestamp reads after the title").toBeGreaterThanOrEqual(metrics.titleBottom - 1);
+  expect(metrics.dateColor, "timestamp is quieter than the title").not.toBe(metrics.titleColor);
+  const firstControlLeft = Math.min(metrics.pinLeft, metrics.menuLeft);
+  const controlsOverlap = metrics.pinLeft < metrics.menuRight - 1 && metrics.menuLeft < metrics.pinRight - 1;
+  expect(metrics.titleRight, "title stays clear of the control slots").toBeLessThanOrEqual(firstControlLeft + 1);
+  expect(metrics.dateRight, "timestamp stays clear of the control slots").toBeLessThanOrEqual(firstControlLeft + 1);
+  expect(controlsOverlap, "pin and actions keep separate slots").toBe(false);
 }
 
 for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
@@ -87,27 +132,24 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await page.clock.setFixedTime(new Date(2026, 11, 12, 12, 0, 0));
     await installTitlesBackend(page);
-    await page.goto(`/?tab=chat&thread=thread-lakers-cap`);
+    await page.goto(`/?tab=chat&thread=thread-lakers-reaves`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await openSidebarIfPhone(page, entry.width);
+    await settle(page, 400);
     const sidebar = page.locator(".dime-sidebar");
-    await expect(sidebar.locator(`button[title="${FIRST_TITLE}"]`)).toBeVisible({ timeout: 15_000 });
-    await expect(sidebar.locator(`button[title="${SECOND_TITLE}"]`)).toBeVisible();
+    for (const thread of THREADS) await expect(sidebar.locator(`button[title="${thread.title}"]`)).toBeVisible({ timeout: 15_000 });
 
     const first = await titleMetrics(page, FIRST_TITLE, "Lakers");
     const second = await titleMetrics(page, SECOND_TITLE, "Celtics");
-    for (const metrics of [first, second]) {
-      expect(metrics.clamp, "titles are limited to two lines").toBe("2");
-      expect(metrics.height, `long titles use two lines ${JSON.stringify(metrics)}`).toBeGreaterThan(metrics.lineHeight * 1.5);
-      expect(metrics.height, `long titles do not exceed two lines ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(metrics.lineHeight * 2.15);
-      expect(metrics.wordVisible, `distinguishing team name is visible without hover ${JSON.stringify(metrics)}`).toBe(true);
-      expect(metrics.dateTop, "timestamp reads after the title").toBeGreaterThanOrEqual(metrics.titleBottom - 1);
-      expect(metrics.dateColor, "timestamp is quieter than the title").not.toBe(metrics.titleColor);
-      const firstControlLeft = Math.min(metrics.pinLeft, metrics.menuLeft);
-      const controlsOverlap = metrics.pinLeft < metrics.menuRight - 1 && metrics.menuLeft < metrics.pinRight - 1;
-      expect(metrics.titleRight, "title stays clear of the control slots").toBeLessThanOrEqual(firstControlLeft + 1);
-      expect(metrics.dateRight, "timestamp stays clear of the control slots").toBeLessThanOrEqual(firstControlLeft + 1);
-      expect(controlsOverlap, "pin and actions keep separate slots").toBe(false);
+    const reaves = await titleMetrics(page, REAVES_TITLE, "Austin Reaves");
+    const lebron = await titleMetrics(page, LEBRON_TITLE, "LeBron James");
+    for (const metrics of [first, second, reaves, lebron]) expectRowLayout(metrics);
+    expect(reaves.text, "same-minute Reaves row keeps the shared opening but reveals the player").toContain("…");
+    expect(lebron.text, "same-minute LeBron row keeps the shared opening but reveals the player").toContain("…");
+    expect(reaves.text).not.toBe(lebron.text);
+    for (const title of [REAVES_TITLE, LEBRON_TITLE]) {
+      const row = sidebar.locator(`button[title="${title}"]`);
+      await expect(row, "full collision title remains the accessible name").toHaveAttribute("aria-label", title);
     }
 
     await settle(page, 400);
