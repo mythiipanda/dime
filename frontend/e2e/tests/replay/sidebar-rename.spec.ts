@@ -221,10 +221,10 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const plainRow = sidebar.locator(`button[title="${LONG_TITLE}"]`).first();
     await expect(plainRow).toBeVisible();
     const plainMenuBox = await sidebar.getByRole("button", { name: `Actions for ${LONG_TITLE}` }).first().boundingBox();
-    const plainTitleBox = await plainRow.locator(".truncate").first().boundingBox();
-    const dateBox = await plainRow.locator(".text-ink-3").first().boundingBox();
+    const plainTitleBox = await plainRow.locator(".sidebar-thread-title").first().boundingBox();
+    const dateBox = await plainRow.locator(".sidebar-thread-date").first().boundingBox();
     if (plainMenuBox && plainTitleBox) {
-      expect(plainTitleBox.x + plainTitleBox.width, "plain-row long title truncates clear of the actions menu").toBeLessThanOrEqual(plainMenuBox.x + 1);
+      expect(plainTitleBox.x + plainTitleBox.width, "plain-row long title stays clear of the actions menu").toBeLessThanOrEqual(plainMenuBox.x + 1);
     }
     if (plainMenuBox && dateBox) {
       expect(dateBox.x + dateBox.width, "plain-row date stays clear of the actions menu").toBeLessThanOrEqual(plainMenuBox.x + 1);

@@ -6,7 +6,7 @@ import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
-import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
+import { railDate, railTime } from "@/lib/thread-titles";
 import { excerptWidthForViewports, searchThreads } from "@/lib/api";
 import { excerptWindow, fitExcerptToWidth, type ExcerptWindow } from "@/lib/search-excerpt";
 import type { SearchJump } from "@/lib/search-jump";
@@ -17,7 +17,6 @@ export interface SidebarUtility { id: string; label: string; icon: ReactNode; on
 
 const RAIL_FONT = (weight: number) => `${weight} 13px "IBM Plex Sans Variable", sans-serif`;
 const ROW_HORIZONTAL_PADDING = 20;
-const ROW_GAP = 10;
 const WIDTH_SAFETY = 4;
 
 function useRailMeasurer() {
@@ -115,8 +114,7 @@ const RECENTS_CAP = 10;
 
 type MeasuredRecent = { recent: SidebarRecent; text: string; date: string | null; excerpt?: ExcerptWindow };
 
-function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, menuReserve = 30): MeasuredRecent[] {
-  const titles = railTitles(list.map((r) => r.label));
+function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, menuReserve = 30): MeasuredRecent[] {
   const stamps = list.map((recent) => railDate(recent.updated));
   const uniform = stamps.length > 1 && stamps.every((stamp) => stamp !== null && stamp === stamps[0]);
   const times = uniform ? list.map((entry) => railTime(entry.updated)) : [];
@@ -124,18 +122,10 @@ function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weigh
   const fallbackMeasure = (value: string) => Array.from(value).length * 7.8;
   const chrome = 24 + menuReserve;
   return list.map((recent, index) => {
-    const title = titles[index];
     let date = stamps[index];
     if (uniform) date = timesUniform ? null : times[index];
     if (recent.excerpt) date = null;
-    let text = title.text;
-    if (measure && listWidth > 0) {
-      const active = activeThread === recent.id;
-      const weight = active ? 650 : 400;
-      const dateWidth = date ? measure(date, 400) + ROW_GAP : 0;
-      const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY - chrome;
-      text = truncateAtWordBoundary((value) => measure(value, weight), text, available);
-    }
+    const text = recent.label;
     let excerpt: ExcerptWindow | undefined;
     if (recent.excerpt) {
       const raw = excerptWindow(recent.excerpt, recent.excerptStart ?? -1, recent.excerptEnd ?? -1);
@@ -226,10 +216,12 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
           </span>
           <span className="sidebar-hit-excerpt"><SidebarExcerpt excerpt={excerpt} /></span>
         </span>
-      </button> : <button ref={rowRef} type="button" className="sidebar-row" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
+      </button> : <button ref={rowRef} type="button" className="sidebar-row sidebar-row-thread" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
         {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
-        <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
-        {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
+        <span className="sidebar-thread-copy">
+          <span className="sidebar-thread-title">{text}</span>
+          {date && <span className="sidebar-thread-date tabular-nums">{date}</span>}
+        </span>
       </button>}
       {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><Pin size={12} strokeWidth={1.75} aria-hidden="true" /></button>}
       {(onStartRename || onArchive) && <div className="sidebar-row-menu"><OverflowMenu label={`Actions for ${recent.label}`} align="end" size="icon" contentClassName="z-[70]">
@@ -335,8 +327,8 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
   const touchLayout = useTouchLayout();
   const menuReserve = touchLayout ? 54 : 30;
-  const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, activeThread, menuReserve);
-  const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, activeThread, menuReserve);
+  const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, menuReserve);
+  const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, menuReserve);
   useLayoutEffect(() => {
     if (searching || !activeThread) return;
     const list = listRef.current;
