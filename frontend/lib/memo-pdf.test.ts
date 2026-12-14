@@ -22,8 +22,8 @@ test("memoPdfLines keeps title, subtitle, sections, citations and footnote", () 
   assert.equal(lines[0].style, "title");
   assert.deepEqual(lines.map(l => l.style).includes("subtitle"), true);
   assert.equal(lines.find(l => l.style === "heading")?.text, "Cap position");
-  const citation = lines.find(l => l.text.startsWith("Cited rows:"));
-  assert.equal(citation?.text, "Cited rows: src-1 row 0");
+  const citation = lines.find(l => l.style === "meta" && l.text.includes("Row 1"));
+  assert.equal(citation?.text, "Src 1 · Row 1 · Payroll");
   assert.equal(lines.at(-1)?.text, "Source: warehouse");
 });
 

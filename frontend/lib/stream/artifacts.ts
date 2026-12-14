@@ -1,4 +1,5 @@
 import { mergeProvenance, parseProvenance, provenanceSource } from "./provenance";
+import { memoCitationText } from "./memo-citations";
 import { resolveHistogram } from "./histogram";
 import { finiteNumber } from "./values";
 import type {
@@ -830,10 +831,8 @@ export function memoToMarkdown(artifact: MemoArtifactPayload): string {
   if (!artifact.sections?.length) lines.push("", artifact.text);
   for (const section of artifact.sections ?? []) {
     lines.push("", `## ${section.heading}`, "", section.body);
-    if (section.anchors?.length) {
-      const refs = [...new Set(section.anchors.map(a => `${a.ref} row ${a.row}`))];
-      lines.push("", `_Cited rows: ${refs.join(" · ")}_`);
-    }
+    const citation = memoCitationText(section.anchors);
+    if (citation) lines.push("", `_${citation}_`);
   }
   if (artifact.footnote) lines.push("", `---`, "", artifact.footnote);
   if (artifact.source) lines.push("", `Source: ${artifact.source}`);
