@@ -590,6 +590,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     scrollRef,
     onConversationScroll,
     following,
+    followingRef,
     jumpToLatest,
     menuBtnRef,
     sheetRef,
