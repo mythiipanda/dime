@@ -230,15 +230,47 @@ export function LiveTurn({ live, thread, commitIndex, hoistLarge = false }: { li
   );
 }
 
+function focusArtifactAnchor(anchorId: string): boolean {
+  const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
+  if (!(target instanceof HTMLElement)) return false;
+  target.focus({ preventScroll: true });
+  return document.activeElement === target;
+}
+
 function scrollToArtifactAnchor(anchorId: string) {
   const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
   if (!(target instanceof HTMLElement)) return;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  const scroller = target.closest(".conversation");
+  if (scroller instanceof HTMLElement) {
+    const top = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 8;
+    scroller.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
+  } else {
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }
   target.classList.remove("anchor-flash");
   void target.offsetWidth;
   target.classList.add("anchor-flash");
   window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
+}
+
+function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: boolean) => void) {
+  const pendingNavFocusRef = useRef<string | null>(null);
+  const navigateToArtifact = (anchorId: string) => {
+    scrollToArtifactAnchor(anchorId);
+    if (overlayOpen) {
+      pendingNavFocusRef.current = anchorId;
+      setOverlayOpen(false);
+    } else {
+      focusArtifactAnchor(anchorId);
+    }
+  };
+  const onOverlayCloseAutoFocus = (event: Event) => {
+    const anchorId = pendingNavFocusRef.current;
+    pendingNavFocusRef.current = null;
+    if (anchorId && focusArtifactAnchor(anchorId)) event.preventDefault();
+  };
+  return { navigateToArtifact, onOverlayCloseAutoFocus };
 }
 
 function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact[]; carry: VerificationCarry | null } | null | undefined, thread: string): RailEntry[] {
@@ -318,9 +350,9 @@ function BostonTaxExample() {
   );
 }
 
-function RailOverlay({ entries, liveWorking, onClose, onNavigate }: { entries: RailEntry[]; liveWorking: boolean; onClose: () => void; onNavigate: (anchorId: string) => void }) {
+function RailOverlay({ entries, liveWorking, onClose, onNavigate, onCloseAutoFocus }: { entries: RailEntry[]; liveWorking: boolean; onClose: () => void; onNavigate: (anchorId: string) => void; onCloseAutoFocus: (event: Event) => void }) {
   return (
-    <DialogContent className="rail-drawer" aria-label="Artifacts in this thread">
+    <DialogContent className="rail-drawer" aria-label="Artifacts in this thread" onCloseAutoFocus={onCloseAutoFocus}>
       <DialogTitle className="sr-only">Artifacts in this thread</DialogTitle>
       <ArtifactRail entries={entries} mode="overlay" liveWorking={liveWorking} onClose={onClose} onNavigate={onNavigate} />
     </DialogContent>
@@ -454,10 +486,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [panelOpen, overlayOpen, entries.length]);
-  const navigateToArtifact = (anchorId: string) => {
-    setOverlayOpen(false);
-    scrollToArtifactAnchor(anchorId);
-  };
+  const { navigateToArtifact, onOverlayCloseAutoFocus } = useArtifactNavigation(overlayOpen, setOverlayOpen);
   const openRail = () => {
     if (wide) {
       setRailDismissedAt(0);
@@ -535,7 +564,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
         </div>
         <Dialog open={overlayOpen} onOpenChange={(next) => { if (!next) setOverlayOpen(false); else if (!wide) setOverlayOpen(true); }}>
           {stripVisible && <RailStrip entries={entries} onOpen={openRail} />}
-          <RailOverlay entries={entries} liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} />
+          <RailOverlay entries={entries} liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} onCloseAutoFocus={onOverlayCloseAutoFocus} />
         </Dialog>
         {panelOpen && (
           <aside className="artifact-rail" aria-label="Artifacts in this thread">

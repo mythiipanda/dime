@@ -49,3 +49,95 @@ test("desktop artifacts panel is unchanged and renders no drawer", async ({ page
   await expect(page.locator(".artifact-rail"), "the desktop rail panel still renders").toBeVisible({ timeout: 10_000 });
   await expect(page.locator(".rail-drawer"), "the drawer never renders on desktop").toHaveCount(0);
 });
+
+test("selecting an artifact moves focus to it after the drawer closes 390px", async ({ page }) => {
+  await openGenerative(page, 390, 844);
+  const strip = page.getByRole("button", { name: /Show artifacts panel/ });
+  await expect(strip).toBeVisible({ timeout: 10_000 });
+  await strip.focus();
+  await page.keyboard.press("Enter");
+  const drawer = page.locator(".rail-drawer");
+  await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await drawer.locator(".rail-item-main", { hasText: "Illustrative scouting memo" }).click();
+  await expect(drawer, "the drawer closes on selection").toHaveCount(0, { timeout: 5_000 });
+  const heading = page.getByRole("heading", { name: "Offense" }).first();
+  await expect(heading, "the memo heading is settled visible after the jump").toBeVisible({ timeout: 5_000 });
+  await expect.poll(async () => page.evaluate(() => window.scrollY), "the window stays put through the jump").toBe(0);
+  const focusState = await page.evaluate(() => {
+    const el = document.activeElement;
+    return {
+      anchored: el instanceof HTMLElement && el.hasAttribute("data-artifact-anchor"),
+      name: el?.getAttribute("aria-label") ?? "",
+    };
+  });
+  expect(focusState.anchored, "focus sits on the memo anchor after the drawer closes").toBeTruthy();
+  expect(focusState.name, "the anchor is named by the artifact title").toBe("Illustrative scouting memo");
+  const transcript = page.locator(".conversation").first();
+  await expect.poll(async () => transcript.evaluate((el) => {
+    const title = [...el.querySelectorAll("[data-artifact-anchor]")].find(node => node.textContent?.includes("Illustrative scouting memo"));
+    if (!(title instanceof HTMLElement)) return false;
+    const rect = title.getBoundingClientRect();
+    const wrap = el.getBoundingClientRect();
+    return rect.top >= wrap.top && rect.top < wrap.bottom;
+  }), "the memo sits inside the unfaded transcript window").toBe(true);
+  await page.keyboard.press("Tab");
+  await expect.poll(async () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? ""), "the next Tab reaches the memo pin action").toBe("Pin Illustrative scouting memo to a board");
+});
+
+test("selecting an artifact by touch moves focus 390px", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await context.newPage();
+  await openGenerative(page, 390, 844);
+  const strip = page.getByRole("button", { name: /Show artifacts panel/ });
+  const headerBefore = await page.locator("header").first().boundingBox();
+  await strip.tap();
+  const drawer = page.locator(".rail-drawer");
+  await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await drawer.locator(".rail-item-main", { hasText: "Illustrative player snapshot" }).tap();
+  await expect(drawer).toHaveCount(0, { timeout: 5_000 });
+  await expect.poll(async () => page.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLElement && el.hasAttribute("data-artifact-anchor") && (el.textContent ?? "").includes("Illustrative player snapshot");
+  }), "a real tap lands focus on the selected artifact").toBe(true);
+  expect(await page.evaluate(() => window.scrollY), "the window never scrolls for an artifact jump").toBe(0);
+  const headerAfter = await page.locator("header").first().boundingBox();
+  expect(headerAfter?.y, "the app header keeps its position").toBe(headerBefore?.y);
+  await context.close();
+});
+
+test("focus transfer holds under reduced motion 390px", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openGenerative(page, 390, 844);
+  const strip = page.getByRole("button", { name: /Show artifacts panel/ });
+  await strip.focus();
+  await page.keyboard.press("Enter");
+  const drawer = page.locator(".rail-drawer");
+  await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await drawer.locator(".rail-item-main", { hasText: "Fictional 40+ point, 5+ block games since 2020" }).click();
+  await expect(drawer).toHaveCount(0, { timeout: 5_000 });
+  await expect.poll(async () => page.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLElement && el.hasAttribute("data-artifact-anchor") && (el.textContent ?? "").includes("Fictional 40+ point");
+  }), "focus transfer is identical under reduced motion, long titles included").toBe(true);
+});
+
+test("desktop inline jumps move focus without disturbing expansion 1440px", async ({ page }) => {
+  await openGenerative(page, 1440, 900);
+  const panel = page.locator(".artifact-rail");
+  await expect(panel).toBeVisible({ timeout: 10_000 });
+  const tableItem = panel.locator(".rail-item-main", { hasText: "Illustrative shortlist" });
+  await tableItem.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => page.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLElement && el.hasAttribute("data-artifact-anchor") && (el.textContent ?? "").includes("Illustrative shortlist");
+  }), "a desktop inline jump lands focus on the artifact").toBe(true);
+  const expandedMemo = panel.locator(".rail-item-main", { hasText: "Illustrative scouting memo" });
+  await expandedMemo.click();
+  await expect.poll(async () => page.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLElement && el.closest(".artifact-rail") !== null;
+  }), "desktop expansion keeps focus inside the rail instead of jumping").toBe(true);
+  await expect(panel, "the desktop panel stays open through the jump").toBeVisible();
+  expect(await page.evaluate(() => window.scrollY), "the desktop window never scrolls").toBe(0);
+});
