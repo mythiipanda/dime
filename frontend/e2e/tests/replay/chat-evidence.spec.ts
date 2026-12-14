@@ -33,7 +33,7 @@ test("figure link opens the evidence drawer at the exact source row and closing 
   await expect(drawer.locator("td[data-evidence-cell=target]")).toHaveCount(1);
   await expect(drawer.locator("td[data-evidence-cell=target]")).toHaveText("24.6");
   await expect(drawer.locator("td.evidence-cell-anchored")).toHaveCount(1);
-  expect(await targetRow.locator("td[data-col=player]").evaluate(node => getComputedStyle(node).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  expect(await targetRow.locator("td[data-col=player]").evaluate(node => getComputedStyle(node).position)).toBe("sticky");
   await expect(drawer.getByText(/Row 1 of 3 backs this figure/)).toBeVisible();
   const beforeScroll = await page.locator(".conversation").first().evaluate(node => node.scrollTop);
   const rowBox = await targetRow.boundingBox();
