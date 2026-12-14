@@ -70,7 +70,7 @@ test("desktop sidebar preserves populated chat search while grouped destinations
   await expect(nav.getByRole("button", { name: "Workflows" })).toHaveCount(0);
   const layout = await page.evaluate(() => {
     const aside = document.querySelector(".dime-sidebar");
-    const nav = document.querySelector('nav[aria-label="Main navigation"]');
+    const nav = document.querySelector(".sidebar-nav-scroll");
     const search = document.querySelector(".sidebar-search")?.getBoundingClientRect();
     const chats = document.querySelector(".sidebar-recents");
     return {
