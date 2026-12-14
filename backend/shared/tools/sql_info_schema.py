@@ -1,4 +1,5 @@
 import re as _re
+from contextlib import suppress as _suppress
 from typing import Any
 
 from ._core import warehouse_identity_meta
@@ -69,7 +70,8 @@ _INFO_COLUMNS_TABLE = "dime_declared_columns"
 
 def _rewrite_info_columns_query(query: str) -> str | None:
     stripped = query.strip().rstrip(";")
-    try:
+    rewritten_tree = None
+    with _suppress(Exception):
         from sqlglot import exp as _sql_exp, parse_one as _parse_one
         tree = _parse_one(stripped, read="duckdb")
         replaced = False
@@ -80,9 +82,9 @@ def _rewrite_info_columns_query(query: str) -> str | None:
                 table.set("catalog", None)
                 replaced = True
         if replaced:
-            return tree.sql(dialect="duckdb")
-    except Exception:
-        pass
+            rewritten_tree = tree.sql(dialect="duckdb")
+    if rewritten_tree is not None:
+        return rewritten_tree
     rewritten = _INFO_COLUMNS_RE.sub(_INFO_COLUMNS_TABLE, stripped)
     if rewritten != stripped:
         return rewritten
@@ -163,19 +165,15 @@ def _evaluated_info_columns_result(query: str) -> dict[str, Any] | None:
         con.register(_INFO_COLUMNS_TABLE, catalog_frame)
         names, raw_rows = _execute_with_timeout(con, validated, min(5.0, float(RERUN_TIMEOUT_S)))
     except Exception as exc:
-        try:
+        with _suppress(Exception):
             con.close()
-        except Exception:
-            pass
         detail = strip_duckdb_name_guesses(str(exc) or type(exc).__name__)
         return _failure(
             query,
             f"declared schema catalog query failed: {detail}; sql: {query[:500]}",
             "Query information_schema.columns with standard catalog columns, or call warehouse_schema for the declared tables, columns, units and season notes.")
-    try:
+    with _suppress(Exception):
         con.close()
-    except Exception:
-        pass
     rows, bytes_capped = _limited_result_dicts(names, raw_rows, RERUN_ROW_CAP)
     total_rows = len(raw_rows)
     row_capped = total_rows > RERUN_ROW_CAP
