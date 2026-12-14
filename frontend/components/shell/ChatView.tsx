@@ -446,12 +446,9 @@ function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact
     seenArtifacts.add(key);
     return true;
   };
-  let latestTurnKey: string | null = null;
   messages.forEach((message, messageIndex) => {
     if (message.role !== "assistant" || message.artifacts.length === 0) return;
-    latestTurnKey = `m${messageIndex}`;
   });
-  if (live?.artifacts.length) latestTurnKey = "live";
   messages.forEach((message, messageIndex) => {
     if (message.role !== "assistant") return;
     message.artifacts.forEach((artifact, artifactIndex) => {
@@ -462,7 +459,6 @@ function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact
         shareContext: message.carry?.runId && thread ? { run_id: message.carry.runId, thread, index: artifactIndex } : undefined,
         anchorId: `aa-${thread}-${messageIndex}-${artifactIndex}`,
         inlineOnly: !HOISTED_KINDS.includes(artifact.kind),
-        defaultExpanded: `m${messageIndex}` === latestTurnKey,
       });
     });
   });
@@ -474,7 +470,6 @@ function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact
       shareContext: live.carry?.runId ? { run_id: live.carry.runId, thread, index: artifactIndex } : undefined,
       anchorId: `aa-${thread}-live-${artifactIndex}`,
       inlineOnly: !HOISTED_KINDS.includes(artifact.kind),
-      defaultExpanded: true,
     });
   });
   return entries;

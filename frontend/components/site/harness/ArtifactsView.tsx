@@ -553,7 +553,6 @@ export type RailEntry = {
   shareContext?: { run_id: string; thread: string; index: number };
   anchorId: string;
   inlineOnly: boolean;
-  defaultExpanded: boolean;
 };
 
 function revealRailRow(row: HTMLElement) {
