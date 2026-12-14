@@ -255,39 +255,79 @@ function scrollToArtifactAnchor(anchorId: string): boolean {
   return true;
 }
 
-type ReadingOrigin = { childIndex: number; offset: number; artifactKey: string | null };
+type ReadingOrigin = { element: HTMLElement | null; viewportOffset: number; childIndex: number; offset: number; artifactKey: string | null };
 
-function captureReadingPosition(): { childIndex: number; offset: number } | null {
+const READABLE_SELECTOR = "p, h1, h2, h3, h4, li, td, [data-artifact-anchor]";
+
+function captureReadingPosition(): Omit<ReadingOrigin, "artifactKey"> | null {
   const scroller = document.querySelector(".conversation");
   if (!(scroller instanceof HTMLElement)) return null;
-  const scrollerTop = scroller.getBoundingClientRect().top;
+  const scrollerRect = scroller.getBoundingClientRect();
+  let element: HTMLElement | null = null;
+  let viewportOffset = 0;
+  for (const candidate of Array.from(scroller.querySelectorAll(READABLE_SELECTOR))) {
+    if (!(candidate instanceof HTMLElement)) continue;
+    const rect = candidate.getBoundingClientRect();
+    if (rect.height === 0) continue;
+    if (rect.bottom > scrollerRect.top + 22 && rect.top < scrollerRect.bottom) {
+      element = candidate;
+      viewportOffset = rect.top - scrollerRect.top;
+      break;
+    }
+  }
   const children = Array.from(scroller.children);
   for (let index = 0; index < children.length; index += 1) {
     const child = children[index];
     if (!(child instanceof HTMLElement)) continue;
     const rect = child.getBoundingClientRect();
-    if (rect.bottom > scrollerTop + 22 && rect.height > 0) {
-      const childTop = rect.top - scrollerTop + scroller.scrollTop;
-      return { childIndex: index, offset: scroller.scrollTop - childTop };
+    if (rect.bottom > scrollerRect.top + 22 && rect.height > 0) {
+      const childTop = rect.top - scrollerRect.top + scroller.scrollTop;
+      return { element, viewportOffset, childIndex: index, offset: scroller.scrollTop - childTop };
     }
   }
-  return null;
+  return element ? { element, viewportOffset, childIndex: -1, offset: 0 } : null;
 }
 
 function restoreReadingPosition(origin: ReadingOrigin) {
   const scroller = document.querySelector(".conversation");
   if (!(scroller instanceof HTMLElement)) return;
-  const child = scroller.children[origin.childIndex];
-  if (!(child instanceof HTMLElement)) return;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const childTop = child.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
-  scroller.scrollTo({ top: Math.max(0, childTop + origin.offset), behavior: reduced ? "auto" : "smooth" });
+  let target: number | null = null;
+  if (origin.element?.isConnected) {
+    const currentOffset = origin.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    target = scroller.scrollTop + (currentOffset - origin.viewportOffset);
+  } else if (origin.childIndex >= 0) {
+    const child = scroller.children[origin.childIndex];
+    if (child instanceof HTMLElement) {
+      const childTop = child.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      target = childTop + origin.offset;
+    }
+  }
+  if (target !== null) scroller.scrollTo({ top: Math.max(0, target), behavior: reduced ? "auto" : "smooth" });
+}
+
+function revealInRail(item: HTMLElement) {
+  const rail = item.closest(".artifact-rail");
+  if (!(rail instanceof HTMLElement)) return;
+  const itemRect = item.getBoundingClientRect();
+  const railRect = rail.getBoundingClientRect();
+  const margin = 6;
+  let delta = 0;
+  if (itemRect.top < railRect.top + margin) delta = itemRect.top - railRect.top - margin;
+  else if (itemRect.bottom > railRect.bottom - margin) delta = itemRect.bottom - railRect.bottom + margin;
+  if (delta === 0) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  rail.scrollTo({ top: rail.scrollTop + delta, behavior: reduced ? "auto" : "smooth" });
 }
 
 function focusNavigationInitiator(artifactKey: string | null) {
   if (artifactKey) {
     const item = Array.from(document.querySelectorAll(".artifact-rail [data-rail-item]")).find(el => el.getAttribute("data-rail-item") === artifactKey);
-    if (item instanceof HTMLElement) { item.focus({ preventScroll: true }); return; }
+    if (item instanceof HTMLElement) {
+      revealInRail(item);
+      item.focus({ preventScroll: true });
+      return;
+    }
   }
   const strip = document.querySelector(".rail-strip-open");
   if (strip instanceof HTMLElement) strip.focus({ preventScroll: true });
