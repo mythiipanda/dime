@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ComposerAttachment } from "../../lib/attachments";
 import type { AskSeedRange } from "../../lib/ask-handoff";
 import { loadChatContinuity, patchChatContinuity, type EditParkBundle } from "../../lib/chat-continuity";
@@ -20,13 +20,17 @@ type EditParkDeps = {
 
 export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editEndReason, beginEdit, setDraft, attachments, setAttachments, handoff }: EditParkDeps) {
   const editPark = useRef<EditParkBundle | null>(null);
-  const restoreCaret = (caret: { start: number; end: number }, inputScroll: number | null) => {
+  const restoreCaret = (caret: { start: number; end: number }) => {
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(Math.min(caret.start, input.value.length), Math.min(caret.end, input.value.length));
+  };
+  const restoreInputScroll = (inputScroll: number) => {
     const apply = () => {
       const input = inputRef.current;
       if (!input) return;
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(Math.min(caret.start, input.value.length), Math.min(caret.end, input.value.length));
-      if (typeof inputScroll === "number") input.scrollTop = Math.min(inputScroll, Math.max(0, input.scrollHeight - input.clientHeight));
+      input.scrollTop = Math.min(inputScroll, Math.max(0, input.scrollHeight - input.clientHeight));
     };
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(apply));
     else setTimeout(apply, 0);
@@ -35,7 +39,8 @@ export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editE
     setAttachments(parked.attachments);
     if (parked.context) handoff.restore(parked.context, parked.seed, parked.draftText);
     else handoff.clear();
-    if (parked.caret) restoreCaret(parked.caret, parked.inputScrollTop ?? null);
+    if (parked.caret) restoreCaret(parked.caret);
+    if (typeof parked.inputScrollTop === "number") restoreInputScroll(parked.inputScrollTop);
     if (restoreScroll && typeof parked.scrollTop === "number") {
       const scroll = parked.scrollTop;
       const applyScroll = () => {
@@ -80,7 +85,7 @@ export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editE
     restoreBundle(orphaned, false);
   }, []);
   const wasEditing = useRef(false);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (wasEditing.current && !editing) restoreEditPark(editEndReason.current !== "submit");
     wasEditing.current = !!editing;
   }, [editing]);

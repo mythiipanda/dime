@@ -90,15 +90,13 @@ for (const entry of [
         await composer.press("Escape");
       }
 
-      await expect(composer, "cancel restores the parked draft").toHaveValue(DRAFT);
       await expect(page.getByText("Editing question"), "the editing banner clears").toHaveCount(0);
+      await page.keyboard.type("those", { delay: 60 });
+      await expect(composer, "immediate typing replaces only the selected word").toHaveValue(REPLACED);
       await expect.poll(async () => composer.evaluate(el => {
         const input = el as HTMLTextAreaElement;
         return document.activeElement === input ? [input.selectionStart, input.selectionEnd] : null;
-      }), "the parked selection survives cancel").toEqual(SEL);
-
-      await composer.pressSequentially("those", { delay: 3 });
-      await expect(composer, "the next keystroke replaces only the selected word").toHaveValue(REPLACED);
+      }), "the parked selection survives cancel").toEqual([SEL[0] + 5, SEL[0] + 5]);
       expect(backend.streamBodies().length, "cancelling and typing never sends").toBe(0);
       const scrollAfter = await transcript.evaluate(el => el.scrollTop);
       expect(Math.abs(scrollAfter - scrollBefore), "the reading position never moves").toBeLessThanOrEqual(2);
