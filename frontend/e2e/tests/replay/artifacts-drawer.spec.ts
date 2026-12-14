@@ -1,4 +1,4 @@
-import { expect, installBackendStub, installTheme, test } from "../../support/harness";
+import { expect, installBackendStub, installTheme, settle, test } from "../../support/harness";
 
 async function openGenerative(page: import("playwright/test").Page, width: number, height: number) {
   await page.setViewportSize({ width, height });
@@ -119,6 +119,63 @@ test("focus transfer holds under reduced motion 390px", async ({ page }) => {
     const el = document.activeElement;
     return el instanceof HTMLElement && el.hasAttribute("data-artifact-anchor") && (el.textContent ?? "").includes("Fictional 40+ point");
   }), "focus transfer is identical under reduced motion, long titles included").toBe(true);
+});
+
+test("escape dismisses one layer at a time — menu then rail 1440px", async ({ page }) => {
+  await openGenerative(page, 1440, 900);
+  const panel = page.locator(".artifact-rail");
+  await expect(panel).toBeVisible({ timeout: 10_000 });
+  const menuTrigger = panel.getByRole("button", { name: "Actions for Illustrative cap scenario" });
+  await menuTrigger.click();
+  await expect(page.getByRole("button", { name: "Copy artifact data" }), "menu opens").toBeVisible({ timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Copy artifact data" }), "first Escape closes only the menu").toHaveCount(0);
+  await expect(panel, "the rail survives the first Escape").toBeVisible();
+  await expect(menuTrigger, "focus returns to the same Actions button").toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(panel, "second Escape dismisses the rail").toHaveCount(0);
+});
+
+test("rail rows keyed by identity keep focus visible through commit 1440px", async ({ page }) => {
+  await installReplayHold(page);
+  await installBackendStub(page);
+  await installTheme(page, "dark");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?tab=chat&replay=generative");
+  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+  const panel = page.locator(".artifact-rail");
+  await expect(panel).toBeVisible({ timeout: 10_000 });
+  await waitStreamHeld(page);
+  const player = panel.locator(".rail-item-main", { hasText: "Illustrative player snapshot" });
+  await player.focus();
+  await page.keyboard.press("Enter");
+  await expect(player, "player expands in place").toHaveAttribute("aria-expanded", "true");
+  const team = panel.locator(".rail-item-main", { hasText: "Illustrative team snapshot" });
+  for (let i = 0; i < 60; i += 1) {
+    if (await team.evaluate(el => el === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(team, "Tab reaches the team row").toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(team, "team expands").toHaveAttribute("aria-expanded", "true");
+  const focusInRail = async () => page.evaluate(() => {
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || !el.closest(".artifact-rail")) return { inRail: false, top: 0, bottom: 0, railTop: 0, railBottom: 0 };
+    const row = el.getBoundingClientRect();
+    const rail = document.querySelector(".artifact-rail")!.getBoundingClientRect();
+    return { inRail: true, top: row.top, bottom: row.bottom, railTop: rail.top, railBottom: rail.bottom };
+  });
+  const beforeRelease = await focusInRail();
+  expect(beforeRelease.inRail, "focus stays inside the rail after Enter").toBe(true);
+  expect(beforeRelease.top >= beforeRelease.railTop - 1 && beforeRelease.bottom <= beforeRelease.railBottom + 1, `focused row fully inside the rail bounds (row ${beforeRelease.top}–${beforeRelease.bottom} vs rail ${beforeRelease.railTop}–${beforeRelease.railBottom})`).toBe(true);
+
+  await releaseReplay(page);
+  await expect(page.getByRole("button", { name: "Copy answer" }).first(), "turn commits").toBeVisible({ timeout: 20_000 });
+  await settle(page, 600);
+  const afterCommit = await focusInRail();
+  expect(afterCommit.inRail, "focus survives the live-to-committed replacement on the identity-keyed row").toBe(true);
+  expect(afterCommit.top >= afterCommit.railTop - 1 && afterCommit.bottom <= afterCommit.railBottom + 1, `focused row still fully visible after commit (row ${afterCommit.top}–${afterCommit.bottom} vs rail ${afterCommit.railTop}–${afterCommit.railBottom})`).toBe(true);
+  expect(await page.evaluate(() => window.scrollY), "the window never scrolls").toBe(0);
 });
 
 test("desktop inline jumps move focus without disturbing expansion 1440px", async ({ page }) => {

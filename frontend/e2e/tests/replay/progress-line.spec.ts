@@ -86,9 +86,10 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer unmoved with details open").toBe(composerYBefore);
 
     await page.evaluate(() => (window as unknown as { __dimeReplayRelease: () => void }).__dimeReplayRelease());
-    await expect(page.getByText("A lead creator to build around").first(), "stream completes").toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "Copy answer" }).first(), "turn committed — Copy answer appears").toBeVisible({ timeout: 20_000 });
+    await settle(page, 600);
     const doneTrigger = page.locator(".tool-chips [aria-expanded]").first();
-    await expect(doneTrigger, "explicit expansion survives stream completion").toHaveAttribute("aria-expanded", "true", { timeout: 10_000 });
+    await expect(doneTrigger, "explicit expansion survives the live-to-committed replacement").toHaveAttribute("aria-expanded", "true", { timeout: 10_000 });
     await expect(doneTrigger, "count and duration on one line").toContainText(/1 lookup · \d/);
     expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer unmoved after completion").toBe(composerYBefore);
     await evidenceShot(page, testInfo, `progress-complete-${entry.name}`);
@@ -105,12 +106,34 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const trigger = page.locator(".tool-chips [aria-expanded]").first();
     await expect(trigger, "partial-failure summary line").toBeVisible({ timeout: 30_000 });
     await expect(trigger).toContainText(/web search failed · 5 other lookups completed/i);
-    await expect(trigger, "failure auto-opens details").toHaveAttribute("aria-expanded", "true");
+    await expect(trigger, "partial failure stays closed by default — the line itself surfaces the gap").toHaveAttribute("aria-expanded", "false");
+
+    await trigger.click();
+    await expect(trigger, "details open on demand").toHaveAttribute("aria-expanded", "true");
+    await settle(page, 500);
     const failedRow = page.locator('.tool-chips [data-status="fail"]').first();
     await expect(failedRow, "disclosure opens to the failed step").toBeVisible();
-    const rowBox = await failedRow.boundingBox();
-    const regionBox = await page.locator(".tool-chips").first().boundingBox();
-    expect(rowBox && regionBox && rowBox.y < regionBox.y + regionBox.height + 200, "failed step within reach of the disclosure").toBe(true);
+    const clipCheck = await page.evaluate(() => {
+      const triggerEl = document.querySelector(".tool-chips [aria-expanded]");
+      const failedEl = document.querySelector('.tool-chips [data-status="fail"]');
+      const conversation = document.querySelector(".conversation");
+      if (!triggerEl || !failedEl || !conversation) return null;
+      const triggerBox = triggerEl.getBoundingClientRect();
+      const failedBox = failedEl.getBoundingClientRect();
+      const convBox = conversation.getBoundingClientRect();
+      return {
+        triggerRight: triggerBox.right, failedRight: failedBox.right, convRight: convBox.right,
+        scrollWidth: conversation.scrollWidth, clientWidth: conversation.clientWidth,
+        scrollLeft: conversation.scrollLeft, triggerHeight: triggerBox.height,
+      };
+    });
+    expect(clipCheck, "clipping measurements available").toBeTruthy();
+    if (clipCheck) {
+      expect(clipCheck.triggerRight <= clipCheck.convRight + 1, `trigger fits inside the transcript (${clipCheck.triggerRight} <= ${clipCheck.convRight})`).toBe(true);
+      expect(clipCheck.scrollWidth <= clipCheck.clientWidth + 1, "no horizontal overflow in the transcript").toBe(true);
+      expect(clipCheck.scrollLeft, "transcript never shifts horizontally").toBe(0);
+      expect(clipCheck.triggerHeight >= 44, `tap target at least 44px (got ${clipCheck.triggerHeight})`).toBe(true);
+    }
 
     await trigger.focus();
     const scrollBefore = await page.evaluate(() => window.scrollY);

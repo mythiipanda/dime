@@ -382,7 +382,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .reasoning-trace-stream:focus-visible, .reasoning-trace-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .reasoning-trace-summary, .reasoning-trace-caret { transition: none; } }
 
-.tool-chips { margin: 0 0 12px; }
+.tool-chips { width: 100%; min-width: 0; max-width: 100%; margin: 0 0 12px; }
+.tool-chips [aria-expanded] { min-height: 44px; }
 .tool-chips-summary { display: inline-flex; min-height: 32px; align-items: center; gap: 7px; padding: 0 8px; border-radius: 8px; color: var(--ink-2); font-size: var(--type-meta); font-weight: 700; transition: background-color 150ms var(--ease-out-strong), color 150ms var(--ease-out-strong), scale 140ms var(--ease-out-strong); }
 .tool-chips-summary:active { scale: 0.97; }
 .tool-chips-summary:hover, .tool-chips-summary[aria-expanded=true] { background: var(--hover); color: var(--ink); }

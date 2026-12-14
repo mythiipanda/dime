@@ -93,7 +93,7 @@ test("busy with an active lookup names the lookup on the line and expands for de
   }
 });
 
-test("success collapses the line while failures stay visible", async () => {
+test("success stays collapsed and failure details open on demand", async () => {
   const okTools: ToolState[] = [
     { key: "run-1", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 12, ms: 340 },
   ];
@@ -114,9 +114,11 @@ test("success collapses the line while failures stay visible", async () => {
   const fail = await renderChips(failTools, false);
   try {
     const trigger = chipTrigger(fail.host)!;
-    assert.equal(trigger.getAttribute("aria-expanded"), "true", "failures keep the details visible");
+    assert.equal(trigger.getAttribute("aria-expanded"), "false", "partial failure stays closed by default — the line surfaces the gap");
     assert.match(trigger.textContent ?? "", /Standings failed/, "failure surfaced in the summary line");
     assert.match(trigger.textContent ?? "", /1 other lookup completed/, "success count beside the failure");
+    await act(async () => trigger.click());
+    assert.equal(chipTrigger(fail.host)!.getAttribute("aria-expanded"), "true", "details open on demand");
     assert.match(fail.host.textContent ?? "", /Pulled standings/);
     assert.match(fail.host.textContent ?? "", /Failed/);
   } finally {

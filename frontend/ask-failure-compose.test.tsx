@@ -98,8 +98,8 @@ test("tool activity counts lookups, not sources", () => {
       prefix="fc-t-" thread="t" onFollowUp={() => {}}
     />,
   );
-  assert.match(html, /Made 2 data lookups/);
-  assert.equal(html.includes("Made 2 data lookups, 1 failed"), false, "failed-lookup forensics stay out of the collapsed summary");
+  assert.match(html, /Standings failed · 1 other lookup completed/, "mixed results surface the failure headline in one line");
+  assert.equal(html.includes("Made 2 data lookups"), false, "narration copy gone");
   assert.equal(html.includes("sources, 1 with errors"), false);
 });
 
@@ -114,15 +114,18 @@ test("failed turn header telemetry is not duplicated outside the failure block",
 });
 
 test("completed turns confine duration and lookup count to the collapsed tool row", () => {
+  const successTools = [
+    { key: "t1", name: "get_ratings", status: "ok" as const },
+    { key: "t3", name: "get_standings", status: "ok" as const },
+  ];
   const html = renderToStaticMarkup(
     <AssistantTurn
-      message={message({ tools, durationMs: 47000 }) as never}
+      message={message({ tools: successTools, durationMs: 47000 }) as never}
       prefix="fc-h2-" thread="t" onFollowUp={() => {}}
     />,
   );
   assert.equal(html.includes("turn-meta"), false, "no process-telemetry header");
-  assert.match(html, /Made 2 data lookups/);
-  assert.match(html, /47 s/);
+  assert.match(html, /2 lookups · 47s/, "count and compact duration on one line");
   assert.equal(html.includes("tool call"), false);
 });
 

@@ -96,27 +96,49 @@ function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: st
 
 function revealFirstFailure(list: HTMLOListElement | null) {
   if (!list) return;
-  const row = list.querySelector('[data-status="fail"]');
-  if (!(row instanceof HTMLElement)) return;
-  let scroller: HTMLElement | null = row.parentElement;
+  const failed = list.querySelector('[data-status="fail"]');
+  if (!(failed instanceof HTMLElement)) return;
+  let scroller: HTMLElement | null = list.parentElement;
   while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) scroller = scroller.parentElement;
   if (!scroller || scroller === document.body) return;
-  const rowRect = row.getBoundingClientRect();
+  const rows = [...list.querySelectorAll<HTMLElement>("[data-status]")];
+  if (rows.length === 0) return;
   const scrollerRect = scroller.getBoundingClientRect();
-  if (rowRect.top >= scrollerRect.top && rowRect.bottom <= scrollerRect.bottom) return;
-  scroller.scrollTop += rowRect.top - scrollerRect.top - 8;
+  const toDocument = (el: HTMLElement) => scroller.scrollTop + el.getBoundingClientRect().top - scrollerRect.top;
+  const failedBottom = toDocument(failed) + failed.getBoundingClientRect().height;
+  const ideal = Math.max(0, failedBottom - scroller.clientHeight);
+  let snapped = 0;
+  for (const row of rows) {
+    const position = toDocument(row);
+    if (position <= ideal + 1) snapped = position;
+    else break;
+  }
+  const target = Math.max(0, Math.min(snapped, scroller.scrollHeight - scroller.clientHeight));
+  if (Math.abs(scroller.scrollTop - target) < 1) return;
+  scroller.scrollTop = target;
 }
 
-export function ToolChips({ tools, thinking = [], busy = false, startedAt, durationMs }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number; durationMs?: number }) {
+const openChoices = new Map<string, boolean>();
+
+function rememberChoice(key: string, open: boolean) {
+  if (openChoices.size > 100) {
+    const oldest = openChoices.keys().next().value;
+    if (oldest !== undefined) openChoices.delete(oldest);
+  }
+  openChoices.set(key, open);
+}
+
+export function ToolChips({ tools, thinking = [], busy = false, startedAt, durationMs, turnKey }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number; durationMs?: number; turnKey?: string }) {
   const elapsed = useElapsedSeconds(startedAt, busy);
-  const [userToggled, setUserToggled] = useState(false);
+  const [choice, setChoice] = useState<boolean | null>(() => turnKey ? openChoices.get(turnKey) ?? null : null);
   const listRef = useRef<HTMLOListElement>(null);
+  const open = choice ?? false;
   useEffect(() => {
-    if (tools.some(tool => tool.status === "fail" && !tool.guard) && !busy) {
-      const timer = window.setTimeout(() => revealFirstFailure(listRef.current), 300);
-      return () => window.clearTimeout(timer);
-    }
-  }, [busy, tools]);
+    if (!open) return;
+    if (!tools.some(tool => tool.status === "fail" && !tool.guard)) return;
+    const timer = window.setTimeout(() => revealFirstFailure(listRef.current), 300);
+    return () => window.clearTimeout(timer);
+  }, [open, tools]);
   if (!busy && tools.length === 0) return null;
   const active = busy ? tools.find(tool => tool.status === "running") : undefined;
   const failures = tools.filter(tool => tool.status === "fail" && !tool.guard);
@@ -153,15 +175,19 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
   }
   return (
     <section className="tool-chips" aria-label="Data lookup activity">
-      <div onClickCapture={(event) => { if (event.target instanceof HTMLElement && event.target.closest("[aria-expanded]")) setUserToggled(true); }}>
       <ToolResult
-        key={hasFailures ? "failures" : "lookups"}
         tool={null}
         title={summary}
         status={busy ? "running" : hasFailures ? "error" : interrupted ? "cancelled" : "success"}
         meta={meta}
-        defaultOpen={hasFailures}
-        collapseOnComplete={!hasFailures && !userToggled}
+        open={open}
+        defaultOpen={false}
+        collapseOnComplete={false}
+        wrapTitle
+        onOpenChange={(next) => {
+          setChoice(next);
+          if (turnKey) rememberChoice(turnKey, next);
+        }}
         maxHeight={180}
         statusVisible={false}
         contentClassName="p-1"
@@ -195,7 +221,6 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
             ))}
           </ol>
       </ToolResult>
-      </div>
       {busy && <span className="sr-only" role="status">Data lookup activity is in progress</span>}
     </section>
   );

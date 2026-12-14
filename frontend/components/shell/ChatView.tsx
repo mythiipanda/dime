@@ -195,7 +195,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
   return <Message from="assistant" className="assistant-turn">
     <MessageContent className="gap-0">
       <ReasoningTrace text={message.reasoning ?? ""} streaming={false} durationMs={message.reasoningMs} />
-      <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} durationMs={message.durationMs} />
+      <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} durationMs={message.durationMs} turnKey={thread ? `${prefix.replace(/-$/, "")}` : undefined} />
       {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
       {message.failure && <TurnFailure failure={message.failure} partial={!emptyContent} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} onEditQuestion={onEditQuestion} />}
       {degraded && !message.stopped ? <TurnIssue payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} onEditQuestion={onEditQuestion} /> : null}
@@ -220,7 +220,7 @@ export function LiveTurn({ live, thread, commitIndex, hoistLarge = false }: { li
     <Message from="assistant" className="assistant-turn" aria-label="Dime response">
       <MessageContent className="gap-0">
         <ReasoningTrace text={live.reasoning ?? ""} streaming={!live.text} durationMs={live.reasoningMs} />
-        <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} />
+        <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} turnKey={`${thread}-${commitIndex}`} />
         <StreamingResponse status="streaming" showActions={false} announce={false} contentClassName="agent-response-content">
           <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-${commitIndex}-`} animating /></StreamingText>
         </StreamingResponse>
@@ -653,7 +653,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   useEffect(() => {
     if (!panelOpen && !overlayOpen) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !(event.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(event.target.tagName))) closeRails();
+      if (event.key === "Escape" && !event.defaultPrevented && !(event.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(event.target.tagName))) closeRails();
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);

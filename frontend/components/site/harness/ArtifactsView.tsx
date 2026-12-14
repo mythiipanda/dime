@@ -556,6 +556,20 @@ export type RailEntry = {
   defaultExpanded: boolean;
 };
 
+function revealRailRow(row: HTMLElement) {
+  const scroller = row.closest(".artifact-rail");
+  if (!(scroller instanceof HTMLElement)) return;
+  if (scroller.scrollHeight <= scroller.clientHeight + 1) return;
+  const rowRect = row.getBoundingClientRect();
+  const scrollerRect = scroller.getBoundingClientRect();
+  const margin = 6;
+  if (rowRect.top < scrollerRect.top + margin) {
+    scroller.scrollTop -= scrollerRect.top + margin - rowRect.top;
+  } else if (rowRect.bottom > scrollerRect.bottom - margin) {
+    scroller.scrollTop += rowRect.bottom - (scrollerRect.bottom - margin);
+  }
+}
+
 function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }: {
   entry: RailEntry;
   expandable: boolean;
@@ -583,7 +597,7 @@ function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }:
     }).catch(() => setCopyFailed(true));
   };
   return (
-    <div className="rail-item" data-expanded={expanded || undefined}>
+    <div className="rail-item" data-expanded={expanded || undefined} onFocusCapture={(event) => { if (event.target instanceof HTMLElement) revealRailRow(event.target); }}>
       <div className="rail-item-row">
         <button
           type="button"
@@ -665,7 +679,7 @@ export function ArtifactRail({ entries, mode, liveWorking, onClose, onNavigate }
         const expanded = expandable && expandedKey === identity;
         return (
           <ArtifactRailItem
-            key={entry.key}
+            key={artifactDedupeKey(entry.artifact)}
             entry={entry}
             expandable={expandable}
             expanded={expanded}
