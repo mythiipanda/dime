@@ -95,13 +95,13 @@ export function CardSection({ section, sharedCitation, omitSeason, cardOrigin }:
 export function SourceValueRow({ label, column, children }: { label?: string; column: string; children: ReactNode }) {
   return <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
     <dt className="min-w-0 flex-1 basis-40 break-words text-ink"><span className="block">{label ?? column}</span><span className="mt-0.5 block break-all text-ink-3">{column}</span></dt>
-    <dd className="break-words tabular-nums text-ink-2">{children}</dd>
+    <dd className="min-w-0 max-w-full break-words tabular-nums text-ink-2 [overflow-wrap:anywhere]">{children}</dd>
   </div>;
 }
 
 export function CardSectionSources({ sections }: { sections: PlayerCardSectionPayload[] }) {
   return <>{sections.map((section, i) => <div key={i} className="mt-3 pt-3">
-    <p className="mb-2 text-meta font-bold">{section.label} · <span className="text-ink-3">source {section.sourceRef}, row {section.sourceRow + 1}</span></p>
+    <p className="mb-2 text-meta font-bold">{section.label} · <span className="text-ink-3 [overflow-wrap:anywhere]">source {section.sourceRef}, row {section.sourceRow + 1}</span></p>
     <dl className="space-y-2 text-meta">
       {(section.fields ?? []).map((item, j) => <SourceValueRow key={j} label={item.label} column={item.column}>{item.value === null ? "Not available" : item.value}</SourceValueRow>)}
       {(section.metrics ?? []).map((metric, j) => <SourceValueRow key={j} label={metric.label} column={metric.column}>{metric.value === null ? "Not available" : String(metric.value)} · {metric.unit || "Unit not declared"}</SourceValueRow>)}

@@ -10,10 +10,10 @@ export const playerCardFixture: PlayerCardArtifactPayload = {
     { column: "ts", label: "True shooting", value: 0.612, unit: "ratio" },
     { column: "games", label: "Sample", value: 48, unit: "games" },
     { column: "missed", label: "Missed games", value: 0, unit: "games" },
-    { column: "impact", label: "Impact", value: null },
+    { column: "impact", label: "Impact", value: null, unit: "unbrokenunitidentifierxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
   ],
   sections: [
-    { label: "Floorprint impact", sourceRef: "design-impact-fixture", sourceRow: 0,
+    { label: "Floorprint impact", sourceRef: "designimpactfixturexxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", sourceRow: 0,
       metrics: [
         { column: "floorprint", label: "Floorprint", value: 4.23, unit: "points_per_100_vs_average" },
         { column: "floorprint_offense", label: "Offense", value: null, unit: "points_per_100_vs_average" },
