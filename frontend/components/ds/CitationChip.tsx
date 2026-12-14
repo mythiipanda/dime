@@ -58,13 +58,28 @@ export function CitationReturnButton({ chipId }: { chipId: string }) {
   ><ArrowUp width={11} height={11} className="inline" /> Back to answer</button>;
 }
 
+const SPOKEN_STATS: Record<string, string> = {
+  pts: "points", ast: "assists", reb: "rebounds", stl: "steals", blk: "blocks", gp: "games", min: "minutes", tov: "turnovers", oreb: "offensive rebounds", dreb: "defensive rebounds", pf: "fouls", fgm: "field goals made", fga: "field goal attempts", tpm: "threes made", tpa: "three attempts", ftm: "free throws made", fta: "free throw attempts",
+};
+
+function spokenEvidence(headline: { column: string; value: string; unit: string }) {
+  const column = headline.column.toLowerCase();
+  const stat = SPOKEN_STATS[column] ?? column;
+  const unitPhrase = headline.unit === "%" ? "percent" : headline.unit.replace(/\//g, " per ");
+  if (!unitPhrase) return `${stat} ${headline.value}`;
+  return unitPhrase.startsWith(stat) ? `${headline.value} ${unitPhrase}` : `${stat} ${headline.value} ${unitPhrase}`;
+}
+
 export function CitationChip({ index, detail, claim, chipId, onAccept, onFlag }: {
   index: number; detail: ReturnType<typeof citationDetails>; claim: string; chipId?: string; onAccept?: () => void; onFlag?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
+  const spoken = detail.headline
+    ? `Source ${index + 1}: ${[detail.headline.identity, spokenEvidence(detail.headline)].filter(part => part && part.trim()).join(", ")}.`
+    : `Source ${index + 1}: ${claim || detail.label}`;
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger id={chipId} className="citation-chip" aria-label={`Show source: ${claim || detail.label}`}>
+    <PopoverTrigger id={chipId} className="citation-chip" aria-label={spoken}>
       {index + 1}
     </PopoverTrigger>
     <PopoverContent side="top" align="start" aria-label={`Source details: ${detail.label}`} onCloseAutoFocus={event => {
