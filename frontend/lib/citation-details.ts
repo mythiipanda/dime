@@ -7,8 +7,9 @@ export function citationDetails(source: PiSource, anchor: AnchorSelector, prefix
   const data = record(source.data), meta = record(data.meta), provenance = record(data.provenance);
   const row = source.rows[anchor.row];
   const resolved = !!row && anchor.columns.length > 0 && anchor.columns.every(column => Object.hasOwn(row, column));
-  const identityKey = row ? (Object.hasOwn(row, "player") ? "player" : Object.keys(row)[0]) : null;
-  const identity = identityKey && row ? String(row[identityKey] ?? "") : "";
+  const identityKeys = ["player", "player_name", "name", "team", "team_name"];
+  const identityKey = row ? identityKeys.find(key => Object.hasOwn(row, key) && row[key] != null && String(row[key]).trim() !== "") : undefined;
+  const identity = identityKey && row ? String(row[identityKey]) : "";
   const leadColumn = anchor.columns[0] ?? "";
   const unit = source.units[leadColumn] ?? "";
   const leadValue = resolved && row ? row[leadColumn] : undefined;
@@ -26,6 +27,7 @@ export function citationDetails(source: PiSource, anchor: AnchorSelector, prefix
     args: source.args,
     count: source.rows.length,
     rows: resolved ? [Object.fromEntries(anchor.columns.map(column => [source.units[column] ? `${column} (${source.units[column]})` : column, row[column]]))] : [],
+    extraRows: resolved ? [Object.fromEntries(anchor.columns.filter(column => column !== leadColumn).map(column => [source.units[column] ? `${column} (${source.units[column]})` : column, row[column]]))].filter(entry => Object.keys(entry).length > 0) : [],
     columns: anchor.columns,
     target: resolved ? `${prefix}source-${anchor.ref}-row-${anchor.row}` : null,
   };

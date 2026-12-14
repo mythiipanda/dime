@@ -73,20 +73,17 @@ export function CitationChip({ index, detail, claim, chipId, onAccept, onFlag }:
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         {detail.headline && (
           <p className="text-ui font-bold leading-snug text-ink" data-testid="citation-headline">
-            {detail.headline.identity} · {detail.headline.column} · {detail.headline.value}{detail.headline.unit ? ` ${detail.headline.unit}` : ""}
+            {[detail.headline.identity, detail.headline.column, `${detail.headline.value}${detail.headline.unit ? ` ${detail.headline.unit}` : ""}`].filter(part => part && part.trim()).join(" · ")}
           </p>
         )}
         <div className="flex items-center gap-2 text-meta font-bold">{humanizeSourceName(detail.label)}<span className="ml-auto text-meta font-normal text-ink-3">Source {index + 1}</span></div>
         <p className="text-meta text-ink-3">{detail.season}</p>
-        {detail.rows.length > 0 && <dl className="max-h-32 shrink-0 overflow-auto rounded-md border border-line px-2.5 py-1.5">{detail.rows.flatMap((row, i) => Object.entries(row).filter(([, value]) => value == null || typeof value !== "object").map(([key, value], j) => <div key={`${i}-${j}`} className="flex items-baseline justify-between gap-3 py-1 text-meta last:border-b-0"><dt className="shrink-0 text-ink-3">{key}</dt><dd className="break-words text-right font-bold tabular-nums text-ink">{String(value ?? "\u2014")}</dd></div>))}</dl>}
+        {detail.extraRows.length > 0 && <dl className="shrink-0 rounded-md border border-line px-2.5 py-1.5">{detail.extraRows.flatMap((row, i) => Object.entries(row).filter(([, value]) => value == null || typeof value !== "object").map(([key, value], j) => <div key={`${i}-${j}`} className="flex items-baseline justify-between gap-3 py-1 text-meta last:border-b-0"><dt className="shrink-0 text-ink-3">{key}</dt><dd className="break-words text-right font-bold tabular-nums text-ink">{String(value ?? "\u2014")}</dd></div>))}</dl>}
         <details className="citation-source-details text-meta">
           <summary className="cursor-pointer font-bold text-ink-2">Source details</summary>
           <dl className="grid grid-cols-[52px_1fr] gap-x-3 gap-y-2 py-3 text-meta"><dt className="text-ink-3">Table</dt><dd className="break-all">{detail.table}</dd><dt className="text-ink-3">Rows</dt><dd>{detail.count || "Not recorded"}</dd><dt className="text-ink-3">Source</dt><dd>{detail.origin}</dd></dl>
-          {detail.query
-            ? <div><p className="mb-1.5 text-meta text-ink-3">Query</p><pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-inset p-2 text-meta leading-relaxed text-ink-2">{detail.query}</pre></div>
-            : Object.keys(detail.args).length > 0
-              ? <div><p className="mb-1.5 text-meta text-ink-3">Tool arguments</p><dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-inset px-2.5 py-2">{Object.entries(detail.args).map(([key, value]) => <div key={key} className="contents"><dt className="text-meta text-ink-3">{key}</dt><dd className="break-words text-right text-meta font-bold text-ink">{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></div>
-              : null}
+          {detail.query && <div><p className="mb-1.5 text-meta text-ink-3">Query</p><pre className="whitespace-pre-wrap rounded-md bg-inset p-2 text-meta leading-relaxed text-ink-2">{detail.query}</pre></div>}
+          {Object.keys(detail.args).length > 0 && <div><p className="mb-1.5 text-meta text-ink-3">Tool arguments</p><dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-inset px-2.5 py-2">{Object.entries(detail.args).map(([key, value]) => <div key={key} className="contents"><dt className="text-meta text-ink-3">{key}</dt><dd className="break-words text-right text-meta font-bold text-ink">{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></div>}
         </details>
       </div>
       <div className="flex shrink-0 items-center gap-3 border-t border-line-soft pt-2.5 text-meta text-ink-2"><EvidenceAction target={detail.target} columns={detail.columns} returnId={chipId} onNavigate={() => { navigating.current = true; setOpen(false); }} />{onAccept && <button onClick={onAccept}>Accept</button>}{onFlag && <button onClick={onFlag}>Flag</button>}</div>

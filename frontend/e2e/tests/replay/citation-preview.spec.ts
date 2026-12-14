@@ -28,11 +28,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(popover.getByText("Illustrative impact").first()).toBeVisible();
     await expect(popover.getByText("Illustrative season")).toBeVisible();
 
-    const evidenceBox = popover.locator("dl.rounded-md.border").first();
-    await expect(evidenceBox).toBeVisible();
-    await expect(evidenceBox).toContainText("impact (points/100)");
-    await expect(evidenceBox).toContainText("6.4");
-    expect(await evidenceBox.evaluate(el => el.getBoundingClientRect().height), "the evidence rows box keeps its full height inside the scroll partition").toBeGreaterThan(30);
+    expect(await popover.locator("dl.rounded-md.border").count(), "the headline's single metric is not repeated in a rows box").toBe(0);
 
     const viewEvidence = popover.getByRole("button", { name: /View evidence/ });
     await expect(viewEvidence).toBeVisible();
@@ -42,11 +38,41 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     if (entry.name === "phone") await detailsSummary.tap();
     else await detailsSummary.click();
     await expect(popover.getByText("illustrative_impact", { exact: true })).toBeVisible();
-    await expect(popover.getByText(/ORDER BY impact DESC/)).toBeVisible();
-    await expect(viewEvidence, "view evidence stays visible with the long query expanded").toBeInViewport();
+    const queryPre = popover.locator("pre", { hasText: "SELECT player" });
+    await expect(queryPre).toBeVisible();
+
+    const scrollRegion = popover.locator("div.flex.min-h-0").first();
+    const firstLine = await queryPre.evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return Array.from(range.getClientRects())[0] ?? el.getBoundingClientRect();
+    });
+    const regionBox = await scrollRegion.evaluate(el => el.getBoundingClientRect());
+    expect(firstLine.top >= regionBox.top - 1 && firstLine.bottom <= regionBox.bottom + 1 && firstLine.left >= regionBox.left - 1 && firstLine.right <= regionBox.right + 1, "the first full query line sits inside the scroll bounds").toBeTruthy();
 
     await settle(page, 400);
     await evidenceShot(page, testInfo, `${entry.name}-citation-preview`);
+
+    await scrollRegion.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(popover.getByText(/LIMIT 48 OFFSET 0/)).toBeInViewport();
+    await expect(popover.getByText("Tool arguments")).toBeInViewport();
+    await expect(popover.locator(".citation-source-details dd", { hasText: "impact" }).first()).toBeVisible();
+    await expect(viewEvidence, "view evidence stays visible scrolled to the arguments").toBeInViewport();
+
+    if (entry.name === "phone") await detailsSummary.tap();
+    else {
+      await detailsSummary.focus();
+      await page.keyboard.press("Enter");
+    }
+    await expect(queryPre).toBeHidden();
+    if (entry.name === "phone") await detailsSummary.tap();
+    else {
+      await detailsSummary.focus();
+      await page.keyboard.press("Enter");
+    }
+    await expect(queryPre).toBeVisible();
+    await expect(viewEvidence, "view evidence stays visible after collapse and reopen").toBeInViewport();
+
     await page.keyboard.press("Escape");
     await expect(popover).toBeHidden({ timeout: 8_000 });
     await expect(chip).toBeFocused();
