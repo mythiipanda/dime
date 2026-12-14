@@ -272,29 +272,38 @@ def list_threads(owner: str = "", query: str = "", archived: str = "exclude") ->
                     " WHERE instr(lower(text), lower(?)) > 0)"
                 )
                 match_args = [phrase]
+        archived_ids = sorted(archive_map.keys())
+        archive_clause = ""
+        archive_args: list[str] = []
+        if archived == "only":
+            if not archived_ids:
+                return []
+            archive_clause = " AND thread IN (" + ",".join(["?"] * len(archived_ids)) + ")"
+            archive_args = list(archived_ids)
+        elif archived == "exclude" and archived_ids:
+            archive_clause = " AND thread NOT IN (" + ",".join(["?"] * len(archived_ids)) + ")"
+            archive_args = list(archived_ids)
         if "owner" in cols:
             rows = con.execute(
                 """SELECT thread, MAX(created_at), COUNT(*)
                 FROM chat_history WHERE owner = ?"""
                 + match_clause
+                + archive_clause
                 + " GROUP BY thread ORDER BY MAX(created_at) DESC LIMIT 100",
-                [owner] + match_args,
+                [owner] + match_args + archive_args,
             ).fetchall()
         else:
             rows = con.execute(
                 """SELECT thread, MAX(created_at), COUNT(*)
                 FROM chat_history WHERE 1 = 1"""
                 + match_clause
+                + archive_clause
                 + " GROUP BY thread ORDER BY MAX(created_at) DESC LIMIT 100",
-                match_args,
+                match_args + archive_args,
             ).fetchall()
         out = []
         for r in rows:
             archived_at = archive_map.get(r[0], "")
-            if archived == "exclude" and archived_at:
-                continue
-            if archived == "only" and not archived_at:
-                continue
             first = con.execute(
                 """SELECT text FROM chat_history
                 WHERE thread = ? AND role = 'human'

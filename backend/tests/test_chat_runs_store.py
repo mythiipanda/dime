@@ -222,3 +222,32 @@ def test_archive_state_survives_reopen(monkeypatch, tmp_path):
     assert [r["id"] for r in rows] == ["t-apron"]
     again = store.list_threads(owner="o1", archived="only")
     assert [r["id"] for r in again] == ["t-apron"]
+
+
+def test_archive_filter_applies_before_row_limit(monkeypatch, tmp_path):
+    store = _fresh_state(monkeypatch, tmp_path)
+    store.save_chat("t-archived", "human", "archived question about stealth taxation exposure", owner="o1")
+    for index in range(110):
+        store.save_chat(f"t-active-{index:03d}", "human", f"active rotation question {index}", owner="o1")
+    store.set_thread_archived_detail("t-archived", True, owner="o1")
+    archived_rows = store.list_threads(owner="o1", archived="only")
+    assert [r["id"] for r in archived_rows] == ["t-archived"]
+    hits = store.list_threads(owner="o1", query="stealth taxation", archived="only")
+    assert [r["id"] for r in hits] == ["t-archived"]
+    visible = store.list_threads(owner="o1")
+    assert len(visible) == 100
+    assert "t-archived" not in {r["id"] for r in visible}
+
+
+def test_active_thread_survives_limit_when_newer_threads_archived(monkeypatch, tmp_path):
+    store = _fresh_state(monkeypatch, tmp_path)
+    store.save_chat("t-active-old", "human", "oldest active question about the apron", owner="o1")
+    for index in range(110):
+        store.save_chat(f"t-archived-{index:03d}", "human", f"archived question {index}", owner="o1")
+    for index in range(110):
+        store.set_thread_archived_detail(f"t-archived-{index:03d}", True, owner="o1")
+    visible = store.list_threads(owner="o1")
+    assert [r["id"] for r in visible] == ["t-active-old"]
+    archived_rows = store.list_threads(owner="o1", archived="only")
+    assert len(archived_rows) == 100
+    assert "t-active-old" not in {r["id"] for r in archived_rows}

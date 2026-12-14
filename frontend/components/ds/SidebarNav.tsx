@@ -249,6 +249,12 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const [rename, setRename] = useState<RenameEdit | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [serverResult, setServerResult] = useState<{ query: string; rows: SidebarRecent[] | null } | null>(null);
+  const [searchEpoch, setSearchEpoch] = useState(0);
+  useEffect(() => {
+    const bump = () => setSearchEpoch(value => value + 1);
+    window.addEventListener("dime:threads-changed", bump);
+    return () => window.removeEventListener("dime:threads-changed", bump);
+  }, []);
   const searchUrlReady = useRef(false);
   const measure = useRailMeasurer();
   const [listRef, listWidth] = useRowWidth(recents.length > 0);
@@ -302,7 +308,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
       });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [search]);
+  }, [search, searchEpoch]);
   const currentPhrase = search.trim();
   const serverCurrent = serverResult && serverResult.query === currentPhrase ? serverResult : null;
   const awaitingServer = searching && currentPhrase.length >= 2 && !serverCurrent;

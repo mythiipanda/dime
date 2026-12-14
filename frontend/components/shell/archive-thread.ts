@@ -8,8 +8,8 @@ export function archiveThreadWithUndo(id: string, label: string, reload: () => v
       return;
     }
     reload();
-    const title = label.length > 60 ? `${label.slice(0, 60)}…` : label;
-    toast(`Archived “${title}”`, {
+    window.dispatchEvent(new Event("dime:threads-changed"));
+    toast(`Archived “${label}”`, {
       id: `archive-${id}`,
       duration: 8000,
       action: {
@@ -21,6 +21,7 @@ export function archiveThreadWithUndo(id: string, label: string, reload: () => v
               return;
             }
             reload();
+            window.dispatchEvent(new Event("dime:threads-changed"));
           });
         },
       },

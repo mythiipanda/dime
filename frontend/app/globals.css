@@ -442,9 +442,22 @@ select:focus-visible,
   color: var(--ink-2);
 }
 
+.dime-toast [data-title] {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .dime-toast [data-button] {
+  flex-shrink: 0;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   margin-left: auto;
-  padding: 2px 8px;
+  margin-block: -8px;
+  padding: 2px 12px;
   border-radius: var(--radius-control);
   background: var(--accent-tint);
   color: var(--accent-ink);

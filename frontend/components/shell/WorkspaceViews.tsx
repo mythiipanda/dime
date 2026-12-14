@@ -225,14 +225,18 @@ function ArchivedLibraryView({ query, onThread, onChanged }: { query: string; on
   </div>;
   return <div className="grid gap-px overflow-hidden rounded-[var(--radius-panel)] border border-line bg-line-soft">{visible.map(item => {
     const excerpt = item.match?.excerpt;
-    return <div key={item.id} className="flex items-center overflow-hidden bg-surface transition-colors duration-150 hover:bg-hover">
-      <button type="button" onClick={() => onThread(item.id)} className="flex min-w-0 flex-1 basis-0 items-center gap-4 overflow-hidden rounded-none px-4 py-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink">
-        <span className="w-56 shrink-0 truncate text-ui font-bold text-ink max-md:w-36">{item.title || "Untitled conversation"}</span>
-        {excerpt ? <span className="min-w-0 flex-1 basis-0 truncate text-meta text-ink-2"><ArchivedExcerpt excerpt={excerpt} start={item.match?.excerpt_start} end={item.match?.excerpt_end} /></span> : <span className="min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 max-lg:hidden">{cleanPreviewText(item.preview) ?? ""}</span>}
-        <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">Archived{item.archived_at ? ` ${new Date(item.archived_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
-        <span className="shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3">{item.turns} {item.turns === 1 ? "turn" : "turns"} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
-      </button>
-      <Button variant="quiet" size="sm" className="mr-2 shrink-0" loading={busyId === item.id} onClick={() => restore(item)}><ArchiveRestore width={13} height={13} aria-hidden="true" />Restore</Button>
+    const fallback = cleanPreviewText(item.preview) ?? "";
+    return <div key={item.id} className="flex flex-col overflow-hidden bg-surface transition-colors duration-150 hover:bg-hover sm:flex-row sm:items-center">
+      <div className="flex min-w-0 items-center sm:contents">
+        <button type="button" onClick={() => onThread(item.id)} className="flex min-w-0 flex-1 basis-0 items-center gap-4 overflow-hidden rounded-none px-4 py-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink">
+          <span className="min-w-0 flex-1 truncate text-ui font-bold text-ink sm:w-56 sm:flex-none">{item.title || "Untitled conversation"}</span>
+          {excerpt ? <span className="hidden min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 sm:inline"><ArchivedExcerpt excerpt={excerpt} start={item.match?.excerpt_start} end={item.match?.excerpt_end} /></span> : <span className="hidden min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 lg:inline">{fallback}</span>}
+          <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">Archived{item.archived_at ? ` ${new Date(item.archived_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
+          <span className="hidden shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3 sm:inline">{item.turns} {item.turns === 1 ? "turn" : "turns"} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+        </button>
+        <Button variant="quiet" size="sm" className="mr-2 shrink-0" loading={busyId === item.id} onClick={() => restore(item)}><ArchiveRestore width={13} height={13} aria-hidden="true" />Restore</Button>
+      </div>
+      {(excerpt || fallback) && <button type="button" onClick={() => onThread(item.id)} className="block w-full truncate px-4 pb-2.5 text-left text-meta text-ink-2 sm:hidden">{excerpt ? <ArchivedExcerpt excerpt={excerpt} start={item.match?.excerpt_start} end={item.match?.excerpt_end} /> : fallback}</button>}
     </div>;
   })}</div>;
 }
@@ -311,10 +315,10 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact", "archived"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: `All research (${allItems.length})`, thread: `Conversations (${allItems.filter(item => item.kind === "thread").length})`, project: `Projects (${allItems.filter(item => item.kind === "project").length})`, board: `Boards (${allItems.filter(item => item.kind === "board").length})`, artifact: `Artifacts (${allItems.filter(item => item.kind === "artifact").length})`, archived: "Archived" }} /></div>
       <div className="flex items-center gap-1"><div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
-      <div role="group" aria-label="Library view" className="flex">
+      {filter !== "archived" && <div role="group" aria-label="Library view" className="flex">
         <Button variant="quiet" size="icon" aria-label="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "text-ink" : "text-ink-3"} onClick={() => changeView("grid")}><LayoutGrid width={14} height={14} aria-hidden="true" /></Button>
         <Button variant="quiet" size="icon" aria-label="List view" aria-pressed={view === "list"} className={view === "list" ? "text-ink" : "text-ink-3"} onClick={() => changeView("list")}><List width={14} height={14} aria-hidden="true" /></Button>
-      </div></div>
+      </div>}</div>
     </div>
     {openArtifact && <WorkspaceArtifactDetail object={openArtifact} onClose={closeArtifact} />}
     {filter === "archived" ? <ArchivedLibraryView query={query} onThread={onThread} onChanged={() => { setAttempt(value => value + 1); window.dispatchEvent(new Event("dime:threads-changed")); }} /> : <>
