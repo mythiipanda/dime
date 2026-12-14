@@ -53,7 +53,19 @@ export function useAskHandoff({
       return;
     }
     const base = workflowDraft ? workflowDraft.text : draft;
-    const merged = mergeAskHandoff(base, handoff.text);
+    const storedStaged = loadChatContinuity(thread)?.stagedContext ?? null;
+    const oldSeed = storedStaged?.seed ?? null;
+    const replacing = !!(oldSeed && base.slice(oldSeed.start, oldSeed.end) === oldSeed.text);
+    const addition = handoff.text.trim();
+    let merged: string;
+    let nextSeed: AskSeedRange | null;
+    if (replacing && oldSeed) {
+      merged = `${base.slice(0, oldSeed.start)}${addition}${base.slice(oldSeed.end)}`;
+      nextSeed = { start: oldSeed.start, end: oldSeed.start + addition.length, text: addition };
+    } else {
+      merged = mergeAskHandoff(base, handoff.text);
+      nextSeed = locateAskSeed(base, handoff.text);
+    }
     if (!merged.trim()) return;
     if (workflowDraft) {
       const edited = { ...workflowDraft, text: merged, edited: true };
@@ -61,19 +73,27 @@ export function useAskHandoff({
       setWorkflowDraft(edited);
       onWorkflowConsumed?.();
     }
-    seedRange.current = locateAskSeed(base, handoff.text);
+    seedRange.current = nextSeed;
     setDraft(merged);
     if (handoff.context) setHandoffContext(handoff.context);
     const userContent = base.trimEnd();
     const storedCaret = loadChatContinuity(thread)?.caret ?? null;
+    const delta = replacing && oldSeed ? addition.length - (oldSeed.end - oldSeed.start) : 0;
+    const shiftCaret = (position: number) => {
+      if (!replacing || !oldSeed || position < oldSeed.end) return position;
+      return Math.max(oldSeed.start + addition.length, position + delta);
+    };
     let start: number;
     let end: number;
     if (userContent.trim() && storedCaret) {
-      end = Math.min(storedCaret.end, userContent.length);
-      start = Math.min(storedCaret.start, end);
-    } else if (userContent.trim()) {
+      end = Math.min(shiftCaret(storedCaret.end), merged.length);
+      start = Math.min(shiftCaret(storedCaret.start), end);
+    } else if (userContent.trim() && !replacing) {
       start = userContent.length;
       end = userContent.length;
+    } else if (!userContent.trim()) {
+      start = merged.length;
+      end = merged.length;
     } else {
       start = merged.length;
       end = merged.length;
