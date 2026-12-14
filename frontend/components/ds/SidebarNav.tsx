@@ -278,8 +278,9 @@ function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<
   return [serverResult, setServerResult];
 }
 
-function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin, onRename, onArchive }: {
+function SidebarConversations({ recents, activeThread, working, pinned, mobileOpen, onPick, onTogglePin, onRename, onArchive }: {
   recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
+  mobileOpen?: boolean;
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
   onRename?: (id: string, title: string) => Promise<void>; onArchive?: (id: string) => void;
 }) {
@@ -290,6 +291,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const searchUrlReady = useRef(false);
   const measure = useRailMeasurer();
   const [listRef, listWidth] = useRowWidth(recents.length > 0);
+  const pinnedListRef = useRef<HTMLDivElement | null>(null);
   const searching = search.trim().length > 0;
   useEffect(() => {
     const syncFromUrl = () => {
@@ -336,14 +338,12 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const recentRowData = rowData.slice(pinnedList.length);
   useLayoutEffect(() => {
     if (searching || !activeThread) return;
-    const list = listRef.current;
-    const row = list?.querySelector('[aria-current="page"]');
-    if (!list || !row) return;
-    const rowBox = row.getBoundingClientRect();
-    const listBox = list.getBoundingClientRect();
-    if (rowBox.bottom > listBox.bottom - 4) list.scrollTop += rowBox.bottom - listBox.bottom + 8;
-    else if (rowBox.top < listBox.top + 4) list.scrollTop -= listBox.top - rowBox.top + 8;
-  }, [activeThread, searching, visibleRecents.length, showAll, listRef]);
+    const row = pinnedListRef.current?.querySelector('[aria-current="page"]') ?? listRef.current?.querySelector('[aria-current="page"]');
+    if (!(row instanceof HTMLElement)) return;
+    if (typeof row.scrollIntoView !== "function") return;
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduced ? "instant" : "smooth" });
+  }, [activeThread, searching, showAll, mobileOpen, measure, pinnedRowData.length, recentRowData.length, listRef]);
   const startRename = (recent: SidebarRecent) => setRename({ id: recent.id, value: recent.label, error: "", saving: false });
   const saveRename = () => {
     const current = rename;
@@ -385,7 +385,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
     </label>
     {pinnedRowData.length > 0 && <div className="sidebar-recents sidebar-copy">
       <p className="sidebar-recents-heading">Pinned</p>
-      <div className="sidebar-recents-list" role="region" aria-label="Pinned conversations">
+      <div ref={pinnedListRef} className="sidebar-recents-list" role="region" aria-label="Pinned conversations">
         {pinnedRowData.map(renderRow)}
       </div>
     </div>}
@@ -462,7 +462,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
           <button type="button" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
             <Pencil size={17} strokeWidth={1.5} aria-hidden="true" />New chat
           </button>
-          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
+          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} mobileOpen={mobileOpen} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
           <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
           {shortcuts.length > 0 && <div className="sidebar-shortcuts">
             <p className="sidebar-recents-heading">Tools</p>
