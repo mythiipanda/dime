@@ -278,19 +278,39 @@ function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<
   return [serverResult, setServerResult];
 }
 
-function SidebarConversations({ recents, activeThread, working, pinned, mobileOpen, onPick, onTogglePin, onRename, onArchive }: {
+function SidebarSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return <label className="sidebar-search">
+    <Search width={13} height={13} aria-hidden="true" />
+    <input aria-label="Search chats" placeholder="Search chats" value={value} onChange={(event) => onChange(event.target.value)} />
+  </label>;
+}
+
+function useResetScrollOnSearch(listRef: { readonly current: HTMLDivElement | null }, search: string) {
+  useLayoutEffect(() => {
+    if (!search.trim()) return;
+    const list = listRef.current;
+    if (!list) return;
+    list.scrollTop = 0;
+    const outer = list.closest(".sidebar-nav-scroll");
+    if (outer instanceof HTMLElement) outer.scrollTop = 0;
+  }, [search, listRef]);
+}
+
+function SidebarConversations({ recents, activeThread, working, pinned, mobileOpen, search, onSearchChange, onPick, onTogglePin, onRename, onArchive }: {
   recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
   mobileOpen?: boolean;
+  search: string; onSearchChange: Dispatch<SetStateAction<string>>;
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
   onRename?: (id: string, title: string) => Promise<void>; onArchive?: (id: string) => void;
 }) {
-  const [search, setSearch] = useState("");
   const [rename, setRename] = useState<RenameEdit | null>(null);
+  const setSearch = onSearchChange;
   const [showAll, setShowAll] = useState(false);
   const [serverResult, setServerResult] = useSidebarServerSearch(search);
   const searchUrlReady = useRef(false);
   const measure = useRailMeasurer();
   const [listRef, listWidth] = useRowWidth(recents.length > 0);
+  useResetScrollOnSearch(listRef, search);
   const pinnedListRef = useRef<HTMLDivElement | null>(null);
   const searching = search.trim().length > 0;
   useEffect(() => {
@@ -379,10 +399,6 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
   };
   const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onArchive={onArchive} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
   return <>
-    <label className="sidebar-search">
-      <Search width={13} height={13} aria-hidden="true" />
-      <input aria-label="Search chats" placeholder="Search chats" value={search} onChange={(e) => setSearch(e.target.value)} />
-    </label>
     {pinnedRowData.length > 0 && <div className="sidebar-recents sidebar-copy">
       <p className="sidebar-recents-heading">Pinned</p>
       <div ref={pinnedListRef} className="sidebar-recents-list" role="region" aria-label="Pinned conversations">
@@ -414,6 +430,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   onCloseMobile?: () => void;
 }) {
   const [preference, setPreference] = useState<boolean | null>(null);
+  const [chatSearch, setChatSearch] = useState("");
   useLayoutEffect(() => {
     const stored = window.localStorage.getItem("dime-sidebar-collapsed");
     if (stored !== null) setPreference(stored === "1");
@@ -447,29 +464,34 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
         {collapsed && <SidebarDockButton label="New chat" onClick={onNewChat}><Pencil size={16} /></SidebarDockButton>}
       </div>
     </div>
-    <nav style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="sidebar-nav-scroll" aria-label="Main navigation">
-      <div className="flex flex-col gap-1">
-        {collapsed ? <>
-          {activeItem && <SidebarDestination item={activeItem} active collapsed onNavigate={onNavigate} />}
-          <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
-            <Tooltip side="right" align="center" sideOffset={10} content="All views"><PopoverTrigger asChild><button type="button" className="sidebar-row sidebar-views-toggle" aria-label="All views" aria-expanded={viewsOpen}><LayoutGrid width={17} height={17} strokeWidth={1.5} /></button></PopoverTrigger></Tooltip>
-            <PopoverContent side="right" align="start" sideOffset={10} className="sidebar-tools-popover" aria-label="All views">
-              <SidebarMenuSection title="Workspace" items={primaryItems} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />
-              {families.map((family) => <SidebarMenuSection key={family.title} title={family.title} items={family.items} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />)}
-            </PopoverContent>
-          </Popover>
-        </> : <>
-          <button type="button" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
-            <Pencil size={17} strokeWidth={1.5} aria-hidden="true" />New chat
-          </button>
-          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} mobileOpen={mobileOpen} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
-          <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
-          {shortcuts.length > 0 && <div className="sidebar-shortcuts">
-            <p className="sidebar-recents-heading">Tools</p>
-            <ToolMenuItems items={shortcuts} activeNav={activeNav} onNavigate={onNavigate} />
-          </div>}
-          {families.map((family) => <SidebarToolFamily key={family.title} family={family} activeNav={activeNav} open={familyOpen(family)} onToggle={() => setFamilyOverrides(current => ({ ...current, [family.title]: !familyOpen(family) }))} onNavigate={onNavigate} />)}
-        </>}
+    <nav className="sidebar-nav-shell" aria-label="Main navigation">
+      {!collapsed && <div className="sidebar-fixed-actions">
+        <button type="button" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
+          <Pencil size={17} strokeWidth={1.5} aria-hidden="true" />New chat
+        </button>
+        <SidebarSearch value={chatSearch} onChange={setChatSearch} />
+      </div>}
+      <div style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="sidebar-nav-scroll">
+        <div className="flex flex-col gap-1">
+          {collapsed ? <>
+            {activeItem && <SidebarDestination item={activeItem} active collapsed onNavigate={onNavigate} />}
+            <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
+              <Tooltip side="right" align="center" sideOffset={10} content="All views"><PopoverTrigger asChild><button type="button" className="sidebar-row sidebar-views-toggle" aria-label="All views" aria-expanded={viewsOpen}><LayoutGrid width={17} height={17} strokeWidth={1.5} /></button></PopoverTrigger></Tooltip>
+              <PopoverContent side="right" align="start" sideOffset={10} className="sidebar-tools-popover" aria-label="All views">
+                <SidebarMenuSection title="Workspace" items={primaryItems} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />
+                {families.map((family) => <SidebarMenuSection key={family.title} title={family.title} items={family.items} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />)}
+              </PopoverContent>
+            </Popover>
+          </> : <>
+            <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} mobileOpen={mobileOpen} search={chatSearch} onSearchChange={setChatSearch} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
+            <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
+            {shortcuts.length > 0 && <div className="sidebar-shortcuts">
+              <p className="sidebar-recents-heading">Tools</p>
+              <ToolMenuItems items={shortcuts} activeNav={activeNav} onNavigate={onNavigate} />
+            </div>}
+            {families.map((family) => <SidebarToolFamily key={family.title} family={family} activeNav={activeNav} open={familyOpen(family)} onToggle={() => setFamilyOverrides(current => ({ ...current, [family.title]: !familyOpen(family) }))} onNavigate={onNavigate} />)}
+          </>}
+        </div>
       </div>
     </nav>
     <div className="sidebar-utility">

@@ -63,7 +63,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-hit-mark { padding: 0 1px; border-radius: var(--radius-chip); background: var(--accent-tint); color: var(--accent-ink); font-weight: 650; }
 .sidebar-row-hit[aria-current=page] .sidebar-hit-excerpt { color: var(--ink-2); }
 
-.sidebar-nav-scroll { margin-top: 2px; min-height: 0; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
+.sidebar-nav-shell { display: flex; min-height: 0; flex: 0 1 auto; flex-direction: column; margin-top: 2px; }
+.sidebar-fixed-actions { display: grid; flex-shrink: 0; gap: 4px; margin-bottom: 4px; padding-right: 4px; }
+.sidebar-nav-scroll { min-height: 0; flex: 0 1 auto; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; }
 .sidebar-family-toggle[data-active] { color: var(--ink-2); }
 .sidebar-family-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sidebar-tools-caret { margin-left: auto; color: var(--ink-3); transition: transform 140ms var(--ease-out-strong); }
@@ -457,6 +459,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .tool-chip-name, .tool-chip-args { white-space: normal; }
   .workflow-page { padding: 28px 20px; }
   .dime-sidebar .sidebar-row { min-height: 44px; }
+  .dime-sidebar .sidebar-search { height: 44px; }
   .conversation, .pending-run-notice { width: calc(100% - 32px); }
   .chat-empty { width: calc(100% - 40px); margin-top: 32px; }
   .workspace-page { padding: 28px 20px; }
