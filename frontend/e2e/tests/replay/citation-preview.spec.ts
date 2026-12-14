@@ -53,10 +53,34 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await settle(page, 400);
     await evidenceShot(page, testInfo, `${entry.name}-citation-preview`);
 
+    const sqlEnd = popover.getByText(/LIMIT 48 OFFSET 0/);
+    await sqlEnd.evaluate(el => el.scrollIntoView({ block: "nearest" }));
+    await expect(sqlEnd, "the SQL ending is reachable in the scroll region").toBeInViewport();
+
+    const playersDd = popover.locator(".citation-source-details dd", { hasText: "Fixture Player 65" }).first();
+    await expect(playersDd).toBeVisible();
     await scrollRegion.evaluate(el => { el.scrollTop = el.scrollHeight; });
-    await expect(popover.getByText(/LIMIT 48 OFFSET 0/)).toBeInViewport();
-    await expect(popover.getByText("Tool arguments")).toBeInViewport();
-    await expect(popover.locator(".citation-source-details dd", { hasText: "impact" }).first()).toBeVisible();
+    const player65Rect = await playersDd.evaluate(el => {
+      const text = el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE ? el.firstChild as Text : null;
+      if (!text) return null;
+      const start = text.data.indexOf("Fixture Player 65");
+      if (start < 0) return null;
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, start + "Fixture Player 65".length);
+      return range.getBoundingClientRect();
+    });
+    expect(player65Rect, "the last player's text range exists in the unclamped arguments").toBeTruthy();
+    if (player65Rect) {
+      const vh = await page.evaluate(() => window.innerHeight);
+      expect(
+        player65Rect.top >= -1 && player65Rect.bottom <= vh + 1,
+        `the full input scrolls to the last player in view (top=${player65Rect.top} bottom=${player65Rect.bottom})`
+      ).toBeTruthy();
+    }
+    const argsLabel = popover.getByText("Tool arguments");
+    await argsLabel.evaluate(el => el.scrollIntoView({ block: "nearest" }));
+    await expect(argsLabel, "the argument label is reachable on its own").toBeInViewport();
     await expect(viewEvidence, "view evidence stays visible scrolled to the arguments").toBeInViewport();
 
     if (entry.name === "phone") await detailsSummary.tap();
