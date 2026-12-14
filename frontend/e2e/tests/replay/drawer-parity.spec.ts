@@ -27,7 +27,10 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 
     const drawer = page.locator(".evidence-drawer");
     await expect(drawer).toBeVisible({ timeout: 8_000 });
-    await expect(drawer.getByText(/Row 19 of 24 backs this figure/)).toBeVisible();
+    await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Rowan Example · 6.4 points/100");
+    await expect(drawer.locator(".evidence-drawer-subtitle")).toContainText("Row 19 of 24");
+    await expect(drawer.locator(".evidence-drawer-query")).toContainText("Query inputs");
+    await expect(drawer.locator(".evidence-drawer-query")).toContainText("stat: impact");
     const impactHeader = drawer.locator("thead th", { hasText: "impact" }).first();
     await expect(impactHeader).toContainText("points/100");
     const citedCell = drawer.locator("td.evidence-cell-anchored").first();
@@ -74,7 +77,8 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const pinnedIdentity = drawer.locator("tbody tr", { hasText: "Rowan Example" }).first().locator("td").first();
     await expect(pinnedIdentity).toContainText("Rowan Example");
 
-    await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Illustrative impact");
+    await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Rowan Example · 6.4 points/100");
+    await expect(drawer.locator(".evidence-drawer-subtitle")).toContainText("Illustrative impact");
     const details = drawer.locator(".evidence-drawer-provenance");
     const detailsSummary = details.locator("summary");
     await expect(detailsSummary).toHaveText("Source details");
