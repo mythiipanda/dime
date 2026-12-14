@@ -32,7 +32,7 @@ for (const width of [320, 390, 640]) {
     });
     expect(stillContained, "Tab stays inside the drawer over 30 presses").toBe(true);
 
-    await page.locator('.nav-drawer [aria-label="Search"]').first().click();
+    await page.locator('.nav-drawer [aria-label="Open command menu"]').first().click();
     const paletteInput = page.locator('.ds-dialog input[aria-label="Search players, teams, views, and actions"]');
     await expect(paletteInput, "commands opens").toBeVisible({ timeout: 5_000 });
     const paletteAbove = await page.evaluate(() => {
@@ -47,7 +47,7 @@ for (const width of [320, 390, 640]) {
     await page.keyboard.press("Escape");
     await expect(paletteInput, "first escape closes only commands").toHaveCount(0);
     await expect(drawer, "drawer survives the first escape").toBeVisible();
-    await expect(page.locator('.nav-drawer [aria-label="Search"]').first(), "focus returns to commands in the drawer").toBeFocused({ timeout: 5_000 });
+    await expect(page.locator('.nav-drawer [aria-label="Open command menu"]').first(), "focus returns to commands in the drawer").toBeFocused({ timeout: 5_000 });
 
     await page.keyboard.press("Escape");
     await expect(drawer, "second escape closes the drawer").toHaveCount(0);
@@ -55,7 +55,15 @@ for (const width of [320, 390, 640]) {
   });
 }
 
-test("choosing a destination closes both layers and focuses it 390px", async ({ page }) => {
+async function expectMainItselfFocused(page: import("playwright/test").Page): Promise<void> {
+  const mainFocused = await page.evaluate(() => {
+    const main = document.querySelector("#dime-main-content");
+    return main instanceof HTMLElement && document.activeElement === main;
+  });
+  expect(mainFocused, "#dime-main-content itself holds focus").toBe(true);
+}
+
+test("choosing compare in the drawer closes both layers and focuses the destination 390px", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await installBackendStub(page);
   await installTheme(page, "dark");
@@ -69,12 +77,53 @@ test("choosing a destination closes both layers and focuses it 390px", async ({ 
   await expect(drawer, "drawer closes on destination").toHaveCount(0);
   await settle(page, 600);
   await expect(page, "compare destination reached").toHaveURL(/tab=compare|compare/);
-  const focusInMain = await page.evaluate(() => {
-    const active = document.activeElement;
-    const main = document.querySelector("#dime-main-content");
-    return active instanceof HTMLElement && main instanceof HTMLElement && (active === main || main.contains(active));
+  await expectMainItselfFocused(page);
+});
+
+test("entering compare through commands closes both layers and focuses the destination 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installBackendStub(page);
+  await installTheme(page, "dark");
+  await page.goto("/?tab=chat&replay=generative");
+  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const drawer = page.locator(".nav-drawer");
+  await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await page.locator('.nav-drawer [aria-label="Open command menu"]').first().click();
+  const paletteInput = page.locator('.ds-dialog input[aria-label="Search players, teams, views, and actions"]');
+  await expect(paletteInput).toBeVisible({ timeout: 5_000 });
+  await paletteInput.fill("Compare");
+  await page.keyboard.press("Enter");
+  await settle(page, 600);
+  await expect(page, "compare destination reached through commands").toHaveURL(/tab=compare|compare/);
+  await expect(drawer, "the drawer closes with the commands layer").toHaveCount(0);
+  await expect(paletteInput, "commands close on the destination").toHaveCount(0);
+  await expectMainItselfFocused(page);
+});
+
+test("tapping a saved chat closes both layers and focuses the destination 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installBackendStub(page);
+  await installTheme(page, "dark");
+  await page.route(/\/api\/threads(\?[^/]*)?$/, async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ threads: [{ id: "saved-one", title: "Lakers cap", updated: "2026-12-12T10:10:00Z", turns: 3 }] }),
+    });
   });
-  expect(focusInMain, "focus lands in the destination").toBe(true);
+  await page.goto("/?tab=chat&replay=generative");
+  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const drawer = page.locator(".nav-drawer");
+  await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await drawer.locator('button[title="Lakers cap"]').click();
+  await expect(drawer, "drawer closes on the saved chat").toHaveCount(0);
+  await settle(page, 600);
+  await expect(page, "saved chat destination reached").toHaveURL(/thread=saved-one/);
+  await expectMainItselfFocused(page);
 });
 
 test("resize across the breakpoint dismisses the drawer cleanly", async ({ page }) => {
@@ -92,6 +141,15 @@ test("resize across the breakpoint dismisses the drawer cleanly", async ({ page 
   await expect(page.locator(".dime-sidebar").first(), "desktop sidebar takes over").toBeVisible();
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow, "no horizontal overflow after resize").toBeLessThanOrEqual(0);
+  const focusVisible = await page.evaluate(() => {
+    const active = document.activeElement;
+    return active instanceof HTMLElement && active !== document.body && active.getBoundingClientRect().width > 0;
+  });
+  expect(focusVisible, "focus lands somewhere visible above the breakpoint").toBe(true);
+
+  await page.setViewportSize({ width: 640, height: 844 });
+  await settle(page, 500);
+  await expect(drawer, "returning below the breakpoint does not resurrect the drawer").toHaveCount(0);
 });
 
 test("touch tap on the scrim closes the drawer 390px", async ({ page, hasTouch }) => {

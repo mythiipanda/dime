@@ -231,18 +231,17 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(hit, "archived row drops out of the active search").toHaveCount(0, { timeout: 10_000 });
     await expect(searchInput, "the query stays in the input").toHaveValue(PHRASE);
 
-    if (entry.width < 760) {
-      await page.keyboard.press("Escape");
-      await expect(page.locator(".nav-drawer"), "drawer closes so the undo toast is reachable").toHaveCount(0);
-    }
     const undo = page.getByRole("button", { name: "Undo" });
     await expect(undo).toBeVisible();
-    await undo.click();
     if (entry.width < 760) {
-      await openSidebarIfPhone(page, entry.width);
-      await expect(searchInput, "the query survives reopening through the sq param").toHaveValue(PHRASE, { timeout: 10_000 });
+      await expect(page.locator(".nav-drawer"), "navigation stays open behind the undo toast").toBeVisible();
+      await undo.click();
+      await expect(page.locator(".nav-drawer"), "navigation stays open through the undo tap").toBeVisible();
+    } else {
+      await undo.focus();
+      await page.keyboard.press("Enter");
     }
     await expect(results.locator('button[title="Boston second apron constraints"]'), "undo returns the row to the active search").toBeVisible({ timeout: 10_000 });
-    await expect(searchInput).toHaveValue(PHRASE);
+    await expect(searchInput, "the query survives the in-place undo").toHaveValue(PHRASE);
   });
 }

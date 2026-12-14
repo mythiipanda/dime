@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Award, BookOpen, ClipboardList, Columns3, Database, Home, Menu, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale, ListOrdered } from "lucide-react";
 import { SidebarNav } from "../ds/SidebarNav";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../ui/dialog";
+import DimeToaster from "../dime/DimeToaster";
 import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalette";
 import { ShellContent } from "./ShellContent";
 import { ThreadShareControl } from "./ThreadShareControl";
@@ -49,18 +50,21 @@ export function DimeShell() {
   const [palette, setPalette] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const narrowShell = useNarrowShell();
-  const focusMain = useCallback(() => {
-    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
+  const destinationFocusRef = useRef(false);
+  const focusDestination = useCallback(() => {
+    mainRef.current?.focus({ preventScroll: true });
   }, []);
-  const paletteWasOpen = useRef(false);
+  const leaveForDestination = useCallback((run: () => void) => {
+    destinationFocusRef.current = true;
+    setMobileNav(false);
+    run();
+  }, []);
   useEffect(() => {
-    if (palette) { paletteWasOpen.current = true; return; }
-    if (!paletteWasOpen.current) return;
-    paletteWasOpen.current = false;
-    if (!mobileNav || !narrowShell) return;
-    const command = document.querySelector<HTMLElement>('.dime-sidebar [aria-label="Search"]');
-    command?.focus({ preventScroll: true });
-  }, [palette, mobileNav, narrowShell]);
+    if (narrowShell || !mobileNav) return;
+    setMobileNav(false);
+    destinationFocusRef.current = false;
+    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
+  }, [narrowShell, mobileNav]);
   const navigateRef = useRef<(nextTab: ShellTab) => void>(() => {});
   const openNotebookRef = useRef<(id: string | null) => void>(() => {});
   const mainRef = useRef<HTMLElement | null>(null);
@@ -245,9 +249,9 @@ export function DimeShell() {
     setWorking(current => current.includes(thread) ? current : [...current, thread]);
   }, [thread]);
   const entries: PaletteEntry[] = [
-    ...shellNavigation.map(item => ({ id: item.id, label: item.label, kind: "view" as const, group: "Views", keywords: [item.id, item.id === "today" ? "home schedule league snapshot" : item.id === "data" ? "warehouse evidence tables" : item.id === "cap" ? "salary cap sheet roster" : item.id === "history" ? "player career leaders" : item.label], run: () => navigate(item.id) })),
-    ...threads.filter(item => !item.archived).map(item => ({ id: `thread-${item.id}`, label: item.title || "Untitled conversation", kind: "view" as const, group: "Conversations", detail: "Saved chat", run: () => pick(item.id) })),
-    { id: "new", label: "New chat", kind: "action", detail: "Start an empty conversation", keywords: ["ask question compose"], run: newChat },
+    ...shellNavigation.map(item => ({ id: item.id, label: item.label, kind: "view" as const, group: "Views", keywords: [item.id, item.id === "today" ? "home schedule league snapshot" : item.id === "data" ? "warehouse evidence tables" : item.id === "cap" ? "salary cap sheet roster" : item.id === "history" ? "player career leaders" : item.label], run: () => leaveForDestination(() => navigate(item.id)) })),
+    ...threads.filter(item => !item.archived).map(item => ({ id: `thread-${item.id}`, label: item.title || "Untitled conversation", kind: "view" as const, group: "Conversations", detail: "Saved chat", run: () => leaveForDestination(() => pick(item.id)) })),
+    { id: "new", label: "New chat", kind: "action", detail: "Start an empty conversation", keywords: ["ask question compose"], run: () => leaveForDestination(newChat) },
     { id: "theme", label: "Toggle theme", kind: "action", detail: dark ? "Switch to light" : "Switch to dark", keywords: ["dark light mode appearance"], run: toggleTheme },
   ];
   const label = shellNavigation.find(item => item.id === tab)?.label;
@@ -270,18 +274,24 @@ export function DimeShell() {
   const activeThread = useOpenThreadMeta(thread, threads);
   const canShareThread = tab === "chat" && !replay && !!activeThread && activeThread.turns > 0;
   const surfaceOwnsTitle = tab === "boards" || tab === "data" || tab === "draft" || tab === "trades" || tab === "cap" || tab === "planner";
-  const sidebar = <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={threads.filter(item => !item.archived).map(item => ({ id: item.id, label: item.title || "Untitled conversation", updated: item.updated }))} activeThread={thread || null} mobileOpen={mobileNav} utilities={sidebarUtilities} pinned={pinned} working={working} onTogglePin={togglePin} onRename={renameConversation} onArchive={archiveThread} onNavigate={id => { setMobileNav(false); navigate(parseShellTab(id)); if (narrowShell) focusMain(); }} onNewChat={() => { setMobileNav(false); newChat(); if (narrowShell) focusMain(); }} onPick={(id, jump) => { setMobileNav(false); pick(id, jump); if (narrowShell) focusMain(); }} onCommand={() => setPalette(true)} onCloseMobile={() => setMobileNav(false)} />;
+  const sidebar = <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={threads.filter(item => !item.archived).map(item => ({ id: item.id, label: item.title || "Untitled conversation", updated: item.updated }))} activeThread={thread || null} mobileOpen={mobileNav} utilities={sidebarUtilities} pinned={pinned} working={working} onTogglePin={togglePin} onRename={renameConversation} onArchive={archiveThread} onNavigate={id => leaveForDestination(() => navigate(parseShellTab(id)))} onNewChat={() => leaveForDestination(newChat)} onPick={(id, jump) => leaveForDestination(() => pick(id, jump))} onCommand={() => setPalette(true)} onCloseMobile={() => setMobileNav(false)} />;
   return <Dialog open={narrowShell && mobileNav} onOpenChange={next => setMobileNav(next)}>
     <div className="dime-shell">
     <a href="#dime-main-content" className="skip-to-content">Skip to content</a>
     {!narrowShell && mobileNav && <div className="sidebar-backdrop" aria-hidden="true" onClick={() => setMobileNav(false)} />}
     {narrowShell
-      ? <DialogContent className="nav-drawer"><DialogTitle className="sr-only">Navigation</DialogTitle>{sidebar}</DialogContent>
+      ? <DialogContent className="nav-drawer" onCloseAutoFocus={event => {
+          if (!destinationFocusRef.current) return;
+          event.preventDefault();
+          destinationFocusRef.current = false;
+          focusDestination();
+        }}><DialogTitle className="sr-only">Navigation</DialogTitle>{sidebar}<DimeToaster /></DialogContent>
       : sidebar}
     <main ref={mainRef} className="dime-main" id="dime-main-content" tabIndex={-1} data-surface={dataSurfaceTabs.has(tab) ? "wide" : "standard"}>
       <header className={`dime-header${surfaceOwnsTitle ? " dime-header-actions" : ""}`}><div className="flex min-w-0 items-center gap-2"><DialogTrigger asChild><button className="icon-button mobile-menu-button" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={15} /></button></DialogTrigger>{surfaceOwnsTitle ? <span className="sr-only">{label}</span> : <div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="min-w-0 max-w-24 truncate text-ink-3 sm:max-w-64 xl:max-w-96">{activeThread?.title || "New conversation"}</span>}</div>}</div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button mobile-utility-button" aria-label="Open command palette" onClick={() => setPalette(true)}><Search size={15} /></button><span className="artifact-header-slot" /><button className="icon-button mobile-utility-button theme-utility-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button></div></header>
       <ShellContent tab={tab} thread={thread} locationKey={locationKey} viewKey={viewKey} newChat={newChat} replay={replay} isFreshThread={(value) => freshThreads.current.has(value)} onRunDone={onRunDone} onRunStart={onRunStart} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} runWorkflow={runWorkflow} boardId={boardId} openBoard={openBoard} askBoard={askBoard} notebookId={notebookId} openNotebook={(id) => openNotebookRef.current(id)} navigate={(nextTab) => navigate(nextTab)} pick={pick} tradeSeed={tradeSeed} capSeed={capSeed} />
     </main>
+    {!(narrowShell && mobileNav) && <DimeToaster />}
     <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} boards={paletteBoards} onOpenBoard={id => { openBoard(id); }} notebooks={paletteNotebooks} onOpenNotebook={id => { openNotebookRef.current(id); }} />
   </div>
   </Dialog>;
