@@ -38,7 +38,8 @@ test("player-card markup and CSV keep exact ratios, missing values, zero and sou
   assert.match(html, />0</);
   assert.match(html, /aria-label="Not available"/);
   assert.match(html, /not independently verified/);
-  assert.match(html, /Illustrative season\. Values come directly/);
+  assert.match(html, /Values come directly from the cited source rows/);
+  assert.doesNotMatch(html, /Illustrative season\. Values come directly/, "the caveat no longer repeats source copy");
   assert.match(html, /Unit not declared/);
   const nullHtml = renderToStaticMarkup(<ArtifactPlayerCard artifact={playerCardFixture} />);
   assert.doesNotMatch(nullHtml, /Unit not declared/);

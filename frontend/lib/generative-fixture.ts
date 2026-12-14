@@ -21,7 +21,7 @@ export const playerCardFixture: PlayerCardArtifactPayload = {
         { column: "lineup_reliability", label: "Lineup reliability", value: 0.62, unit: "fraction_0_1" },
       ],
       fields: [{ column: "lineup_component_source", label: "Lineup input", value: "possession_rapm" }],
-      provenance: { origin: "warehouse", capability: "Design fixture · no live query", season: "Illustrative season", liveSources: [] } },
+      provenance: { origin: "warehouse", warehouse_id: "fixture-warehouse", capability: "Design fixture · no live query", season: "Illustrative season", liveSources: [] } as PlayerCardArtifactPayload["provenance"] },
   ],
 };
 
