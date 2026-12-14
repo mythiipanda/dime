@@ -182,7 +182,9 @@ test("desktop without touch keeps the source details toggle compact", async ({ b
     expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches), "the mouse desktop is not a coarse pointer").toBe(false);
     const chip = page.getByRole("button", { name: "Source 1: Rowan Example, impact 6.4 points per 100." }).first();
     await chip.scrollIntoViewIfNeeded();
-    await chip.click();
+    await settle(page, 300);
+    await chip.focus();
+    await page.keyboard.press("Enter");
     const popover = page.locator(".citation-card");
     await expect(popover).toBeVisible({ timeout: 8_000 });
     const summaryHeight = await popover.locator(".citation-source-details summary").evaluate(el => el.getBoundingClientRect().height);
