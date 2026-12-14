@@ -621,7 +621,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     if (pieces.attachments.length) setAttachments(pieces.attachments);
     if (pieces.stagedContext) handoff.restore(pieces.stagedContext, item.seed ?? null, item.text);
   };
-  const { startEdit } = useEditPark({ thread, editing: chat.editing, draft: chat.draft, inputRef: chat.inputRef, beginEdit: chat.beginEdit, setDraft: chat.setDraft, attachments, setAttachments, handoff });
+  const { startEdit } = useEditPark({ thread, editing: chat.editing, draft: chat.draft, inputRef: chat.inputRef, scrollRef: chat.scrollRef, historyLoading: chat.historyLoading, editEndReason: chat.editEndReason, beginEdit: chat.beginEdit, setDraft: chat.setDraft, attachments, setAttachments, handoff });
   const citationReturn = useCitationReturn();
   const composer = <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
@@ -635,7 +635,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const narrow = useNarrowLayout();
   const entries = collectRailEntries(chat.messages, chat.live, thread);
   useContinuityScrollRestore(thread, replay, chat);
-  useContinuityCaret(thread, replay, chat.historyLoading, chat.live, chat.inputRef);
+  useContinuityCaret(thread, replay, chat.historyLoading, chat.live, chat.inputRef, chat.editing);
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [railNavOpen, setRailNavOpen] = useState(false);
