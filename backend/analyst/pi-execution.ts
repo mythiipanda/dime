@@ -22,6 +22,7 @@ import { analystContextSchema, type AnalystContext, type AnalystEvent } from "./
 import { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 import { extractSqlSeasonLabels } from "./season-grammar.js";
 import { createSkillInjectionTelemetry, loadSkillFamilyIndex, SKILL_INJECTION_TRACE } from "./skill-injection-telemetry.js";
+import { compactSqlExecDomain } from "./sql-context-slim.js";
 export { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 export { analystContextSchema } from "./pi-events.js";
 export type { AnalystContext, AnalystEvent } from "./pi-events.js";
@@ -439,11 +440,6 @@ export function listWorkspaceArtifacts(cwd: string): WorkspaceArtifact[] {
     return items.slice(0, WORKSPACE_ARTIFACT_LIMIT);
 }
 
-const SQL_EXEC_CONTEXT_DROP_META = new Set([
-    "sql", "method", "coverage", "warehouse_sha256", "warehouse_id", "source",
-    "dataset", "ms", "timeout_s", "result_type", "model_projection"
-]);
-
 function tracedCompile<T extends { name: string; execute: unknown }>(tool: T, emit: (event: { type: "tool_call"; name: string; args: unknown } | { type: "tool_result"; name: string; status: "ok" | "fail"; error?: string }) => void): T {
     const execute = tool.execute as (...args: unknown[]) => Promise<unknown>;
     return {
@@ -467,16 +463,7 @@ function tracedCompile<T extends { name: string; execute: unknown }>(tool: T, em
 export function slimSqlExecContextText(toolName: string, domain: Record<string, unknown>): string {
     if (toolName !== "sql_exec")
         return JSON.stringify(domain);
-    const meta = domain.meta;
-    if (!meta || typeof meta !== "object" || Array.isArray(meta))
-        return JSON.stringify(domain);
-    const slimMeta: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(meta as Record<string, unknown>))
-        if (!SQL_EXEC_CONTEXT_DROP_META.has(key))
-            slimMeta[key] = value;
-    const slim: Record<string, unknown> = { ...domain, meta: slimMeta };
-    delete slim.sql;
-    return JSON.stringify(slim);
+    return JSON.stringify(compactSqlExecDomain(domain));
 }
 
 export function slimRepeatResult(prior: SourceRecord, notice: string) {
