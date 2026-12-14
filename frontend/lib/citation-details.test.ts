@@ -43,6 +43,12 @@ test("headline renders null values as an em dash without a dangling unit", () =>
   assert.equal(detail.headline?.unit, "");
 });
 
+test("headline omits the unit entirely when the column declares none", () => {
+  const detail = citationDetails(source([{ player: "Alex Example", ast: 7.2 }]), { ref: "s1", row: 0, columns: ["ast"] });
+  assert.equal(detail.headline?.value, "7.2");
+  assert.equal(detail.headline?.unit, "");
+});
+
 test("extraRows drops the headline metric and keeps additional columns", () => {
   const detail = citationDetails(source([{ player: "Alex Example", pts: 24.6, ast: 7.2 }]), { ref: "s1", row: 0, columns: ["pts", "ast"] });
   assert.deepEqual(Object.keys(detail.extraRows[0] ?? {}), ["ast"]);
