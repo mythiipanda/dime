@@ -16,7 +16,7 @@ export async function replayStream(name: string, handlers: Parameters<typeof pos
     handlers.onEvent(type, data);
     await new Promise<void>(resolve => {
       const done = () => { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };
-      const envPace = Number(process.env.DIME_REPLAY_PACE_MS); const ms = paceMs ?? (Number.isFinite(envPace) && envPace >= 0 && process.env.DIME_REPLAY_PACE_MS !== undefined ? envPace : (typeof (data as { ms?: unknown }).ms === "number" ? (data as { ms: number }).ms : 340));
+      const envPace = Number(process.env.DIME_REPLAY_PACE_MS); const eventPace = typeof (data as { paceMs?: unknown }).paceMs === "number" ? (data as { paceMs: number }).paceMs : typeof (data as { ms?: unknown }).ms === "number" ? (data as { ms: number }).ms : 340; const ms = paceMs ?? (Number.isFinite(envPace) && envPace >= 0 && process.env.DIME_REPLAY_PACE_MS !== undefined ? envPace : eventPace);
       const timer = setTimeout(done, ms);
       signal?.addEventListener("abort", done, { once: true });
     });
