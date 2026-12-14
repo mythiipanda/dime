@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import type { PiSource } from "@/lib/evidence";
 import { columnSnapDelta } from "@/lib/citation-return";
 import { capabilityLabel } from "@/lib/evidence";
+import { humanizeSourceName } from "@/lib/provenance";
 
 export interface EvidenceRequest {
   source: PiSource;
@@ -99,7 +100,7 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
     <div className="evidence-drawer-body">
       <div className="evidence-drawer-head">
         <div className="min-w-0 flex-1">
-          <DialogPrimitive.Title className="evidence-drawer-title">{source.label || capabilityLabel(source.tool)}</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="evidence-drawer-title">{source.label ? humanizeSourceName(source.label) : capabilityLabel(source.tool)}</DialogPrimitive.Title>
           <DialogPrimitive.Description className="evidence-drawer-subtitle">
             {[
               capabilityLabel(source.tool),
@@ -161,10 +162,16 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
           </div>
         )}
         {rows.length === 0 && <p className="evidence-drawer-note">This source returned no rows.</p>}
-        {Object.keys(source.args).length > 0 && (
+        {(source.label || Object.keys(source.args).length > 0) && (
           <details className="evidence-drawer-provenance">
-            <summary>Lookup arguments</summary>
+            <summary>Source details</summary>
             <dl>
+              {source.label && (
+                <div className="evidence-drawer-arg">
+                  <dt>source</dt>
+                  <dd>{source.label}</dd>
+                </div>
+              )}
               {Object.entries(source.args).map(([key, value]) => (
                 <div key={key} className="evidence-drawer-arg">
                   <dt>{key}</dt>

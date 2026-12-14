@@ -547,7 +547,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .evidence-drawer-arg dd { margin: 0; overflow-wrap: anywhere; text-align: right; font-weight: 600; }
 @media (max-width: 640px) {
   .evidence-drawer-close { min-width: 44px; min-height: 44px; }
-  .evidence-drawer-provenance summary { min-height: 44px; display: flex; align-items: center; }
+  .evidence-drawer-provenance summary { min-height: 44px; padding-block: 12px; box-sizing: border-box; }
 }
 .composer-context-remove { display: inline-flex; width: 32px; height: 32px; min-width: 32px; min-height: 32px; flex-shrink: 0; align-items: center; justify-content: center; margin: -3px -2px -3px 2px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); color: var(--ink-2); cursor: pointer; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), border-color 120ms var(--ease-out-strong); }
 .composer-context-remove:hover { border-color: var(--ink-3); color: var(--ink); background: var(--hover); }
