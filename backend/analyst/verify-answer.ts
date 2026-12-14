@@ -1271,6 +1271,58 @@ export function auditDirectionalConsistency(text: string): string[] {
     return flags;
 }
 
+function artifactDerivedFieldHint(claim: NumericClaim): { field: string; text: string } | undefined {
+    try {
+        const field = /artifacts\[\d+\](?:\.rows\[\d+\])?\.([A-Za-z_]\w*)/.exec(claim.context)?.[1];
+        if (!field)
+            return undefined;
+        const bounded = field.length > 48 ? `${field.slice(0, 45)}…` : field;
+        return {
+            field: bounded,
+            text: `the value in artifact field '${bounded}' is not verbatim from successful tool output; if it is derived, materialize the exact result under that name in sql_exec/run_python output — component inputs alone do not count — otherwise correct or drop it`
+        };
+    }
+    catch {
+        return undefined;
+    }
+}
+
+function unsupportedClaimFlag(
+    claim: NumericClaim,
+    wrongValueCandidate: (claim: NumericClaim) => number | null,
+    hint?: string
+): string {
+    const near = claim.context.slice(0, 80);
+    const suffix = hint ? `; ${hint}` : "";
+    const candidate = wrongValueCandidate(claim);
+    if (candidate !== null)
+        return `${claim.raw} | deficit:wrong-value-candidate | fix:recompute-in-sql — evidence rows contain ${candidate} in this metric family (unverified candidate, not confirmed); verify with sql_exec and correct or drop this figure${suffix} (near "${near}")`;
+    return `${claim.raw} | deficit:not-in-tool-results | fix:drop-claim — no tool output contains this figure; recompute it in sql_exec or delete it from the text${suffix} (near "${near}")`;
+}
+
+function claimHasVerbatimEvidence(claim: NumericClaim, evidenceEntries: readonly { value: number }[]): boolean {
+    try {
+        return claim.values.some(value => evidenceEntries.slice(0, 5000).some(entry => numbersClose(value, entry.value)));
+    }
+    catch {
+        return true;
+    }
+}
+
+function unsupportedClaimFlagMapper(
+    wrongValueCandidate: (claim: NumericClaim) => number | null,
+    evidenceEntries: readonly { value: number }[]
+): (claim: NumericClaim) => string {
+    const hintedFields = new Set<string>();
+    return claim => {
+        const artifactHint = claimHasVerbatimEvidence(claim, evidenceEntries) ? undefined : artifactDerivedFieldHint(claim);
+        const useHint = artifactHint && !hintedFields.has(artifactHint.field) && hintedFields.size < 2 ? artifactHint : undefined;
+        if (useHint)
+            hintedFields.add(useHint.field);
+        return unsupportedClaimFlag(claim, wrongValueCandidate, useHint?.text);
+    };
+}
+
 export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
@@ -1394,13 +1446,7 @@ export function auditAnswerNumbers(
             return true;
         })
         .slice(0, 8)
-        .map(claim => {
-            const near = claim.context.slice(0, 80);
-            const candidate = wrongValueCandidate(claim);
-            if (candidate !== null)
-                return `${claim.raw} | deficit:wrong-value-candidate | fix:recompute-in-sql — evidence rows contain ${candidate} in this metric family (unverified candidate, not confirmed); verify with sql_exec and correct or drop this figure (near "${near}")`;
-            return `${claim.raw} | deficit:not-in-tool-results | fix:drop-claim — no tool output contains this figure; recompute it in sql_exec or delete it from the text (near "${near}")`;
-        });
+        .map(unsupportedClaimFlagMapper(wrongValueCandidate, evidenceEntries));
     const unevidenced_asks = question
         ? auditEvidenceCoverage(question, input, (collectEvidenceText(sources) + " " + (extraEvidenceText ?? "")).toLowerCase()).slice(0, 10)
         : [];

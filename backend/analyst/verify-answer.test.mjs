@@ -487,6 +487,113 @@ test("wrong-value degrades to drop-claim when two candidates share the band", ()
   assert.ok(!flag.includes("wrong-value-candidate"), flag);
 });
 
+test("artifact derived-field hint names the field and the evidence-credit boundary", () => {
+  const sources = [makeSourceRecord("src-blend", { rows: [{ board_rank: 27, pts: 22.7, gp: 10 }] })];
+  const audit = auditAnswerNumbers(
+    {
+      blocks: [{ text: "Synthetic composite board." }],
+      artifacts: [{
+        kind: "table",
+        title: "Blend",
+        columns: [{ key: "blend_score", label: "Blend Score", numeric: true }],
+        rows: [{ blend_score: 81.818 }]
+      }]
+    },
+    sources
+  );
+  const flag = audit.unsupported_claims.find(item => item.includes("blend_score")) ?? "";
+  assert.ok(flag.includes("artifact field 'blend_score'"), flag);
+  assert.ok(flag.includes("component inputs alone do not count"), flag);
+  assert.ok(flag.includes("materialize the exact result under that name"), flag);
+});
+
+test("artifact derived-field hint also bounds a wrong-value artifact rejection", () => {
+  const sources = [makeSourceRecord("src-wrong-artifact", { rows: [{ blend_input: 100 }] })];
+  const audit = auditAnswerNumbers(
+    {
+      blocks: [{ text: "Synthetic composite board." }],
+      artifacts: [{
+        kind: "table",
+        title: "Blend",
+        columns: [{ key: "blend_score", label: "Blend Score", numeric: true }],
+        rows: [{ blend_score: 92.424 }]
+      }]
+    },
+    sources
+  );
+  const flag = audit.unsupported_claims.find(item => item.includes("blend_score")) ?? "";
+  assert.ok(flag.includes("deficit:wrong-value-candidate"), flag);
+  assert.ok(flag.includes("artifact field 'blend_score'"), flag);
+});
+
+test("repeated rows in one artifact field carry the derivation hint only once", () => {
+  const sources = [makeSourceRecord("src-repeat-blend", { rows: [{ board_rank: 27, pts: 22.7, gp: 10 }] })];
+  const audit = auditAnswerNumbers(
+    {
+      blocks: [{ text: "Synthetic composite board." }],
+      artifacts: [{
+        kind: "table",
+        title: "Blend",
+        columns: [{ key: "blend_score", label: "Blend Score", numeric: true }],
+        rows: [{ blend_score: 81.818 }, { blend_score: 87.879 }]
+      }]
+    },
+    sources
+  );
+  const artifactFlags = audit.unsupported_claims.filter(item => item.includes("blend_score"));
+  assert.equal(artifactFlags.filter(item => item.includes("artifact field 'blend_score'")).length, 1, artifactFlags.join("\n"));
+});
+
+test("artifact hint fails open when the figure is verbatim evidence under another metric", () => {
+  const sources = [makeSourceRecord("src-other-metric", { rows: [{ reb: 81.818 }] })];
+  const audit = auditAnswerNumbers(
+    {
+      blocks: [{ text: "Synthetic metric mismatch." }],
+      artifacts: [{
+        kind: "table",
+        title: "Mismatch",
+        columns: [{ key: "pts", label: "Points", numeric: true }],
+        rows: [{ pts: 81.818 }]
+      }]
+    },
+    sources
+  );
+  const flag = audit.unsupported_claims.find(item => item.includes("artifacts[0].rows[0].pts")) ?? "";
+  assert.ok(flag.includes("deficit:not-in-tool-results"), flag);
+  assert.ok(!flag.includes("artifact field 'pts'"), flag);
+});
+
+test("non-artifact unsupported figures fail open to the legacy recovery wording", () => {
+  const sources = [makeSourceRecord("src-plain", { rows: [{ pts: 30.5 }] })];
+  const audit = auditAnswerNumbers(
+    { blocks: [{ text: "efficiency fell 45.3% in the fixture." }] },
+    sources
+  );
+  const flag = audit.unsupported_claims[0] ?? "";
+  assert.ok(flag.includes("recompute it in sql_exec or delete it from the text"), flag);
+  assert.ok(!flag.includes("artifact field '"), flag);
+});
+
+test("artifact derived-field hints stay bounded for long field names", () => {
+  const key = `blend_${"x".repeat(180)}`;
+  const sources = [makeSourceRecord("src-long-field", { rows: [{ board_rank: 27, pts: 22.7, gp: 10 }] })];
+  const audit = auditAnswerNumbers(
+    {
+      blocks: [{ text: "Synthetic composite board." }],
+      artifacts: [{
+        kind: "table",
+        title: "Blend",
+        columns: [{ key, label: "Blend Score", numeric: true }],
+        rows: [{ [key]: 81.818 }]
+      }]
+    },
+    sources
+  );
+  const flag = audit.unsupported_claims.find(item => item.includes("artifact field 'blend_")) ?? "";
+  assert.ok(flag.length < 520, flag);
+  assert.ok(!flag.includes(key), flag);
+});
+
 test("repeated magnitudes dedupe into one flag", () => {
   const sources = [makeSourceRecord("src-1", { rows: [{ pts: 30.5 }] })];
   const audit = auditAnswerNumbers(

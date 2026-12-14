@@ -854,6 +854,71 @@ function makeNameErrorBridge(guarded, errorPayloadText) {
     };
 }
 
+function makeBlendEvidenceBridge() {
+    const results = new Map();
+    const executions = [];
+    const baseRows = [
+        { player: "Andrej Stojakovic", board_rank: 27, pts: 22.7, gp: 10 },
+        { player: "Alijah Arenas", board_rank: 11, pts: 22.2, gp: 11 },
+        { player: "Jason Crowe Jr.", board_rank: 15, pts: 20.8, gp: 10 }
+    ];
+    const scoredRows = [
+        { ...baseRows[0], blend_score: 81.818 },
+        { ...baseRows[1], blend_score: 92.424 },
+        { ...baseRows[2], blend_score: 87.879 }
+    ];
+    const sqlExec = {
+        name: "sql_exec",
+        async execute(callId, args) {
+            executions.push({ callId, args });
+            const ref = `sql_${callId}`;
+            const sql = String(args?.sql ?? "");
+            const rows = /\bblend_score\b/i.test(sql) ? scoredRows : baseRows;
+            const { record, output } = sourceResultFixture(ref, callId, args, false, rows, {});
+            results.set(ref, record);
+            return output;
+        }
+    };
+    return {
+        tools: [sqlExec],
+        results,
+        executions,
+        pid: undefined,
+        closeCalls: 0,
+        async close() { this.closeCalls += 1; }
+    };
+}
+
+function blendReplaySubmission(label) {
+    return {
+        tool: "submit_answer",
+        args: {
+            blocks: [{ text: `${label}: Andrej Stojakovic carries 81.818, Alijah Arenas 92.424, and Jason Crowe Jr. 87.879 on the archived composite scale.` }],
+            artifacts: [{
+                kind: "table",
+                title: "2027 Draft Board × Production Blend replay",
+                columns: [
+                    { key: "player", label: "Player" },
+                    { key: "blend_score", label: "Blend Score", numeric: true }
+                ],
+                rows: [
+                    { player: "Andrej Stojakovic", blend_score: 81.818 },
+                    { player: "Alijah Arenas", blend_score: 92.424 },
+                    { player: "Jason Crowe Jr.", blend_score: 87.879 }
+                ],
+                sources: [{ ref: "sql_sim-0", rows: [0, 1, 2], columns: ["player", "board_rank", "pts", "gp"] }]
+            }]
+        }
+    };
+}
+
+const BLEND_COMPONENT_SQL = "select player, board_rank, pts, gp from archived_blend_replay limit 3";
+const BLEND_REPEAT_SQL = [
+    "select player, board_rank, pts, gp from archived_blend_replay order by board_rank limit 3",
+    "select player, pts, gp, board_rank from archived_blend_replay order by pts desc limit 3"
+];
+const BLEND_MATERIALIZED_SQL = "select player, board_rank, pts, gp, blend_score from archived_blend_replay";
+
 test("offline replay drill: run_python cross-call NameError loop bare hint versus namespace hint", async () => {
     const realPayload = realNameErrorPayload(NAMEERROR_LOOP_CODE[0]);
     assert.equal(realPayload.ok, false, `drill driver must reproduce a real production NameError payload: ${JSON.stringify(realPayload).slice(0, 200)}`);
@@ -924,6 +989,94 @@ test("offline replay drill: run_python cross-call NameError loop bare hint versu
         console.log(`PY_NAMEERROR_LOOP_REPLAY ${JSON.stringify(measurement)}`);
         assert.equal(measurement.savings.failed_turns_avoided, 2);
         assert.equal(measurement.savings.bridge_executions_avoided, 2);
+        assert.ok(measurement.savings.context_carried_est_tokens > 0, JSON.stringify(measurement));
+        assert.equal(unguarded.sim.events.find(event => event.type === "answer")?.path, "submit");
+        assert.equal(guarded.sim.events.find(event => event.type === "answer")?.path, "submit");
+    }
+    finally {
+        cleanup(unguarded.sim);
+        cleanup(guarded.sim);
+    }
+});
+
+const PRODUCTION_BLEND_FIELD_HINT = "the value in artifact field 'blend_score' is not verbatim from successful tool output; if it is derived, materialize the exact result under that name in sql_exec/run_python output — component inputs alone do not count — otherwise correct or drop it";
+
+function reconstructedLegacyAuditPayload(text) {
+    return text.split(`; ${PRODUCTION_BLEND_FIELD_HINT}`).join("");
+}
+
+test("offline replay drill: unsupported derived artifact-score loop legacy versus evidence-boundary hint", async () => {
+    const runArm = async guarded => {
+        const submitTexts = [];
+        const capture = text => submitTexts.push(text);
+        const repeatCalls = guarded ? [] : BLEND_REPEAT_SQL.flatMap((sql, index) => [
+            { tool: "sql_exec", args: { sql } },
+            { ...blendReplaySubmission(`repair ${index + 1}`), capture }
+        ]);
+        const sim = await simulate([
+            {
+                calls: [
+                    { tool: "sql_exec", args: { sql: BLEND_COMPONENT_SQL } },
+                    { ...blendReplaySubmission("initial"), capture },
+                    ...repeatCalls,
+                    { tool: "sql_exec", args: { sql: BLEND_MATERIALIZED_SQL } },
+                    { ...blendReplaySubmission("materialized"), capture, expect: /Answer submitted/ }
+                ]
+            }
+        ], { bridge: makeBlendEvidenceBridge() });
+        return { sim, submitTexts, failedSubmissions: guarded ? 1 : 3 };
+    };
+    const unguarded = await runArm(false);
+    const guarded = await runArm(true);
+    try {
+        const productionPayload = guarded.submitTexts[0] ?? "";
+        assert.ok(productionPayload.includes(PRODUCTION_BLEND_FIELD_HINT), productionPayload.slice(0, 1000));
+        assert.ok(productionPayload.includes("deficit:not-in-tool-results"), productionPayload.slice(0, 1000));
+        assert.notEqual(reconstructedLegacyAuditPayload(productionPayload), productionPayload);
+        assert.equal(unguarded.sim.bridge.executions.length, 4);
+        assert.equal(guarded.sim.bridge.executions.length, 2);
+        const measure = (arm, transform) => {
+            const failureTexts = arm.submitTexts.slice(0, arm.failedSubmissions).map(transform);
+            const failureBytes = failureTexts.map(text => text.length);
+            const contextBytes = failureBytes.reduce((total, bytes, index) => total + bytes * (failureBytes.length - index), 0);
+            return {
+                correct_submit_attempt: arm.failedSubmissions + 1,
+                failed_submit_turns_before_correct: arm.failedSubmissions,
+                sql_executions: arm.sim.bridge.executions.length,
+                failure_payload_bytes: failureBytes.reduce((total, bytes) => total + bytes, 0),
+                failure_payload_est_tokens: Math.ceil(failureBytes.reduce((total, bytes) => total + bytes, 0) / 4),
+                context_carried_bytes_to_correct_turn: contextBytes,
+                context_carried_est_tokens_to_correct_turn: Math.ceil(contextBytes / 4)
+            };
+        };
+        const unguardedMeasure = measure(unguarded, reconstructedLegacyAuditPayload);
+        const guardedMeasure = measure(guarded, text => text);
+        const measurement = {
+            drill: "submit-audit-unsupported-derived-artifact-score-loop",
+            replay_shape: "synthetic model behavior grounded in nightly34-devhead dab-v1-210: archived blend_score values 81.818/92.424/87.879 repeated across three audit rejections while component rows were requeried; unguarded requeries components twice before materializing blend_score, guarded materializes it on the next turn",
+            archived_recurrence: {
+                run: "nightly34-devhead",
+                task: "dab-v1-210",
+                repeated_values: [81.818, 92.424, 87.879],
+                consecutive_audit_rejections: 3
+            },
+            real_production_audit_payload_bytes: productionPayload.length,
+            legacy_arm_note: "legacy payloads reconstruct the pre-fix text by removing only the new evidence-boundary hint from the real production payload; model behavior is scripted and not a measured model outcome",
+            unguarded: unguardedMeasure,
+            guarded: guardedMeasure,
+            savings: {
+                failed_submit_turns_avoided: unguardedMeasure.failed_submit_turns_before_correct - guardedMeasure.failed_submit_turns_before_correct,
+                correct_submit_attempt_reduction_pct: Number(((unguardedMeasure.correct_submit_attempt - guardedMeasure.correct_submit_attempt) / unguardedMeasure.correct_submit_attempt * 100).toFixed(1)),
+                sql_executions_avoided: unguardedMeasure.sql_executions - guardedMeasure.sql_executions,
+                failure_payload_bytes: unguardedMeasure.failure_payload_bytes - guardedMeasure.failure_payload_bytes,
+                failure_payload_est_tokens: unguardedMeasure.failure_payload_est_tokens - guardedMeasure.failure_payload_est_tokens,
+                context_carried_bytes: unguardedMeasure.context_carried_bytes_to_correct_turn - guardedMeasure.context_carried_bytes_to_correct_turn,
+                context_carried_est_tokens: unguardedMeasure.context_carried_est_tokens_to_correct_turn - guardedMeasure.context_carried_est_tokens_to_correct_turn
+            }
+        };
+        console.log(`AUDIT_UNSUPPORTED_LOOP_REPLAY ${JSON.stringify(measurement)}`);
+        assert.equal(measurement.savings.failed_submit_turns_avoided, 2);
+        assert.equal(measurement.savings.sql_executions_avoided, 2);
         assert.ok(measurement.savings.context_carried_est_tokens > 0, JSON.stringify(measurement));
         assert.equal(unguarded.sim.events.find(event => event.type === "answer")?.path, "submit");
         assert.equal(guarded.sim.events.find(event => event.type === "answer")?.path, "submit");
