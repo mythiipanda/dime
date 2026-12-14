@@ -127,7 +127,63 @@ def _thread_title_overrides(con, owner: str) -> dict[str, str]:
         [owner[:80]],
     ).fetchall()
     return {r[0]: r[1] for r in rows if r[0] and r[1]}
+THREAD_ARCHIVE_FILTERS = ("exclude", "only", "all")
 
+def _ensure_thread_archives(con) -> None:
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS thread_archives(
+        thread VARCHAR, owner VARCHAR, archived_at VARCHAR)"""
+    )
+
+def _thread_archive_map(con, owner: str) -> dict[str, str]:
+    tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+    if "thread_archives" not in tables:
+        return {}
+    rows = con.execute(
+        "SELECT thread, archived_at FROM thread_archives WHERE owner = ?",
+        [owner[:80]],
+    ).fetchall()
+    return {r[0]: r[1] for r in rows if r[0]}
+
+def set_thread_archived(thread: str, archived: bool, owner: str = "") -> str:
+    pkg = _pkg()
+    con = pkg.state_connect()
+    try:
+        with pkg.state_write_guard():
+            _ensure_thread_archives(con)
+            tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+            found = False
+            if "chat_history" in tables:
+                cols = {r[1] for r in con.execute("PRAGMA table_info(chat_history)").fetchall()}
+                if "owner" in cols:
+                    found = con.execute(
+                        "SELECT 1 FROM chat_history WHERE thread = ? AND owner = ? LIMIT 1",
+                        [thread, owner[:80]],
+                    ).fetchone() is not None
+            if not found:
+                raise KeyError("thread not found")
+            con.execute(
+                "DELETE FROM thread_archives WHERE thread = ? AND owner = ?",
+                [thread[:80], owner[:80]],
+            )
+            stamp = ""
+            if archived:
+                stamp = datetime.now(timezone.utc).isoformat()
+                con.execute(
+                    "INSERT INTO thread_archives VALUES (?,?,?)",
+                    [thread[:80], owner[:80], stamp],
+                )
+        return stamp
+    finally:
+        con.close()
+
+def set_thread_archived_detail(thread: str, archived: bool, owner: str = "") -> dict:
+    try:
+        stamp = set_thread_archived(thread, archived, owner=owner)
+    except KeyError:
+        return {"ok": False, "status": 404, "error": "thread not found"}
+    row = next((item for item in list_threads(owner=owner, archived="all") if item.get("id") == thread), None)
+    return {"ok": True, "archived": archived, "archived_at": stamp, "thread": row or {"id": thread, "archived": archived, "archived_at": stamp}}
 def match_excerpt_detail(text: str, phrase: str, width: int = 120) -> dict:
     plain = plain_text(text)
     needle = " ".join(phrase.strip().split())
@@ -187,7 +243,9 @@ def preview_text(text: str) -> str:
         return (cut if len(cut) >= 40 else plain[:140].rstrip(" ,;:.–—-")) + "…"
     return plain
 
-def list_threads(owner: str = "", query: str = "") -> list[dict]:
+def list_threads(owner: str = "", query: str = "", archived: str = "exclude", width: int = 120) -> list[dict]:
+    if archived not in THREAD_ARCHIVE_FILTERS:
+        archived = "exclude"
     con = _pkg().state_connect()
     try:
         tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
@@ -195,6 +253,7 @@ def list_threads(owner: str = "", query: str = "") -> list[dict]:
             return []
         cols = {r[1] for r in con.execute("PRAGMA table_info(chat_history)").fetchall()}
         overrides = _thread_title_overrides(con, owner)
+        archive_map = _thread_archive_map(con, owner)
         phrase = query.strip()[:120]
         match_clause = ""
         match_args: list[str] = []
@@ -213,68 +272,117 @@ def list_threads(owner: str = "", query: str = "") -> list[dict]:
                     " WHERE instr(lower(text), lower(?)) > 0)"
                 )
                 match_args = [phrase]
+        archived_ids = sorted(archive_map.keys())
+        archive_clause = ""
+        archive_args: list[str] = []
+        if archived == "only":
+            if not archived_ids:
+                return []
+            archive_clause = " AND thread IN (" + ",".join(["?"] * len(archived_ids)) + ")"
+            archive_args = list(archived_ids)
+        elif archived == "exclude" and archived_ids:
+            archive_clause = " AND thread NOT IN (" + ",".join(["?"] * len(archived_ids)) + ")"
+            archive_args = list(archived_ids)
         if "owner" in cols:
             rows = con.execute(
                 """SELECT thread, MAX(created_at), COUNT(*)
                 FROM chat_history WHERE owner = ?"""
                 + match_clause
+                + archive_clause
                 + " GROUP BY thread ORDER BY MAX(created_at) DESC LIMIT 100",
-                [owner] + match_args,
+                [owner] + match_args + archive_args,
             ).fetchall()
         else:
             rows = con.execute(
                 """SELECT thread, MAX(created_at), COUNT(*)
                 FROM chat_history WHERE 1 = 1"""
                 + match_clause
+                + archive_clause
                 + " GROUP BY thread ORDER BY MAX(created_at) DESC LIMIT 100",
-                match_args,
+                match_args + archive_args,
             ).fetchall()
         out = []
         for r in rows:
-            first = con.execute(
-                """SELECT text FROM chat_history
-                WHERE thread = ? AND role = 'human'
-                ORDER BY created_at LIMIT 1""",
-                [r[0]],
-            ).fetchone()
-            raw_title = strip_view_context((first[0] if first else "") or "")
-            if len(raw_title) <= 90:
-                title = raw_title
-            else:
-                cut = raw_title[:90].rsplit(" ", 1)[0].rstrip(" ,;:.–—-")
-                title = (cut if len(cut) >= 30 else raw_title[:90].rstrip(" ,;:.–—-")) + "…"
-            title = overrides.get(r[0], title)
-            if not title.strip():
-                continue
-            last = con.execute(
-                """SELECT text FROM chat_history
-                WHERE thread = ? AND role = 'ai'
-                ORDER BY created_at DESC LIMIT 1""",
-                [r[0]],
-            ).fetchone()
-            preview = ""
-            if last and last[0]:
-                preview = preview_text(last[0])
-            row = {"id": r[0], "title": title, "updated": r[1], "turns": r[2], "preview": preview}
-            if phrase:
-                hit = con.execute(
-                    """SELECT text, created_at, role FROM chat_history
-                    WHERE thread = ? AND instr(lower(text), lower(?)) > 0
-                    ORDER BY created_at LIMIT 1""",
-                    [r[0], phrase],
-                ).fetchone()
-                if hit:
-                    detail = match_excerpt_detail(hit[0], phrase)
-                    turn_row = con.execute(
-                        """SELECT COUNT(*) FROM chat_history
-                        WHERE thread = ? AND role = 'human' AND created_at <= ?""",
-                        [r[0], hit[1]],
-                    ).fetchone()
-                    turn = max(1, int(turn_row[0]) if turn_row else 1)
-                    if detail:
-                        row["match"] = {**detail, "turn": turn, "role": hit[2]}
-            out.append(row)
+            row = _describe_thread_row(con, r[0], r[1], r[2], overrides, archive_map, phrase, width)
+            if row is not None:
+                out.append(row)
         return out
+    finally:
+        con.close()
+
+def _describe_thread_row(con, thread: str, updated, turns, overrides: dict, archive_map: dict, phrase: str = "", width: int = 120) -> dict | None:
+    archived_at = archive_map.get(thread, "")
+    first = con.execute(
+        """SELECT text FROM chat_history
+        WHERE thread = ? AND role = 'human'
+        ORDER BY created_at LIMIT 1""",
+        [thread],
+    ).fetchone()
+    raw_title = strip_view_context((first[0] if first else "") or "")
+    if len(raw_title) <= 90:
+        title = raw_title
+    else:
+        cut = raw_title[:90].rsplit(" ", 1)[0].rstrip(" ,;:.–—-")
+        title = (cut if len(cut) >= 30 else raw_title[:90].rstrip(" ,;:.–—-")) + "…"
+    title = overrides.get(thread, title)
+    if not title.strip():
+        return None
+    last = con.execute(
+        """SELECT text FROM chat_history
+        WHERE thread = ? AND role = 'ai'
+        ORDER BY created_at DESC LIMIT 1""",
+        [thread],
+    ).fetchone()
+    preview = ""
+    if last and last[0]:
+        preview = preview_text(last[0])
+    row = {"id": thread, "title": title, "updated": updated, "turns": turns, "preview": preview}
+    if archived_at:
+        row["archived"] = True
+        row["archived_at"] = archived_at
+    if phrase:
+        hit = con.execute(
+            """SELECT text, created_at, role FROM chat_history
+            WHERE thread = ? AND instr(lower(text), lower(?)) > 0
+            ORDER BY created_at LIMIT 1""",
+            [thread, phrase],
+        ).fetchone()
+        if hit:
+            detail = match_excerpt_detail(hit[0], phrase, max(32, min(200, int(width))))
+            turn_row = con.execute(
+                """SELECT COUNT(*) FROM chat_history
+                WHERE thread = ? AND role = 'human' AND created_at <= ?""",
+                [thread, hit[1]],
+            ).fetchone()
+            turn = max(1, int(turn_row[0]) if turn_row else 1)
+            if detail:
+                row["match"] = {**detail, "turn": turn, "role": hit[2]}
+    return row
+
+def thread_detail(thread: str, owner: str = "") -> dict | None:
+    con = _pkg().state_connect()
+    try:
+        tables = {r[0] for r in con.execute("SHOW TABLES").fetchall()}
+        if "chat_history" not in tables:
+            return None
+        cols = {r[1] for r in con.execute("PRAGMA table_info(chat_history)").fetchall()}
+        if "owner" in cols:
+            summary = con.execute(
+                """SELECT MAX(created_at), COUNT(*) FROM chat_history
+                WHERE thread = ? AND owner = ?""",
+                [thread, owner[:80]],
+            ).fetchone()
+        else:
+            summary = con.execute(
+                """SELECT MAX(created_at), COUNT(*) FROM chat_history
+                WHERE thread = ?""",
+                [thread],
+            ).fetchone()
+        if not summary or not summary[1]:
+            return None
+        overrides = _thread_title_overrides(con, owner)
+        archive_map = _thread_archive_map(con, owner)
+        return _describe_thread_row(con, thread, summary[0], summary[1], overrides, archive_map)
     finally:
         con.close()
 

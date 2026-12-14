@@ -28,6 +28,17 @@ export type DirectOperations = {
     product_threads: {
         owner: string;
         query?: string;
+        archived?: string;
+        width?: number;
+    };
+    product_thread_detail: {
+        thread: string;
+        owner: string;
+    };
+    product_archive_thread: {
+        thread: string;
+        owner: string;
+        archived: boolean;
     };
     product_rename_thread: {
         thread: string;

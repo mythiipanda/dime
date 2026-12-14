@@ -13,6 +13,9 @@ from .chat_runs import (
     rename_thread_detail as rename_thread_detail,
     save_chat,
     save_run,
+    set_thread_archived as set_thread_archived,
+    thread_detail as thread_detail,
+    set_thread_archived_detail as set_thread_archived_detail,
 )
 from .connections import (
     _CONNECT_BACKOFF_S,
