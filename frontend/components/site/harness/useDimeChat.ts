@@ -318,7 +318,6 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     const previousDraft = editTarget?.previousDraft ?? "";
     setEditTarget(null);
     setDraft(previousDraft);
-    focusComposerEnd();
   };
 
   useEffect(() => {

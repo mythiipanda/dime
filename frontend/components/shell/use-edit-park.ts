@@ -33,6 +33,15 @@ export function useEditPark({ thread, editing, draft, inputRef, beginEdit, setDr
     if (parked.context) handoff.restore(parked.context, parked.seed, parked.draftText);
     else handoff.clear();
     if (parked.caret) restoreCaret(parked.caret);
+    if (typeof parked.scrollTop === "number") {
+      const scroll = parked.scrollTop;
+      const applyScroll = () => {
+        const transcript = document.querySelector(".conversation");
+        if (transcript) transcript.scrollTop = scroll;
+      };
+      requestAnimationFrame(applyScroll);
+      for (const ms of [120, 320, 560]) window.setTimeout(applyScroll, ms);
+    }
   };
   const startEdit = (index: number) => {
     if (!editing) {
@@ -43,6 +52,7 @@ export function useEditPark({ thread, editing, draft, inputRef, beginEdit, setDr
         attachments,
         context: handoff.context ?? null,
         seed: handoff.captureSeed(),
+        scrollTop: document.querySelector(".conversation")?.scrollTop ?? null,
       };
       editPark.current = bundle;
       patchChatContinuity(thread, { editPark: bundle });

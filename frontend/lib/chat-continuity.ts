@@ -10,6 +10,7 @@ export type EditParkBundle = {
   attachments: ComposerAttachment[];
   context: ViewContext | null;
   seed: AskSeedRange | null;
+  scrollTop?: number | null;
 };
 
 export type QueuedMessageRecord = {

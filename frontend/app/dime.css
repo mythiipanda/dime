@@ -206,6 +206,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .composer-edit span { color: var(--ink-2); font-weight: 700; }
 .composer-edit button { min-height: 28px; padding: 2px 8px; border-radius: 999px; color: var(--accent-ink); font-size: var(--type-meta); font-weight: 700; transition: background-color 120ms var(--ease-out-strong); }
 .composer-edit button.queued-cancel { min-height: 44px; min-width: 44px; padding: 8px 14px; }
+@media (pointer: coarse), (max-width: 760px) { .composer-edit button { min-height: 44px; padding-top: 8px; padding-bottom: 8px; } }
 .queued-edit { justify-content: flex-end; flex-wrap: nowrap; white-space: nowrap; align-items: center; gap: 4px 8px; }
 .queued-edit button.queued-cancel:disabled { opacity: 0.45; cursor: not-allowed; }
 .composer-edit button:hover { background: var(--hover); }
