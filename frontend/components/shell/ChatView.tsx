@@ -635,7 +635,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const narrow = useNarrowLayout();
   const entries = collectRailEntries(chat.messages, chat.live, thread);
   useContinuityScrollRestore(thread, replay, chat);
-  useContinuityCaret(thread, replay, chat.historyLoading, chat.live, chat.inputRef);
+  useContinuityCaret(thread, replay, chat.historyLoading, chat.live, chat.inputRef, chat.editing);
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [railNavOpen, setRailNavOpen] = useState(false);
