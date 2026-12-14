@@ -1,5 +1,5 @@
 "use client";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import type { PlayerCardSectionPayload } from "@/lib/dime-stream";
 import { displayUnit, formatHeadlineMetric, unitEmbeddedInline, unitPhrase } from "@/lib/metric-format";
@@ -90,6 +90,39 @@ export function CardSection({ section, sharedCitation, omitSeason, cardOrigin }:
       })}
     </dl></div>}
   </div>;
+}
+
+
+export function useInspectPopover() {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const returnFocusRef = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      if (returnFocusRef.current) {
+        returnFocusRef.current = false;
+        triggerRef.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      returnFocusRef.current = true;
+      triggerRef.current?.focus({ preventScroll: true });
+      setOpen(false);
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [open]);
+  return {
+    open,
+    onOpenChange: (next: boolean) => {
+      if (next) triggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setOpen(next);
+    },
+  };
 }
 
 export function SourceValueRow({ label, column, children }: { label?: string; column: string; children: ReactNode }) {

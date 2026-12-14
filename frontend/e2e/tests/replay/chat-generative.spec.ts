@@ -146,5 +146,17 @@ for (const entry of matrix) {
     const reopenedScroll = await reopened.evaluate(el => el.scrollTop);
     expect(reopenedScroll, "the popover reopens at scrollTop 0").toBe(0);
     await page.keyboard.press("Escape");
+
+    const teamCard = artifactByTitle(page, "Illustrative team snapshot");
+    const teamInspectButton = teamCard.getByRole("button", { name: "Inspect source values" });
+    await teamInspectButton.click();
+    const teamInspect = page.getByTestId("inspect-scroll");
+    await expect(teamInspect.getByText("Source row"), "the team card uses the one-based Source row label").toBeVisible({ timeout: 5_000 });
+    await expect(teamInspect.getByText("zero-based"), "no zero-based copy remains").toHaveCount(0);
+    await expect(teamInspect.getByText("Wins", { exact: true }), "team rows pair readable labels with raw columns").toBeVisible();
+    await expect(teamInspect.getByText(/^wins$/), "the raw team column id stays visible").toBeVisible();
+    await teamInspect.focus();
+    await page.keyboard.press("Escape");
+    await expect(teamInspectButton, "Escape returns focus to the team Inspect button").toBeFocused();
   });
 }

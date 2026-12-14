@@ -1,36 +1,14 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
 
 import { Database } from "lucide-react";
 import { Button } from "@/components/ds/Button";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { CardSection, CardSectionSources, SourceValueRow, cardOriginLabel, cardSectionCitation } from "@/components/dime/ArtifactCardSections";
+import { CardSection, CardSectionSources, SourceValueRow, cardOriginLabel, cardSectionCitation, useInspectPopover } from "@/components/dime/ArtifactCardSections";
 import { displayUnit, formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
 import type { PlayerCardArtifactPayload } from "@/lib/dime-stream";
 
 export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardArtifactPayload }) {
-  const [inspectOpen, setInspectOpen] = useState(false);
-  const inspectTriggerRef = useRef<HTMLElement | null>(null);
-  const inspectReturnFocusRef = useRef(false);
-  useEffect(() => {
-    if (!inspectOpen) {
-      if (inspectReturnFocusRef.current) {
-        inspectReturnFocusRef.current = false;
-        inspectTriggerRef.current?.focus({ preventScroll: true });
-      }
-      return;
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      inspectReturnFocusRef.current = true;
-      inspectTriggerRef.current?.focus({ preventScroll: true });
-      setInspectOpen(false);
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
-  }, [inspectOpen]);
+  const inspect = useInspectPopover();
   const provenance = artifact.provenance;
   const originLabel = cardOriginLabel(provenance?.origin);
   return <div className="p-3">
@@ -56,7 +34,7 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
     })()}
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
       <p className="text-meta text-ink-3">Values come directly from the cited source rows. Dime has not independently verified them.</p>
-      <Popover open={inspectOpen} onOpenChange={(open) => { if (open) inspectTriggerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setInspectOpen(open); }}><PopoverTrigger asChild><Button size="sm" variant="quiet"><Database size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
+      <Popover open={inspect.open} onOpenChange={inspect.onOpenChange}><PopoverTrigger asChild><Button size="sm" variant="quiet"><Database size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Source values for ${artifact.playerName}`} className="w-80 overscroll-contain bg-surface text-ink" tabIndex={0} data-testid="inspect-scroll">
           <PopoverTitle>Source values</PopoverTitle><PopoverDescription>Raw values and declared units, exactly as stored. Dime has not verified labels or conclusions.</PopoverDescription>
           <dl className="mt-3 grid grid-cols-[64px_minmax(0,1fr)] gap-2 text-meta"><dt className="text-ink-3">Reference</dt><dd className="break-all">{artifact.sourceRef}</dd><dt className="text-ink-3">Source row</dt><dd>{artifact.sourceRow + 1}</dd><dt className="text-ink-3">Identity</dt><dd className="break-all">{artifact.nameColumn}{artifact.teamColumn && ` · ${artifact.teamColumn}`}</dd></dl>
