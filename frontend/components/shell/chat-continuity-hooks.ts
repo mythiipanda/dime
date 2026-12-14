@@ -221,7 +221,7 @@ export function useContinuityScrollRestore(thread: string, replay: string | null
     }, [thread, replay, chat.messages, chat.scrollRef]);
 }
 
-export function useContinuityCaret(thread: string, replay: string | null, historyLoading: boolean, live: unknown, inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>) {
+export function useContinuityCaret(thread: string, replay: string | null, historyLoading: boolean, live: unknown, inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>, editing?: unknown) {
     const restoredFocus = useRef<string | null>(null);
     useEffect(() => {
         if (historyLoading || live || restoredFocus.current === thread) return;
@@ -241,7 +241,7 @@ export function useContinuityCaret(thread: string, replay: string | null, histor
         if (replay) return;
         const saveCaret = (event: Event) => {
             const input = inputRef.current;
-            if (!input || event.target !== input || document.activeElement !== input) return;
+            if (!input || event.target !== input || document.activeElement !== input || editing) return;
             patchChatContinuity(thread, { caret: { start: input.selectionStart ?? 0, end: input.selectionEnd ?? 0 } });
         };
         const onFocusOut = (event: FocusEvent) => {
@@ -264,5 +264,5 @@ export function useContinuityCaret(thread: string, replay: string | null, histor
             document.removeEventListener("select", saveCaret, true);
             document.removeEventListener("focusout", onFocusOut);
         };
-    }, [thread, replay, inputRef]);
+    }, [thread, replay, inputRef, editing]);
 }
