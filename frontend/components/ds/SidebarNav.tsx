@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ChevronDown, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Search, UserRound } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Tooltip } from "@/components/motion/tooltip";
@@ -240,46 +240,16 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
   </div>;
 }
 
-function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin, onRename, onArchive }: {
-  recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
-  onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
-  onRename?: (id: string, title: string) => Promise<void>; onArchive?: (id: string) => void;
-}) {
-  const [search, setSearch] = useState("");
-  const [rename, setRename] = useState<RenameEdit | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [serverResult, setServerResult] = useState<{ query: string; rows: SidebarRecent[] | null } | null>(null);
+type ServerSearch = { query: string; rows: SidebarRecent[] | null };
+
+function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<SetStateAction<ServerSearch | null>>] {
+  const [serverResult, setServerResult] = useState<ServerSearch | null>(null);
   const [searchEpoch, setSearchEpoch] = useState(0);
   useEffect(() => {
     const bump = () => setSearchEpoch(value => value + 1);
     window.addEventListener("dime:threads-changed", bump);
     return () => window.removeEventListener("dime:threads-changed", bump);
   }, []);
-  const searchUrlReady = useRef(false);
-  const measure = useRailMeasurer();
-  const [listRef, listWidth] = useRowWidth(recents.length > 0);
-  const searching = search.trim().length > 0;
-  useEffect(() => {
-    const syncFromUrl = () => {
-      const value = (new URL(window.location.href).searchParams.get("sq") ?? "").slice(0, 120);
-      setSearch(current => current === value ? current : value);
-    };
-    syncFromUrl();
-    window.addEventListener("popstate", syncFromUrl);
-    return () => window.removeEventListener("popstate", syncFromUrl);
-  }, []);
-  useEffect(() => {
-    if (!searchUrlReady.current) {
-      searchUrlReady.current = true;
-      return;
-    }
-    const url = new URL(window.location.href);
-    const value = search.trim();
-    if ((url.searchParams.get("sq") ?? "") === value) return;
-    if (value) url.searchParams.set("sq", value);
-    else url.searchParams.delete("sq");
-    window.history.replaceState({}, "", url);
-  }, [search]);
   useEffect(() => {
     const phrase = search.trim();
     if (phrase.length < 2) { setServerResult(null); return; }
@@ -309,6 +279,43 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [search, searchEpoch]);
+  return [serverResult, setServerResult];
+}
+
+function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin, onRename, onArchive }: {
+  recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
+  onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
+  onRename?: (id: string, title: string) => Promise<void>; onArchive?: (id: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [rename, setRename] = useState<RenameEdit | null>(null);
+  const [showAll, setShowAll] = useState(false);
+  const [serverResult, setServerResult] = useSidebarServerSearch(search);
+  const searchUrlReady = useRef(false);
+  const measure = useRailMeasurer();
+  const [listRef, listWidth] = useRowWidth(recents.length > 0);
+  const searching = search.trim().length > 0;
+  useEffect(() => {
+    const syncFromUrl = () => {
+      const value = (new URL(window.location.href).searchParams.get("sq") ?? "").slice(0, 120);
+      setSearch(current => current === value ? current : value);
+    };
+    syncFromUrl();
+    window.addEventListener("popstate", syncFromUrl);
+    return () => window.removeEventListener("popstate", syncFromUrl);
+  }, []);
+  useEffect(() => {
+    if (!searchUrlReady.current) {
+      searchUrlReady.current = true;
+      return;
+    }
+    const url = new URL(window.location.href);
+    const value = search.trim();
+    if ((url.searchParams.get("sq") ?? "") === value) return;
+    if (value) url.searchParams.set("sq", value);
+    else url.searchParams.delete("sq");
+    window.history.replaceState({}, "", url);
+  }, [search]);
   const currentPhrase = search.trim();
   const serverCurrent = serverResult && serverResult.query === currentPhrase ? serverResult : null;
   const awaitingServer = searching && currentPhrase.length >= 2 && !serverCurrent;
