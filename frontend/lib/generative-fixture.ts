@@ -118,6 +118,10 @@ export const generativeFixtures: DimeArtifact[] = [
     sections: [
       { heading: "Offense", body: "65.8% at the rim on this sample; the left wing three is the second-best look.", anchors: [{ ref: "design-fixture", row: 0, columns: ["zone", "pct"] }] },
       { heading: "Watchouts", body: "Midrange attempts are down but efficiency there lags both corners." },
+      { heading: "Lineups", body: "Closing groups lean on the two-way wings when shots stop falling.", anchors: [
+        { ref: "design_fixture_shot_profile_breakdown", row: 4, columns: ["contest_rate"] },
+        { ref: "design_fixture_shot_profile_breakdown", row: 4, columns: ["shot_frequency"] },
+      ] },
     ],
     footnote: "Fictional memo. Section citations reference fixture rows only." },
   tradeVerdictFixture,
