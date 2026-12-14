@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import type { PiSource } from "@/lib/evidence";
+import { columnSnapDelta } from "@/lib/citation-return";
 import { capabilityLabel } from "@/lib/evidence";
 
 export interface EvidenceRequest {
@@ -38,7 +39,7 @@ function metaText(data: unknown, ...keys: string[]): string {
 }
 
 function cellText(value: unknown): string {
-  if (value === null || value === undefined) return "-";
+  if (value === null || value === undefined) return "—";
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
@@ -53,11 +54,43 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
   const rowRef = useRef<HTMLTableRowElement | null>(null);
   const cellRef = useRef<HTMLTableCellElement | null>(null);
   useEffect(() => {
-    const cell = cellRef.current;
-    if (cell) cell.scrollIntoView({ block: "center", inline: "nearest" });
     const node = rowRef.current;
     if (!node) return;
-    if (!cell) node.scrollIntoView({ block: "center" });
+    const cell = cellRef.current;
+    const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" as const : "smooth" as const;
+    const wrap = node.closest<HTMLElement>(".evidence-drawer-tablewrap");
+    if (wrap) {
+      const wrapRect = wrap.getBoundingClientRect();
+      const rowRect = node.getBoundingClientRect();
+      const headerHeight = wrap.querySelector("thead tr")?.getBoundingClientRect().height ?? 0;
+      const topBound = wrapRect.top + headerHeight + 4;
+      let deltaY = 0;
+      if (rowRect.top < topBound) deltaY = rowRect.top - topBound;
+      else if (rowRect.bottom > wrapRect.bottom - 2) deltaY = rowRect.bottom - wrapRect.bottom + 6;
+      const bodyRows = Array.from(wrap.querySelectorAll("tbody tr"));
+      if (bodyRows.length > 2 && Math.abs(deltaY) > 2) {
+        const current = wrap.scrollTop;
+        const contentY = (rect: DOMRect) => rect.top - wrapRect.top + current;
+        const targetStart = contentY(rowRect);
+        const targetEnd = targetStart + rowRect.height;
+        const fits = (scroll: number) =>
+          targetStart >= scroll + headerHeight && targetEnd <= scroll + wrapRect.height;
+        const maxScroll = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
+        const desired = current + deltaY;
+        let best: number | null = null;
+        for (const candidate of bodyRows) {
+          const boundaryScroll = contentY(candidate.getBoundingClientRect()) - headerHeight - 2;
+          if (boundaryScroll < -1 || boundaryScroll > maxScroll + 1) continue;
+          if (!fits(boundaryScroll)) continue;
+          if (best === null || Math.abs(boundaryScroll - desired) < Math.abs(best - desired)) best = boundaryScroll;
+        }
+        if (best !== null) deltaY = best - current;
+      }
+      const deltaX = cell ? columnSnapDelta(wrap, cell) : 0;
+      const finalY = Math.abs(deltaY) > 2 ? deltaY : 0;
+      const finalX = Math.abs(deltaX) > 2 ? deltaX : 0;
+      if (finalY !== 0 || finalX !== 0) wrap.scrollBy({ top: finalY, left: finalX, behavior });
+    }
     node.focus({ preventScroll: true });
   }, [source.ref, target]);
   const season = metaText(source.data, "season", "as_of");
@@ -87,7 +120,7 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
           </p>
         )}
         {headers.length > 0 && (
-          <div className="evidence-drawer-tablewrap">
+          <div className="evidence-drawer-tablewrap" role="region" aria-label="Source rows behind this figure" tabIndex={0}>
           <table className="evidence-drawer-table">
             <thead>
               <tr>
