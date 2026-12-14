@@ -86,7 +86,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(page).not.toHaveURL(/sq=/);
     await page.reload();
     await openSidebarNav(page, entry.width);
-    await expect(page.getByRole("textbox", { name: "Message Dime" })).toHaveValue(DRAFT, { timeout: 15_000 });
+    await expect(page.locator(".composer-input").first(), "draft survives behind the modal drawer").toHaveValue(DRAFT, { timeout: 15_000 });
     await expect(page).toHaveURL(/thread=thread-oldest/);
 
     const orderAfter = await orderPositions(page);

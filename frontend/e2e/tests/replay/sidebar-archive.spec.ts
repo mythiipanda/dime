@@ -132,6 +132,10 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(page.locator(".dime-top-tab"), "the open archived chat retains its header title").toContainText("Boston second apron constraints");
     await evidenceShot(page, testInfo, "open-chat-archived");
 
+    if (entry.width < 760) {
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".nav-drawer"), "drawer closes so the undo toast is reachable").toHaveCount(0);
+    }
     const undo = page.getByRole("button", { name: "Undo" });
     await expect(undo).toBeVisible();
     const undoBox = await undo.boundingBox();
@@ -227,9 +231,17 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(hit, "archived row drops out of the active search").toHaveCount(0, { timeout: 10_000 });
     await expect(searchInput, "the query stays in the input").toHaveValue(PHRASE);
 
+    if (entry.width < 760) {
+      await page.keyboard.press("Escape");
+      await expect(page.locator(".nav-drawer"), "drawer closes so the undo toast is reachable").toHaveCount(0);
+    }
     const undo = page.getByRole("button", { name: "Undo" });
     await expect(undo).toBeVisible();
     await undo.click();
+    if (entry.width < 760) {
+      await openSidebarIfPhone(page, entry.width);
+      await expect(searchInput, "the query survives reopening through the sq param").toHaveValue(PHRASE, { timeout: 10_000 });
+    }
     await expect(results.locator('button[title="Boston second apron constraints"]'), "undo returns the row to the active search").toBeVisible({ timeout: 10_000 });
     await expect(searchInput).toHaveValue(PHRASE);
   });

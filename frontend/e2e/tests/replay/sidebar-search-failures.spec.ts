@@ -70,7 +70,7 @@ async function openSearchPage(page: Page, width: number) {
 }
 
 async function expectContinuity(page: Page, composer: ReturnType<Page["getByRole"]>, searchBox: ReturnType<Page["getByRole"]>, query: string) {
-  await expect(composer).toHaveValue(DRAFT);
+  await expect(page.locator(".composer-input").first(), "draft survives behind the modal drawer").toHaveValue(DRAFT);
   await expect(page).toHaveURL(new RegExp(`sq=${encodeURIComponent(query)}`));
   await expect(page).toHaveURL(/thread=thread-newest/);
   await expect(searchBox).toBeFocused();
@@ -161,7 +161,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(searchBox).toBeVisible();
     const region = sidebar.getByRole("region", { name: "Recent conversations" });
     const expectEmptyContinuity = async (query: string) => {
-      await expect(composer).toHaveValue(DRAFT);
+      await expect(page.locator(".composer-input").first(), "draft survives behind the modal drawer").toHaveValue(DRAFT);
       await expect(page).toHaveURL(new RegExp(`sq=${encodeURIComponent(query)}`));
       await expect(page).toHaveURL(/tab=chat/);
       await expect(searchBox).toBeFocused();
