@@ -242,9 +242,11 @@ export function SourceRefDetails({ carry, prefix = "" }: { carry: VerificationCa
                     <tr key={index} id={`${prefix}source-${source.ref}-row-${index}`} tabIndex={-1}>
                       {Object.keys(source.rows[0]).map((column) => (
                         <td key={column} className="pr-4" data-col={column}>
-                          {typeof row[column] === "object"
-                            ? JSON.stringify(row[column])
-                            : String(row[column] ?? "")}
+                          {row[column] == null
+                            ? "—"
+                            : typeof row[column] === "object"
+                              ? JSON.stringify(row[column])
+                              : String(row[column])}
                         </td>
                       ))}
                     </tr>

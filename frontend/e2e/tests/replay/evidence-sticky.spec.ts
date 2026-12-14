@@ -1,0 +1,67 @@
+import { evidenceShot, expect, installBackendStub, installTheme, settle, test } from "../../support/harness";
+
+async function openGenerative(page: import("playwright/test").Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await installBackendStub(page);
+  await installTheme(page, "light");
+  await page.goto("/?tab=chat&replay=generative");
+  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Copy answer" })).toBeVisible({ timeout: 30_000 });
+}
+
+for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
+  test(`wide tall source tables keep the metric header and row identity visible while scrolling ${entry.name}`, async ({ page }, testInfo) => {
+    await openGenerative(page, entry.width, entry.height);
+    const chip = page.getByRole("button", { name: /Show source:.*impact/ }).first();
+    await expect(chip).toBeVisible({ timeout: 10_000 });
+    await chip.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await chip.click();
+    const follow = page.getByRole("button", { name: /View evidence/ });
+    await expect(follow).toBeVisible();
+    await follow.click();
+
+    const row = page.locator("[id$='source-fx-wide-row-18']").first();
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    const cited = row.locator("td.evidence-cited-cell");
+    await expect(cited).toHaveCount(1);
+    await expect(cited).toHaveText("6.4");
+
+    const wrapper = page.locator("[id$='source-fx-wide']").first().locator(".source-table-wrap");
+    await expect(wrapper).toBeVisible();
+    const metrics = await wrapper.evaluate(el => ({ scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }));
+    expect(metrics.scrollHeight > metrics.clientHeight, "the tall table scrolls inside its own wrapper").toBeTruthy();
+
+    const impactHeader = wrapper.locator("thead th", { hasText: "impact" }).first();
+    await expect(impactHeader).toContainText("points/100");
+
+    await wrapper.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await settle(page, 300);
+    const deep = await wrapper.evaluate(el => {
+      const th = Array.from(el.querySelectorAll("thead th")).find(t => t.textContent?.includes("impact"));
+      const rect = th?.getBoundingClientRect();
+      const wrapRect = el.getBoundingClientRect();
+      return { scrollTop: el.scrollTop, thY: rect?.y ?? -9999, wrapY: wrapRect.y, wrapX: wrapRect.x, wrapW: wrapRect.width };
+    });
+    expect(deep.scrollTop > 300, "the table scrolls several screens deep inside its wrapper").toBeTruthy();
+    expect(Math.abs(deep.thY - deep.wrapY) < 2, "the metric header with units stays pinned at the wrapper top while scrolling several screens down").toBeTruthy();
+    const wrapBox = { x: deep.wrapX, y: deep.wrapY, width: deep.wrapW };
+
+    const deepIdentity = wrapper.locator("tbody tr").nth(23).locator("td").first();
+    await expect(deepIdentity).toHaveText("Zion Example");
+    const identityBox = await deepIdentity.boundingBox();
+    expect(identityBox && wrapBox && identityBox.x >= wrapBox.x - 1 && identityBox.x < wrapBox.x + (wrapBox.width / 2), "the row identity stays pinned at the left edge deep in the table").toBeTruthy();
+
+    const firstVisibleIdentity = wrapper.locator("tbody tr").nth(18).locator("td").first();
+    const firstIdentityBox = await firstVisibleIdentity.boundingBox();
+    const citedBox = await cited.boundingBox();
+    expect(firstIdentityBox && citedBox && firstIdentityBox.x < citedBox.x, "the identity column stays left of the far-right cited column").toBeTruthy();
+
+    const longNameRow = wrapper.locator("tbody tr", { hasText: "Marlowe Example-Extralongname" }).first();
+    await expect(longNameRow.locator("td").first()).toContainText("Marlowe Example-Extralongname");
+    const missingImpact = wrapper.locator("tbody tr").nth(7).locator("td").last();
+    await expect(missingImpact).toHaveText("—");
+
+    await settle(page, 400);
+    await evidenceShot(page, testInfo, `${entry.name}-sticky-deep-scroll`);
+  });
+}
