@@ -45,7 +45,7 @@ test("player-card markup and CSV keep exact ratios, missing values, zero and sou
   assert.doesNotMatch(nullHtml, /Unit not declared/);
   const csv = artifactToCopyText(playerCardFixture);
   assert.match(csv, /True shooting,0\.612,ratio,design-player-fixture,0,ts/);
-  assert.match(csv, /Impact,,,design-player-fixture,0,impact/);
+  assert.match(csv, /Impact,,unbrokenunitidentifierx+,design-player-fixture,0,impact/, "raw export keeps the declared unit even for missing values");
   assert.match(artifactToCopyText({ ...playerCardFixture, playerName: 'Alex, "Example"' }), /"Alex, ""Example"""/);
 });
 
