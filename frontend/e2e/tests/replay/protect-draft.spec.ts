@@ -145,4 +145,34 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await settle(page, 250);
     await evidenceShot(page, testInfo, "staged-context");
   });
+
+  test(`trade menu insertion keeps typed input landing in the composer ${entry.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    const streamCount = await countStreamRequests(page);
+    await page.goto(`/?tab=chat&thread=protect-trade-focus-${entry.name}`);
+    const composer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(composer).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole("button", { name: "Composer actions" }).click();
+    const tradeRow = page.locator(".composer-menu-row", { hasText: "Can the Lakers aggregate salaries in a trade for Giannis Antetokounmpo?" });
+    await expect(tradeRow, "trade prompt row present in the composer menu").toBeVisible();
+    if (entry.width >= 760) {
+      await tradeRow.focus();
+      await tradeRow.press("Enter");
+    } else {
+      await tradeRow.click();
+    }
+    const tradeText = "Can the Lakers aggregate salaries in a trade for Giannis Antetokounmpo?";
+    await expect(composer, "trade prompt inserts into the composer").toHaveValue(tradeText);
+    await expect(page.locator("[role=group][aria-label='Composer actions']"), "menu closes after selection").toHaveCount(0);
+    await settle(page, 150);
+    await page.keyboard.type(" this season", { delay: 5 });
+    await expect(composer, "typing after close lands in the composer without refocusing").toHaveValue(`${tradeText} this season`);
+    expect(streamCount(), "menu insertion and typing never fire a request").toBe(0);
+    const caretState = await composer.evaluate(node => ({ focused: document.activeElement === node, atEnd: (node as HTMLTextAreaElement).selectionStart === (node as HTMLTextAreaElement).value.length }));
+    expect(caretState.focused, "composer holds focus after the menu close").toBe(true);
+    expect(caretState.atEnd, "caret sits at the end after typing").toBe(true);
+  });
 }
