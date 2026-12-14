@@ -4,12 +4,14 @@ const outputDir = process.env.DIME_BROWSER_TEST_OUTPUT ?? "e2e/artifacts/test-re
 const resultsJson = process.env.DIME_BROWSER_RESULTS_JSON ?? "e2e/artifacts/results.json";
 const htmlReport = process.env.DIME_BROWSER_HTML_REPORT ?? "e2e/artifacts/html-report";
 
+const ci = !!process.env.CI;
+
 export default defineConfig({
   testDir: "./e2e/tests",
   outputDir,
-  timeout: 45_000,
+  timeout: ci ? 90_000 : 45_000,
   expect: {
-    timeout: 8_000,
+    timeout: ci ? 20_000 : 8_000,
     toHaveScreenshot: {
       animations: "disabled",
       maxDiffPixelRatio: 0.02,
@@ -27,8 +29,8 @@ export default defineConfig({
   ],
   use: {
     baseURL: process.env.DIME_BROWSER_FRONTEND_URL ?? "http://localhost:3000",
-    actionTimeout: 10_000,
-    navigationTimeout: 20_000,
+    actionTimeout: ci ? 20_000 : 10_000,
+    navigationTimeout: ci ? 40_000 : 20_000,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
     video: "retain-on-failure",
