@@ -309,7 +309,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 
 .jump-latest { display: flex; width: fit-content; min-height: 30px; align-items: center; align-self: center; gap: 6px; margin: 0 auto 6px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-chip); background: var(--surface); color: var(--ink-2); font-size: var(--type-meta); font-weight: 600; transition: background-color 150ms var(--ease-out-strong), color 150ms var(--ease-out-strong); }
 .jump-latest:hover { background: var(--hover); color: var(--ink); }
-.evidence-cited-cell { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 2px; font-weight: 600; }
+.evidence-cited-cell { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; outline: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: -1px; font-weight: 600; }
 .citation-return-pill { display: flex; width: fit-content; min-height: 30px; align-items: center; gap: 6px; margin: 0 auto; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-chip); background: var(--surface); color: var(--ink); font-size: var(--type-meta); font-weight: 600; cursor: pointer; transition: background-color 150ms var(--ease-out-strong); }
 @media (max-width: 640px) { .citation-return-pill { min-height: 44px; } }
 .citation-return-pill:hover { background: var(--hover); }

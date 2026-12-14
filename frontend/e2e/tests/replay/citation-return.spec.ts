@@ -18,9 +18,9 @@ function astChip(page: import("playwright/test").Page) {
 
 async function pageChrome(page: import("playwright/test").Page) {
   return page.evaluate(() => {
-    const header = document.querySelector(".chat-view")?.getBoundingClientRect();
-    const conversation = document.querySelector(".conversation")?.getBoundingClientRect();
-    return { scrollX: window.scrollX, scrollY: window.scrollY, headerX: header?.x ?? null, conversationX: conversation?.x ?? null };
+    const header = document.querySelector(".dime-header")?.getBoundingClientRect();
+    const card = Array.from(document.querySelectorAll(".assistant-turn *")).find(node => node.textContent === "Illustrative reproducible notebook")?.getBoundingClientRect();
+    return { scrollX: window.scrollX, scrollY: window.scrollY, headerX: header?.x ?? null, headerY: header?.y ?? null, cardX: card?.x ?? null };
   });
 }
 
@@ -64,7 +64,9 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const during = await pageChrome(page);
     expect(during.scrollX, "the page never scrolls horizontally").toBe(before.scrollX);
     expect(during.headerX, "the header x-position stays put").toBe(before.headerX);
-    expect(during.conversationX, "the transcript x-position stays put").toBe(before.conversationX);
+    expect(during.headerY, "the header y-position stays put").toBe(before.headerY);
+    expect(during.cardX, "the notebook card x-position stays put").toBe(before.cardX);
+    expect(during.cardX, "the notebook card is measured").not.toBeNull();
 
     await expect.poll(async () => {
       const rowBox = await sourceRow.boundingBox();
@@ -93,6 +95,8 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const after = await pageChrome(page);
     expect(after.scrollX, "the page stays put horizontally on return").toBe(before.scrollX);
     expect(after.headerX, "the header x-position stays put on return").toBe(before.headerX);
+    expect(after.headerY, "the header y-position stays put on return").toBe(before.headerY);
+    expect(after.cardX, "the notebook card x-position stays put on return").toBe(before.cardX);
     expect(await composer.inputValue(), "the multiline draft survives the round trip").toBe("multiline draft line one\nline two\nline three");
     await evidenceShot(page, testInfo, `${entry.name}-back-at-answer`);
   });
