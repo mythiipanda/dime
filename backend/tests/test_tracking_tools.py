@@ -245,3 +245,46 @@ def test_analyst_catalogue_registered():
     tools = python_tools.catalogue()
     assert "get_tracking_profile" in tools
     assert "get_defensive_matchups" in tools
+
+
+def test_measure_type_casing_and_space_variants_canonicalize(warehouse):
+    for variant in ("catchshoot", "CATCHSHOOT", "Catch Shoot", "catch-shoot"):
+        res = _tracking.get_tracking_profile.invoke(
+            {"player": str(PID), "season": SEASON, "measure_type": variant})
+        assert res["ok"] is True, variant
+        assert res["rows"][0]["measure_type"] == "CatchShoot"
+
+
+def test_measure_type_unambiguous_alias_post_ups_canonicalizes(warehouse):
+    res = _tracking.get_tracking_profile.invoke(
+        {"player": str(PID), "season": SEASON, "measure_type": "Post Ups"})
+    assert res["ok"] is False
+    assert "Unknown measure_type" not in res["error"]
+    assert "PostTouch" in res["error"]
+
+
+def test_measure_type_unambiguous_aliases_resolve():
+    canonical = _tracking._canonical_measure
+    assert canonical("post ups") == "PostTouch"
+    assert canonical("post-ups") == "PostTouch"
+    assert canonical("pull up") == "PullUpShot"
+    assert canonical("rebounds") == "Rebounding"
+    assert canonical("speed") == "SpeedDistance"
+    assert canonical("") == ""
+
+
+def test_measure_type_ambiguous_or_unknown_still_errors_with_options(warehouse):
+    for token in ("Shooting", "Usage", "touches"):
+        res = _tracking.get_tracking_profile.invoke(
+            {"player": str(PID), "season": SEASON, "measure_type": token})
+        assert res["ok"] is False, token
+        assert "Unknown measure_type" in res["error"]
+        assert "Use one of:" in res["error"]
+        assert "CatchShoot" in res["error"]
+
+
+def test_measure_type_canonicalization_is_fail_open():
+    canonical = _tracking._canonical_measure
+    assert canonical(None) == ""
+    assert canonical("!!!") is None
+    assert canonical("Nope") is None

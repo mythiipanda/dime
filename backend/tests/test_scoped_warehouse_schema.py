@@ -141,17 +141,52 @@ def test_unscoped_index_is_smaller_than_scoped_columns(warehouse):
     assert len(index) < len(scoped)
 
 
-@pytest.mark.parametrize("selection", [
-    ["silver_missing"],
-    ["silver_leaders_pts", "silver_missing"],
-])
-def test_unknown_table_names_are_a_boundary_error(warehouse, selection):
-    res = _invoke(_tool(), {"tables": selection})
+def test_unknown_only_selection_is_a_boundary_error(warehouse):
+    res = _invoke(_tool(), {"tables": ["silver_missing"]})
     assert res["ok"] is False
     assert res["tool"] == "warehouse_schema"
     assert "silver_missing" in res["error"]
     assert res["tables"] == {}
     assert res["columns"] == []
+    assert isinstance(res.get("did_you_mean"), dict)
+
+
+def test_mixed_selection_returns_valid_schemas_with_bounded_unknown_notice(warehouse):
+    res = _invoke(_tool(), {
+        "tables": ["silver_leaders_pts", "silver_missing",
+                   "silver_hist_player_seasons"]})
+    assert res["ok"] is True
+    assert list(res["tables"]) == [
+        "silver_leaders_pts", "silver_hist_player_seasons"]
+    assert "silver_missing" not in res["tables"]
+    notice = res["unknown_tables"]
+    assert list(notice) == ["silver_missing"]
+    assert isinstance(notice["silver_missing"], list)
+    assert len(notice["silver_missing"]) <= 3
+    assert "partial_selection" in res
+    assert res["catalog_scope"]["returned_table_count"] == 2
+
+
+def test_unknown_notice_suggestions_are_ranked_and_bounded(warehouse):
+    res = _invoke(_tool(), {
+        "tables": ["silver_leaders_pts", "silver_boxscore",
+                   "x1", "x2", "x3", "x4", "x5", "x6"]})
+    assert res["ok"] is True
+    notice = res["unknown_tables"]
+    assert len(notice) <= 5
+    assert "silver_boxscore" in notice
+    suggestions = notice["silver_boxscore"]
+    assert len(suggestions) <= 3
+    assert suggestions == sorted(suggestions) or "silver_boxscores" in suggestions
+    for name in notice:
+        assert len(name) <= 120
+
+
+def test_unknown_notice_is_absent_for_clean_selection(warehouse):
+    res = _invoke(_tool(), {"tables": ["silver_leaders_pts"]})
+    assert res["ok"] is True
+    assert "unknown_tables" not in res
+    assert "partial_selection" not in res
 
 
 def test_empty_selection_is_a_boundary_error(warehouse):
