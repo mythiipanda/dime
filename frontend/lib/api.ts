@@ -436,6 +436,37 @@ export async function searchThreads(query: string): Promise<ThreadInfo[] | null>
   }
 }
 
+function responseError(data: unknown, fallback: string): string {
+  if (data && typeof data === "object" && "detail" in data) {
+    const detail = (data as { detail?: unknown }).detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+  }
+  if (data && typeof data === "object" && "error" in data) {
+    const error = (data as { error?: unknown }).error;
+    if (typeof error === "string" && error.trim()) return error;
+  }
+  return fallback;
+}
+
+export async function renameThread(thread: string, title: string): Promise<ThreadInfo> {
+  const res = await fetch(`${BACKEND}${apiPath(`/threads/${encodeURIComponent(thread)}`)}`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ client: getClientId(), title }),
+  });
+  const data = await res.json().catch(() => null) as { ok?: boolean; thread?: ThreadInfo; title?: string } | null;
+  if (!res.ok || data?.ok === false) throw new Error(responseError(data, `Could not rename conversation (HTTP ${res.status}).`));
+  const normalized = typeof data?.title === "string" && data.title.trim() ? data.title : title.trim();
+  const cached = loadCachedThreads();
+  const existing = cached.find(item => item.id === thread);
+  const server = data?.thread && typeof data.thread.id === "string"
+    ? { ...data.thread, title: data.thread.title || normalized }
+    : { id: thread, title: normalized, updated: existing?.updated ?? new Date().toISOString(), turns: existing?.turns ?? 0 };
+  if (existing) saveThreads(cached.map(item => item.id === thread ? { ...item, ...server, title: server.title, updated: item.updated, turns: server.turns || item.turns } : item));
+  else saveThreads([server, ...cached]);
+  return server;
+}
+
 export interface RunInfo {
   id?: string;
   question: string;

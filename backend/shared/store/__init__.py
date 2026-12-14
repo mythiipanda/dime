@@ -9,6 +9,8 @@ from .chat_runs import (
     chat_history,
     list_runs,
     list_threads,
+    rename_thread as rename_thread,
+    rename_thread_detail as rename_thread_detail,
     save_chat,
     save_run,
 )

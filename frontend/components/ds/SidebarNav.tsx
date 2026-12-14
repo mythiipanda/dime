@@ -5,6 +5,7 @@ import { ChevronDown, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Se
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
 import { searchThreads } from "@/lib/api";
 import { excerptWindow, fitExcerptToWidth, type ExcerptWindow } from "@/lib/search-excerpt";
@@ -114,33 +115,48 @@ const RECENTS_CAP = 10;
 
 type MeasuredRecent = { recent: SidebarRecent; text: string; date: string | null; excerpt?: ExcerptWindow };
 
-function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined): MeasuredRecent[] {
+function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, menuReserve = 30): MeasuredRecent[] {
   const titles = railTitles(list.map((r) => r.label));
   const stamps = list.map((recent) => railDate(recent.updated));
   const uniform = stamps.length > 1 && stamps.every((stamp) => stamp !== null && stamp === stamps[0]);
   const times = uniform ? list.map((entry) => railTime(entry.updated)) : [];
   const timesUniform = times.length > 0 && times.every((time) => time !== null && time === times[0]);
   const fallbackMeasure = (value: string) => Array.from(value).length * 7.8;
+  const chrome = 24 + menuReserve;
   return list.map((recent, index) => {
     const title = titles[index];
     let date = stamps[index];
     if (uniform) date = timesUniform ? null : times[index];
+    if (recent.excerpt) date = null;
     let text = title.text;
     if (measure && listWidth > 0) {
       const active = activeThread === recent.id;
       const weight = active ? 650 : 400;
       const dateWidth = date ? measure(date, 400) + ROW_GAP : 0;
-      const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY - 24;
+      const available = listWidth - ROW_HORIZONTAL_PADDING - dateWidth - WIDTH_SAFETY - chrome;
       text = truncateAtWordBoundary((value) => measure(value, weight), text, available);
     }
     let excerpt: ExcerptWindow | undefined;
     if (recent.excerpt) {
       const raw = excerptWindow(recent.excerpt, recent.excerptStart ?? -1, recent.excerptEnd ?? -1);
-      const available = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - 24 : 148;
+      const available = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - chrome : 148;
       excerpt = fitExcerptToWidth(raw.text, raw.matchStart, raw.matchEnd, Math.max(72, available), measure ?? fallbackMeasure);
     }
     return { recent, text, date, excerpt };
   });
+}
+
+function useTouchLayout() {
+  const [touch, setTouch] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(hover: none), (max-width: 760px)");
+    const update = () => setTouch(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return touch;
 }
 
 function excerptIndexes(excerpt: string, start: number | undefined, end: number | undefined, phrase: string): { start?: number; end?: number } {
@@ -155,36 +171,79 @@ function SidebarExcerpt({ excerpt }: { excerpt: ExcerptWindow }) {
   return <>{excerpt.text.slice(0, excerpt.matchStart)}<mark className="sidebar-hit-mark">{excerpt.text.slice(excerpt.matchStart, excerpt.matchEnd)}</mark>{excerpt.text.slice(excerpt.matchEnd)}</>;
 }
 
-function SidebarConversationRow({ row, active, streaming, pinned, onPick, onTogglePin }: {
-  row: MeasuredRecent; active: boolean; streaming: boolean; pinned: boolean;
+type RenameEdit = { id: string; value: string; error: string; saving: boolean };
+
+function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick, onTogglePin, onStartRename, onRenameDraft, onCancelRename, onSaveRename }: {
+  row: MeasuredRecent; active: boolean; streaming: boolean; pinned: boolean; rename: RenameEdit | null;
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
+  onStartRename?: (recent: SidebarRecent) => void; onRenameDraft?: (value: string) => void;
+  onCancelRename?: () => void; onSaveRename?: () => void;
 }) {
   const { recent, text, date, excerpt } = row;
+  const editing = rename?.id === recent.id;
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const rowRef = useRef<HTMLButtonElement | null>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (!editing) return;
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, [editing]);
+  useEffect(() => {
+    if (editing && rename?.saving === false && document.activeElement !== inputRef.current) inputRef.current?.focus();
+  }, [editing, rename?.saving, rename?.error]);
+  useEffect(() => {
+    if (wasEditing.current && !editing) rowRef.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const pickRow = () => onPick(recent.id, recent.jump);
-  return <div className="sidebar-recent-row">
-    {excerpt ? <button type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
-      {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
-      <span className="sidebar-hit-copy">
-        <span className="sidebar-hit-title">
-          <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
-          {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
+  const errorId = `sidebar-rename-error-${recent.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  return <div className="sidebar-recent-row" data-editing={editing || undefined}>
+    {editing && rename ? <div className="sidebar-rename-editor">
+      <input ref={inputRef} className="sidebar-rename-input" aria-label={`Rename ${recent.label}`} value={rename.value} maxLength={120} disabled={rename.saving} aria-invalid={rename.error ? true : undefined} aria-describedby={rename.error ? errorId : undefined} onChange={(event) => onRenameDraft?.(event.target.value)} onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onSaveRename?.();
+        }
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          onCancelRename?.();
+        }
+      }} />
+      <div className="sidebar-rename-actions">
+        <button type="button" className="sidebar-rename-action" data-variant="save" disabled={rename.saving} onClick={() => onSaveRename?.()}>Save</button>
+        <button type="button" className="sidebar-rename-action" disabled={rename.saving} onClick={() => onCancelRename?.()}>Cancel</button>
+      </div>
+      {rename.error && <p id={errorId} className="sidebar-rename-error">{rename.error}</p>}
+    </div> : <>
+      {excerpt ? <button ref={rowRef} type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
+        {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
+        <span className="sidebar-hit-copy">
+          <span className="sidebar-hit-title">
+            <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
+            {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
+          </span>
+          <span className="sidebar-hit-excerpt"><SidebarExcerpt excerpt={excerpt} /></span>
         </span>
-        <span className="sidebar-hit-excerpt"><SidebarExcerpt excerpt={excerpt} /></span>
-      </span>
-    </button> : <button type="button" className="sidebar-row" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
-      {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
-      <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
-      {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
-    </button>}
-    {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><Pin size={12} strokeWidth={1.75} aria-hidden="true" /></button>}
+      </button> : <button ref={rowRef} type="button" className="sidebar-row" title={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
+        {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
+        <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
+        {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
+      </button>}
+      {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><Pin size={12} strokeWidth={1.75} aria-hidden="true" /></button>}
+      {onStartRename && <div className="sidebar-row-menu"><OverflowMenu label={`Actions for ${recent.label}`} align="end" size="icon" contentClassName="z-[70]"><OverflowMenuItem onSelect={() => onStartRename(recent)}>Rename</OverflowMenuItem></OverflowMenu></div>}
+    </>}
   </div>;
 }
 
-function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin }: {
+function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin, onRename }: {
   recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
+  onRename?: (id: string, title: string) => Promise<void>;
 }) {
   const [search, setSearch] = useState("");
+  const [rename, setRename] = useState<RenameEdit | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [serverResult, setServerResult] = useState<{ query: string; rows: SidebarRecent[] | null } | null>(null);
   const searchUrlReady = useRef(false);
@@ -258,8 +317,10 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const capSlice = capped ? recentList.slice(0, RECENTS_CAP) : recentList;
   const activeBeyondCap = capped && activeThread && !capSlice.some((r) => r.id === activeThread) ? recentList.find((r) => r.id === activeThread) : null;
   const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
-  const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, activeThread);
-  const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, activeThread);
+  const touchLayout = useTouchLayout();
+  const menuReserve = touchLayout ? 54 : 30;
+  const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, activeThread, menuReserve);
+  const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, activeThread, menuReserve);
   useLayoutEffect(() => {
     if (searching || !activeThread) return;
     const list = listRef.current;
@@ -270,7 +331,40 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
     if (rowBox.bottom > listBox.bottom - 4) list.scrollTop += rowBox.bottom - listBox.bottom + 8;
     else if (rowBox.top < listBox.top + 4) list.scrollTop -= listBox.top - rowBox.top + 8;
   }, [activeThread, searching, visibleRecents.length, showAll, listRef]);
-  const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} onPick={onPick} onTogglePin={onTogglePin} />;
+  const startRename = (recent: SidebarRecent) => setRename({ id: recent.id, value: recent.label, error: "", saving: false });
+  const saveRename = () => {
+    const current = rename;
+    if (!current || !onRename || current.saving) return;
+    const title = current.value.trim().replace(/\s+/g, " ");
+    if (!title) {
+      setRename(active => active?.id === current.id ? { ...active, error: "Enter a chat title.", saving: false } : active);
+      return;
+    }
+    const original = recents.find(item => item.id === current.id)?.label;
+    if (title === original) {
+      setRename(null);
+      return;
+    }
+    setRename(active => active?.id === current.id ? { ...active, error: "", saving: true } : active);
+    void onRename(current.id, title).then(() => {
+      setServerResult(active => {
+        if (!active?.rows) return active;
+        const needle = active.query.toLowerCase();
+        let changed = false;
+        const rows = active.rows.flatMap(row => {
+          if (row.id !== current.id) return [row];
+          changed = true;
+          if (row.excerpt) return [{ ...row, label: title }];
+          return title.toLowerCase().includes(needle) ? [{ ...row, label: title }] : [];
+        });
+        return changed ? { ...active, rows } : active;
+      });
+      setRename(active => active?.id === current.id ? null : active);
+    }).catch(() => {
+      setRename(active => active?.id === current.id ? { ...active, error: "The title could not be saved. Try again.", saving: false } : active);
+    });
+  };
+  const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
   return <>
     <label className="sidebar-search">
       <Search width={13} height={13} aria-hidden="true" />
@@ -293,7 +387,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   </>;
 }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], pinned = [], working = [], onNavigate, onNewChat, onPick, onTogglePin, onCommand, onCloseMobile }: {
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], pinned = [], working = [], onNavigate, onNewChat, onPick, onTogglePin, onRename, onCommand, onCloseMobile }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
   pinned?: string[]; working?: string[];
   mobileOpen?: boolean;
@@ -301,6 +395,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   utilities?: SidebarUtility[];
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string, jump?: SearchJump) => void;
   onTogglePin?: (id: string) => void;
+  onRename?: (id: string, title: string) => Promise<void>;
   onCommand?: () => void;
   onCloseMobile?: () => void;
 }) {
@@ -353,7 +448,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
           <button type="button" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
             <Pencil size={17} strokeWidth={1.5} aria-hidden="true" />New chat
           </button>
-          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} onPick={onPick} onTogglePin={onTogglePin} />
+          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} />
           <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
           {shortcuts.length > 0 && <div className="sidebar-shortcuts">
             <p className="sidebar-recents-heading">Tools</p>
