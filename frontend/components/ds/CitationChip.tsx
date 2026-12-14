@@ -63,8 +63,11 @@ export function CitationChip({ index, detail, claim, chipId, onAccept, onFlag }:
 }) {
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
+  const spoken = detail.headline
+    ? `Source ${index + 1}: ${[detail.headline.identity, detail.headline.column.toLowerCase(), `${detail.headline.value}${detail.headline.unit ? ` ${detail.headline.unit}` : ""}`].filter(part => part && part.trim()).join(", ")}.`
+    : `Source ${index + 1}: ${claim || detail.label}`;
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger id={chipId} className="citation-chip" aria-label={`Show source: ${claim || detail.label}`}>
+    <PopoverTrigger id={chipId} className="citation-chip" aria-label={spoken}>
       {index + 1}
     </PopoverTrigger>
     <PopoverContent side="top" align="start" aria-label={`Source details: ${detail.label}`} onCloseAutoFocus={event => {

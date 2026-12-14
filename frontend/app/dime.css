@@ -231,8 +231,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .assistant-turn p { margin: 10px 0; }
 .assistant-turn ul { list-style: disc; padding-left: 18px; }
 .assistant-turn strong { font-weight: 700; }
-.citation-chip { display: inline-flex; min-width: 1rem; align-items: center; justify-content: center; vertical-align: middle; margin: 0 2px; translate: 0 -1px; border-radius: 999px; padding: 2px 4px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink-2); font-size: var(--type-meta); line-height: 1; font-weight: 500; cursor: pointer; transition: background-color 140ms var(--ease-out-strong), color 140ms var(--ease-out-strong); }
+.citation-chip { position: relative; display: inline-flex; min-width: 1.35em; align-items: center; justify-content: center; vertical-align: middle; margin: 0 2px; translate: 0 -1px; border-radius: var(--radius-chip); padding: 1px 4px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink-2); font-size: var(--type-meta); line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color 140ms var(--ease-out-strong), color 140ms var(--ease-out-strong); }
 .citation-chip:hover, .citation-chip[aria-expanded=true] { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
+.citation-chip:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+@media (pointer: coarse), (max-width: 760px) {
+  .citation-chip { min-width: 1.35em; min-height: 1.25em; margin: 0 8px; }
+  .citation-chip::after { content: ""; position: absolute; inset: -15px; }
+}
 .citation-card { max-width: calc(100vw - 32px); }
 .turn-issue { border-color: var(--line); background: var(--surface); }
 .turn-issue[data-tone=error] { border-color: color-mix(in srgb, var(--red) 28%, transparent); background: var(--red-tint); }

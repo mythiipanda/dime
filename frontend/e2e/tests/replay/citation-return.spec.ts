@@ -13,7 +13,7 @@ async function openGenerative(page: import("playwright/test").Page, width: numbe
 }
 
 function astChip(page: import("playwright/test").Page) {
-  return page.getByRole("button", { name: /Show source:.*ast/ }).first();
+  return page.getByRole("button", { name: /Source \d+: Alex Example, ast/ }).first();
 }
 
 async function pageChrome(page: import("playwright/test").Page) {
@@ -130,7 +130,7 @@ test("repeated source ids across turns return to the exact originating citation"
   await composer.press("Enter");
   await expect(page.getByText("Recovery fixture").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Copy answer" })).toHaveCount(2, { timeout: 20_000 });
-  const turnChips = page.getByRole("button", { name: /Show source:.*ast/ });
+  const turnChips = page.getByRole("button", { name: /Source \d+: Alex Example, ast/ });
   await expect(turnChips).toHaveCount(2, { timeout: 15_000 });
   await settle(page, 300);
   const firstTurnChip = turnChips.first();
