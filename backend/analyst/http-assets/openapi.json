@@ -1207,10 +1207,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Owner-scoped thread metadata with saved title and archive state"
-          },
-          "404": {
-            "description": "Thread not found"
+            "description": "Owner-scoped thread metadata with saved title and archive state; thread is null when unknown"
           }
         }
       },

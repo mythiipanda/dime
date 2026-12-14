@@ -65,10 +65,7 @@ def product_threads(owner: str, query: str = '', archived: str = 'exclude', widt
 @tool(description='Read one owner-scoped product state thread metadata row by thread id, including its saved title and archive state.')
 def product_thread_detail(thread: str, owner: str) -> dict:
     from shared import store
-    row = store.thread_detail(thread, owner=owner)
-    if row is None:
-        return {"ok": False, "status": 404, "error": "thread not found"}
-    return {"ok": True, "thread": row}
+    return {"ok": True, "thread": store.thread_detail(thread, owner=owner)}
 
 @tool(description='Archive or restore one owner-scoped product state thread without mutating its messages or recency.')
 def product_archive_thread(thread: str, owner: str, archived: bool) -> dict:

@@ -101,7 +101,7 @@ test("thread detail route returns one owner-scoped row keyed by thread id", asyn
     const calls = [];
     const { server, root } = fixture(async (name, args) => {
         calls.push([name, args]);
-        if (args.thread === "missing") return { ok: false, status: 404, error: "thread not found" };
+        if (args.thread === "missing") return { ok: true, thread: null };
         return { ok: true, thread: { id: args.thread, title: "Boston second apron constraints", archived: true, archived_at: "2026-01-01T00:00:00+00:00" } };
     });
     try {
@@ -114,7 +114,8 @@ test("thread detail route returns one owner-scoped row keyed by thread id", asyn
         assert.equal(body.thread.archived, true);
         calls.length = 0;
         const missing = await fetch(`${base}/api/threads/missing?client=anon:test`);
-        assert.equal(missing.status, 404);
+        assert.equal(missing.status, 200, "unknown threads resolve as a null row rather than console-noise 404s");
+        assert.equal((await missing.json()).thread, null);
         const nested = await fetch(`${base}/api/threads/thread-9/runs?client=anon:test`);
         assert.equal(nested.status, 200);
         assert.deepEqual(calls[calls.length - 1][0], "product_runs", "the detail route never swallows the runs route");
