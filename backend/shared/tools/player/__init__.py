@@ -117,7 +117,6 @@ from .profile import (
     get_last_x,
     get_percentiles,
     get_player_intel,
-    get_playoff_intel,
     get_season_averages,
     get_trend,
 )
