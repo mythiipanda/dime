@@ -73,6 +73,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "A/B chip staged").toBeVisible();
 
     await composer.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially(" — focus on defense please", { delay: 3 });
     await fileInputSet(page);
     const caretTarget = await composer.evaluate((el: HTMLTextAreaElement) => {
@@ -195,6 +196,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(composer).toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
 
     await composer.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially(" notes after the seed", { delay: 3 });
 
     await composer.evaluate((el: HTMLTextAreaElement) => {
@@ -231,6 +233,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(composer).toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
 
     await composer.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(5, 5));
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("EDIT", { delay: 5 });
     await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "editing inside the seed invalidates the chip").toHaveCount(0, { timeout: 10_000 });
 

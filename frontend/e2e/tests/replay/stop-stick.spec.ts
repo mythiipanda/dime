@@ -52,6 +52,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("first question", { delay: 5 });
     await composer.press("Enter");
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
@@ -59,6 +60,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const fileInput = page.locator('input[type="file"]');
     await fileInput.setInputFiles({ name: "rotations.csv", mimeType: "text/csv", buffer: Buffer.from("player,minutes,points\nalpha,12,8\nbeta,9,5") });
     await expect(page.locator(".prompt-bar").first(), "csv attachment chip stages").toContainText("rotations.csv");
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("queued csv comparison follow-up", { delay: 5 });
     await composer.press("Enter");
     await expect(page.getByRole("button", { name: "Cancel queued message" })).toBeVisible();
@@ -75,6 +77,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await evidenceShot(page, testInfo, `stop-stick-paused-${entry.name}`);
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("newer typing after stop", { delay: 5 });
     await sendNow.click();
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(2);
