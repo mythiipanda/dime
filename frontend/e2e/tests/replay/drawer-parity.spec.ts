@@ -15,9 +15,12 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
   test(`inline figure drawer matches the source table ${entry.name}`, async ({ page }, testInfo) => {
     await openGenerative(page, entry.width, entry.height);
     const transcript = page.locator(".conversation").first();
+    const composer = page.locator("textarea").first();
+    await composer.fill("multiline draft line one\nline two\nline three");
     const figure = page.locator(".assistant-turn .evidence-figure-link", { hasText: "6.4" }).first();
     await expect(figure).toBeVisible({ timeout: 10_000 });
     await figure.evaluate(el => el.scrollIntoView({ block: "center" }));
+    await settle(page, 400);
     const transcriptBefore = await transcript.evaluate(el => el.scrollTop);
     if (entry.name === "phone") await figure.tap();
     else await figure.click();
@@ -58,22 +61,46 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       return { ok: rowRect.top >= headerBottom - 1 && rowRect.bottom <= wrapRect.bottom + 1, rowTop: rowRect.top, headerBottom, wrapBottom: wrapRect.bottom } as const;
     }), { timeout: 8_000, message: "the reveal brings Rowan's row inside the drawer table below the pinned header" }).toMatchObject({ ok: true });
 
+    await expect.poll(async () => drawer.locator(".evidence-drawer-tablewrap").evaluate(el => {
+      const rows = Array.from(el.querySelectorAll("tbody tr"));
+      const wrapRect = el.getBoundingClientRect();
+      const headerBottom = Math.max(...Array.from(el.querySelectorAll("thead th")).map(t => t.getBoundingClientRect().bottom), wrapRect.top);
+      const exposed = rows.find(r => r.getBoundingClientRect().bottom > headerBottom + 2);
+      if (!exposed) return { ok: false } as const;
+      const top = exposed.getBoundingClientRect().top;
+      return { ok: top >= headerBottom - 2, top, headerBottom } as const;
+    }), { timeout: 8_000, message: "the first exposed row starts cleanly below the pinned header, no chopped digits" }).toMatchObject({ ok: true });
+
+    const scrollRegion = drawer.getByRole("region", { name: "Source rows behind this figure" });
+    await expect(scrollRegion).toBeVisible();
+    await scrollRegion.focus();
+    await expect(scrollRegion).toBeFocused();
+    const beforeKeys = await scrollRegion.evaluate(el => el.scrollTop);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(async () => scrollRegion.evaluate(el => el.scrollTop), { message: "arrow keys scroll the region" }).toBeGreaterThan(beforeKeys);
+    if (entry.name === "phone") {
+      const closeBox = await drawer.getByRole("button", { name: "Close evidence panel" }).boundingBox();
+      expect(closeBox && closeBox.height >= 44 && closeBox.width >= 44, "the close target is at least 44px on phone").toBeTruthy();
+      const summaryBox = await drawer.locator(".evidence-drawer-provenance summary").first().boundingBox();
+      expect(summaryBox && summaryBox.height >= 44, "the lookup arguments target is at least 44px on phone").toBeTruthy();
+    }
+
     const pinnedIdentity = drawer.locator("tbody tr", { hasText: "Rowan Example" }).first().locator("td").first();
     await expect(pinnedIdentity).toContainText("Rowan Example");
 
     expect(await transcript.evaluate(el => el.scrollTop), "the transcript never moves while the drawer opens").toBe(transcriptBefore);
+    await expect(composer).toHaveValue("multiline draft line one\nline two\nline three");
 
     await settle(page, 500);
     await evidenceShot(page, testInfo, `${entry.name}-drawer-parity`);
 
-    const composer = page.locator("textarea").first();
-    await composer.fill("draft survives the drawer");
     if (entry.name === "phone") await drawer.getByRole("button", { name: "Close evidence panel" }).tap();
     else await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden({ timeout: 8_000 });
     await expect(figure).toBeFocused();
     expect(await transcript.evaluate(el => el.scrollTop), "the transcript never moves through close").toBe(transcriptBefore);
-    await expect(composer).toHaveValue("draft survives the drawer");
+    await expect(composer).toHaveValue("multiline draft line one\nline two\nline three");
     await evidenceShot(page, testInfo, `${entry.name}-drawer-closed`);
   });
 }

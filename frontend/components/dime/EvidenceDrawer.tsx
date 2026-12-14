@@ -67,6 +67,25 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
       let deltaY = 0;
       if (rowRect.top < topBound) deltaY = rowRect.top - topBound;
       else if (rowRect.bottom > wrapRect.bottom - 2) deltaY = rowRect.bottom - wrapRect.bottom + 6;
+      const bodyRows = Array.from(wrap.querySelectorAll("tbody tr"));
+      if (bodyRows.length > 2 && Math.abs(deltaY) > 2) {
+        const current = wrap.scrollTop;
+        const contentY = (rect: DOMRect) => rect.top - wrapRect.top + current;
+        const targetStart = contentY(rowRect);
+        const targetEnd = targetStart + rowRect.height;
+        const fits = (scroll: number) =>
+          targetStart >= scroll + headerHeight && targetEnd <= scroll + wrapRect.height;
+        const maxScroll = Math.max(0, wrap.scrollHeight - wrap.clientHeight);
+        const desired = current + deltaY;
+        let best: number | null = null;
+        for (const candidate of bodyRows) {
+          const boundaryScroll = contentY(candidate.getBoundingClientRect()) - headerHeight - 2;
+          if (boundaryScroll < -1 || boundaryScroll > maxScroll + 1) continue;
+          if (!fits(boundaryScroll)) continue;
+          if (best === null || Math.abs(boundaryScroll - desired) < Math.abs(best - desired)) best = boundaryScroll;
+        }
+        if (best !== null) deltaY = best - current;
+      }
       const deltaX = cell ? columnSnapDelta(wrap, cell) : 0;
       const finalY = Math.abs(deltaY) > 2 ? deltaY : 0;
       const finalX = Math.abs(deltaX) > 2 ? deltaX : 0;
@@ -101,7 +120,7 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
           </p>
         )}
         {headers.length > 0 && (
-          <div className="evidence-drawer-tablewrap">
+          <div className="evidence-drawer-tablewrap" role="region" aria-label="Source rows behind this figure" tabIndex={0}>
           <table className="evidence-drawer-table">
             <thead>
               <tr>
