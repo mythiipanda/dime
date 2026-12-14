@@ -12,7 +12,7 @@ export function useComposerGrowthCompensation(scrollRef: React.RefObject<HTMLEle
       const next = dock.offsetHeight;
       const delta = next - lastHeight.current;
       lastHeight.current = next;
-      if (delta > 0 && followingRef.current) {
+      if (delta > 0 && followingRef.current && dock.contains(document.activeElement)) {
         const el = scrollRef.current;
         if (el) el.scrollTop += delta;
       }
