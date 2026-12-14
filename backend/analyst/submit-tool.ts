@@ -369,7 +369,7 @@ function markdownTableArtifacts(text: string): Record<string, unknown>[] {
 
 const FENCED_HOISTABLE_KINDS = new Set(["table", "compare", "chart", "histogram", "shot_chart", "scatter", "timeline", "memo"]);
 
-export function extractFencedJsonArtifacts(text: string): { text: string; artifacts: Record<string, unknown>[] } {
+function extractFencedJsonArtifacts(text: string): { text: string; artifacts: Record<string, unknown>[] } {
     const artifacts: Record<string, unknown>[] = [];
     const stripped = text.replace(/```json[ \t]*\r?\n([\s\S]*?)```/g, (match, body: string) => {
         let parsed: unknown;
