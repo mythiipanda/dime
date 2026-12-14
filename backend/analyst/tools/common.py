@@ -50,20 +50,95 @@ _INPUT_KEY_ALIASES = {
     "season_id": "season",
     "direction": "ranking_direction",
     "ranking": "ranking_direction",
+    "stat": "stat_category",
+    "table_name": "table",
+    "sort_by": "sort",
 }
 
+_PER_TOOL_KEY_ALIASES = {
+    "get_draft_board": {"draft_year": "season", "year": "season"},
+    "get_draft_model": {"draft_year": "season", "year": "season"},
+}
 
-def _rewrite_key_aliases(tool: Any, args: dict[str, Any]) -> dict[str, Any]:
+_ANNOTATION_KEYS = frozenset({
+    "description", "note", "tag", "label", "title", "context", "desc",
+    "ephemeral", "verbose", "cache", "validate", "restart", "check",
+    "to_pandas", "timestamp_ms", "bust_cache", "pagination",
+})
+
+_ROW_CAP_KEYS = ("limit", "max_rows")
+_MAX_ROW_CAP = 500
+_NOISE_STRIP_TOOLS = frozenset({"sql_exec", "run_python"})
+
+
+def _rewrite_key_aliases(tool: Any, args: dict[str, Any], name: str = "") -> dict[str, Any]:
     allowed = _schema_fields(tool)
     if allowed is None or not isinstance(args, dict):
         return args
     out = dict(args)
+    per_tool = _PER_TOOL_KEY_ALIASES.get(name, {})
     for key in sorted(args):
-        target = _INPUT_KEY_ALIASES.get(key)
+        target = per_tool.get(key) or _INPUT_KEY_ALIASES.get(key)
         if (target and key not in allowed and target in allowed
                 and target not in args):
             out[target] = out.pop(key)
     return out
+
+
+def _coerce_row_cap(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        cap = value
+    elif isinstance(value, float) and value.is_integer():
+        cap = int(value)
+    elif isinstance(value, str) and value.strip().isdigit():
+        cap = int(value.strip())
+    else:
+        return None
+    if cap < 1:
+        return None
+    return min(cap, _MAX_ROW_CAP)
+
+
+def _prepare_input_args(tool: Any, name: str,
+                        args: dict[str, Any]) -> tuple[dict[str, Any], list[str], int | None]:
+    prepared = _rewrite_key_aliases(tool, args, name)
+    allowed = _schema_fields(tool)
+    if allowed is None or not isinstance(prepared, dict):
+        return prepared, [], None
+    single_param = (name in _NOISE_STRIP_TOOLS and len(allowed) == 1
+                    and any(key in prepared for key in allowed))
+    dropped: list[str] = []
+    cap: int | None = None
+    out = dict(prepared)
+    for key in sorted(prepared):
+        if key in allowed:
+            continue
+        if key in _ROW_CAP_KEYS:
+            if cap is None:
+                cap = _coerce_row_cap(prepared[key])
+            dropped.append(key)
+            out.pop(key, None)
+        elif single_param or key in _ANNOTATION_KEYS:
+            dropped.append(key)
+            out.pop(key, None)
+    return out, dropped, cap
+
+
+def _finish_input_result(result: Any, dropped: list[str], cap: int | None) -> Any:
+    if not isinstance(result, dict):
+        return result
+    if not dropped and cap is None:
+        return result
+    if dropped:
+        result["stripped_input_keys"] = list(dropped)
+    if cap is not None:
+        rows = result.get("rows")
+        if result.get("ok") and isinstance(rows, list) and len(rows) > cap:
+            result["rows"] = rows[:cap]
+            result["applied_row_cap"] = cap
+    return result
 
 
 def _unknown_input_result(tool: Any, name: str,
@@ -259,14 +334,15 @@ async def _bounded_live_call(orig: Any, name: str, args: dict[str, Any]) -> dict
 async def _execute_tool_bounded(tools: dict[str, Any], name: str,
                                 arguments: dict[str, Any]) -> dict[str, Any]:
     def _invoke() -> Any:
-        aliased = _rewrite_key_aliases(tools[name], arguments)
-        unknown = _unknown_input_result(tools[name], name, aliased)
+        prepared, dropped, cap = _prepare_input_args(tools[name], name, arguments)
+        unknown = _unknown_input_result(tools[name], name, prepared)
         if unknown is not None:
             return unknown
-        normed, miss = _normalize_or_result(name, aliased)
+        normed, miss = _normalize_or_result(name, prepared)
         if miss is not None:
             return miss
-        return disclose_scoped_season(asyncio.run(tools[name].ainvoke(normed)), normed)
+        res = disclose_scoped_season(asyncio.run(tools[name].ainvoke(normed)), normed)
+        return _finish_input_result(res, dropped, cap)
 
     if name not in _get_network_sources():
         result = await asyncio.to_thread(_invoke)
@@ -281,7 +357,7 @@ async def _execute_tool_bounded(tools: dict[str, Any], name: str,
 
 def call_sync(orig: Any, name: str, args: dict[str, Any], include_exc_type: bool = True) -> dict[str, Any]:
     try:
-        args = _rewrite_key_aliases(orig, args)
+        args, dropped, cap = _prepare_input_args(orig, name, args)
         unknown = _unknown_input_result(orig, name, args)
         if unknown is not None:
             return unknown
@@ -291,7 +367,7 @@ def call_sync(orig: Any, name: str, args: dict[str, Any], include_exc_type: bool
         res = orig.invoke(normed)
         if not isinstance(res, dict):
             return {"tool": name, "ok": False, "error": str(res)}
-        return disclose_scoped_season(res, normed)
+        return _finish_input_result(disclose_scoped_season(res, normed), dropped, cap)
     except Exception as exc:
         msg = f"{type(exc).__name__}: {exc}" if include_exc_type else str(exc)
         return {"tool": name, "ok": False, "error": msg}
@@ -303,7 +379,7 @@ def call_async_in_sync(orig: Any, name: str, args: dict[str, Any]) -> dict[str, 
             loop = asyncio.get_running_loop()
         except RuntimeError:
             loop = None
-        args = _rewrite_key_aliases(orig, args)
+        args, dropped, cap = _prepare_input_args(orig, name, args)
         unknown = _unknown_input_result(orig, name, args)
         if unknown is not None:
             return unknown
@@ -317,7 +393,7 @@ def call_async_in_sync(orig: Any, name: str, args: dict[str, Any]) -> dict[str, 
             res = asyncio.run(orig.ainvoke(normed))
         if not isinstance(res, dict):
             return {"tool": name, "ok": False, "error": str(res)}
-        return disclose_scoped_season(res, normed)
+        return _finish_input_result(disclose_scoped_season(res, normed), dropped, cap)
     except Exception as exc:
         return {"tool": name, "ok": False, "error": str(exc)}
 
