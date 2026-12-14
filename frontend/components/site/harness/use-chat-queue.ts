@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { loadChatContinuity, patchChatContinuity } from "@/lib/chat-continuity";
+import { loadChatContinuity, patchChatContinuity, type QueuedMessageRecord } from "@/lib/chat-continuity";
 import { serializeViewContext, type ViewContext } from "@/lib/view-context";
 
-export type QueuedMessage = { text: string; context?: ViewContext; seed?: { start: number; end: number; text: string } | null; paused?: boolean };
+export type QueuedMessage = QueuedMessageRecord;
 
 type QueueDeps = {
   live: unknown;
