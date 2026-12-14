@@ -112,7 +112,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       if (cancelKind === "escape") await composer.press("Escape");
       else await page.getByRole("button", { name: "Cancel" }).first().click();
       await expect(composer, `${cancelKind} restores the text-only draft`).toHaveValue("text-only draft in progress");
-      expect(await page.locator(".prompt-bar").first().textContent(), `${cancelKind} drops the edit-only csv`).not.toContain("rotations.csv");
+      await expect(page.locator(".prompt-bar").first(), `${cancelKind} drops the edit-only csv`).not.toContainText("rotations.csv");
     }
 
     await composer.press("Enter");

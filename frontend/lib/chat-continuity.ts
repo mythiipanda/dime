@@ -11,6 +11,7 @@ export type EditParkBundle = {
   context: ViewContext | null;
   seed: AskSeedRange | null;
   scrollTop?: number | null;
+  inputScrollTop?: number | null;
 };
 
 export type QueuedMessageRecord = {

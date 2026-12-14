@@ -293,6 +293,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const canSubmit = () => !live && !historyLoading && (options?.replay || model === AUTO_MODEL_ID || modelOptions.some(item => item.id === model && item.available !== false));
 
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
+  const editEndReason = useRef<"cancel" | "submit" | null>(null);
 
   const focusComposerEnd = () => {
     window.setTimeout(() => {
@@ -316,6 +317,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   const cancelEdit = () => {
     const previousDraft = editTarget?.previousDraft ?? "";
+    editEndReason.current = "cancel";
     setEditTarget(null);
     setDraft(previousDraft);
   };
@@ -362,6 +364,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     if (!canSubmit()) {
       if (live && !historyLoading && !pending) {
         setPending({ text: raw ?? draft, context: context ?? editTarget?.context ?? undefined, seed: queueMeta?.seed ?? null });
+        editEndReason.current = "submit";
         setEditTarget(null);
         setDraftState("");
         clearChatDraft(options?.thread ?? "");
@@ -380,6 +383,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
       runSubmission(q, effectiveContext, tabId);
     }
     const parkedDraft = editTarget?.previousDraft ?? "";
+    editEndReason.current = "submit";
     setEditTarget(null);
     setFollowing(true);
     setDraft(parkedDraft);
@@ -596,6 +600,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     editing: editTarget,
     beginEdit,
     cancelEdit,
+    editEndReason,
     canSubmit: canSubmit(),
   };
 }
