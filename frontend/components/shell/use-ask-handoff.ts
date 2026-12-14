@@ -46,7 +46,14 @@ export function useAskHandoff({
     if (handoffConsumed.current || replay) return;
     handoffConsumed.current = true;
     const handoff = consumeAskHandoff();
-    if (!handoff) return;
+    if (!handoff) {
+      const stored = loadChatContinuity(thread)?.stagedContext;
+      if (!stored) return;
+      seedRange.current = stored.seed && draft.slice(stored.seed.start, stored.seed.end) === stored.seed.text ? stored.seed : null;
+      appliedSeedDraft.current = draft;
+      setHandoffContext(stored.context);
+      return;
+    }
     const base = workflowDraft ? workflowDraft.text : draft;
     const merged = mergeAskHandoff(base, handoff.text);
     if (!merged.trim()) return;
@@ -106,6 +113,10 @@ export function useAskHandoff({
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(focusComposer);
     else setTimeout(focusComposer, 0);
   };
+  useEffect(() => {
+    if (replay) return;
+    patchChatContinuity(thread, { stagedContext: handoffContext ? { context: handoffContext, seed: seedRange.current } : null });
+  }, [handoffContext, draft, thread, replay]);
   const restore = (context: ViewContext, seed: AskSeedRange | null, restoredDraft: string) => {
     seedRange.current = seed && restoredDraft.slice(seed.start, seed.end) === seed.text ? seed : null;
     appliedSeedDraft.current = restoredDraft;
