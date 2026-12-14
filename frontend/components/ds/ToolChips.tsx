@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, CircleAlert, CircleMinus, Wrench } from "lucide-react";
 import type { ToolState } from "@/lib/dime-stream";
+import { humanizeMachineIdentifier } from "@/lib/provenance";
 import { ToolResult } from "@/components/motion/agents/tool-result";
 
 function formatElapsed(seconds: number): string {
@@ -74,12 +75,16 @@ function formatStepMs(ms: number): string {
   return `${seconds < 10 ? seconds.toFixed(1) : Math.round(seconds)} s`;
 }
 
-function formatDurationMs(ms: number): string | null {
-  if (!Number.isFinite(ms) || ms < 0) return null;
+function compactDurationMs(ms: number): string | null {
+  if (!Number.isFinite(ms) || ms < 1000) return null;
   const totalSeconds = Math.round(ms / 1000);
-  if (totalSeconds === 0) return null;
   const minutes = Math.floor(totalSeconds / 60);
-  return minutes > 0 ? `${minutes} min ${totalSeconds % 60} s` : `${totalSeconds} s`;
+  return minutes > 0 ? `${minutes}m ${totalSeconds % 60}s` : `${totalSeconds}s`;
+}
+
+function failureLead(name: string): string {
+  const human = humanizeMachineIdentifier(name);
+  return `${human.charAt(0).toUpperCase()}${human.slice(1)}`;
 }
 
 function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: string }) {
@@ -89,23 +94,80 @@ function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: st
   return <CircleAlert aria-hidden="true" className="size-3.5" />;
 }
 
-export function ToolChips({ tools, thinking = [], busy = false, startedAt, durationMs }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number; durationMs?: number }) {
+function revealFirstFailure(list: HTMLOListElement | null) {
+  if (!list) return;
+  const failed = list.querySelector('[data-status="fail"]');
+  if (!(failed instanceof HTMLElement)) return;
+  let scroller: HTMLElement | null = list.parentElement;
+  while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) scroller = scroller.parentElement;
+  if (!scroller || scroller === document.body) return;
+  const rows = [...list.querySelectorAll<HTMLElement>("[data-status]")];
+  if (rows.length === 0) return;
+  const scrollerRect = scroller.getBoundingClientRect();
+  const toDocument = (el: HTMLElement) => scroller.scrollTop + el.getBoundingClientRect().top - scrollerRect.top;
+  const rowPositions = rows.map(row => ({ start: toDocument(row), end: toDocument(row) + row.getBoundingClientRect().height }));
+  const failedIndex = rows.indexOf(failed);
+  const failedRow = rowPositions[failedIndex];
+  const minimum = Math.max(0, failedRow.end - scroller.clientHeight);
+  let target = rowPositions[rowPositions.length - 1].start;
+  for (const position of rowPositions) {
+    if (position.start >= minimum - 1) {
+      target = position.start;
+      break;
+    }
+  }
+  const contentEnd = rowPositions[rowPositions.length - 1].end + (scroller.scrollHeight - rowPositions[rowPositions.length - 1].end > 0 ? scroller.scrollHeight - rowPositions[rowPositions.length - 1].end : 0);
+  const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  if (target > maxScroll) {
+    const shortage = target - maxScroll;
+    const currentPadding = parseFloat(getComputedStyle(list).paddingBottom) || 0;
+    const needed = shortage + 1;
+    if (needed > currentPadding) list.style.paddingBottom = `${needed}px`;
+  }
+  scroller.scrollTop = target;
+}
+
+const openChoices = new Map<string, boolean>();
+
+function rememberChoice(key: string, open: boolean) {
+  if (openChoices.size > 100) {
+    const oldest = openChoices.keys().next().value;
+    if (oldest !== undefined) openChoices.delete(oldest);
+  }
+  openChoices.set(key, open);
+}
+
+export function ToolChips({ tools, thinking = [], busy = false, startedAt, durationMs, turnKey }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number; durationMs?: number; turnKey?: string }) {
   const elapsed = useElapsedSeconds(startedAt, busy);
+  const [choice, setChoice] = useState<boolean | null>(() => turnKey ? openChoices.get(turnKey) ?? null : null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const open = choice ?? false;
+  useEffect(() => {
+    if (!open) return;
+    if (!tools.some(tool => tool.status === "fail" && !tool.guard)) return;
+    const timer = window.setTimeout(() => revealFirstFailure(listRef.current), 300);
+    return () => window.clearTimeout(timer);
+  }, [open, tools]);
   if (!busy && tools.length === 0) return null;
-  const active = tools.find(tool => tool.status === "running");
-  const activeArgs = active ? chromeArgumentLines(active)[0] : undefined;
-  const duration = !busy && durationMs !== undefined ? formatDurationMs(durationMs) : null;
-  const hasFailures = tools.some(tool => tool.status === "fail" && !tool.guard);
+  const active = busy ? tools.find(tool => tool.status === "running") : undefined;
+  const failures = tools.filter(tool => tool.status === "fail" && !tool.guard);
+  const succeededCount = tools.filter(tool => tool.status === "ok").length;
+  const hasFailures = failures.length > 0;
+  const interrupted = !busy && tools.length > 0 && tools.some(tool => tool.status === "running");
+  const compact = !busy && durationMs !== undefined ? compactDurationMs(durationMs) : null;
+  const lookupWord = (count: number) => `${count} ${count === 1 ? "lookup" : "lookups"}`;
   const summary = active
-    ? `${active.label ?? active.name}${activeArgs ? `, ${activeArgs}` : ""}`
+    ? (active.label ?? active.name)
     : busy
       ? "Working"
-      : `Made ${tools.length} data ${tools.length === 1 ? "lookup" : "lookups"}`;
+      : hasFailures
+        ? `${failures.length === 1 ? `${failureLead(failures[0].name)} failed` : `${lookupWord(failures.length)} failed`}${succeededCount > 0 ? ` · ${succeededCount} other ${succeededCount === 1 ? "lookup" : "lookups"} completed` : ""}`
+        : interrupted
+          ? `Interrupted${succeededCount > 0 ? ` · ${lookupWord(succeededCount)} completed` : ""}`
+          : `${lookupWord(tools.length)}${compact ? ` · ${compact}` : ""}`;
   const meta = elapsed !== null
     ? <span aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span>
-    : duration
-      ? <span aria-label={`${duration} elapsed`}>{duration}</span>
-      : undefined;
+    : undefined;
   if (tools.length === 0 && thinking.length === 0) {
     return (
       <section className="tool-chips" aria-label="Data lookup activity">
@@ -123,18 +185,23 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
   return (
     <section className="tool-chips" aria-label="Data lookup activity">
       <ToolResult
-        key={hasFailures ? "failures" : "lookups"}
         tool={null}
         title={summary}
-        status={busy ? "running" : hasFailures ? "error" : "success"}
+        status={busy ? "running" : hasFailures ? "error" : interrupted ? "cancelled" : "success"}
         meta={meta}
-        defaultOpen={hasFailures}
-        collapseOnComplete={!hasFailures}
+        open={open}
+        defaultOpen={false}
+        collapseOnComplete={false}
+        wrapTitle
+        onOpenChange={(next) => {
+          setChoice(next);
+          if (turnKey) rememberChoice(turnKey, next);
+        }}
         maxHeight={180}
         statusVisible={false}
         contentClassName="p-1"
       >
-        <ol className="tool-chips-list">
+        <ol className="tool-chips-list" ref={listRef}>
             {(tools.length === 0 ? thinking : []).map((row, index) => (
               <li key={`thinking-${index}`} className="tool-chip-row" data-status="running">
                 <span className="tool-chip-icon"><span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" /></span>

@@ -86,11 +86,105 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer unmoved with details open").toBe(composerYBefore);
 
     await page.evaluate(() => (window as unknown as { __dimeReplayRelease: () => void }).__dimeReplayRelease());
-    await expect(page.getByText("A lead creator to build around").first(), "stream completes").toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole("button", { name: "Copy answer" }).first(), "turn committed — Copy answer appears").toBeVisible({ timeout: 20_000 });
+    await settle(page, 600);
     const doneTrigger = page.locator(".tool-chips [aria-expanded]").first();
-    await expect(doneTrigger, "completion collapses the line even though it was left open").toHaveAttribute("aria-expanded", "false", { timeout: 10_000 });
-    await expect(doneTrigger).toContainText("Made 1 data lookup");
+    await expect(doneTrigger, "explicit expansion survives the live-to-committed replacement").toHaveAttribute("aria-expanded", "true", { timeout: 10_000 });
+    await expect(doneTrigger, "count and duration on one line").toContainText(/1 lookup · \d/);
     expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer unmoved after completion").toBe(composerYBefore);
     await evidenceShot(page, testInfo, `progress-complete-${entry.name}`);
+  });
+}
+
+for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }, { name: "short-phone", width: 390, height: 667 }]) {
+  test(`partial failure surfaces in one line and details open to the failed step ${entry.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    await installBackendStub(page);
+    await page.goto(`/?tab=chat&replay=generative&thread=progress-partial-${entry.name}`);
+    const trigger = page.locator(".tool-chips [aria-expanded]").first();
+    await expect(trigger, "partial-failure summary line").toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Copy answer" }).first(), "turn committed before the settled headline is checked").toBeVisible({ timeout: 30_000 });
+    await expect(trigger).toContainText(/web search failed · 5 other lookups completed/i);
+    await expect(trigger, "partial failure stays closed by default — the line itself surfaces the gap").toHaveAttribute("aria-expanded", "false");
+
+    await trigger.click();
+    await expect(trigger, "details open on demand").toHaveAttribute("aria-expanded", "true");
+    await settle(page, 500);
+    const failedRow = page.locator('.tool-chips [data-status="fail"]').first();
+    await expect(failedRow, "disclosure opens to the failed step").toBeVisible();
+    const rowClip = await page.evaluate(() => {
+      const failedEl = document.querySelector('.tool-chips [data-status="fail"]');
+      if (!(failedEl instanceof HTMLElement)) return null;
+      let scroller = failedEl.parentElement;
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) scroller = scroller.parentElement;
+      if (!scroller) return null;
+      const row = failedEl.getBoundingClientRect();
+      const box = scroller.getBoundingClientRect();
+      const rows = [...document.querySelectorAll('.tool-chips [data-status]')];
+      const firstVisible = rows.find(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.bottom > box.top + 1;
+      });
+      const firstRect = firstVisible?.getBoundingClientRect();
+      return { rowTop: row.top, rowBottom: row.bottom, boxTop: box.top, boxBottom: box.bottom, firstTop: firstRect?.top ?? null, scrollTop: scroller.scrollTop };
+    });
+    expect(rowClip, "log clip measurements available").toBeTruthy();
+    if (rowClip) {
+      expect(rowClip.rowTop >= rowClip.boxTop - 1 && rowClip.rowBottom <= rowClip.boxBottom + 1, `entire failed row inside the log (${rowClip.rowTop}–${rowClip.rowBottom} vs ${rowClip.boxTop}–${rowClip.boxBottom})`).toBe(true);
+      if (rowClip.firstTop !== null) expect(rowClip.firstTop >= rowClip.boxTop - 1, `first visible row title not clipped (starts ${rowClip.firstTop} vs box ${rowClip.boxTop})`).toBe(true);
+    }
+    const clipCheck = await page.evaluate(() => {
+      const triggerEl = document.querySelector(".tool-chips [aria-expanded]");
+      const failedEl = document.querySelector('.tool-chips [data-status="fail"]');
+      const conversation = document.querySelector(".conversation");
+      if (!triggerEl || !failedEl || !conversation) return null;
+      const triggerBox = triggerEl.getBoundingClientRect();
+      const failedBox = failedEl.getBoundingClientRect();
+      const convBox = conversation.getBoundingClientRect();
+      return {
+        triggerRight: triggerBox.right, failedRight: failedBox.right, convRight: convBox.right,
+        scrollWidth: conversation.scrollWidth, clientWidth: conversation.clientWidth,
+        scrollLeft: conversation.scrollLeft, triggerHeight: triggerBox.height,
+      };
+    });
+    expect(clipCheck, "clipping measurements available").toBeTruthy();
+    if (clipCheck) {
+      expect(clipCheck.triggerRight <= clipCheck.convRight + 1, `trigger fits inside the transcript (${clipCheck.triggerRight} <= ${clipCheck.convRight})`).toBe(true);
+      expect(clipCheck.scrollWidth <= clipCheck.clientWidth + 1, "no horizontal overflow in the transcript").toBe(true);
+      expect(clipCheck.scrollLeft, "transcript never shifts horizontally").toBe(0);
+      expect(clipCheck.triggerHeight >= 44, `tap target at least 44px (got ${clipCheck.triggerHeight})`).toBe(true);
+    }
+
+    await trigger.focus();
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await page.keyboard.press("Enter");
+    await expect(trigger, "keyboard closes the disclosure").toHaveAttribute("aria-expanded", "false");
+    expect(await page.evaluate(() => window.scrollY), "keyboard toggle must not scroll the page").toBe(scrollBefore);
+    await page.keyboard.press("Enter");
+    await expect(trigger, "keyboard reopens the disclosure").toHaveAttribute("aria-expanded", "true");
+    expect(await page.evaluate(() => window.scrollY), "keyboard toggle must not scroll the page").toBe(scrollBefore);
+    if (entry.width === 390) {
+      await page.locator(".conversation").evaluate(el => { el.scrollTop = 0; });
+      await settle(page, 200);
+      const fits = await page.evaluate(() => {
+        const trigger = document.querySelector(".tool-chips [aria-expanded]");
+        const composer = document.querySelector(".composer-input")?.closest("form") ?? document.querySelector(".composer-input");
+        const answer = document.querySelector(".conversation .answer-body p, .conversation [data-testid='answer-body'] p, .conversation article p");
+        if (!trigger || !composer || !answer) return null;
+        const triggerBox = trigger.getBoundingClientRect();
+        const composerBox = composer.getBoundingClientRect();
+        const answerBox = answer.getBoundingClientRect();
+        return { triggerBottom: triggerBox.bottom, answerBottom: answerBox.bottom, composerTop: composerBox.top };
+      });
+      expect(fits, "failure label and first answer paragraph measurable").toBeTruthy();
+      if (fits) {
+        expect(fits.triggerBottom <= fits.composerTop, "partial-failure label fits above the composer at the turn start").toBe(true);
+        expect(fits.answerBottom <= fits.composerTop, "first answer paragraph fits above the composer at the turn start").toBe(true);
+      }
+    }
+    await settle(page);
+    await evidenceShot(page, testInfo, `progress-partial-${entry.name}`);
   });
 }

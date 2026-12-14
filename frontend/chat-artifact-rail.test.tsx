@@ -61,7 +61,7 @@ test("the rail lists every artifact with kind icon, title and freshness chip", a
   host.remove();
 });
 
-test("panel rows expand by default only for latest-turn entries and toggle on click", async () => {
+test("panel rows start collapsed and open one at a time on selection", async () => {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const entries = [
@@ -71,13 +71,20 @@ test("panel rows expand by default only for latest-turn entries and toggle on cl
   const root = await renderInto(host, <ArtifactRail entries={entries} mode="panel" onClose={() => {}} onNavigate={() => {}} />);
   const rows = [...host.querySelectorAll<HTMLElement>(".rail-item")];
   assert.equal(rows[0].hasAttribute("data-expanded"), false, "older turn starts collapsed");
-  assert.ok(rows[1].hasAttribute("data-expanded"), "latest turn starts expanded");
-  assert.ok(rows[1].querySelector(".rail-item-body"), "expanded row renders the artifact body");
+  assert.equal(rows[1].hasAttribute("data-expanded"), false, "latest turn starts collapsed — compact index, no expanded bodies");
+  assert.equal(rows[1].querySelector(".rail-item-body"), null, "no body before selection");
   const toggle = rows[0].querySelector<HTMLButtonElement>(".rail-item-main");
   assert.ok(toggle);
   await act(async () => toggle.click());
-  assert.ok(rows[0].hasAttribute("data-expanded"), "clicking the row re-opens the artifact");
+  assert.ok(rows[0].hasAttribute("data-expanded"), "selecting the row opens its details on demand");
   assert.ok(rows[0].querySelector("[data-artifact-anchor]"), "expanded body carries the anchor for navigation");
+  const otherToggle = rows[1].querySelector<HTMLButtonElement>(".rail-item-main");
+  assert.ok(otherToggle);
+  await act(async () => otherToggle.click());
+  assert.equal(rows[0].hasAttribute("data-expanded"), false, "selecting another artifact replaces the first — one expanded body at a time");
+  assert.ok(rows[1].hasAttribute("data-expanded"), "the newly selected artifact opens");
+  await act(async () => otherToggle.click());
+  assert.equal(rows[1].hasAttribute("data-expanded"), false, "re-selecting the open artifact closes it");
   await act(async () => root.unmount());
   host.remove();
 });
@@ -108,7 +115,7 @@ test("overlay rows navigate instead of expanding and link rows navigate in panel
   host2.remove();
 });
 
-test("rail rows carry open, pin, share and copy actions", async () => {
+test("rail rows keep pin available and carry share, copy and open in the actions menu", async () => {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const entries = [entry(tableArtifact("Action table"), { shareContext: { run_id: "run-1", thread: "thread-1", index: 0 } })];
@@ -116,9 +123,15 @@ test("rail rows carry open, pin, share and copy actions", async () => {
   const actions = host.querySelector(".rail-item-actions");
   assert.ok(actions, "action cluster renders");
   const labels = [...actions.querySelectorAll("button")].map((button) => button.getAttribute("aria-label") ?? "");
-  assert.ok(labels.some((label) => /pin .*to a board/i.test(label)), "pin action present");
-  assert.ok(labels.some((label) => /share artifact/i.test(label)), "share action present");
-  assert.ok(labels.some((label) => /copy artifact data/i.test(label)), "copy action present");
+  assert.ok(labels.some((label) => /pin .*to a board/i.test(label)), "pin action stays available on the row");
+  assert.ok(labels.some((label) => /actions for/i.test(label)), "overflow menu trigger present");
+  assert.equal(labels.some((label) => /share artifact/i.test(label)), false, "share moved off the row into the menu");
+  const trigger = [...actions.querySelectorAll("button")].find((button) => /actions for/i.test(button.getAttribute("aria-label") ?? ""))!;
+  await act(async () => trigger.click());
+  const menuItems = [...document.querySelectorAll<HTMLElement>("[role='menu'], [data-radix-popper-content-wrapper] button, [data-radix-popper-content-wrapper] [role='menuitem']")]
+    .map((node) => node.textContent ?? "");
+  assert.ok(menuItems.some((text) => /share artifact/i.test(text)), "share action inside the menu");
+  assert.ok(menuItems.some((text) => /copy artifact data/i.test(text)), "copy action inside the menu");
   await act(async () => root.unmount());
   host.remove();
 });
