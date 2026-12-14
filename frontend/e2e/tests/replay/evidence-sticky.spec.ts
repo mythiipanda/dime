@@ -75,7 +75,13 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       return { ok: rect.left >= pinnedEdge - 2, exposedLeft: rect.left, pinnedEdge } as const;
     }), { timeout: 8_000, message: "the first exposed numeric column clears the pinned edge with no partial digits" }).toMatchObject({ ok: true });
 
-    await settle(page, 400);
+    await expect.poll(async () => {
+      const first = await transcript.evaluate(el => el.scrollTop);
+      await page.waitForTimeout(200);
+      const second = await transcript.evaluate(el => el.scrollTop);
+      return Math.abs(second - first);
+    }, { timeout: 8_000, message: "the transcript scroll settles before the capture" }).toBeLessThan(1);
+    await settle(page, 200);
     await evidenceShot(page, testInfo, `${entry.name}-settled-reveal`);
 
     await wrapper.evaluate(el => { el.scrollTop = el.scrollHeight; });
