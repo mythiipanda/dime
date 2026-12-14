@@ -407,7 +407,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : undefined} />}
     <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} streaming={busy} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} queueFull={!!chat.pending} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
-  const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun;
+  const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun && !chat.pending;
   const modelMissing = !chat.modelsLoading && chat.model !== AUTO_MODEL_ID && !chat.modelOptions.some(item => item.available !== false);
   const promptsBlocked = !replay && (chat.modelsError || modelMissing);
   const wide = useWideLayout();
@@ -510,7 +510,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
               {conversationRows}
               {pendingQuestionMissing && chat.pendingServerRun && <UserTurn text={chat.pendingServerRun.question} />}
               {chat.live && <LiveTurn live={chat.live} thread={thread} commitIndex={chat.messages.length} hoistLarge={hoistLarge} />}
-              {chat.pending && <QueuedTurnRow onCancel={cancelQueued} paused={!!chat.pending.paused} onSendNow={chat.sendPendingNow} sendNowDisabled={busy}><UserTurn text={queuedWireText({ ...chat.pending, text: chat.pending.text.trim() })} /></QueuedTurnRow>}
+              {chat.pending && <QueuedTurnRow onCancel={cancelQueued} paused={!!chat.pending.paused} onSendNow={chat.sendPendingNow} sendNowDisabled={!chat.canSubmit}><UserTurn text={queuedWireText({ ...chat.pending, text: chat.pending.text.trim() })} /></QueuedTurnRow>}
             </div>
           </div>
           <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>

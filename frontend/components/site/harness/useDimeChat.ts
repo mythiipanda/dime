@@ -533,6 +533,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     appendMessage,
     runSubmission,
     setFollowing,
+    canSend: () => !!canSubmit(),
   });
   return {
     historyLoading,
