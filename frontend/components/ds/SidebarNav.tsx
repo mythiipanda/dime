@@ -7,7 +7,7 @@ import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
-import { searchThreads } from "@/lib/api";
+import { excerptWidthForViewports, searchThreads } from "@/lib/api";
 import { excerptWindow, fitExcerptToWidth, type ExcerptWindow } from "@/lib/search-excerpt";
 import type { SearchJump } from "@/lib/search-jump";
 
@@ -285,7 +285,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
     if (phrase.length < 2) { setServerResult(null); return; }
     let cancelled = false;
     const timer = window.setTimeout(async () => {
-      const rows = await searchThreads(phrase);
+      const rows = await searchThreads(phrase, "exclude", excerptWidthForViewports());
       if (cancelled) return;
       setServerResult({
         query: phrase,

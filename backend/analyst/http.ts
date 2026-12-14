@@ -206,7 +206,7 @@ export function createProductServer(options: {
         else
             json(res, result);
     });
-    route("GET", /^\/api\/threads$/, async ({ res, url }) => json(res, await data.call("product_threads", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), query: (url.searchParams.get("query") ?? "").slice(0, 120), archived: (url.searchParams.get("archived") ?? "").slice(0, 16) })));
+    route("GET", /^\/api\/threads$/, async ({ res, url }) => json(res, await data.call("product_threads", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), query: (url.searchParams.get("query") ?? "").slice(0, 120), archived: (url.searchParams.get("archived") ?? "").slice(0, 16), width: Math.max(32, Math.min(200, Number(url.searchParams.get("width")) || 120)) })));
     route("PATCH", /^\/api\/threads\/([^/]+)$/, async ({ req, res, params }) => {
         const input = parseBody(threadRename, await body(req));
         const result = await data.call("product_rename_thread", { thread: (params[0] ?? "").slice(0, 80), owner: input.client.trim().slice(0, 80), title: input.title });

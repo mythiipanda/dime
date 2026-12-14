@@ -429,11 +429,16 @@ export async function getThreads(options?: { withStatus?: boolean; archived?: Th
 
 export type ThreadArchiveScope = "exclude" | "only" | "all";
 
-export async function searchThreads(query: string, archived: ThreadArchiveScope = "exclude"): Promise<ThreadInfo[] | null> {
+export function excerptWidthForViewports(): number {
+  if (typeof window === "undefined") return 120;
+  return window.innerWidth < 760 ? 48 : 120;
+}
+
+export async function searchThreads(query: string, archived: ThreadArchiveScope = "exclude", width: number = 120): Promise<ThreadInfo[] | null> {
   const phrase = query.trim().slice(0, 120);
   if (!phrase) return null;
   try {
-    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&query=${encodeURIComponent(phrase)}&archived=${archived}`)}`);
+    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&query=${encodeURIComponent(phrase)}&archived=${archived}&width=${Math.round(width)}`)}`);
     if (!res.ok) return null;
     return (((await res.json()).threads || []) as ThreadInfo[]);
   } catch {

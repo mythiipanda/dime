@@ -29,6 +29,7 @@ export type DirectOperations = {
         owner: string;
         query?: string;
         archived?: string;
+        width?: number;
     };
     product_archive_thread: {
         thread: string;

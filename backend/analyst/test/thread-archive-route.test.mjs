@@ -82,7 +82,15 @@ test("threads listing route forwards the archived scope parameter", async () => 
         const base = await listen(server);
         const response = await fetch(`${base}/api/threads?client=anon:test&archived=only&query=apron`);
         assert.equal(response.status, 200);
-        assert.deepEqual(calls, [["product_threads", { owner: "anon:test", query: "apron", archived: "only" }]]);
+        assert.deepEqual(calls, [["product_threads", { owner: "anon:test", query: "apron", archived: "only", width: 120 }]]);
+        calls.length = 0;
+        const narrow = await fetch(`${base}/api/threads?client=anon:test&archived=only&query=apron&width=48`);
+        assert.equal(narrow.status, 200);
+        assert.deepEqual(calls, [["product_threads", { owner: "anon:test", query: "apron", archived: "only", width: 48 }]]);
+        calls.length = 0;
+        const clamped = await fetch(`${base}/api/threads?client=anon:test&width=5000`);
+        assert.equal(clamped.status, 200);
+        assert.deepEqual(calls, [["product_threads", { owner: "anon:test", query: "", archived: "", width: 200 }]]);
     } finally {
         server.close();
         rmSync(root, { recursive: true, force: true });

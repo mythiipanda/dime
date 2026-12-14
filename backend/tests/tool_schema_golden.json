@@ -5115,6 +5115,12 @@
             "description": "Archive scope: 'exclude' (default), 'only' or 'all' for listings; boolean true/false when setting archive state. Default: 'exclude'.",
             "title": "Archived",
             "type": "string"
+          },
+          "width": {
+            "default": 120,
+            "description": "Match excerpt width in characters, clamped to 32-200. Default: 120. Default: 120.",
+            "title": "Width",
+            "type": "integer"
           }
         },
         "required": [

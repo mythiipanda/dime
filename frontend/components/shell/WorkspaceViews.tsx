@@ -16,7 +16,7 @@ import { BACKEND } from "../../lib/chat";
 import { humanizeProvenanceText, humanizeSourceName } from "../../lib/provenance";
 import { SourceLine } from "../ds/SourceLine";
 import { QuietDetails } from "../ds/QuietDetails";
-import { getClientId, getThreads, listArchivedThreads, searchThreads, setThreadArchived, type ThreadInfo } from "../../lib/api";
+import { excerptWidthForViewports, getClientId, getThreads, listArchivedThreads, searchThreads, setThreadArchived, type ThreadInfo } from "../../lib/api";
 import { getHomeSnapshot, type HomeSnapshot } from "../../lib/warehouse";
 import { listObjects, readTokenFor, type ObjectMetadata } from "../../lib/objects-client";
 import { ArtifactBody, ProvenancePanel } from "../site/harness/ArtifactsView";
@@ -190,7 +190,7 @@ function ArchivedLibraryView({ query, onThread, onChanged }: { query: string; on
     if (phrase.length < 2) { setServerResult(null); return; }
     let cancelled = false;
     const timer = window.setTimeout(async () => {
-      const rows = await searchThreads(phrase, "only");
+      const rows = await searchThreads(phrase, "only", excerptWidthForViewports());
       if (!cancelled) setServerResult({ query: phrase, rows });
     }, 250);
     return () => { cancelled = true; window.clearTimeout(timer); };

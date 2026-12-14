@@ -243,7 +243,7 @@ def preview_text(text: str) -> str:
         return (cut if len(cut) >= 40 else plain[:140].rstrip(" ,;:.–—-")) + "…"
     return plain
 
-def list_threads(owner: str = "", query: str = "", archived: str = "exclude") -> list[dict]:
+def list_threads(owner: str = "", query: str = "", archived: str = "exclude", width: int = 120) -> list[dict]:
     if archived not in THREAD_ARCHIVE_FILTERS:
         archived = "exclude"
     con = _pkg().state_connect()
@@ -340,7 +340,7 @@ def list_threads(owner: str = "", query: str = "", archived: str = "exclude") ->
                     [r[0], phrase],
                 ).fetchone()
                 if hit:
-                    detail = match_excerpt_detail(hit[0], phrase)
+                    detail = match_excerpt_detail(hit[0], phrase, max(32, min(200, int(width))))
                     turn_row = con.execute(
                         """SELECT COUNT(*) FROM chat_history
                         WHERE thread = ? AND role = 'human' AND created_at <= ?""",

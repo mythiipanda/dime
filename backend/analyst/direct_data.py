@@ -58,9 +58,9 @@ def product_save_run(thread: str, question: str, answer: str, owner: str, run_id
     return {"ok": True}
 
 @tool(description='List existing product state threads for one owner.')
-def product_threads(owner: str, query: str = '', archived: str = 'exclude') -> dict:
+def product_threads(owner: str, query: str = '', archived: str = 'exclude', width: int = 120) -> dict:
     from shared import store
-    return {"ok": True, "threads": store.list_threads(owner=owner, query=query, archived=archived)}
+    return {"ok": True, "threads": store.list_threads(owner=owner, query=query, archived=archived, width=width)}
 
 @tool(description='Archive or restore one owner-scoped product state thread without mutating its messages or recency.')
 def product_archive_thread(thread: str, owner: str, archived: bool) -> dict:

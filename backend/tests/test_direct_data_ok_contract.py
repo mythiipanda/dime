@@ -21,7 +21,7 @@ def test_stamp_ok_preserves_explicit_failure():
 
 def test_threads_and_runs_stamp_ok(monkeypatch):
     from shared import store
-    monkeypatch.setattr(store, "list_threads", lambda owner="", query="", archived="exclude": [{"thread": "t1", "title": "x"}])
+    monkeypatch.setattr(store, "list_threads", lambda owner="", query="", archived="exclude", width=120: [{"thread": "t1", "title": "x"}])
     monkeypatch.setattr(store, "list_runs", lambda thread, owner="": [])
     threads = _op("product_threads").invoke({"owner": "o"})
     assert threads["ok"] is True
