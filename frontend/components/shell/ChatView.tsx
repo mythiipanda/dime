@@ -13,6 +13,7 @@ import { ReasoningTrace } from "../ds/ReasoningTrace";
 import { StreamingText } from "../ds/StreamingText";
 import { AnswerVerification, StoppedFrame, TurnFailure, TurnIssue } from "../site/harness/AnswerView";
 import { StreamArtifacts, ArtifactRail, artifactDedupeKey, type RailEntry } from "../site/harness/ArtifactsView";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
@@ -287,10 +288,12 @@ function RailStrip({ entries, onOpen }: { entries: RailEntry[]; onOpen: () => vo
   const artifactLabel = entries.length === 1 ? "artifact" : "artifacts";
   return (
     <div className="rail-strip" role="navigation" aria-label="Artifacts in this thread">
-      <button type="button" className="rail-strip-open" aria-label={`Show artifacts panel (${entries.length} ${artifactLabel})`} title="Show artifacts panel" onClick={onOpen}>
-        <PanelRight width={14} height={14} aria-hidden="true" />
-        <span className="rail-strip-count tabular-nums">{entries.length}</span>
-      </button>
+      <DialogTrigger asChild>
+        <button type="button" className="rail-strip-open" aria-label={`Show artifacts panel (${entries.length} ${artifactLabel})`} title="Show artifacts panel" onClick={onOpen}>
+          <PanelRight width={14} height={14} aria-hidden="true" />
+          <span className="rail-strip-count tabular-nums">{entries.length}</span>
+        </button>
+      </DialogTrigger>
     </div>
   );
 }
@@ -317,11 +320,10 @@ function BostonTaxExample() {
 
 function RailOverlay({ entries, liveWorking, onClose, onNavigate }: { entries: RailEntry[]; liveWorking: boolean; onClose: () => void; onNavigate: (anchorId: string) => void }) {
   return (
-    <div className="rail-overlay-backdrop" onClick={onClose}>
-      <aside className="rail-overlay" aria-label="Artifacts in this thread" onClick={(event) => event.stopPropagation()}>
-        <ArtifactRail entries={entries} mode="overlay" liveWorking={liveWorking} onClose={onClose} onNavigate={onNavigate} />
-      </aside>
-    </div>
+    <DialogContent className="rail-drawer" aria-label="Artifacts in this thread">
+      <DialogTitle className="sr-only">Artifacts in this thread</DialogTitle>
+      <ArtifactRail entries={entries} mode="overlay" liveWorking={liveWorking} onClose={onClose} onNavigate={onNavigate} />
+    </DialogContent>
   );
 }
 
@@ -434,7 +436,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const panelOpen = wide && hasArtifacts && !railDismissed && (hasHoistedArtifacts || railNavOpen);
   const hoistLarge = panelOpen;
   const liveWorking = !!chat.live && !chat.live.done;
-  const stripVisible = hasArtifacts && !panelOpen && !overlayOpen;
+  const stripVisible = hasArtifacts && !panelOpen;
   useEffect(() => {
     if (!wide) { if (railNavOpen) setRailNavOpen(false); return; }
     if (overlayOpen) setOverlayOpen(false);
@@ -531,13 +533,15 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             {composer}
           </div>
         </div>
-        {stripVisible && <RailStrip entries={entries} onOpen={openRail} />}
+        <Dialog open={overlayOpen} onOpenChange={(next) => { if (!next) setOverlayOpen(false); else if (!wide) setOverlayOpen(true); }}>
+          {stripVisible && <RailStrip entries={entries} onOpen={openRail} />}
+          <RailOverlay entries={entries} liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} />
+        </Dialog>
         {panelOpen && (
           <aside className="artifact-rail" aria-label="Artifacts in this thread">
             <ArtifactRail entries={entries} mode="panel" liveWorking={liveWorking} onClose={closeRails} onNavigate={navigateToArtifact} />
           </aside>
         )}
-        {overlayOpen && <RailOverlay entries={entries} liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} />}
       </div>
     </>}
   </div></EvidenceDrawerHost>;

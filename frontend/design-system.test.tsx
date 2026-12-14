@@ -83,7 +83,7 @@ test("chat layout keeps horizontal containment so only vertical scrolling exists
   assert.match(rule(".chat-view"), /min-width:\s*0/);
   assert.match(rule(".followup-pill"), /overflow-wrap:\s*anywhere/);
   assert.match(rule(".artifact-rail"), /overflow-x:\s*(clip|hidden)/);
-  assert.match(rule(".rail-overlay"), /overflow-x:\s*(clip|hidden)/);
+  assert.match(rule(".rail-drawer"), /overflow-x:\s*(clip|hidden)/);
   assert.match(rule(".rail-item-body"), /min-width:\s*0/);
   assert.match(rule(".answer-markdown"), /overflow-wrap:\s*anywhere/);
 });
