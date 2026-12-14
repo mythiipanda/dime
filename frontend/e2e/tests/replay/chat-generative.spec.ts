@@ -90,10 +90,39 @@ for (const entry of matrix) {
     await settle(page, 120);
     if (screenshotsEnabled()) await expect(card).toHaveScreenshot(`player-card-${entry.name}.png`);
 
-    await card.getByRole("button", { name: "Inspect source values" }).click();
+    const inspectButton = card.getByRole("button", { name: "Inspect source values" });
+    const transcript = page.locator(".conversation");
+    await inspectButton.click();
     await expect(page.getByText("4.23 · points_per_100_vs_average"), "raw values and units stay in Inspect source values").toBeVisible({ timeout: 5_000 });
+    const scrollBefore = await transcript.evaluate(el => el.scrollTop);
     await expect(page.getByText("0.62 · fraction_0_1")).toBeVisible();
     await expect(page.getByText(/possession_rapm/).first()).toBeVisible();
+    const inspect = page.getByTestId("inspect-scroll");
+    await expect(inspect.getByText("Floorprint", { exact: true }), "readable metric labels pair with raw columns").toBeVisible();
+    await expect(inspect.getByText("floorprint_offense"), "raw column ids stay visible").toBeVisible();
+    const wrapCheck = await inspect.evaluate(el => {
+      const raw = Array.from(el.querySelectorAll("dt span")).find(node => node.textContent === "floorprint_offense");
+      if (!raw) return null;
+      const range = raw.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { right: range.right, boxRight: box.right, width: range.width };
+    });
+    expect(wrapCheck, "the raw floorprint_offense id exists").toBeTruthy();
+    if (wrapCheck) expect(wrapCheck.right <= wrapCheck.boxRight + 1, "long raw ids wrap inside the popover").toBeTruthy();
+    await inspect.focus();
+    for (let i = 0; i < 30; i += 1) await page.keyboard.press("ArrowDown");
+    const lastRow = inspect.getByText("lineup_reliability");
+    await expect(lastRow, "the last source row is reachable by keyboard scrolling").toBeInViewport({ timeout: 5_000 });
+    const touchScroll = await inspect.evaluate(el => {
+      el.scrollTop = 0;
+      el.scrollTop = el.scrollHeight;
+      return el.scrollTop > 0;
+    });
+    expect(touchScroll, "the popover content scrolls for touch").toBeTruthy();
+    await expect(lastRow, "the last row is in view after scrolling").toBeInViewport();
     await page.keyboard.press("Escape");
+    await expect(inspectButton, "Escape returns focus to the Inspect button").toBeFocused();
+    const scrollAfter = await transcript.evaluate(el => el.scrollTop);
+    expect(scrollAfter, "the transcript does not move through inspect and Escape").toBe(scrollBefore);
   });
 }
