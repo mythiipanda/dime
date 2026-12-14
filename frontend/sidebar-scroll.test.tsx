@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { SidebarNav } from "./components/ds/SidebarNav";
 
-type ScrollCall = { target: Element; top: number | undefined; behavior: ScrollBehavior | undefined };
+type ScrollCall = { target: Element; behavior: ScrollBehavior | undefined; block: ScrollLogicalPosition | undefined };
 
 function installDom(url = "http://localhost") {
   const dom = new JSDOM("<div id='root'></div>", { url });
@@ -26,11 +26,11 @@ function installDom(url = "http://localhost") {
 
 function installScrollStub(dom: JSDOM): ScrollCall[] {
   const calls: ScrollCall[] = [];
-  dom.window.Element.prototype.scrollBy = function scrollBy(this: Element, options?: ScrollToOptions | number) {
+  dom.window.Element.prototype.scrollIntoView = function scrollIntoView(this: Element, options?: ScrollIntoViewOptions | boolean) {
     calls.push({
       target: this,
-      top: typeof options === "object" && options ? options.top : undefined,
       behavior: typeof options === "object" && options ? options.behavior : undefined,
+      block: typeof options === "object" && options ? options.block : undefined,
     });
   };
   return calls;
@@ -69,10 +69,12 @@ test("the reveal scrolls the pinned section container when the active row lives 
     await renderSidebar(root, { pinned: ["t-20", "t-21", "t-22", "t-23"] });
     const pinnedList = host.querySelector('[aria-label="Pinned conversations"]');
     assert.ok(pinnedList, "the pinned region renders");
-    const hit = calls.find(call => call.target === pinnedList);
-    assert.ok(hit, "the reveal adjusts the pinned list scroll position");
+    const activeRow = pinnedList.querySelector('[aria-current="page"]');
+    assert.ok(activeRow, "the active row lives in the pinned region");
+    const hit = calls.find(call => call.target === activeRow);
+    assert.ok(hit, "the reveal scrolls the active row into view");
     assert.equal(hit.behavior, "smooth", "default motion is smooth");
-    assert.notEqual(hit.top, 0, "the adjustment scrolls by a nonzero delta");
+    assert.equal(hit.block, "nearest", "the reveal uses nearest-edge scrolling");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();
@@ -88,7 +90,9 @@ test("the reveal scrolls the chats container when the active row lives in chats"
     await renderSidebar(root, {});
     const chatsList = host.querySelector('[aria-label="Recent conversations"]');
     assert.ok(chatsList, "the chats region renders");
-    assert.ok(calls.some(call => call.target === chatsList), "the reveal adjusts the chats list scroll position");
+    const activeRow = chatsList.querySelector('[aria-current="page"]');
+    assert.ok(activeRow, "the active row lives in the chats region");
+    assert.ok(calls.some(call => call.target === activeRow), "the reveal scrolls the active row into view");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

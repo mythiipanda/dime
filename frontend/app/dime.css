@@ -23,7 +23,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-row[aria-current=page]::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; border-radius: 999px; background: var(--accent-ink); }
 
 .sidebar-recent-row { position: relative; display: flex; align-items: center; }
-.sidebar-recent-row .sidebar-row { flex: 1; min-width: 0; padding-right: 34px; }
+.sidebar-recent-row .sidebar-row { flex: 1; min-width: 0; padding-right: 34px; scroll-margin-block: 8px; }
 .sidebar-pin-toggle { flex-shrink: 0; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-control); color: var(--ink-3); opacity: 0; transition: opacity 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), background-color 120ms var(--ease-out-strong); }
 .sidebar-recent-row:hover .sidebar-pin-toggle, .sidebar-pin-toggle:focus-visible, .sidebar-pin-toggle[data-pinned] { opacity: 1; }
 .sidebar-pin-toggle:hover { background: var(--hover); color: var(--ink); }

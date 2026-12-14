@@ -340,18 +340,9 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
     if (searching || !activeThread) return;
     const row = pinnedListRef.current?.querySelector('[aria-current="page"]') ?? listRef.current?.querySelector('[aria-current="page"]');
     if (!(row instanceof HTMLElement)) return;
+    if (typeof row.scrollIntoView !== "function") return;
     const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const behavior: ScrollBehavior = reduced ? "instant" : "smooth";
-    const pad = 8;
-    const section = row.closest(".sidebar-recents-list");
-    const nav = row.closest(".sidebar-nav-scroll");
-    for (const container of [section, nav]) {
-      if (!(container instanceof HTMLElement) || typeof container.scrollBy !== "function") continue;
-      const rowBox = row.getBoundingClientRect();
-      const box = container.getBoundingClientRect();
-      if (rowBox.bottom > box.bottom - pad) container.scrollBy({ top: rowBox.bottom - box.bottom + pad, behavior });
-      else if (rowBox.top < box.top + pad) container.scrollBy({ top: rowBox.top - box.top - pad, behavior });
-    }
+    row.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduced ? "instant" : "smooth" });
   }, [activeThread, searching, showAll, mobileOpen, measure, pinnedRowData.length, recentRowData.length, listRef]);
   const startRename = (recent: SidebarRecent) => setRename({ id: recent.id, value: recent.label, error: "", saving: false });
   const saveRename = () => {
