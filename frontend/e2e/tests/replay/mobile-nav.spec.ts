@@ -126,6 +126,61 @@ test("tapping a saved chat closes both layers and focuses the destination 390px"
   await expectMainItselfFocused(page);
 });
 
+test("selecting a player through commands closes both layers and focuses the destination 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installBackendStub(page);
+  await installTheme(page, "dark");
+  await page.route(/\/api\/resolve(\?.*)?$/, async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ rows: { players: [{ id: 2544, full_name: "Jayson Tatum" }], teams: [] } }),
+    });
+  });
+  await page.goto("/?tab=chat&replay=generative");
+  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  const drawer = page.locator(".nav-drawer");
+  await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await page.locator('.nav-drawer [aria-label="Open command menu"]').first().click();
+  const paletteInput = page.locator('.ds-dialog input[aria-label="Search players, teams, views, and actions"]');
+  await expect(paletteInput).toBeVisible({ timeout: 5_000 });
+  await paletteInput.fill("Tatum");
+  const hit = page.locator(".ds-dialog").getByText("Jayson Tatum").first();
+  await expect(hit, "the entity hit resolves").toBeVisible({ timeout: 8_000 });
+  await page.keyboard.press("Enter");
+  await settle(page, 600);
+  await expect(page, "player destination reached").toHaveURL(/player=Jayson/);
+  await expect(drawer, "the drawer closes with the entity selection").toHaveCount(0);
+  await expect(paletteInput, "commands close on the entity selection").toHaveCount(0);
+  await expectMainItselfFocused(page);
+});
+
+test("header commands then escape returns focus to open navigation 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installBackendStub(page);
+  await installTheme(page, "dark");
+  await page.goto("/?tab=chat&replay=generative");
+  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+
+  await page.locator('button[aria-label="Open command palette"]').first().click();
+  const paletteInput = page.locator('.ds-dialog input[aria-label="Search players, teams, views, and actions"]');
+  await expect(paletteInput).toBeVisible({ timeout: 5_000 });
+  await paletteInput.fill("Compare");
+  await page.keyboard.press("Enter");
+  await settle(page, 600);
+  await expect(page, "compare destination reached from header commands").toHaveURL(/tab=compare|compare/);
+
+  const menuButton = page.getByRole("button", { name: "Open navigation" });
+  await menuButton.click();
+  const drawer = page.locator(".nav-drawer");
+  await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await page.keyboard.press("Escape");
+  await expect(drawer, "escape closes the drawer").toHaveCount(0);
+  await expect(menuButton, "escape returns focus to open navigation, not the main content").toBeFocused({ timeout: 5_000 });
+});
+
 test("resize across the breakpoint dismisses the drawer cleanly", async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 844 });
   await installBackendStub(page);

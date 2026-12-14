@@ -112,7 +112,7 @@ it("fills a workflow, previews its request and runs only when complete", async (
 for (const mode of ["edit", "clear-rewrite"]) it(`workflow draft ${mode}: user changes survive model loading and reload until manually sent`, async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=chat&thread=pending-workflow" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
-  dom.window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof dom.window.matchMedia;
+  dom.window.matchMedia = (query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as typeof dom.window.matchMedia;
   Object.assign(dom.window.HTMLElement.prototype, { scrollTo() {}, scrollIntoView() {}, attachEvent() {}, detachEvent() {} });
   const previous = globalThis.fetch;
   const requests: Record<string, unknown>[] = [];
@@ -171,7 +171,7 @@ for (const mode of ["edit", "clear-rewrite"]) it(`workflow draft ${mode}: user c
 it("preserves a newer draft edit alongside an earlier send and clears only normalized matching history", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=chat&thread=history-workflow" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
-  dom.window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof dom.window.matchMedia;
+  dom.window.matchMedia = (query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as typeof dom.window.matchMedia;
   Object.assign(dom.window.HTMLElement.prototype, { scrollTo() {}, scrollIntoView() {} });
   const previous = globalThis.fetch;
   const initial = createWorkflowDraft("history-workflow", "Earlier request");
@@ -199,7 +199,7 @@ it("preserves a newer draft edit alongside an earlier send and clears only norma
 for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(`workflow handoff ${mode}: uses a fresh thread even when model loading fails`, async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/?tab=workflows&thread=original-thread" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true });
-  dom.window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof dom.window.matchMedia;
+  dom.window.matchMedia = (query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as typeof dom.window.matchMedia;
   Object.assign(dom.window.HTMLElement.prototype, { scrollTo() {}, scrollIntoView() {}, attachEvent() {}, detachEvent() {} });
   const previous = globalThis.fetch;
   const requests: Record<string, unknown>[] = [];

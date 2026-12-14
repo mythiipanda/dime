@@ -150,7 +150,7 @@ test("chat search stays visible at any collection size and recents render newest
 test("planner owns its title instead of repeating the shell tab label", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "http://localhost/?tab=planner&thread=planner_thread" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
-  dom.window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof dom.window.matchMedia;
+  dom.window.matchMedia = (query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as typeof dom.window.matchMedia;
   const previous = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = String(input);
@@ -350,7 +350,7 @@ test("shell reads URL/history, real threads, library, theme and sends the select
   const globals = globalThis as unknown as Record<string, unknown>;
   Object.assign(globals, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, HTMLDetailsElement: dom.window.HTMLDetailsElement, IS_REACT_ACT_ENVIRONMENT: true });
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: dom.window.navigator });
-  dom.window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as unknown as typeof dom.window.matchMedia;
+  dom.window.matchMedia = (query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener() {}, removeEventListener() {} }) as unknown as typeof dom.window.matchMedia;
   dom.window.HTMLElement.prototype.scrollTo = () => {};
   dom.window.HTMLElement.prototype.scrollIntoView = () => {};
   const previous = globalThis.fetch;

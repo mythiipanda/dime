@@ -19,6 +19,7 @@ import { createWorkflowDraft, saveWorkflowDraft } from "../../lib/workflow-draft
 import { listPendingThreads } from "../../lib/chat-persistence";
 import { loadPinnedThreads, togglePinnedThread } from "../../lib/thread-pins";
 import { encodeSearchJump, type SearchJump } from "../../lib/search-jump";
+import { useMobileNavigation } from "./useMobileNavigation";
 
 export { parseShellTab, shellNavigation } from "../../lib/shell-navigation";
 const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, league: Scale, planner: CalendarRange, scenarios: ListOrdered, history: History, awards: Award };
@@ -26,6 +27,23 @@ const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: T
 const dataSurfaceTabs = new Set<ShellTab>(["data", "boards", "trades", "compare", "draft", "cap", "league", "planner", "scenarios", "history", "matchups", "scout", "awards"]);
 
 const navigation = shellNavigation.map(item => { const Icon = icons[item.id]; return { ...item, icon: <Icon size={17} strokeWidth={1.5} /> }; });
+
+function openEntityDestination(kind: "player" | "team", hit: { id: number; name: string; abbreviation?: string }, thread: string) {
+  const url = shellUrl(window.location.href, kind === "player" ? "history" : "cap", thread);
+  if (kind === "player") {
+    url.searchParams.set("player", hit.name);
+    url.searchParams.delete("season");
+    url.searchParams.delete("pin_player");
+    url.searchParams.delete("pin_season");
+    url.searchParams.delete("window");
+    url.searchParams.delete("team");
+  } else {
+    url.searchParams.set("team", hit.abbreviation || hit.name);
+  }
+  window.history.pushState({}, "", url);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
+
 
 function useNarrowShell() {
   const [narrow, setNarrow] = useState(false);
@@ -50,24 +68,10 @@ export function DimeShell() {
   const [palette, setPalette] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const narrowShell = useNarrowShell();
-  const destinationFocusRef = useRef(false);
-  const focusDestination = useCallback(() => {
-    mainRef.current?.focus({ preventScroll: true });
-  }, []);
-  const leaveForDestination = useCallback((run: () => void) => {
-    destinationFocusRef.current = true;
-    setMobileNav(false);
-    run();
-  }, []);
-  useEffect(() => {
-    if (narrowShell || !mobileNav) return;
-    setMobileNav(false);
-    destinationFocusRef.current = false;
-    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
-  }, [narrowShell, mobileNav]);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const { leaveForDestination, drawerCloseAutoFocus } = useMobileNavigation({ narrowShell, mobileNav, setMobileNav, mainRef });
   const navigateRef = useRef<(nextTab: ShellTab) => void>(() => {});
   const openNotebookRef = useRef<(id: string | null) => void>(() => {});
-  const mainRef = useRef<HTMLElement | null>(null);
   const [locationKey, setLocationKey] = useState("");
   const [dark, setDark] = useState(true);
   const [workflowRequest, setWorkflowRequest] = useState<{ thread: string; text: string } | null>(null);
@@ -256,21 +260,6 @@ export function DimeShell() {
   ];
   const label = shellNavigation.find(item => item.id === tab)?.label;
   const viewKey = `${tab}:${locationKey}`;
-  const openEntity = (kind: "player" | "team", hit: { id: number; name: string; abbreviation?: string }) => {
-    const url = shellUrl(window.location.href, kind === "player" ? "history" : "cap", thread);
-    if (kind === "player") {
-      url.searchParams.set("player", hit.name);
-      url.searchParams.delete("season");
-      url.searchParams.delete("pin_player");
-      url.searchParams.delete("pin_season");
-      url.searchParams.delete("window");
-      url.searchParams.delete("team");
-    } else {
-      url.searchParams.set("team", hit.abbreviation || hit.name);
-    }
-    window.history.pushState({}, "", url);
-    window.dispatchEvent(new PopStateEvent("popstate"));
-  };
   const activeThread = useOpenThreadMeta(thread, threads);
   const canShareThread = tab === "chat" && !replay && !!activeThread && activeThread.turns > 0;
   const surfaceOwnsTitle = tab === "boards" || tab === "data" || tab === "draft" || tab === "trades" || tab === "cap" || tab === "planner";
@@ -280,19 +269,14 @@ export function DimeShell() {
     <a href="#dime-main-content" className="skip-to-content">Skip to content</a>
     {!narrowShell && mobileNav && <div className="sidebar-backdrop" aria-hidden="true" onClick={() => setMobileNav(false)} />}
     {narrowShell
-      ? <DialogContent className="nav-drawer" onCloseAutoFocus={event => {
-          if (!destinationFocusRef.current) return;
-          event.preventDefault();
-          destinationFocusRef.current = false;
-          focusDestination();
-        }}><DialogTitle className="sr-only">Navigation</DialogTitle>{sidebar}<DimeToaster /></DialogContent>
+      ? <DialogContent className="nav-drawer" onCloseAutoFocus={drawerCloseAutoFocus}><DialogTitle className="sr-only">Navigation</DialogTitle>{sidebar}<DimeToaster /></DialogContent>
       : sidebar}
     <main ref={mainRef} className="dime-main" id="dime-main-content" tabIndex={-1} data-surface={dataSurfaceTabs.has(tab) ? "wide" : "standard"}>
       <header className={`dime-header${surfaceOwnsTitle ? " dime-header-actions" : ""}`}><div className="flex min-w-0 items-center gap-2"><DialogTrigger asChild><button className="icon-button mobile-menu-button" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={15} /></button></DialogTrigger>{surfaceOwnsTitle ? <span className="sr-only">{label}</span> : <div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="min-w-0 max-w-24 truncate text-ink-3 sm:max-w-64 xl:max-w-96">{activeThread?.title || "New conversation"}</span>}</div>}</div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button mobile-utility-button" aria-label="Open command palette" onClick={() => setPalette(true)}><Search size={15} /></button><span className="artifact-header-slot" /><button className="icon-button mobile-utility-button theme-utility-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button></div></header>
       <ShellContent tab={tab} thread={thread} locationKey={locationKey} viewKey={viewKey} newChat={newChat} replay={replay} isFreshThread={(value) => freshThreads.current.has(value)} onRunDone={onRunDone} onRunStart={onRunStart} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} runWorkflow={runWorkflow} boardId={boardId} openBoard={openBoard} askBoard={askBoard} notebookId={notebookId} openNotebook={(id) => openNotebookRef.current(id)} navigate={(nextTab) => navigate(nextTab)} pick={pick} tradeSeed={tradeSeed} capSeed={capSeed} />
     </main>
     {!(narrowShell && mobileNav) && <DimeToaster />}
-    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={openEntity} boards={paletteBoards} onOpenBoard={id => { openBoard(id); }} notebooks={paletteNotebooks} onOpenNotebook={id => { openNotebookRef.current(id); }} />
+    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={(kind, hit) => leaveForDestination(() => openEntityDestination(kind, hit, thread))} boards={paletteBoards} onOpenBoard={id => leaveForDestination(() => openBoard(id))} notebooks={paletteNotebooks} onOpenNotebook={id => leaveForDestination(() => openNotebookRef.current(id))} />
   </div>
   </Dialog>;
 }

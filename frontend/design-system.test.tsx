@@ -12,6 +12,7 @@ import { Form, FormField, TextField } from "./components/ds/TextField";
 import { RecordsTable } from "./components/ds/RecordsTable";
 import { niceAxisTicks, planScatterLabelPlacements } from "./components/dime/ArtifactScatter";
 import ArtifactChart, { planHorizontalBarValueLabel, planPaddedLineScale } from "./components/dime/ArtifactChart";
+import { DimeShell } from "./components/shell/DimeShell";
 
 test("actions do not submit a form unless explicitly marked submit", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
@@ -489,13 +490,30 @@ test("table artifact rows type admits null, matching the renderer and real data"
   assert.ok(source.includes("rows: Array<Array<string | number | null | Array<number>>>;"), "the row type widened to reality, including sparkline trend arrays");
 });
 
-test("the shell exposes a skip-to-content link as the first focusable stop", () => {
-  const shell = readFileSync(new URL("./components/shell/DimeShell.tsx", import.meta.url), "utf8");
-  const anchor = shell.indexOf('href="#dime-main-content"');
-  const sidebar = shell.indexOf("<SidebarNav");
-  assert.ok(anchor > -1, "skip link present");
-  assert.ok(anchor < sidebar, "skip link precedes the sidebar in tab order");
-  assert.match(shell, /id="dime-main-content"[^>]*tabIndex=\{-1\}/);
+test("the shell exposes a skip-to-content link as the first focusable stop", async () => {
+  const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "http://localhost/?tab=chat" });
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
+  dom.window.matchMedia = ((query: string) => ({ matches: query.includes("min-width"), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof dom.window.matchMedia;
+  const previous = globalThis.fetch;
+  globalThis.fetch = async (input) => String(input).includes("/api/threads") ? Response.json({ threads: [] }) : Response.json({}, { status: 404 });
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<DimeShell />));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
+    const link = host.querySelector('a[href="#dime-main-content"]');
+    const sidebar = host.querySelector(".dime-sidebar");
+    const main = host.querySelector("#dime-main-content");
+    assert.ok(link, "skip link present in the rendered shell");
+    assert.ok(sidebar && main, "sidebar and main render");
+    assert.ok(link!.compareDocumentPosition(sidebar!) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "the skip link precedes the sidebar in rendered tab order");
+    assert.ok(link!.compareDocumentPosition(main!) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, "the skip link precedes the main content");
+    assert.equal(main!.getAttribute("tabindex"), "-1", "the main content is focusable for the skip target");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previous;
+    dom.window.close();
+  }
   const css = readFileSync(new URL("./app/dime.css", import.meta.url), "utf8");
   const hidden = css.match(/\.skip-to-content\s*\{([^}]+)\}/)![1];
   assert.match(hidden, /left:\s*-9999px/);
