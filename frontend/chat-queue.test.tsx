@@ -389,6 +389,8 @@ test("neither Queue nor Stop appears while thread history loads — Send activat
     assert.ok(!session.host.querySelector('[aria-label="Queue message"]'), "still no queue button when idle with text");
   } finally {
     sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
     session.restore();
   }
 });
@@ -431,6 +433,8 @@ test("stop keeps the queued message paused — no automatic send, explicit Send 
     assert.ok(!session.host.querySelector('[aria-label="Send queued message now"]'), "paused row cleared after sending");
   } finally {
     sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
     session.restore();
   }
 });
@@ -460,6 +464,8 @@ test("cancel on a paused queue restores the text into an empty composer", async 
     assert.equal(session.posted.length, 1, "cancel sends nothing");
   } finally {
     sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
     session.restore();
   }
 });
@@ -488,6 +494,8 @@ test("a failed run reaching graph_end does not drain the queue — Send now deli
     assert.ok(session.host.querySelector('[aria-label="Send queued message now"]'), "paused queue exposes Send now after failure");
   } finally {
     sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
     session.restore();
   }
 });
@@ -521,6 +529,8 @@ test("a retry success does not drain the paused message — only explicit Send n
     assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "cancel still available");
   } finally {
     sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
+    session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
     session.restore();
   }
 });
