@@ -151,14 +151,37 @@ def _valid_measures() -> tuple[str, ...]:
     return tuple(nba_stats.PT_MEASURE_TYPES)
 
 
+_MEASURE_ALIASES = {
+    "postup": "PostTouch",
+    "postups": "PostTouch",
+    "pullup": "PullUpShot",
+    "pullups": "PullUpShot",
+    "rebound": "Rebounding",
+    "rebounds": "Rebounding",
+    "speed": "SpeedDistance",
+}
+
+
+def _measure_token(text: str) -> str:
+    return "".join(char for char in text.casefold() if char.isalnum())
+
+
 def _canonical_measure(raw: object) -> str | None:
     text = "" if raw is None else str(raw).strip()
     if not text:
         return ""
-    lowered = text.lower()
+    try:
+        token = _measure_token(text)
+    except Exception:
+        return None
+    if not token:
+        return None
     for name in _valid_measures():
-        if name.lower() == lowered:
+        if _measure_token(name) == token:
             return name
+    alias = _MEASURE_ALIASES.get(token)
+    if alias is not None and alias in _valid_measures():
+        return alias
     return None
 
 

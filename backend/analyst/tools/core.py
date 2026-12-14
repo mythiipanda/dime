@@ -1,5 +1,4 @@
 import os
-import difflib
 import re
 from typing import Any
 
@@ -101,9 +100,28 @@ def _run_python_violations(code: str) -> list[dict[str, Any]]:
     return violations
 
 
-def _select_schema_tables(columns: dict[str, Any], tables: list[str] | None) -> tuple[list[str], dict[str, Any] | None]:
+_SCHEMA_UNKNOWN_CAP = 5
+_SCHEMA_NAME_CAP = 120
+
+
+def _schema_name_suggestions(name: str, columns: dict[str, Any]) -> list[str]:
+    from shared.tools.sql_error_hints import ranked_name_matches
+    try:
+        return ranked_name_matches(str(name)[:_SCHEMA_NAME_CAP], list(columns), limit=3)
+    except Exception:
+        return []
+
+
+def _schema_unknown_map(unknown: list[str], columns: dict[str, Any]) -> dict[str, Any]:
+    return {
+        str(name)[:_SCHEMA_NAME_CAP]: _schema_name_suggestions(name, columns)
+        for name in unknown[:_SCHEMA_UNKNOWN_CAP]
+    }
+
+
+def _select_schema_tables(columns: dict[str, Any], tables: list[str] | None) -> tuple[list[str], dict[str, Any] | None, dict[str, Any] | None]:
     if tables is None:
-        return list(columns), None
+        return list(columns), None, None
     selected: list[str] = []
     unknown: list[str] = []
     for name in dict.fromkeys(tables):
@@ -111,23 +129,19 @@ def _select_schema_tables(columns: dict[str, Any], tables: list[str] | None) -> 
             selected.append(name)
         else:
             unknown.append(name)
-    if unknown:
-        suggestions = {
-            name: difflib.get_close_matches(name, list(columns), n=3, cutoff=0.5)
-            for name in unknown
-        }
-        suggestions = {k: v for k, v in suggestions.items() if v}
+    if unknown and not selected:
+        suggestions = {k: v for k, v in _schema_unknown_map(unknown, columns).items() if v}
         return [], sanitize_for_wire(enrich_error("warehouse_schema", {
             "tool": "warehouse_schema",
             "ok": False,
             "error": (
                 "unknown declared table(s) in tables selection: "
-                f"{', '.join(unknown)}; omit tables for the full declared schema"
+                f"{', '.join(unknown[:_SCHEMA_UNKNOWN_CAP])}; omit tables for the full declared schema"
             ),
             "tables": {},
             "columns": [],
             "did_you_mean": suggestions,
-        }))
+        })), None
     if not selected:
         return [], sanitize_for_wire(enrich_error("warehouse_schema", {
             "tool": "warehouse_schema",
@@ -138,8 +152,9 @@ def _select_schema_tables(columns: dict[str, Any], tables: list[str] | None) -> 
             ),
             "tables": {},
             "columns": [],
-        }))
-    return selected, None
+        })), None
+    notice = _schema_unknown_map(unknown, columns) if unknown else None
+    return selected, None, notice
 
 
 def _wrap_dict_or_list(raw_rows: Any) -> list[dict[str, Any]]:
@@ -187,14 +202,74 @@ def _build_schema_index(
     })
 
 
+def _warehouse_schema_result(tables: list[str] | None, table: str | None) -> dict:
+    from shared.tools.league import _get_warehouse_schema
+    from shared.tools.league.sql_schema import _get_warehouse_season_spans
+    from shared.tools.season_semantics import annotate_schema
+    if table is not None and not tables:
+        tables = [table]
+    elif table is not None and isinstance(tables, list):
+        tables = tables + [table]
+    try:
+        _, columns = _get_warehouse_schema()
+    except Exception as exc:
+        return sanitize_for_wire(enrich_error("warehouse_schema", {
+            "tool": "warehouse_schema",
+            "ok": False,
+            "error": f"warehouse unavailable: {exc}",
+            "tables": {},
+            "columns": [],
+            "catalog_scope": {
+                "kind": "declared_read_only_tables",
+                "exhaustive_warehouse_inventory": False,
+                "available_table_count": 0,
+                "returned_table_count": 0,
+                "negative_claim_scope": "warehouse unavailable",
+            },
+        }))
+    selected, err, unknown_notice = _select_schema_tables(columns, tables)
+    if err is not None:
+        return err
+    if tables is None:
+        spans = _get_warehouse_season_spans(list(columns), columns)
+        return _build_schema_index(columns, spans, selected)
+    annotated = annotate_schema({"tables": {name: columns[name] for name in selected}})
+    if 'silver_hist_lineups' in selected:
+        annotated['lineup_variant_policy'] = (
+            "Filter season_type (regular-season/playoffs), measure_type "
+            "(base/advanced/defense/misc/opponent/scoring/usage), per_mode (totals/pergame). "
+            "Default regular-season/base/totals; never sum across variants. "
+            "Ratings/pace require matching advanced row on group_id, team_id, _season, season_type, per_mode.")
+    annotated["catalog_scope"] = {
+        "kind": "declared_read_only_tables",
+        "exhaustive_warehouse_inventory": False,
+        "available_table_count": len(columns),
+        "returned_table_count": len(selected),
+        "negative_claim_scope": "returned declared tables and columns only",
+    }
+    if unknown_notice:
+        annotated["unknown_tables"] = unknown_notice
+        annotated["partial_selection"] = (
+            "schemas returned for the declared tables in the selection only; "
+            "unknown_tables names were skipped with ranked did-you-mean suggestions "
+            "and are not proof of absence")
+    try:
+        from shared.tools.data_dictionary import dictionary_for_tables
+        dictionary = dictionary_for_tables(selected)
+    except Exception:
+        dictionary = None
+    if dictionary is not None:
+        annotated["data_dictionary"] = dictionary
+    annotated["tool"] = "warehouse_schema"
+    annotated["ok"] = True
+    return sanitize_for_wire(annotated)
+
+
 def register() -> dict[str, Any]:
     from shared.tools.sql_exec import sql_exec as _orig_sql_exec, TABLES
     from shared.tools.league import (
-        _get_warehouse_schema,
         get_warehouse_freshness as _orig_get_warehouse_freshness,
     )
-    from shared.tools.league.sql_schema import _get_warehouse_season_spans
-    from shared.tools.season_semantics import annotate_schema
     try:
         from shared.tools.watchlist import get_watchlist
     except ImportError:
@@ -245,57 +320,7 @@ def register() -> dict[str, Any]:
 
     @tool("warehouse_schema", description=schema_description)
     def warehouse_schema(tables: list[str] | None = None, table: str | None = None) -> dict:
-        if table is not None and not tables:
-            tables = [table]
-        elif table is not None and isinstance(tables, list):
-            tables = tables + [table]
-        try:
-            _, columns = _get_warehouse_schema()
-        except Exception as exc:
-            return sanitize_for_wire(enrich_error("warehouse_schema", {
-                "tool": "warehouse_schema",
-                "ok": False,
-                "error": f"warehouse unavailable: {exc}",
-                "tables": {},
-                "columns": [],
-                "catalog_scope": {
-                    "kind": "declared_read_only_tables",
-                    "exhaustive_warehouse_inventory": False,
-                    "available_table_count": 0,
-                    "returned_table_count": 0,
-                    "negative_claim_scope": "warehouse unavailable",
-                },
-            }))
-        selected, err = _select_schema_tables(columns, tables)
-        if err is not None:
-            return err
-        if tables is None:
-            spans = _get_warehouse_season_spans(list(columns), columns)
-            return _build_schema_index(columns, spans, selected)
-        annotated = annotate_schema({"tables": {name: columns[name] for name in selected}})
-        if 'silver_hist_lineups' in selected:
-            annotated['lineup_variant_policy'] = (
-                "Filter season_type (regular-season/playoffs), measure_type "
-                "(base/advanced/defense/misc/opponent/scoring/usage), per_mode (totals/pergame). "
-                "Default regular-season/base/totals; never sum across variants. "
-                "Ratings/pace require matching advanced row on group_id, team_id, _season, season_type, per_mode.")
-        annotated["catalog_scope"] = {
-            "kind": "declared_read_only_tables",
-            "exhaustive_warehouse_inventory": False,
-            "available_table_count": len(columns),
-            "returned_table_count": len(selected),
-            "negative_claim_scope": "returned declared tables and columns only",
-        }
-        try:
-            from shared.tools.data_dictionary import dictionary_for_tables
-            dictionary = dictionary_for_tables(selected)
-        except Exception:
-            dictionary = None
-        if dictionary is not None:
-            annotated["data_dictionary"] = dictionary
-        annotated["tool"] = "warehouse_schema"
-        annotated["ok"] = True
-        return sanitize_for_wire(annotated)
+        return _warehouse_schema_result(tables, table)
 
     @tool("get_warehouse_freshness", description=_orig_get_warehouse_freshness.description)
     def get_warehouse_freshness() -> dict:
