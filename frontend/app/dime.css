@@ -528,9 +528,9 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .evidence-drawer-close:hover { background: var(--hover); color: var(--ink); }
 .evidence-drawer-scroll { min-height: 0; flex: 1; overflow-y: auto; overflow-x: clip; padding: 12px 16px 32px; }
 .evidence-drawer-note { margin: 0 0 10px; color: var(--ink-2); font-size: var(--type-meta); font-weight: 600; line-height: 1.5; }
-.evidence-drawer-tablewrap { overflow-x: auto; padding-right: 64px; }
+.evidence-drawer-tablewrap { overflow: auto; max-height: 62vh; padding-right: 64px; overscroll-behavior: contain; }
 .evidence-drawer-table { width: 100%; min-width: 430px; border-collapse: collapse; font-size: var(--type-meta); line-height: 1.5; }
-.evidence-drawer-table th { position: sticky; top: -12px; border-bottom: 1px solid var(--line-strong); background: var(--surface); padding: 6px 10px 6px 0; color: var(--ink-3); font-weight: 600; text-align: left; white-space: nowrap; }
+.evidence-drawer-table th { position: sticky; top: 0; border-bottom: 1px solid var(--line-strong); background: var(--surface); padding: 6px 10px 6px 0; color: var(--ink-3); font-weight: 600; text-align: left; white-space: nowrap; }
 .evidence-drawer-table th:first-child, .evidence-drawer-table td:first-child { position: sticky; left: 0; z-index: 5; background: var(--surface); border-right: 1px solid var(--line-soft); }
 .evidence-drawer-table thead th:first-child { z-index: 7; }
 .evidence-drawer-table thead th { z-index: 6; }
