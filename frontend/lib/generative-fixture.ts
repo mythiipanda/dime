@@ -180,7 +180,26 @@ const generativeTurn1Events: [string, unknown][] = [
   ["token", { ms: 90, text: "## Recovery fixture\n\n" }],
   ["token", { ms: 90, text: "One fixture source failed and was retried. Fictional players and values.\n" }],
   ["custom_data", { artifacts: [generativeFixtures[0], generativeFixtures[4]] }],
-  ["final_answer", { text: "## Recovery fixture\n\nOne fixture source failed and was retried. Fictional players and values.", carry: { verification: "unknown", verified_claims: 0, gaps: [] } }],
+  ["final_answer", { text: "## Recovery fixture\n\nOne fixture source failed and was retried. Fictional players and values. Alex Example still holds 7.2 assists in this fixture.", carry: {
+    verification: "unknown", verified_claims: 0, gaps: [],
+    submission: { blocks: [
+      { text: "## Recovery fixture\n\nOne fixture source failed and was retried. Fictional players and values. Alex Example still holds 7.2 assists in this fixture.", anchors: [{ ref: "fx-leaders", row: 0, columns: ["ast"] }] },
+    ], followups: [] },
+    source_refs: ["fx-leaders"],
+    sources: [
+      { ref: "fx-leaders", tool: "get_leaders", args: { stat: "pts", season: "illustrative" }, response: { content: [
+        { type: "text", text: JSON.stringify({
+          rows: [
+            { player: "Alex Example", team: "Fixture City", gp: 48, pts: 24.6, ast: 7.2 },
+            { player: "Blake Example", team: "Fixture Town", gp: 51, pts: 23.5, ast: 5.8 },
+            { player: "Casey Example", team: "Fixture Harbor", gp: 49, pts: 18.2, ast: 8.1 },
+          ],
+          meta: { tables: ["illustrative_leaders"], season: "Illustrative season", source: "Fixture rows · no live query" },
+          declared_column_semantics: { pts: { unit: "points/game" }, ast: { unit: "assists/game" }, gp: { unit: "games" } },
+        }) },
+      ] } },
+    ],
+  } }],
   ["graph_end", {}],
 ];
 

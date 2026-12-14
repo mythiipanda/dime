@@ -7,7 +7,7 @@ import { RecordsTable } from "../ds/RecordsTable";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
-import { CitationChip } from "../ds/CitationChip";
+import { CitationChip, CitationReturnButton, useCitationReturn } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { ReasoningTrace } from "../ds/ReasoningTrace";
 import { StreamingText } from "../ds/StreamingText";
@@ -126,7 +126,7 @@ export function PiAnswer({ text, carry, prefix, animating = false }: { text: str
     <EvidenceBlockMarkdown text={block.text} anchors={block.anchors} sources={sources} animating={animating} className={index === 0 ? "answer-verdict" : undefined} keyPrefix={`${prefix}b${index}`} />
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
-      return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
+      return source ? <CitationChip key={anchorIndex} index={anchorIndex} chipId={`${prefix}citation-b${index}-a${anchorIndex}`} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
     })}
   </div>)}</>;
 }
@@ -203,7 +203,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
       </StreamingResponse>
       {message.stopped && !message.failure ? <StoppedFrame emptyContent={emptyContent} onRetry={onRetry} onEditQuestion={onEditQuestion} /> : null}
       <div className="w-full min-w-0"><StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} /></div>
-      <MessageFooter className="min-h-0 items-baseline justify-between gap-3 text-ui">
+      <MessageFooter className="min-h-0 w-full min-w-0 items-baseline justify-between gap-3 text-ui">
         <div className="min-w-0 grow">{emptyContent ? null : <AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} />}</div>
         <MessageActions>
           {message.text ? <CopyAnswerAction text={message.text} /> : null}
@@ -315,6 +315,16 @@ function BostonTaxExample() {
   );
 }
 
+function RailOverlay({ entries, liveWorking, onClose, onNavigate }: { entries: RailEntry[]; liveWorking: boolean; onClose: () => void; onNavigate: (anchorId: string) => void }) {
+  return (
+    <div className="rail-overlay-backdrop" onClick={onClose}>
+      <aside className="rail-overlay" aria-label="Artifacts in this thread" onClick={(event) => event.stopPropagation()}>
+        <ArtifactRail entries={entries} mode="overlay" liveWorking={liveWorking} onClose={onClose} onNavigate={onNavigate} />
+      </aside>
+    </div>
+  );
+}
+
 export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; onRunStart?: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void }) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
   const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: (question) => {
@@ -402,6 +412,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     if (pieces.stagedContext) handoff.restore(pieces.stagedContext, item.seed ?? null, item.text);
   };
   const { startEdit } = useEditPark({ thread, editing: chat.editing, draft: chat.draft, inputRef: chat.inputRef, beginEdit: chat.beginEdit, setDraft: chat.setDraft, attachments, setAttachments, handoff });
+  const citationReturn = useCitationReturn();
   const composer = <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
     {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : undefined} />}
@@ -514,7 +525,9 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             </div>
           </div>
           <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
-            {!chat.following && <div className="flex justify-center pb-2"><button type="button" className="jump-latest" style={{ margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button></div>}
+            {citationReturn
+              ? <div className="flex justify-center pb-2"><CitationReturnButton chipId={citationReturn} /></div>
+              : !chat.following && <div className="flex justify-center pb-2"><button type="button" className="jump-latest" style={{ margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button></div>}
             {composer}
           </div>
         </div>
@@ -524,13 +537,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             <ArtifactRail entries={entries} mode="panel" liveWorking={liveWorking} onClose={closeRails} onNavigate={navigateToArtifact} />
           </aside>
         )}
-        {overlayOpen && (
-          <div className="rail-overlay-backdrop" onClick={() => setOverlayOpen(false)}>
-            <aside className="rail-overlay" aria-label="Artifacts in this thread" onClick={(event) => event.stopPropagation()}>
-              <ArtifactRail entries={entries} mode="overlay" liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} />
-            </aside>
-          </div>
-        )}
+        {overlayOpen && <RailOverlay entries={entries} liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} />}
       </div>
     </>}
   </div></EvidenceDrawerHost>;
