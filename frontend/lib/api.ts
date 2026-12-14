@@ -281,6 +281,8 @@ export interface ThreadInfo {
   };
 }
 
+export type ThreadArchiveScope = "exclude" | "only" | "all";
+
 const THREADS_KEY = () => `dime_threads_${getClientId()}`;
 const RUNS_KEY = (id: string) => `dime_runs_${getClientId()}_${id}`;
 const MAX_CACHED_THREADS = 50;
@@ -302,9 +304,15 @@ function lsSet(key: string, value: unknown): void {
   }
 }
 
-function loadCachedThreads(): ThreadInfo[] {
+function threadInArchiveScope(thread: ThreadInfo, scope: ThreadArchiveScope): boolean {
+  if (scope === "all") return true;
+  return scope === "only" ? thread.archived === true : thread.archived !== true;
+}
+
+function loadCachedThreads(scope: ThreadArchiveScope = "all"): ThreadInfo[] {
   const v = lsGet(THREADS_KEY());
-  return Array.isArray(v) ? (v as ThreadInfo[]) : [];
+  const rows = Array.isArray(v) ? (v as ThreadInfo[]) : [];
+  return rows.filter(row => threadInArchiveScope(row, scope));
 }
 
 function saveThreads(list: ThreadInfo[]): void {
@@ -314,11 +322,11 @@ function saveThreads(list: ThreadInfo[]): void {
   lsSet(THREADS_KEY(), sorted.slice(0, MAX_CACHED_THREADS));
 }
 
-function mergeThreads(server: ThreadInfo[]): ThreadInfo[] {
+function mergeThreads(server: ThreadInfo[], scope: ThreadArchiveScope): ThreadInfo[] {
   const byId = new Map<string, ThreadInfo>();
-  for (const t of loadCachedThreads()) byId.set(t.id, t);
+  for (const t of loadCachedThreads(scope)) byId.set(t.id, t);
   for (const t of server) byId.set(t.id, t);
-  const merged = [...byId.values()];
+  const merged = [...byId.values()].filter(row => threadInArchiveScope(row, scope));
   saveThreads(merged);
   return merged;
 }
@@ -420,14 +428,12 @@ export async function getThreads(options?: { withStatus?: boolean; archived?: Th
     const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&archived=${scope}`)}`);
     if (!res.ok) throw new Error(`Could not load conversations (HTTP ${res.status}).`);
     const server = ((await res.json()).threads || []) as ThreadInfo[];
-    result = { rows: mergeThreads(server), error: null, fromCache: false };
+    result = { rows: mergeThreads(server, scope), error: null, fromCache: false };
   } catch (error) {
-    result = { rows: loadCachedThreads(), error: error instanceof Error ? error.message : "Could not load conversations.", fromCache: true };
+    result = { rows: loadCachedThreads(scope), error: error instanceof Error ? error.message : "Could not load conversations.", fromCache: true };
   }
   return options?.withStatus ? result : result.rows;
 }
-
-export type ThreadArchiveScope = "exclude" | "only" | "all";
 
 export function excerptWidthForViewports(): number {
   if (typeof window === "undefined") return 120;

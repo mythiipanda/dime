@@ -689,6 +689,30 @@ test("setThreadArchived patches the owner-scoped archive route and purges the ca
   }
 });
 
+test("getThreads exclude scope does not resurrect cached archived rows", async () => {
+  installLocalStorage();
+  const active = { id: "t-active", title: "Active conversation", updated: "2026-12-01T10:00:00Z", turns: 2 };
+  const archived = { id: "t-hidden", title: "Archived conversation", updated: "2026-12-02T10:00:00Z", turns: 2, archived: true, archived_at: "2026-12-12T10:00:00Z" };
+  const seen: string[] = [];
+  const previous = globalThis.fetch;
+  try {
+    globalThis.fetch = async input => {
+      seen.push(String(input));
+      return Response.json({ threads: [active, archived] });
+    };
+    await getThreads({ archived: "all" });
+    globalThis.fetch = async input => {
+      seen.push(String(input));
+      return Response.json({ threads: [active] });
+    };
+    const rows = await getThreads({ archived: "exclude" });
+    assert.deepEqual(rows.map(row => row.id), ["t-active"]);
+    assert.match(seen[1], /archived=exclude/);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
 test("setThreadArchived surfaces server errors", async () => {
   installLocalStorage();
   (globalThis as Record<string, unknown>).fetch = async () => ({

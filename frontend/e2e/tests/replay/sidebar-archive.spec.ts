@@ -1,10 +1,15 @@
 import type { Page } from "playwright/test";
 import { evidenceShot, expect, installTheme, settle, test } from "../../support/harness";
 
-const THREADS = [
-  { id: "thread-pinned", title: "Boston second apron constraints", updated: "2026-12-12T10:10:00Z", turns: 4 },
-  { id: "thread-plain", title: "Lakers closing rotation", updated: "2026-12-10T10:10:00Z", turns: 6 },
-];
+const PINNED_THREAD = { id: "thread-pinned", title: "Boston second apron constraints", updated: "2026-12-12T10:10:00Z", turns: 4 };
+const PLAIN_THREAD = { id: "thread-plain", title: "Lakers closing rotation", updated: "2026-12-10T10:10:00Z", turns: 6 };
+const ARCHIVED_FILLERS = Array.from({ length: 101 }, (_, index) => ({
+  id: `thread-archived-filler-${index}`,
+  title: `Archived filler ${index}`,
+  updated: new Date(Date.parse("2026-12-20T00:00:00Z") - index * 60_000).toISOString(),
+  turns: 2,
+}));
+const THREADS = [PINNED_THREAD, PLAIN_THREAD, ...ARCHIVED_FILLERS];
 const PHRASE = "stealth taxation";
 const BODIES: Record<string, string> = {
   "thread-pinned": `padding context before the hit boston sits over the second apron with ${PHRASE} exposure and more trailing context after the hit`,
@@ -12,8 +17,8 @@ const BODIES: Record<string, string> = {
 };
 const ANSWER = "Boston carries stealth taxation exposure across the next two seasons.";
 
-async function installArchiveBackend(page: Page): Promise<void> {
-  const state = { archived: new Set<string>() };
+async function installArchiveBackend(page: Page): Promise<{ threadRequests: string[] }> {
+  const state = { archived: new Set<string>(ARCHIVED_FILLERS.map(row => row.id)), threadRequests: [] as string[] };
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
     const method = route.request().method();
@@ -35,8 +40,10 @@ async function installArchiveBackend(page: Page): Promise<void> {
     } else if (url.pathname === "/api/threads") {
       const scope = url.searchParams.get("archived") ?? "exclude";
       const phrase = (url.searchParams.get("query") ?? "").trim().toLowerCase();
+      state.threadRequests.push(url.toString());
       let rows = THREADS.filter(row => scope === "all" || (scope === "only" ? state.archived.has(row.id) : !state.archived.has(row.id)));
       if (phrase) rows = rows.filter(row => row.title.toLowerCase().includes(phrase) || (BODIES[row.id] ?? "").toLowerCase().includes(phrase));
+      rows = rows.sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 100);
       body = {
         threads: rows.map(row => {
           const text = BODIES[row.id] ?? "";
@@ -65,12 +72,15 @@ async function installArchiveBackend(page: Page): Promise<void> {
     }
     await route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
   });
+  return { threadRequests: state.threadRequests };
 }
 
 async function seedPin(page: Page): Promise<void> {
   await page.addInitScript(() => {
+    if (window.localStorage.getItem("dime_e2e_archive_pin_seeded")) return;
     window.localStorage.setItem("dime_client", "anon:e2e-archive");
     window.localStorage.setItem("dime_pinned_threads_anon:e2e-archive", JSON.stringify(["thread-pinned"]));
+    window.localStorage.setItem("dime_e2e_archive_pin_seeded", "1");
   });
 }
 
@@ -119,6 +129,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(sidebar.locator('button[title="Boston second apron constraints"]'), "archived chat leaves the rail").toHaveCount(0);
     await expect(page, "the open chat is never yanked").toHaveURL(/thread=thread-pinned/);
     await expect(page.getByText(ANSWER).first(), "the open chat answer stays visible after archiving").toBeVisible();
+    await expect(page.locator(".dime-top-tab"), "the open archived chat retains its header title").toContainText("Boston second apron constraints");
     await evidenceShot(page, testInfo, "open-chat-archived");
 
     const undo = page.getByRole("button", { name: "Undo" });
@@ -135,16 +146,20 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
     await seedPin(page);
-    await installArchiveBackend(page);
+    const backend = await installArchiveBackend(page);
     await page.goto(`/?tab=chat&thread=thread-pinned`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(ANSWER).first()).toBeVisible({ timeout: 10_000 });
+    const initialScopes = backend.threadRequests.map(value => new URL(value).searchParams.get("archived"));
+    expect(initialScopes, "the shell loads the server-filtered active thread list").toContain("exclude");
+    expect(initialScopes, "the shell never requests the capped unfiltered thread list").not.toContain("all");
 
     await archiveOpenChatViaUi(page, entry.width);
     const sidebar = page.locator(".dime-sidebar");
     await expect(sidebar.locator('button[title="Boston second apron constraints"]')).toHaveCount(0);
     await expect(page.getByText(ANSWER).first(), "answer survives archiving the open chat").toBeVisible();
 
+    await page.evaluate(() => window.localStorage.removeItem("dime_threads_anon:e2e-archive"));
     await page.reload();
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await openSidebarIfPhone(page, entry.width);
@@ -153,7 +168,8 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 
     await page.goto(`/?tab=briefs`);
     await page.getByRole("radio", { name: "Archived" }).click();
-    await expect(page.getByText("Boston second apron constraints")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Archived filler 0")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("Boston second apron constraints"), "the oldest archived chat is outside the unqueried archive cap").toHaveCount(0);
     await expect(page.getByRole("button", { name: "Grid view" }), "grid toggle hidden in archived view").toHaveCount(0);
     await expect(page.getByRole("button", { name: "List view" }), "list toggle hidden in archived view").toHaveCount(0);
 
@@ -164,16 +180,20 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 
     await search.fill("no such body text anywhere");
     await expect(page.getByText("No matching archived conversations")).toBeVisible({ timeout: 5_000 });
-    await search.fill("");
+    await search.fill(PHRASE);
     await expect(page.getByText("Boston second apron constraints")).toBeVisible({ timeout: 5_000 });
 
     await page.getByRole("button", { name: "Restore" }).click();
-    await expect(page.getByText("No archived conversations")).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText("No matching archived conversations")).toBeVisible({ timeout: 5_000 });
     await evidenceShot(page, testInfo, "archived-restored");
 
     await page.goto(`/?tab=chat&thread=thread-pinned`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await openSidebarIfPhone(page, entry.width);
+    const storedPins = await page.evaluate(() => window.localStorage.getItem("dime_pinned_threads_anon:e2e-archive"));
+    expect(storedPins, "the pin survives archive, reload, and restore without being reseeded").toBe(JSON.stringify(["thread-pinned"]));
+    const finalScopes = backend.threadRequests.map(value => new URL(value).searchParams.get("archived"));
+    expect(finalScopes, "no shell load falls back to the capped unfiltered list").not.toContain("all");
     const pinnedRegion = sidebar.getByRole("region", { name: "Pinned conversations" });
     await expect(pinnedRegion.locator('button[title="Boston second apron constraints"]'), "restore returns the title and pin").toBeVisible({ timeout: 10_000 });
     const recentsRegion = sidebar.getByRole("region", { name: "Recent conversations" });
