@@ -46,7 +46,9 @@ export function useAskHandoff({
     if (!handoff) {
       const stored = loadChatContinuity(thread)?.stagedContext;
       if (!stored) return;
-      seedRange.current = stored.seed && draft.slice(stored.seed.start, stored.seed.end) === stored.seed.text ? stored.seed : null;
+      const validSeed = stored.seed && draft.slice(stored.seed.start, stored.seed.end) === stored.seed.text ? stored.seed : null;
+      if (stored.seed && !validSeed) return;
+      seedRange.current = validSeed;
       setHandoffContext(stored.context);
       return;
     }

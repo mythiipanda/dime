@@ -102,6 +102,40 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect((sent.context?.entities?.user_files ?? []).some(file => file.name === "rotations.csv"), "the csv still rides the send").toBe(true);
   });
 
+
+  test(`a stored off-by-one seed range drops the comparison but preserves text and csv ${entry.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    const probe = await probeStreams(page);
+    const key = `${THREAD}-stale-seed-${entry.name}`;
+    const seedText = "Compare Nikola Jokić (2026-27) vs Joel Embiid (2026-27): season lines, impact and rank.";
+    const draftText = `my own lead-in\n\n${seedText}`;
+    await page.addInitScript((args: { key: string; seedText: string; draftText: string }) => {
+      window.localStorage.setItem(`dime.chat-draft:${args.key}`, args.draftText);
+      window.localStorage.setItem(`dime.chat-continuity:${args.key}`, JSON.stringify({
+        attachments: [{ id: "f1", name: "rotations.csv", content: "player,minutes\nalpha,12", truncated: false }],
+        stagedContext: {
+          context: { kind: "compare", summary: "compare Nikola Jokić vs Joel Embiid", entities: { players: [{ name: "Nikola Jokić", season: "2026-27" }, { name: "Joel Embiid", season: "2026-27" }] } },
+          seed: { start: "my own lead-in".length + 3, end: "my own lead-in".length + 3 + args.seedText.length, text: args.seedText },
+        },
+      }));
+    }, { key, seedText, draftText });
+    await page.goto(`/?tab=chat&thread=${key}`);
+    const composer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(composer).toBeVisible({ timeout: 15_000 });
+    await expect(composer, "the draft text itself survives").toHaveValue(draftText, { timeout: 10_000 });
+    await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "the stale comparison chip is dropped").toHaveCount(0);
+    expect(await page.locator(".prompt-bar").first().textContent(), "csv survives").toContain("rotations.csv");
+
+    await composer.press("Enter");
+    await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
+    const sent = probe.bodies()[0] as { q?: string; context?: { entities?: { players?: unknown[]; user_files?: { name?: string }[] } } };
+    expect(sent.q, "the question text posts verbatim").toContain("Nikola Jokić");
+    expect(sent.context?.entities?.players?.length ?? 0, "no stale players metadata rides the send").toBe(0);
+    expect((sent.context?.entities?.user_files ?? []).some(file => file.name === "rotations.csv"), "the csv rides the send").toBe(true);
+  });
+
   test(`removing a restored comparison chip keeps user text and csv intact ${entry.name}`, async ({ page }) => {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
