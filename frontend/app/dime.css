@@ -235,8 +235,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .citation-chip:hover, .citation-chip[aria-expanded=true] { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
 .citation-chip:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
 @media (pointer: coarse), (max-width: 760px) {
-  .citation-chip { min-width: 1.35em; min-height: 1.25em; margin: 0 8px; }
-  .citation-chip::after { content: ""; position: absolute; inset: -15px; }
+  .citation-chip { z-index: 0; min-width: 44px; min-height: 44px; margin: 0 2px; padding: 0; border-radius: 0; background: transparent; }
+  .citation-chip::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 22px; height: 19px; translate: -50% -50%; border-radius: var(--radius-chip); background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .citation-chip:hover, .citation-chip[aria-expanded=true] { background: transparent; }
+  .citation-chip:hover::before, .citation-chip[aria-expanded=true]::before { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 }
 .citation-card { max-width: calc(100vw - 32px); }
 .turn-issue { border-color: var(--line); background: var(--surface); }
