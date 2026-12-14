@@ -225,7 +225,7 @@ export function SourceRefDetails({ carry, prefix = "" }: { carry: VerificationCa
         <details key={source.ref} id={`${prefix}source-${source.ref}`} className="mt-2 text-meta">
           <summary>{source.label}</summary>
           {source.rows.length > 0 && (
-            <div className="overflow-auto">
+            <div className="overflow-auto source-table-wrap">
               <table className="mt-2 w-full text-left">
                 <thead>
                   <tr>

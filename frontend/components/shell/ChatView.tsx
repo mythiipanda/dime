@@ -7,7 +7,7 @@ import { RecordsTable } from "../ds/RecordsTable";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
-import { CitationChip, CitationReturnHost } from "../ds/CitationChip";
+import { CitationChip, CitationReturnButton, useCitationReturn } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { ReasoningTrace } from "../ds/ReasoningTrace";
 import { StreamingText } from "../ds/StreamingText";
@@ -203,7 +203,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
       </StreamingResponse>
       {message.stopped && !message.failure ? <StoppedFrame emptyContent={emptyContent} onRetry={onRetry} onEditQuestion={onEditQuestion} /> : null}
       <div className="w-full min-w-0"><StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} /></div>
-      <MessageFooter className="min-h-0 items-baseline justify-between gap-3 text-ui">
+      <MessageFooter className="min-h-0 w-full min-w-0 items-baseline justify-between gap-3 text-ui">
         <div className="min-w-0 grow">{emptyContent ? null : <AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} />}</div>
         <MessageActions>
           {message.text ? <CopyAnswerAction text={message.text} /> : null}
@@ -412,6 +412,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     if (pieces.stagedContext) handoff.restore(pieces.stagedContext, item.seed ?? null, item.text);
   };
   const { startEdit } = useEditPark({ thread, editing: chat.editing, draft: chat.draft, inputRef: chat.inputRef, beginEdit: chat.beginEdit, setDraft: chat.setDraft, attachments, setAttachments, handoff });
+  const citationReturn = useCitationReturn();
   const composer = <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
     {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : undefined} />}
@@ -523,9 +524,10 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
               {chat.pending && <QueuedTurnRow onCancel={cancelQueued} paused={!!chat.pending.paused} onSendNow={chat.sendPendingNow} sendNowDisabled={!chat.canSubmit}><UserTurn text={queuedWireText({ ...chat.pending, text: chat.pending.text.trim() })} /></QueuedTurnRow>}
             </div>
           </div>
-          <CitationReturnHost />
           <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
-            {!chat.following && <div className="flex justify-center pb-2"><button type="button" className="jump-latest" style={{ margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button></div>}
+            {citationReturn
+              ? <div className="flex justify-center pb-2"><CitationReturnButton chipId={citationReturn} /></div>
+              : !chat.following && <div className="flex justify-center pb-2"><button type="button" className="jump-latest" style={{ margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button></div>}
             {composer}
           </div>
         </div>

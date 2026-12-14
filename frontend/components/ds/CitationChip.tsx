@@ -4,11 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "../ui/popover";
 import type { citationDetails } from "../../lib/citation-details";
-import { clearCitationReturn, getCitationReturn, showCitationReturn, subscribeCitationReturn } from "../../lib/citation-return";
-
-function scrollBehavior(): ScrollBehavior {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
-}
+import { clearCitationReturn, getCitationReturn, panWithinTranscript, showCitationReturn, subscribeCitationReturn } from "../../lib/citation-return";
 
 function revealCitedCells(row: HTMLElement, columns: string[]) {
   for (const stale of document.querySelectorAll(".evidence-cited-cell")) stale.classList.remove("evidence-cited-cell");
@@ -28,15 +24,14 @@ export function EvidenceAction({ target, columns = [], returnId, onNavigate }: {
     const element = document.getElementById(target);
     for (let parent = element?.parentElement; parent; parent = parent.parentElement) { if (parent instanceof HTMLDetailsElement) parent.open = true; }
     const cells = element ? revealCitedCells(element, columns) : [];
-    const anchor = cells[0] ?? element;
-    anchor?.scrollIntoView({ block: "center", inline: "center", behavior: scrollBehavior() });
+    if (element) panWithinTranscript(element, cells[0] ?? null);
     element?.focus({ preventScroll: true });
     if (returnId) showCitationReturn(returnId);
     onNavigate();
   }}>View evidence <ArrowDown width={11} height={11} className="inline" /></button>;
 }
 
-export function CitationReturnHost() {
+export function useCitationReturn(): string | null {
   const chipId = useSyncExternalStore(subscribeCitationReturn, getCitationReturn, () => null);
   useEffect(() => {
     if (!chipId) return;
@@ -44,7 +39,10 @@ export function CitationReturnHost() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [chipId]);
-  if (!chipId || !document.getElementById(chipId)) return null;
+  return chipId && document.getElementById(chipId) ? chipId : null;
+}
+
+export function CitationReturnButton({ chipId }: { chipId: string }) {
   return <button
     type="button"
     className="citation-return-pill"
@@ -53,7 +51,7 @@ export function CitationReturnHost() {
       const chip = document.getElementById(chipId);
       clearCitationReturn();
       if (!chip) return;
-      chip.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+      panWithinTranscript(chip);
       chip.focus({ preventScroll: true });
     }}
   ><ArrowUp width={11} height={11} className="inline" /> Back to answer</button>;
