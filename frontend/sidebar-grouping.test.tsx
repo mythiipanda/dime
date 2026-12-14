@@ -1,5 +1,5 @@
 import "./test-dom";
-import test from "node:test";
+import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
 import { act } from "react";
@@ -7,6 +7,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { SidebarNav, type SidebarRecent } from "./components/ds/SidebarNav";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+const localNoon = new Date();
+localNoon.setHours(12, 0, 0, 0);
+mock.timers.enable({ apis: ["Date"], now: localNoon.getTime() });
 
 function host() {
   window.history.replaceState({}, "", "http://localhost/");

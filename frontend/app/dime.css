@@ -21,6 +21,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-row:active { transform: scale(0.98); }
 .sidebar-row[aria-current=page] { background: var(--hover); color: var(--ink); font-weight: 650; }
 .sidebar-row[aria-current=page]::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; border-radius: 999px; background: var(--accent-ink); }
+.dime-sidebar .sidebar-row:focus-visible { outline-offset: -2px; }
 
 .sidebar-recent-row { position: relative; display: flex; align-items: center; }
 .sidebar-recent-row .sidebar-row { flex: 1; min-width: 0; padding-right: 34px; scroll-margin-block: 8px; }

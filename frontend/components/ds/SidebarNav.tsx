@@ -17,8 +17,10 @@ export interface SidebarRecent { id: string; label: string; updated?: string; ex
 export interface SidebarUtility { id: string; label: string; icon: ReactNode; onSelect: () => void }
 
 const RAIL_FONT = (weight: number) => `${weight} 13px "IBM Plex Sans Variable", sans-serif`;
-const ROW_HORIZONTAL_PADDING = 20;
+const ROW_LEFT_PADDING = 10;
 const WIDTH_SAFETY = 4;
+const TITLE_META_GAP = 10;
+const MIN_TITLE_WIDTH = 48;
 
 function useRailMeasurer() {
   const [measurer, setMeasurer] = useState<((text: string, weight?: number) => number) | null>(null);
@@ -113,7 +115,7 @@ function SidebarToolFamily({ family, activeNav, open, onToggle, onNavigate }: { 
 
 const RECENTS_CAP = 10;
 
-type MeasuredRecent = { recent: SidebarRecent; text: string; chip: string | null; time: string | null; dayKey: string | null; stamp: string | null; excerpt?: ExcerptWindow };
+type MeasuredRecent = { recent: SidebarRecent; text: string; chip: string | null; time: string | null; dayKey: string | null; stamp: string | null; hideMeta: boolean; excerpt?: ExcerptWindow };
 
 function dayKeyOf(iso?: string): string | null {
   if (!iso) return null;
@@ -159,25 +161,29 @@ function groupChatsByDay(rows: MeasuredRecent[]): ChatDayGroup[] {
   return groups;
 }
 
-function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, menuReserve = 30): MeasuredRecent[] {
+function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, actionsReserve = 58): MeasuredRecent[] {
   const fallbackMeasure = (value: string) => Array.from(value).length * 7.8;
   const measureText = measure ?? fallbackMeasure;
-  const chipReserve = list.reduce((widest, recent) => {
-    const chip = railDate(recent.updated) ?? railTime(recent.updated);
-    return chip ? Math.max(widest, measureText(chip, 400) + 10) : widest;
+  const widestMeta = list.reduce((widest, recent) => {
+    if (recent.excerpt) return widest;
+    const chip = railDate(recent.updated);
+    const time = railTime(recent.updated);
+    const width = Math.max(chip ? measureText(chip, 400) : 0, time ? measureText(time, 400) : 0);
+    return Math.max(widest, width);
   }, 0);
-  const chrome = 24 + menuReserve;
-  const titleWidth = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - chrome : 0;
-  const titles = collisionAwareTitles(list.map((recent) => recent.label), titleWidth - chipReserve, measure, list.map((recent) => activeThread === recent.id ? 650 : 400));
+  const copyWidth = listWidth > 0 ? listWidth - ROW_LEFT_PADDING - WIDTH_SAFETY - actionsReserve : 0;
+  const hideMeta = copyWidth > 0 && widestMeta > 0 && copyWidth - widestMeta - TITLE_META_GAP < MIN_TITLE_WIDTH;
+  const metaReserve = hideMeta || widestMeta === 0 ? 0 : widestMeta + TITLE_META_GAP;
+  const titles = collisionAwareTitles(list.map((recent) => recent.label), copyWidth - metaReserve, measure, list.map((recent) => activeThread === recent.id ? 650 : 400));
   return list.map((recent, index) => {
     const text = titles[index];
     let excerpt: ExcerptWindow | undefined;
     if (recent.excerpt) {
       const raw = excerptWindow(recent.excerpt, recent.excerptStart ?? -1, recent.excerptEnd ?? -1);
-      const available = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - chrome : 148;
+      const available = copyWidth > 0 ? copyWidth : 148;
       excerpt = fitExcerptToWidth(raw.text, raw.matchStart, raw.matchEnd, Math.max(72, available), measureText);
     }
-    return { recent, text, chip: recent.excerpt ? null : railDate(recent.updated), time: railTime(recent.updated), dayKey: dayKeyOf(recent.updated), stamp: fullTimestamp(recent.updated), excerpt };
+    return { recent, text, chip: recent.excerpt ? null : railDate(recent.updated), time: railTime(recent.updated), dayKey: dayKeyOf(recent.updated), stamp: fullTimestamp(recent.updated), hideMeta, excerpt };
   });
 }
 
@@ -420,8 +426,8 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
   const activeBeyondCap = capped && activeThread && !capSlice.some((r) => r.id === activeThread) ? recentList.find((r) => r.id === activeThread) : null;
   const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
   const touchLayout = useTouchLayout();
-  const menuReserve = touchLayout ? 54 : 30;
-  const rowData = measureRecentRows([...pinnedList, ...visibleRecents], measure, listWidth, activeThread, menuReserve);
+  const actionsReserve = touchLayout ? 88 : 58;
+  const rowData = measureRecentRows([...pinnedList, ...visibleRecents], measure, listWidth, activeThread, actionsReserve);
   const pinnedRowData = rowData.slice(0, pinnedList.length);
   const recentRowData = rowData.slice(pinnedList.length);
   useLayoutEffect(() => {
@@ -465,7 +471,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
       setRename(active => active?.id === current.id ? { ...active, error: "The title could not be saved. Try again.", saving: false } : active);
     });
   };
-  const renderRow = (row: MeasuredRecent, meta: string | null) => <SidebarConversationRow key={row.recent.id} row={row} meta={meta} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onArchive={onArchive} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
+  const renderRow = (row: MeasuredRecent, meta: string | null) => <SidebarConversationRow key={row.recent.id} row={row} meta={row.hideMeta ? null : meta} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onArchive={onArchive} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
   const chatGroups = searching ? [] : groupChatsByDay(recentRowData);
   return <>
     {pinnedRowData.length > 0 && <div className="sidebar-recents sidebar-copy">
