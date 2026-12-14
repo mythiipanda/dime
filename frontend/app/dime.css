@@ -484,7 +484,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 @media (pointer: coarse), (max-width: 760px) {
   .icon-button { width: 44px; height: 44px; }
   .composer-input { min-height: 48px; font-size: 1rem; }
-  .composer-model, .composer-model-option, .tool-chips-summary, .reasoning-trace-summary, .jump-latest, .pending-run-refresh { min-height: 44px; }
+  .composer-model, .composer-model-option, .composer-menu-row, .tool-chips-summary, .reasoning-trace-summary, .jump-latest, .pending-run-refresh { min-height: 44px; }
   .composer-icon { width: 44px; height: 44px; }
   .composer-send-cluster, .composer-send { height: 44px; }
   .composer-send { width: 46px; }
