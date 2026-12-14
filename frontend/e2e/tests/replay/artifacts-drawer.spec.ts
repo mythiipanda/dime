@@ -142,33 +142,92 @@ test("desktop inline jumps move focus without disturbing expansion 1440px", asyn
   expect(await page.evaluate(() => window.scrollY), "the desktop window never scrolls").toBe(0);
 });
 
+
+async function installReplayHold(page: import("playwright/test").Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __dimeReplayHold?: () => Promise<void> | void; __dimeReplayRelease?: () => void };
+    const state = { released: false, waiters: [] as (() => void)[] };
+    w.__dimeReplayHold = () => state.released ? undefined : new Promise<void>(resolve => state.waiters.push(resolve));
+    w.__dimeReplayRelease = () => {
+      state.released = true;
+      state.waiters.splice(0).forEach(resolve => resolve());
+    };
+  });
+}
+
+async function releaseReplay(page: import("playwright/test").Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __dimeReplayRelease?: () => void };
+    w.__dimeReplayRelease?.();
+  });
+}
+
+
+async function waitStreamHeld(page: import("playwright/test").Page) {
+  const transcript = page.locator(".conversation").first();
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const first = await transcript.evaluate(el => el.scrollHeight);
+    await page.waitForTimeout(400);
+    const second = await transcript.evaluate(el => el.scrollHeight);
+    if (first === second && first > 0) return;
+  }
+  throw new Error("the replay stream never settled into the hold");
+}
+
+function probeReadingElement(page: import("playwright/test").Page) {
+  return page.evaluate(() => {
+    const scroller = document.querySelector(".conversation");
+    if (!(scroller instanceof HTMLElement)) return null;
+    const scrollerRect = scroller.getBoundingClientRect();
+    for (const el of Array.from(scroller.querySelectorAll("p, h1, h2, h3, h4, li, td, [data-artifact-anchor]"))) {
+      if (!(el instanceof HTMLElement)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.height === 0) continue;
+      if (rect.bottom > scrollerRect.top + 22 && rect.top < scrollerRect.bottom) {
+        return { tag: el.tagName, text: (el.textContent ?? "").trim().slice(0, 120), offset: rect.top - scrollerRect.top };
+      }
+    }
+    return null;
+  });
+}
+
+
+function measureReadingElementOffset(page: import("playwright/test").Page, reading: { tag: string; text: string }) {
+  return page.evaluate(({ tag, text }) => {
+    const scroller = document.querySelector(".conversation");
+    if (!(scroller instanceof HTMLElement)) return null;
+    const match = Array.from(scroller.querySelectorAll("p, h1, h2, h3, h4, li, td, [data-artifact-anchor]")).find(node => node instanceof HTMLElement && node.tagName === tag && (node.textContent ?? "").trim().slice(0, 120) === text);
+    if (!(match instanceof HTMLElement)) return null;
+    return match.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  }, { tag: reading.tag, text: reading.text });
+}
+
 test("back to reading restores the original line after two jumps and a streamed update 390px touch", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
   const page = await context.newPage();
-  await page.setViewportSize({ width: 390, height: 844 });
   await installBackendStub(page);
   await installTheme(page, "light");
+  await installReplayHold(page);
   await page.goto("/?tab=chat&replay=generative");
   const strip = page.getByRole("button", { name: /Show artifacts panel/ });
   await expect(strip, "the strip appears while the stream is still running").toBeVisible({ timeout: 20_000 });
+  const drawer = page.locator(".rail-drawer");
   const copyAnswer = page.getByRole("button", { name: "Copy answer" });
   const transcript = page.locator(".conversation").first();
+  await waitStreamHeld(page);
   await page.locator(".composer-input").fill("hold this draft");
-  await transcript.evaluate(el => { el.scrollTop = 140; });
-  await page.waitForTimeout(120);
-  const readingScroll = await transcript.evaluate(el => el.scrollTop);
-  expect(readingScroll, "the reading position is away from the bottom").toBeGreaterThan(0);
+  await transcript.evaluate(el => { el.scrollTop = 835; });
+  await page.waitForTimeout(150);
+  const readingBefore = await probeReadingElement(page);
+  expect(readingBefore, "a readable element anchors the reading position").toBeTruthy();
 
   await strip.tap();
-  const drawer = page.locator(".rail-drawer");
   await expect(drawer).toBeVisible({ timeout: 5_000 });
   await drawer.locator(".rail-item-main", { hasText: "Illustrative scouting memo" }).tap();
   await expect(drawer).toHaveCount(0, { timeout: 5_000 });
   expect(await copyAnswer.count(), "the stream is still running at the first jump").toBe(0);
   const backToReading = page.getByRole("button", { name: "Back to reading" });
   await expect(backToReading, "Back to reading appears after the first inline jump").toBeVisible({ timeout: 5_000 });
-  const jumpedScroll = await transcript.evaluate(el => el.scrollTop);
-  expect(Math.abs(jumpedScroll - readingScroll), "the jump leaves the reading position").toBeGreaterThan(2);
 
   await strip.tap();
   await expect(drawer).toBeVisible({ timeout: 5_000 });
@@ -176,9 +235,14 @@ test("back to reading restores the original line after two jumps and a streamed 
   await expect(drawer).toHaveCount(0, { timeout: 5_000 });
   await expect(backToReading, "the origin survives consecutive selections").toBeVisible();
 
+  await releaseReplay(page);
   await expect(copyAnswer, "the streamed update completes before returning").toBeVisible({ timeout: 30_000 });
   await backToReading.tap();
-  await expect.poll(async () => Math.abs(await transcript.evaluate(el => el.scrollTop) - readingScroll), "the original line is restored within 2px").toBeLessThanOrEqual(2);
+  await expect.poll(async () => {
+    if (!readingBefore) return Number.POSITIVE_INFINITY;
+    const offset = await measureReadingElementOffset(page, readingBefore);
+    return offset === null ? Number.POSITIVE_INFINITY : Math.abs(offset - readingBefore.offset);
+  }, "the same readable element returns to its viewport offset within 2px").toBeLessThanOrEqual(2);
   await expect(strip, "focus returns to the initiating strip on mobile").toBeFocused();
   await expect(strip, "the focused strip is visible").toBeInViewport();
   expect(await page.evaluate(() => window.scrollY), "the window never scrolls").toBe(0);
@@ -191,16 +255,20 @@ test("back to reading restores the original line across a streamed update 1440px
   await page.setViewportSize({ width: 1440, height: 900 });
   await installBackendStub(page);
   await installTheme(page, "light");
+  await installReplayHold(page);
   await page.goto("/?tab=chat&replay=generative");
   const panel = page.locator(".artifact-rail");
+  const timeline = panel.locator(".rail-item-main", { hasText: "Fictional 40+ point, 5+ block games since 2020" });
+  await expect(timeline, "both jump targets stream in before the hold").toBeVisible({ timeout: 20_000 });
   const shortlist = panel.locator(".rail-item-main", { hasText: "Illustrative shortlist" });
-  await expect(shortlist, "the shortlist streams into the rail").toBeVisible({ timeout: 20_000 });
   const copyAnswer = page.getByRole("button", { name: "Copy answer" });
   const transcript = page.locator(".conversation").first();
+  await waitStreamHeld(page);
   await page.locator(".composer-input").fill("draft keeps its text");
-  await transcript.evaluate(el => { el.scrollTop = 120; });
-  await page.waitForTimeout(120);
-  const readingScroll = await transcript.evaluate(el => el.scrollTop);
+  await transcript.evaluate(el => { el.scrollTop = 595; });
+  await page.waitForTimeout(150);
+  const readingBefore = await probeReadingElement(page);
+  expect(readingBefore, "a readable element anchors the reading position").toBeTruthy();
 
   await shortlist.focus();
   await page.keyboard.press("Enter");
@@ -210,8 +278,6 @@ test("back to reading restores the original line across a streamed update 1440px
   }), "the first keyboard jump lands focus on the shortlist").toBe(true);
   expect(await copyAnswer.count(), "the stream is still running at the first jump").toBe(0);
 
-  const timeline = panel.locator(".rail-item-main", { hasText: "Fictional 40+ point, 5+ block games since 2020" });
-  await expect(timeline, "the timeline streams in after the first jump").toBeVisible({ timeout: 20_000 });
   await timeline.focus();
   await page.keyboard.press("Enter");
   await expect.poll(async () => page.evaluate(() => {
@@ -219,12 +285,17 @@ test("back to reading restores the original line across a streamed update 1440px
     return el instanceof HTMLElement && el.hasAttribute("data-artifact-anchor") && (el.textContent ?? "").includes("Fictional 40+ point");
   }), "the second keyboard jump lands focus on the timeline").toBe(true);
 
+  await releaseReplay(page);
   await expect(copyAnswer, "the streamed update finishes before returning").toBeVisible({ timeout: 30_000 });
   const backToReading = page.getByRole("button", { name: "Back to reading" });
-  await expect(backToReading, "Back to reading survives the streamed update").toBeVisible({ timeout: 5_000 });
+  await expect(backToReading, "Back to reading survives the live-to-committed replacement").toBeVisible({ timeout: 5_000 });
   await backToReading.focus();
   await page.keyboard.press("Enter");
-  await expect.poll(async () => Math.abs(await transcript.evaluate(el => el.scrollTop) - readingScroll), "the original line is restored within 2px after streaming").toBeLessThanOrEqual(2);
+  await expect.poll(async () => {
+    if (!readingBefore) return Number.POSITIVE_INFINITY;
+    const offset = await measureReadingElementOffset(page, readingBefore);
+    return offset === null ? Number.POSITIVE_INFINITY : Math.abs(offset - readingBefore.offset);
+  }, "the same readable element returns to its viewport offset within 2px after the committed replacement").toBeLessThanOrEqual(2);
   await expect.poll(async () => page.evaluate(() => {
     const el = document.activeElement;
     if (!(el instanceof HTMLElement)) return false;

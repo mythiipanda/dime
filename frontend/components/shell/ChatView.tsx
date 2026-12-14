@@ -255,7 +255,8 @@ function scrollToArtifactAnchor(anchorId: string): boolean {
   return true;
 }
 
-type ReadingOrigin = { element: HTMLElement | null; viewportOffset: number; childIndex: number; offset: number; artifactKey: string | null };
+type ReadingTextKey = { tag: string; text: string; occurrence: number };
+type ReadingOrigin = { element: HTMLElement | null; viewportOffset: number; childIndex: number; offset: number; artifactKey: string | null; anchorOrdinal: number | null; textKey: ReadingTextKey | null };
 
 const READABLE_SELECTOR = "p, h1, h2, h3, h4, li, td, [data-artifact-anchor]";
 
@@ -275,6 +276,24 @@ function captureReadingPosition(): Omit<ReadingOrigin, "artifactKey"> | null {
       break;
     }
   }
+  let anchorOrdinal: number | null = null;
+  let textKey: ReadingTextKey | null = null;
+  if (element) {
+    const anchor = element.hasAttribute("data-artifact-anchor") ? element : element.closest("[data-artifact-anchor]");
+    if (anchor) {
+      const anchors = Array.from(scroller.querySelectorAll("[data-artifact-anchor]"));
+      const ordinal = anchors.indexOf(anchor);
+      if (ordinal >= 0) anchorOrdinal = ordinal;
+    }
+    if (!element.hasAttribute("data-artifact-anchor")) {
+      const text = (element.textContent ?? "").trim().slice(0, 160);
+      if (text) {
+        const same = Array.from(scroller.querySelectorAll(element.tagName.toLowerCase())).filter(node => node instanceof HTMLElement && (node.textContent ?? "").trim().slice(0, 160) === text);
+        const occurrence = same.indexOf(element);
+        if (occurrence >= 0) textKey = { tag: element.tagName.toLowerCase(), text, occurrence };
+      }
+    }
+  }
   const children = Array.from(scroller.children);
   for (let index = 0; index < children.length; index += 1) {
     const child = children[index];
@@ -282,10 +301,24 @@ function captureReadingPosition(): Omit<ReadingOrigin, "artifactKey"> | null {
     const rect = child.getBoundingClientRect();
     if (rect.bottom > scrollerRect.top + 22 && rect.height > 0) {
       const childTop = rect.top - scrollerRect.top + scroller.scrollTop;
-      return { element, viewportOffset, childIndex: index, offset: scroller.scrollTop - childTop };
+      return { element, viewportOffset, childIndex: index, offset: scroller.scrollTop - childTop, anchorOrdinal, textKey };
     }
   }
-  return element ? { element, viewportOffset, childIndex: -1, offset: 0 } : null;
+  return element ? { element, viewportOffset, childIndex: -1, offset: 0, anchorOrdinal, textKey } : null;
+}
+
+function refindReadingElement(origin: ReadingOrigin, scroller: HTMLElement): HTMLElement | null {
+  if (origin.element?.isConnected) return origin.element;
+  if (origin.textKey) {
+    const same = Array.from(scroller.querySelectorAll(origin.textKey.tag)).filter(node => node instanceof HTMLElement && (node.textContent ?? "").trim().slice(0, 160) === origin.textKey?.text);
+    const match = same[origin.textKey.occurrence];
+    if (match instanceof HTMLElement) return match;
+  }
+  if (origin.anchorOrdinal !== null) {
+    const anchor = scroller.querySelectorAll("[data-artifact-anchor]")[origin.anchorOrdinal];
+    if (anchor instanceof HTMLElement) return anchor;
+  }
+  return null;
 }
 
 function restoreReadingPosition(origin: ReadingOrigin) {
@@ -293,8 +326,9 @@ function restoreReadingPosition(origin: ReadingOrigin) {
   if (!(scroller instanceof HTMLElement)) return;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let target: number | null = null;
-  if (origin.element?.isConnected) {
-    const currentOffset = origin.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  const element = refindReadingElement(origin, scroller);
+  if (element) {
+    const currentOffset = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     target = scroller.scrollTop + (currentOffset - origin.viewportOffset);
   } else if (origin.childIndex >= 0) {
     const child = scroller.children[origin.childIndex];
@@ -303,7 +337,18 @@ function restoreReadingPosition(origin: ReadingOrigin) {
       target = childTop + origin.offset;
     }
   }
-  if (target !== null) scroller.scrollTo({ top: Math.max(0, target), behavior: reduced ? "auto" : "smooth" });
+  if (target !== null) {
+    scroller.scrollTo({ top: Math.max(0, target), behavior: reduced ? "auto" : "smooth" });
+    for (const ms of [420, 840, 1260]) {
+      window.setTimeout(() => {
+        const settled = refindReadingElement(origin, scroller);
+        if (!settled) return;
+        const current = settled.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+        const delta = current - origin.viewportOffset;
+        if (Math.abs(delta) > 1) scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + delta), behavior: "auto" });
+      }, ms);
+    }
+  }
 }
 
 function revealInRail(item: HTMLElement) {
