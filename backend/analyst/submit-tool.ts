@@ -3,7 +3,7 @@ import { Value } from "typebox/value";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { objectValue, sourceResult, sourceRecordSchema, type SourceRecord } from "./python-tools.js";
 import { resolvePlayerCard, resolveProvenance } from "./player-card.js";
-import { artifactAnchorSelectorSchema, artifactSourceSelectorSchema, validateAnswerArtifact } from "./artifact-schemas.js";
+import { artifactAnchorSelectorSchema, artifactSourceSelectorSchema, sanitizeArtifactPayload, validateAnswerArtifact } from "./artifact-schemas.js";
 import { orderScoringLeaderboardArtifact } from "./artifact-ordering.js";
 import { resolveTeamCard } from "./team-card.js";
 import { resolveTradeVerdict } from "./trade-verdict.js";
@@ -367,6 +367,43 @@ function markdownTableArtifacts(text: string): Record<string, unknown>[] {
     return artifacts;
 }
 
+const FENCED_HOISTABLE_KINDS = new Set(["table", "compare", "chart", "histogram", "shot_chart", "scatter", "timeline", "memo"]);
+
+export function extractFencedJsonArtifacts(text: string): { text: string; artifacts: Record<string, unknown>[] } {
+    const artifacts: Record<string, unknown>[] = [];
+    const stripped = text.replace(/```json[ \t]*\r?\n([\s\S]*?)```/g, (match, body: string) => {
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(body.trim());
+        }
+        catch {
+            return match;
+        }
+        const obj = objectValue(parsed);
+        if (!obj || typeof obj.kind !== "string" || !FENCED_HOISTABLE_KINDS.has(obj.kind))
+            return match;
+        const candidate = sanitizeArtifactPayload(obj);
+        if (candidate.kind === "table" && Array.isArray(candidate.columns))
+            candidate.columns = candidate.columns.map(column => {
+                const entry = objectValue(column);
+                if (entry && typeof entry.key === "string" && typeof entry.label !== "string")
+                    return { ...entry, label: entry.key.replace(/_/g, " ") };
+                return column;
+            });
+        try {
+            validateAnswerArtifact(candidate, 0);
+        }
+        catch {
+            return match;
+        }
+        artifacts.push(candidate);
+        return "";
+    });
+    if (artifacts.length === 0)
+        return { text, artifacts };
+    return { text: stripped.replace(/\n{3,}/g, "\n\n"), artifacts };
+}
+
 export function artifactRejectionReason(artifact: Record<string, unknown>): string | null {
     const kind = typeof artifact.kind === "string" ? artifact.kind : "";
     if (!KNOWN_ARTIFACT_KINDS.includes(kind))
@@ -613,12 +650,22 @@ export function validateAnswerSubmission(
     if (!Value.Check(submitAnswerSchema, input)) {
         throw new Error("Invalid answer submission schema: blocks with non-empty text required");
     }
-    const blocks = input.blocks.flatMap(block => {
+    const fencedCandidates: Record<string, unknown>[] = [];
+    const extractedBlocks = input.blocks.flatMap(block => {
         const anchors = block.anchors ?? [];
         for (const anchor of anchors)
             validateAnchor(anchor, getSource, availableRefs);
-        const text = stripToolCallMarkup(unwrapJsonEncodedBlockText(block.text));
-        return text ? [{ text, anchors }] : [];
+        const cleaned = stripToolCallMarkup(unwrapJsonEncodedBlockText(block.text));
+        const extracted = extractFencedJsonArtifacts(cleaned);
+        return { extracted, anchors, cleaned };
+    });
+    const anyProseLeft = extractedBlocks.some(entry => entry.extracted.text.trim().length > 0);
+    const blocks = extractedBlocks.flatMap(entry => {
+        const useExtracted = anyProseLeft || entry.extracted.artifacts.length === 0;
+        if (useExtracted)
+            fencedCandidates.push(...entry.extracted.artifacts);
+        const text = useExtracted ? entry.extracted.text : entry.cleaned;
+        return text ? [{ text, anchors: entry.anchors }] : [];
     });
     if (blocks.length === 0) {
         throw new Error("Invalid answer submission: blocks held only tool-call markup, no answer prose");
@@ -637,22 +684,41 @@ export function validateAnswerSubmission(
     if (!submitted.some(artifact => objectValue(artifact)?.kind === "table"))
         for (const block of finalBlocks)
             submitted.push(...markdownTableArtifacts(block.text));
+    const hoistedSet = new Set<Record<string, unknown>>();
+    for (const candidate of fencedCandidates) {
+        const key = JSON.stringify(candidate);
+        if (!submitted.some(existing => JSON.stringify(existing) === key)) {
+            hoistedSet.add(candidate);
+            submitted.push(candidate);
+        }
+    }
     const artifacts = (input.artifacts || submitted.length > 0) ? submitted.flatMap((artifact, index) => {
-        const kind = typeof artifact.kind === "string" ? artifact.kind : "";
-        if (kind === "memo")
-            return [validateMemoArtifact(artifact, index, getSource, availableRefs, blockAnchorRefs)];
-        const reason = artifactRejectionReason(artifact);
-        if (reason) {
-            artifactWarnings?.push(`dropped artifact: ${reason}`);
+        const process = (): Record<string, unknown>[] => {
+            const kind = typeof artifact.kind === "string" ? artifact.kind : "";
+            if (kind === "memo")
+                return [validateMemoArtifact(artifact, index, getSource, availableRefs, blockAnchorRefs)];
+            const reason = artifactRejectionReason(artifact);
+            if (reason) {
+                artifactWarnings?.push(`dropped artifact: ${reason}`);
+                return [];
+            }
+            if (kind === "player_card") return [resolvePlayerCard(artifact, getSource)];
+            if (kind === "team_card") return [resolveTeamCard(artifact, getSource)];
+            if (kind === "trade_verdict") return [resolveTradeVerdict(artifact, getSource)];
+            if (kind === "cap_summary") return [resolveCapSummary(artifact, getSource)];
+            const validated = validateAnswerArtifact(artifact, index);
+            const ordered = kind === "table" ? orderScoringLeaderboardArtifact(validated, artifactOrderingContext) : validated;
+            return [attachArtifactProvenance(ordered, getSource, availableRefs, blockAnchorRefs, index)];
+        };
+        if (!hoistedSet.has(artifact))
+            return process();
+        try {
+            return process();
+        }
+        catch (error) {
+            artifactWarnings?.push(`dropped hoisted artifact: ${error instanceof Error ? error.message : String(error)}`);
             return [];
         }
-        if (kind === "player_card") return [resolvePlayerCard(artifact, getSource)];
-        if (kind === "team_card") return [resolveTeamCard(artifact, getSource)];
-        if (kind === "trade_verdict") return [resolveTradeVerdict(artifact, getSource)];
-        if (kind === "cap_summary") return [resolveCapSummary(artifact, getSource)];
-        const validated = validateAnswerArtifact(artifact, index);
-        const ordered = kind === "table" ? orderScoringLeaderboardArtifact(validated, artifactOrderingContext) : validated;
-        return [attachArtifactProvenance(ordered, getSource, availableRefs, blockAnchorRefs, index)];
     }) : undefined;
     if (artifacts && artifacts.length > 0)
         assertArtifactMetricCoherence(artifacts);

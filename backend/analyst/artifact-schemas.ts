@@ -722,3 +722,10 @@ export function validateAnswerArtifact(artifact: Record<string, unknown>, index:
         return normalizeTimeline(artifact, index);
     return kind === "shot_chart" ? normalizeShotChart(artifact) : artifact;
 }
+
+export function sanitizeArtifactPayload(artifact: Record<string, unknown>): Record<string, unknown> {
+    const kind = typeof artifact.kind === "string" ? artifact.kind : "";
+    if (!isKnownArtifactKind(kind))
+        return artifact;
+    return Value.Clean(artifactSchemas[kind], structuredClone(artifact)) as Record<string, unknown>;
+}
