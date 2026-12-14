@@ -481,7 +481,7 @@ export async function listArchivedThreads(): Promise<ThreadInfo[] | null> {
   }
 }
 
-export function forgetCachedThread(id: string): void {
+function forgetCachedThread(id: string): void {
   saveThreads(loadCachedThreads().filter(item => item.id !== id));
 }
 
