@@ -87,3 +87,4 @@ dime-arch/
 
 /backend/analyst/dist/
 .telemetry/
+backend/analyst/node_modules

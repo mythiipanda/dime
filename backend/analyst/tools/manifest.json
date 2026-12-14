@@ -165,7 +165,9 @@
     "evaluation_date": "Exact evaluation date ISO YYYY-MM-DD; blank uses the league date in America/New_York.",
     "tpes": "JSON array of traded-player-exception rows: [{'team','amount','kind','origin_year'}]; amount integer dollars, kind ordinary or sign_and_trade. Rows represent exceptions the user explicitly carries into the evaluation — never auto-derived league state.",
     "duration_ms": "Wall-clock duration of the run in milliseconds.",
-    "reasoning": "Reasoning trace text to persist with the run."
+    "reasoning": "Reasoning trace text to persist with the run.",
+    "archived": "Archive scope: 'exclude' (default), 'only' or 'all' for listings; boolean true/false when setting archive state.",
+    "width": "Match excerpt width in characters, clamped to 32-200. Default: 120."
   },
   "tools": [
     {

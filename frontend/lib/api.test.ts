@@ -659,3 +659,169 @@ test("renameThread failures leave the cached title unchanged", async () => {
     globalThis.fetch = previous;
   }
 });
+
+test("setThreadArchived patches the owner-scoped archive route and flags the cached row archived and retains it", async () => {
+  const store = installLocalStorage();
+  const seen: { url: string; method?: string; body?: string }[] = [];
+  (globalThis as Record<string, unknown>).fetch = async (url: string, init?: { method?: string; body?: string }) => {
+    seen.push({ url: String(url), method: init?.method, body: init?.body });
+    return {
+      ok: true,
+      json: async () => ({ ok: true, archived: true, archived_at: "2026-12-12T00:00:00Z" }),
+    };
+  };
+  try {
+    const { rememberCachedThread, setThreadArchived, getThreads } = await import("./api");
+    rememberCachedThread("t-arch", "apron question for Boston");
+    const result = await setThreadArchived("t-arch", true);
+    assert.equal(result.ok, true);
+    assert.equal(result.archived, true);
+    assert.match(seen[0].url, /\/threads\/t-arch\/archive$/);
+    assert.equal(seen[0].method, "PATCH");
+    assert.match(String(seen[0].body), /"archived":true/);
+    assert.match(String(seen[0].body), /"client":/);
+    const cachedRaw = [...store.keys()].filter(key => key.startsWith("dime_threads_"));
+    assert.equal(cachedRaw.length, 1);
+    const rows = JSON.parse(String(store.get(cachedRaw[0]))) as { id: string; archived?: boolean; archived_at?: string }[];
+    const row = rows.find(item => item.id === "t-arch");
+    assert.ok(row, "archived thread rows are retained in the offline cache so title and recency survive");
+    assert.equal(row?.archived, true, "the retained row is flagged archived so active views filter it out");
+    assert.equal(row?.archived_at, "2026-12-12T00:00:00Z");
+    void getThreads;
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+});
+
+test("getThreads exclude scope does not resurrect cached archived rows", async () => {
+  installLocalStorage();
+  const active = { id: "t-active", title: "Active conversation", updated: "2026-12-01T10:00:00Z", turns: 2 };
+  const archived = { id: "t-hidden", title: "Archived conversation", updated: "2026-12-02T10:00:00Z", turns: 2, archived: true, archived_at: "2026-12-12T10:00:00Z" };
+  const seen: string[] = [];
+  const previous = globalThis.fetch;
+  try {
+    globalThis.fetch = async input => {
+      seen.push(String(input));
+      return Response.json({ threads: [active, archived] });
+    };
+    await getThreads({ archived: "all" });
+    globalThis.fetch = async input => {
+      seen.push(String(input));
+      return Response.json({ threads: [active] });
+    };
+    const rows = await getThreads({ archived: "exclude" });
+    assert.deepEqual(rows.map(row => row.id), ["t-active"]);
+    assert.match(seen[1], /archived=exclude/);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+
+test("setThreadArchived surfaces server errors", async () => {
+  installLocalStorage();
+  (globalThis as Record<string, unknown>).fetch = async () => ({
+    ok: false,
+    status: 404,
+    json: async () => ({ ok: false, error: "thread not found" }),
+  });
+  try {
+    const { setThreadArchived } = await import("./api");
+    const result = await setThreadArchived("t-missing", true);
+    assert.equal(result.ok, false);
+    assert.match(String(result.error), /thread not found/);
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+});
+
+test("searchThreads passes the archived scope and listArchivedThreads hits the only-scope", async () => {
+  installLocalStorage();
+  const seen: string[] = [];
+  (globalThis as Record<string, unknown>).fetch = async (url: string) => {
+    seen.push(String(url));
+    return {
+      ok: true,
+      json: async () => ({ threads: [{ id: "t-1", title: "Cap sheet questions", updated: "2026-12-01T10:00:00Z", turns: 2, archived: true }] }),
+    };
+  };
+  try {
+    const { searchThreads, listArchivedThreads } = await import("./api");
+    const rows = await searchThreads("apron", "only");
+    assert.equal(rows?.length, 1);
+    assert.match(seen[0], /archived=only/);
+    await listArchivedThreads();
+    assert.match(seen[1], /archived=only/);
+    assert.ok(!seen[1].includes("query="), "listing archived threads does not require a query");
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+});
+
+test("archive state survives follow-up run writes and clears only on restore", async () => {
+  installLocalStorage();
+  rememberCachedThread("t-seq", "Boston second apron constraints");
+  const archivedRow = { id: "t-seq", title: "Boston second apron constraints", updated: "2026-12-12T10:00:00Z", turns: 2, archived: true, archived_at: "2026-12-12T11:00:00Z" };
+  const restoredRow = { id: "t-seq", title: "Boston second apron constraints", updated: "2026-12-12T10:00:00Z", turns: 2 };
+  let archived = true;
+  (globalThis as Record<string, unknown>).fetch = async (url: string, init?: { method?: string }) => {
+    if (init?.method === "PATCH") {
+      const payload = archived
+        ? { ok: true, archived: true, archived_at: "2026-12-12T11:00:00Z", thread: archivedRow }
+        : { ok: true, archived: false, thread: restoredRow };
+      return { ok: true, json: async () => payload };
+    }
+    throw new Error("offline");
+  };
+  try {
+    const { setThreadArchived, loadThreadArchiveMap } = await import("./api");
+    const archiveResult = await setThreadArchived("t-seq", true);
+    assert.equal(archiveResult.ok, true);
+    assert.equal(loadThreadArchiveMap()["t-seq"], "2026-12-12T11:00:00Z", "archive state is tracked apart from the active cache");
+
+    rememberCachedThread("t-seq", "Follow-up");
+
+    const active = await getThreads();
+    assert.equal(active.length, 0, "a follow-up run write never resurrects an archived thread into recents");
+    const archivedScope = await getThreads({ archived: "only" });
+    assert.equal(archivedScope.length, 1, "the archived thread survives in the archived scope");
+    assert.equal(archivedScope[0].title, "Boston second apron constraints", "the saved title survives the follow-up write");
+    assert.equal(archivedScope[0].archived, true);
+
+    archived = false;
+    const restoreResult = await setThreadArchived("t-seq", false);
+    assert.equal(restoreResult.ok, true);
+    assert.equal(loadThreadArchiveMap()["t-seq"], undefined, "restore clears the archive state");
+    const activeAfter = await getThreads();
+    assert.equal(activeAfter.length, 1, "restored threads return to recents");
+    assert.equal(activeAfter[0].title, "Boston second apron constraints");
+    assert.equal(activeAfter[0].updated, "2026-12-12T10:00:00Z", "restore preserves the original recency");
+    assert.equal(activeAfter[0].archived, undefined);
+    assert.equal((await getThreads({ archived: "only" })).length, 0, "restored threads leave the archived scope");
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+});
+
+test("undoing an archive restore keeps the thread visible across run writes", async () => {
+  installLocalStorage();
+  rememberCachedThread("t-undo", "Original apron question");
+  let archived = true;
+  (globalThis as Record<string, unknown>).fetch = async (_url: string, init?: { method?: string }) => {
+    if (init?.method === "PATCH") {
+      return { ok: true, json: async () => ({ ok: true, archived, archived_at: archived ? "2026-12-12T11:00:00Z" : "", thread: { id: "t-undo", title: "Original apron question", updated: "2026-12-12T10:00:00Z", turns: 2 } }) };
+    }
+    throw new Error("offline");
+  };
+  try {
+    const { setThreadArchived } = await import("./api");
+    await setThreadArchived("t-undo", true);
+    archived = false;
+    await setThreadArchived("t-undo", false);
+    rememberCachedThread("t-undo", "Another follow-up");
+    const active = await getThreads();
+    assert.equal(active.length, 1, "after an undo the thread stays in recents across later run writes");
+    assert.equal(active[0].archived, undefined);
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+});

@@ -268,6 +268,8 @@ export interface ThreadInfo {
   updated: string;
   turns: number;
   preview?: string;
+  archived?: boolean;
+  archived_at?: string;
   match?: {
     excerpt: string;
     excerpt_start?: number;
@@ -278,6 +280,8 @@ export interface ThreadInfo {
     offset?: number;
   };
 }
+
+export type ThreadArchiveScope = "exclude" | "only" | "all";
 
 const THREADS_KEY = () => `dime_threads_${getClientId()}`;
 const RUNS_KEY = (id: string) => `dime_runs_${getClientId()}_${id}`;
@@ -300,9 +304,40 @@ function lsSet(key: string, value: unknown): void {
   }
 }
 
-function loadCachedThreads(): ThreadInfo[] {
+function threadInArchiveScope(thread: ThreadInfo, scope: ThreadArchiveScope): boolean {
+  if (scope === "all") return true;
+  return scope === "only" ? thread.archived === true : thread.archived !== true;
+}
+
+const ARCHIVES_KEY = () => `dime_thread_archives_${getClientId()}`;
+
+export function loadThreadArchiveMap(): Record<string, string> {
+  const v = lsGet(ARCHIVES_KEY());
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const out: Record<string, string> = {};
+  for (const [id, stamp] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof stamp === "string") out[id] = stamp;
+  }
+  return out;
+}
+
+function saveThreadArchiveMap(map: Record<string, string>): void {
+  lsSet(ARCHIVES_KEY(), map);
+}
+
+function withArchiveOverlay(rows: ThreadInfo[]): ThreadInfo[] {
+  const map = loadThreadArchiveMap();
+  return rows.map(row => {
+    const stamp = map[row.id];
+    if (stamp && row.archived !== true) return { ...row, archived: true, archived_at: row.archived_at || stamp };
+    return row;
+  });
+}
+
+function loadCachedThreads(scope: ThreadArchiveScope = "all"): ThreadInfo[] {
   const v = lsGet(THREADS_KEY());
-  return Array.isArray(v) ? (v as ThreadInfo[]) : [];
+  const rows = Array.isArray(v) ? (v as ThreadInfo[]) : [];
+  return withArchiveOverlay(rows).filter(row => threadInArchiveScope(row, scope));
 }
 
 function saveThreads(list: ThreadInfo[]): void {
@@ -312,13 +347,13 @@ function saveThreads(list: ThreadInfo[]): void {
   lsSet(THREADS_KEY(), sorted.slice(0, MAX_CACHED_THREADS));
 }
 
-function mergeThreads(server: ThreadInfo[]): ThreadInfo[] {
+function mergeThreads(server: ThreadInfo[], scope: ThreadArchiveScope): ThreadInfo[] {
   const byId = new Map<string, ThreadInfo>();
   for (const t of loadCachedThreads()) byId.set(t.id, t);
   for (const t of server) byId.set(t.id, t);
   const merged = [...byId.values()];
   saveThreads(merged);
-  return merged;
+  return merged.filter(row => threadInArchiveScope(row, scope));
 }
 
 export function rememberCachedThread(thread: string, question: string): void {
@@ -330,6 +365,10 @@ export function rememberCachedThread(thread: string, question: string): void {
     updated: new Date().toISOString(),
     turns: (existing?.turns ?? 0) + 2,
   };
+  if (existing?.archived) {
+    row.archived = true;
+    if (existing.archived_at) row.archived_at = existing.archived_at;
+  }
   saveThreads([row, ...cached.filter(item => item.id !== thread)]);
 }
 
@@ -409,26 +448,32 @@ export function appendCachedRun(thread: string, run: RunInfo): void {
 
 type ThreadLoad = { rows: ThreadInfo[]; error: string | null; fromCache: boolean };
 
-export function getThreads(): Promise<ThreadInfo[]>;
-export function getThreads(options: { withStatus: true }): Promise<ThreadLoad>;
-export async function getThreads(options?: { withStatus: true }): Promise<ThreadInfo[] | ThreadLoad> {
+export function getThreads(options?: { archived?: ThreadArchiveScope }): Promise<ThreadInfo[]>;
+export function getThreads(options: { withStatus: true; archived?: ThreadArchiveScope }): Promise<ThreadLoad>;
+export async function getThreads(options?: { withStatus?: boolean; archived?: ThreadArchiveScope }): Promise<ThreadInfo[] | ThreadLoad> {
   let result: ThreadLoad;
+  const scope = options?.archived ?? "exclude";
   try {
-    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}`)}`);
+    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&archived=${scope}`)}`);
     if (!res.ok) throw new Error(`Could not load conversations (HTTP ${res.status}).`);
     const server = ((await res.json()).threads || []) as ThreadInfo[];
-    result = { rows: mergeThreads(server), error: null, fromCache: false };
+    result = { rows: mergeThreads(server, scope), error: null, fromCache: false };
   } catch (error) {
-    result = { rows: loadCachedThreads(), error: error instanceof Error ? error.message : "Could not load conversations.", fromCache: true };
+    result = { rows: loadCachedThreads(scope), error: error instanceof Error ? error.message : "Could not load conversations.", fromCache: true };
   }
   return options?.withStatus ? result : result.rows;
 }
 
-export async function searchThreads(query: string): Promise<ThreadInfo[] | null> {
+export function excerptWidthForViewports(): number {
+  if (typeof window === "undefined") return 120;
+  return window.innerWidth < 760 ? 48 : 120;
+}
+
+export async function searchThreads(query: string, archived: ThreadArchiveScope = "exclude", width: number = 120): Promise<ThreadInfo[] | null> {
   const phrase = query.trim().slice(0, 120);
   if (!phrase) return null;
   try {
-    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&query=${encodeURIComponent(phrase)}`)}`);
+    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&query=${encodeURIComponent(phrase)}&archived=${archived}&width=${Math.round(width)}`)}`);
     if (!res.ok) return null;
     return (((await res.json()).threads || []) as ThreadInfo[]);
   } catch {
@@ -466,7 +511,61 @@ export async function renameThread(thread: string, title: string): Promise<Threa
   else saveThreads([server, ...cached]);
   return server;
 }
+export async function listArchivedThreads(): Promise<ThreadInfo[] | null> {
+  try {
+    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&archived=only`)}`);
+    if (!res.ok) return null;
+    return (((await res.json()).threads || []) as ThreadInfo[]);
+  } catch {
+    return null;
+  }
+}
 
+function writeCachedThreadArchive(thread: string, archived: boolean, archivedAt: string, server?: ThreadInfo): void {
+  const cached = loadCachedThreads();
+  const existing = cached.find(item => item.id === thread);
+  const fallback: ThreadInfo = { id: thread, title: "", updated: new Date().toISOString(), turns: 0 };
+  const base: ThreadInfo = existing ?? server ?? fallback;
+  const row: ThreadInfo = { ...base, ...(server ?? {}), archived, archived_at: archived ? archivedAt : undefined };
+  if (!archived) {
+    delete row.archived;
+    delete row.archived_at;
+  }
+  saveThreads([row, ...cached.filter(item => item.id !== thread)]);
+}
+
+export async function setThreadArchived(thread: string, archived: boolean): Promise<{ ok: boolean; archived?: boolean; archived_at?: string; error?: string }> {
+  try {
+    const res = await fetch(`${BACKEND}${apiPath(`/threads/${encodeURIComponent(thread)}/archive`)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client: getClientId(), archived }),
+    });
+    const body = await res.json().catch(() => null) as { ok?: boolean; archived?: boolean; archived_at?: string; error?: string; thread?: ThreadInfo } | null;
+    if (!res.ok) return { ok: false, error: body?.error || `Could not update the archive state (HTTP ${res.status}).` };
+    const stamp = body?.archived_at ?? (archived ? new Date().toISOString() : "");
+    const map = loadThreadArchiveMap();
+    if (archived) map[thread] = stamp;
+    else delete map[thread];
+    saveThreadArchiveMap(map);
+    writeCachedThreadArchive(thread, archived, stamp, body?.thread && typeof body.thread.id === "string" ? body.thread : undefined);
+    return { ok: true, archived: body?.archived ?? archived, archived_at: body?.archived_at };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Could not update the archive state." };
+  }
+}
+
+export async function getThreadMeta(thread: string): Promise<ThreadInfo | null> {
+  try {
+    const res = await fetch(`${BACKEND}${apiPath(`/threads/${encodeURIComponent(thread)}?client=${encodeURIComponent(getClientId())}`)}`);
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null) as { thread?: ThreadInfo } | null;
+    if (!data?.thread || typeof data.thread.id !== "string") return null;
+    return data.thread;
+  } catch {
+    return null;
+  }
+}
 export interface RunInfo {
   id?: string;
   question: string;

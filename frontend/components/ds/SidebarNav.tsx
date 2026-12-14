@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { ChevronDown, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Search, UserRound } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { railDate, railTime, railTitles, truncateAtWordBoundary } from "@/lib/thread-titles";
-import { searchThreads } from "@/lib/api";
+import { excerptWidthForViewports, searchThreads } from "@/lib/api";
 import { excerptWindow, fitExcerptToWidth, type ExcerptWindow } from "@/lib/search-excerpt";
 import type { SearchJump } from "@/lib/search-jump";
 
@@ -173,10 +173,10 @@ function SidebarExcerpt({ excerpt }: { excerpt: ExcerptWindow }) {
 
 type RenameEdit = { id: string; value: string; error: string; saving: boolean };
 
-function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick, onTogglePin, onStartRename, onRenameDraft, onCancelRename, onSaveRename }: {
+function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick, onTogglePin, onStartRename, onArchive, onRenameDraft, onCancelRename, onSaveRename }: {
   row: MeasuredRecent; active: boolean; streaming: boolean; pinned: boolean; rename: RenameEdit | null;
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
-  onStartRename?: (recent: SidebarRecent) => void; onRenameDraft?: (value: string) => void;
+  onStartRename?: (recent: SidebarRecent) => void; onArchive?: (id: string) => void; onRenameDraft?: (value: string) => void;
   onCancelRename?: () => void; onSaveRename?: () => void;
 }) {
   const { recent, text, date, excerpt } = row;
@@ -232,20 +232,65 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
         {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
       </button>}
       {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><Pin size={12} strokeWidth={1.75} aria-hidden="true" /></button>}
-      {onStartRename && <div className="sidebar-row-menu"><OverflowMenu label={`Actions for ${recent.label}`} align="end" size="icon" contentClassName="z-[70]"><OverflowMenuItem onSelect={() => onStartRename(recent)}>Rename</OverflowMenuItem></OverflowMenu></div>}
+      {(onStartRename || onArchive) && <div className="sidebar-row-menu"><OverflowMenu label={`Actions for ${recent.label}`} align="end" size="icon" contentClassName="z-[70]">
+        {onStartRename && <OverflowMenuItem onSelect={() => onStartRename(recent)}>Rename</OverflowMenuItem>}
+        {onArchive && <OverflowMenuItem onSelect={() => onArchive(recent.id)}>Archive</OverflowMenuItem>}
+      </OverflowMenu></div>}
     </>}
   </div>;
 }
 
-function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin, onRename }: {
+type ServerSearch = { query: string; rows: SidebarRecent[] | null };
+
+function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<SetStateAction<ServerSearch | null>>] {
+  const [serverResult, setServerResult] = useState<ServerSearch | null>(null);
+  const [searchEpoch, setSearchEpoch] = useState(0);
+  useEffect(() => {
+    const bump = () => setSearchEpoch(value => value + 1);
+    window.addEventListener("dime:threads-changed", bump);
+    return () => window.removeEventListener("dime:threads-changed", bump);
+  }, []);
+  useEffect(() => {
+    const phrase = search.trim();
+    if (phrase.length < 2) { setServerResult(null); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const rows = await searchThreads(phrase, "exclude", excerptWidthForViewports());
+      if (cancelled) return;
+      setServerResult({
+        query: phrase,
+        rows: rows ? rows.map((row) => {
+          const match = row.match;
+          const jump = match && (match.role === "human" || match.role === "ai") && match.turn >= 1
+            ? { thread: row.id, turn: match.turn, role: match.role, query: phrase, occurrence: match.occurrence ?? 0, offset: match.offset ?? 0 }
+            : undefined;
+          const indexes = match?.excerpt ? excerptIndexes(match.excerpt, match.excerpt_start, match.excerpt_end, phrase) : {};
+          return {
+            id: row.id,
+            label: row.title || "Untitled conversation",
+            updated: row.updated,
+            excerpt: match?.excerpt,
+            excerptStart: indexes.start,
+            excerptEnd: indexes.end,
+            jump,
+          };
+        }) : null,
+      });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [search, searchEpoch]);
+  return [serverResult, setServerResult];
+}
+
+function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin, onRename, onArchive }: {
   recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
-  onRename?: (id: string, title: string) => Promise<void>;
+  onRename?: (id: string, title: string) => Promise<void>; onArchive?: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [rename, setRename] = useState<RenameEdit | null>(null);
   const [showAll, setShowAll] = useState(false);
-  const [serverResult, setServerResult] = useState<{ query: string; rows: SidebarRecent[] | null } | null>(null);
+  const [serverResult, setServerResult] = useSidebarServerSearch(search);
   const searchUrlReady = useRef(false);
   const measure = useRailMeasurer();
   const [listRef, listWidth] = useRowWidth(recents.length > 0);
@@ -270,35 +315,6 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
     if (value) url.searchParams.set("sq", value);
     else url.searchParams.delete("sq");
     window.history.replaceState({}, "", url);
-  }, [search]);
-  useEffect(() => {
-    const phrase = search.trim();
-    if (phrase.length < 2) { setServerResult(null); return; }
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      const rows = await searchThreads(phrase);
-      if (cancelled) return;
-      setServerResult({
-        query: phrase,
-        rows: rows ? rows.map((row) => {
-          const match = row.match;
-          const jump = match && (match.role === "human" || match.role === "ai") && match.turn >= 1
-            ? { thread: row.id, turn: match.turn, role: match.role, query: phrase, occurrence: match.occurrence ?? 0, offset: match.offset ?? 0 }
-            : undefined;
-          const indexes = match?.excerpt ? excerptIndexes(match.excerpt, match.excerpt_start, match.excerpt_end, phrase) : {};
-          return {
-            id: row.id,
-            label: row.title || "Untitled conversation",
-            updated: row.updated,
-            excerpt: match?.excerpt,
-            excerptStart: indexes.start,
-            excerptEnd: indexes.end,
-            jump,
-          };
-        }) : null,
-      });
-    }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); };
   }, [search]);
   const currentPhrase = search.trim();
   const serverCurrent = serverResult && serverResult.query === currentPhrase ? serverResult : null;
@@ -364,7 +380,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
       setRename(active => active?.id === current.id ? { ...active, error: "The title could not be saved. Try again.", saving: false } : active);
     });
   };
-  const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
+  const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onArchive={onArchive} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
   return <>
     <label className="sidebar-search">
       <Search width={13} height={13} aria-hidden="true" />
@@ -387,7 +403,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   </>;
 }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], pinned = [], working = [], onNavigate, onNewChat, onPick, onTogglePin, onRename, onCommand, onCloseMobile }: {
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], pinned = [], working = [], onNavigate, onNewChat, onPick, onTogglePin, onRename, onArchive, onCommand, onCloseMobile }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
   pinned?: string[]; working?: string[];
   mobileOpen?: boolean;
@@ -396,6 +412,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string, jump?: SearchJump) => void;
   onTogglePin?: (id: string) => void;
   onRename?: (id: string, title: string) => Promise<void>;
+  onArchive?: (id: string) => void;
   onCommand?: () => void;
   onCloseMobile?: () => void;
 }) {
@@ -448,7 +465,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
           <button type="button" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
             <Pencil size={17} strokeWidth={1.5} aria-hidden="true" />New chat
           </button>
-          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} />
+          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
           <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
           {shortcuts.length > 0 && <div className="sidebar-shortcuts">
             <p className="sidebar-recents-heading">Tools</p>
