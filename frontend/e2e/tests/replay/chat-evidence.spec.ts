@@ -34,7 +34,10 @@ test("figure link opens the evidence drawer at the exact source row and closing 
   await expect(drawer.locator("td[data-evidence-cell=target]")).toHaveText("24.6");
   await expect(drawer.locator("td.evidence-cell-anchored")).toHaveCount(1);
   expect(await targetRow.locator("td[data-col=player]").evaluate(node => getComputedStyle(node).position)).toBe("sticky");
-  await expect(drawer.getByText(/Row 1 of 3 backs this figure/)).toBeVisible();
+  await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Alex Example · 24.6 points/game");
+  await expect(drawer.locator(".evidence-drawer-subtitle")).toContainText("Row 1 of 3");
+  await expect(drawer.locator(".evidence-drawer-query")).toContainText("Query inputs");
+  await expect(drawer.locator(".evidence-drawer-query")).toContainText("stat: pts");
   const beforeScroll = await page.locator(".conversation").first().evaluate(node => node.scrollTop);
   const rowBox = await targetRow.boundingBox();
   const viewport = page.viewportSize();
@@ -90,6 +93,7 @@ test("evidence drawer scrolls the backing cell into horizontal view at 390px", a
   await expect(lastHeader).toContainText("ast");
   const cell = drawer.locator("td[data-evidence-cell=target]");
   await expect(cell).toHaveText("7.2");
+  await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Alex Example · 7.2 assists/game");
   const wrap = drawer.locator(".evidence-drawer-tablewrap");
   await expect
     .poll(async () => wrap.evaluate(node => node.scrollLeft), { timeout: 5_000 })

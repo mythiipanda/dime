@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import type { PiSource } from "@/lib/evidence";
 import { columnSnapDelta } from "@/lib/citation-return";
 import { capabilityLabel } from "@/lib/evidence";
+import { citationDetails } from "@/lib/citation-details";
 import { humanizeSourceName } from "@/lib/provenance";
 
 export interface EvidenceRequest {
@@ -45,15 +46,12 @@ function cellText(value: unknown): string {
   return String(value);
 }
 
-function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
-  const { source, row, columns } = request;
-  const rows = source.rows;
-  const target = row >= 0 && row < rows.length ? row : null;
-  const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
-  const anchored = new Set(columns);
-  const targetColumn = headers.find(header => anchored.has(header));
-  const rowRef = useRef<HTMLTableRowElement | null>(null);
-  const cellRef = useRef<HTMLTableCellElement | null>(null);
+function useRevealTargetCell(
+  rowRef: { current: HTMLTableRowElement | null },
+  cellRef: { current: HTMLTableCellElement | null },
+  sourceRef: string,
+  target: number | null,
+) {
   useEffect(() => {
     const node = rowRef.current;
     if (!node) return;
@@ -93,33 +91,63 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
       if (finalY !== 0 || finalX !== 0) wrap.scrollBy({ top: finalY, left: finalX, behavior });
     }
     node.focus({ preventScroll: true });
-  }, [source.ref, target]);
+  }, [rowRef, cellRef, sourceRef, target]);
+}
+
+function headlineTitle(headline: { identity: string; value: string; unit: string } | null, fallback: string): string {
+  if (!headline) return fallback;
+  const figure = headline.unit ? `${headline.value} ${headline.unit}` : headline.value;
+  return [headline.identity, figure].filter(part => part.trim()).join(" · ");
+}
+
+function queryInputText(value: unknown): string {
+  return typeof value === "object" && value !== null ? JSON.stringify(value) : String(value);
+}
+
+function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
+  const { source, row, columns } = request;
+  const rows = source.rows;
+  const target = row >= 0 && row < rows.length ? row : null;
+  const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
+  const anchored = new Set(columns);
+  const targetColumn = headers.find(header => anchored.has(header));
+  const rowRef = useRef<HTMLTableRowElement | null>(null);
+  const cellRef = useRef<HTMLTableCellElement | null>(null);
+  useRevealTargetCell(rowRef, cellRef, source.ref, target);
   const season = metaText(source.data, "season", "as_of");
   const origin = metaText(source.data, "source", "origin");
+  const detail = target !== null ? citationDetails(source, { ref: source.ref, row: target, columns }) : null;
+  const fallbackTitle = source.label ? humanizeSourceName(source.label) : capabilityLabel(source.tool);
+  const title = headlineTitle(detail?.headline ?? null, fallbackTitle);
+  const position = target !== null ? `Row ${target + 1} of ${rows.length}` : rows.length === 1 ? "1 row" : `${rows.length} rows`;
+  const queryInputs = Object.entries(source.args);
   return (
     <div className="evidence-drawer-body">
       <div className="evidence-drawer-head">
         <div className="min-w-0 flex-1">
-          <DialogPrimitive.Title className="evidence-drawer-title">{source.label ? humanizeSourceName(source.label) : capabilityLabel(source.tool)}</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="evidence-drawer-title">{title}</DialogPrimitive.Title>
           <DialogPrimitive.Description className="evidence-drawer-subtitle">
             {[
+              detail?.headline ? fallbackTitle : null,
               capabilityLabel(source.tool),
-              rows.length === 1 ? "1 row" : `${rows.length} rows`,
+              position,
               season || null,
               origin || null,
             ].filter(Boolean).join(" · ")}
           </DialogPrimitive.Description>
+          {queryInputs.length > 0 && (
+            <p className="evidence-drawer-query">
+              <span className="evidence-drawer-query-label">Query inputs</span>
+              {" · "}
+              {queryInputs.map(([key, value]) => `${key}: ${queryInputText(value)}`).join(" · ")}
+            </p>
+          )}
         </div>
         <DialogPrimitive.Close className="evidence-drawer-close" aria-label="Close evidence panel">
           <X width={15} height={15} aria-hidden="true" />
         </DialogPrimitive.Close>
       </div>
       <div className="evidence-drawer-scroll">
-        {target !== null && (
-          <p className="evidence-drawer-note">
-            Row {target + 1} of {rows.length} backs this figure{columns.length > 0 ? ` · ${columns.join(", ")}` : ""}
-          </p>
-        )}
         {headers.length > 0 && (
           <div className="evidence-drawer-tablewrap" role="region" aria-label="Source rows behind this figure" tabIndex={0}>
           <table className="evidence-drawer-table">
@@ -162,22 +190,14 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
           </div>
         )}
         {rows.length === 0 && <p className="evidence-drawer-note">This source returned no rows.</p>}
-        {(source.label || Object.keys(source.args).length > 0) && (
+        {source.label && (
           <details className="evidence-drawer-provenance">
             <summary>Source details</summary>
             <dl>
-              {source.label && (
-                <div className="evidence-drawer-arg">
-                  <dt>source</dt>
-                  <dd>{source.label}</dd>
-                </div>
-              )}
-              {Object.entries(source.args).map(([key, value]) => (
-                <div key={key} className="evidence-drawer-arg">
-                  <dt>{key}</dt>
-                  <dd>{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd>
-                </div>
-              ))}
+              <div className="evidence-drawer-arg">
+                <dt>source</dt>
+                <dd>{source.label}</dd>
+              </div>
             </dl>
           </details>
         )}

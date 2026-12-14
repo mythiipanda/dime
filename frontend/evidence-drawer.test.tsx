@@ -1,0 +1,79 @@
+import "./test-dom";
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as React from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { EvidenceDrawerHost, useEvidenceDrawer, type EvidenceRequest } from "./components/dime/EvidenceDrawer";
+import type { PiSource } from "./lib/evidence";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+if (!(window.Element.prototype as { scrollBy?: unknown }).scrollBy) {
+  Object.assign(window.Element.prototype, { scrollBy: () => {} });
+}
+
+function source(rows: Record<string, unknown>[], units: Record<string, string> = { pts: "points/game" }): PiSource {
+  return {
+    ref: "s1",
+    tool: "get_leaders",
+    label: "illustrative_leaders",
+    args: { stat: "pts", season: "illustrative" },
+    rows,
+    units,
+    data: { meta: { season: "Illustrative season", source: "Fixture rows" } },
+  } as unknown as PiSource;
+}
+
+function Probe({ onReady }: { onReady: (open: (request: EvidenceRequest) => void) => void }) {
+  const drawer = useEvidenceDrawer();
+  React.useEffect(() => {
+    if (drawer) onReady(drawer.openEvidence);
+  }, [drawer, onReady]);
+  return null;
+}
+
+async function renderHost(): Promise<{ root: Root; open: (request: EvidenceRequest) => void }> {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  let open: ((request: EvidenceRequest) => void) | null = null;
+  await act(async () => {
+    root.render(<EvidenceDrawerHost><Probe onReady={fn => { open = fn; }} /></EvidenceDrawerHost>);
+  });
+  assert.ok(open, "the drawer context provides openEvidence");
+  return { root, open: request => open!(request) };
+}
+
+async function openDrawer(request: EvidenceRequest): Promise<() => Promise<void>> {
+  const { root, open } = await renderHost();
+  await act(async () => { open(request); });
+  return async () => {
+    await act(async () => { root.unmount(); });
+  };
+}
+
+test("the drawer headline names the player, exact figure, and declared unit", async (t) => {
+  t.after(await openDrawer({ source: source([{ player: "Alex Example", pts: 24.6, ast: 7.2 }]), row: 0, columns: ["pts"] }));
+  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex Example · 24.6 points/game");
+  assert.match(document.querySelector(".evidence-drawer-subtitle")?.textContent ?? "", /Row 1 of 1/);
+  assert.match(document.querySelector(".evidence-drawer-query")?.textContent ?? "", /^Query inputs · stat: pts · season: illustrative$/);
+  assert.match(document.querySelector(".evidence-drawer-subtitle")?.textContent ?? "", /Illustrative season/);
+});
+
+test("the drawer headline derives assists from the selected cell, not the lookup input", async (t) => {
+  t.after(await openDrawer({ source: source([{ player: "Alex Example", pts: 24.6, ast: 7.2 }], { ast: "assists/game" }), row: 0, columns: ["ast"] }));
+  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex Example · 7.2 assists/game");
+  assert.match(document.querySelector(".evidence-drawer-query")?.textContent ?? "", /stat: pts/);
+});
+
+test("the drawer headline omits the unit when none is declared rather than guessing", async (t) => {
+  t.after(await openDrawer({ source: source([{ player: "Alex Example", ast: 7.2 }], {}), row: 0, columns: ["ast"] }));
+  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex Example · 7.2");
+});
+
+test("the drawer headline falls back to the source label when the row is unresolved", async (t) => {
+  t.after(await openDrawer({ source: source([{ player: "Alex Example", pts: 24.6 }]), row: 9, columns: ["pts"] }));
+  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Illustrative leaders");
+  assert.equal(document.querySelector(".evidence-drawer-subtitle")?.textContent?.includes("Illustrative leaders"), false);
+});
