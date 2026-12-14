@@ -241,7 +241,13 @@ function scrollToArtifactAnchor(anchorId: string) {
   const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
   if (!(target instanceof HTMLElement)) return;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  const scroller = target.closest(".conversation");
+  if (scroller instanceof HTMLElement) {
+    const top = target.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 8;
+    scroller.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
+  } else {
+    target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }
   target.classList.remove("anchor-flash");
   void target.offsetWidth;
   target.classList.add("anchor-flash");

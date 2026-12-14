@@ -524,7 +524,7 @@ export function StreamArtifacts({ artifacts, shareContext, excludeKinds, include
               shareContext={shareContext ? { ...shareContext, index } : undefined}
             />;
         return anchorPrefix
-          ? <div key={index} data-artifact-anchor={`${anchorPrefix}${index}`} tabIndex={-1} className="outline-none">{card}</div>
+          ? <div key={index} data-artifact-anchor={`${anchorPrefix}${index}`} tabIndex={-1} role="group" aria-label={artifact.title} className="outline-none">{card}</div>
           : <div key={index}>{card}</div>;
       })}
     </div>
