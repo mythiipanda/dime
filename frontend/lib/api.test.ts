@@ -33,6 +33,7 @@ import {
   getRuns,
   loadCachedRuns,
   rememberCachedThread,
+  renameThread,
   type RunInfo,
 } from "./api";
 
@@ -607,5 +608,54 @@ test("searchThreads encodes the phrase in the query param", async () => {
     assert.equal(empty, null);
   } finally {
     delete (globalThis as Record<string, unknown>).fetch;
+  }
+});
+
+test("renameThread patches the owner-scoped title and preserves cached recency", async () => {
+  installLocalStorage();
+  const first = { id: "t-new", title: "Newest question", updated: "2026-12-12T10:00:00Z", turns: 2 };
+  const second = { id: "t-old", title: "Oldest question", updated: "2026-12-01T10:00:00Z", turns: 4 };
+  const previous = globalThis.fetch;
+  const previousWindow = globalThis.window;
+  (globalThis as Record<string, unknown>).window = { localStorage: globalThis.localStorage, crypto: globalThis.crypto };
+  const patches: { url: string; body: string }[] = [];
+  try {
+    globalThis.fetch = async () => Response.json({ threads: [first, second] });
+    assert.deepEqual((await getThreads()).map(row => row.id), ["t-new", "t-old"]);
+    globalThis.fetch = async (input, init) => {
+      patches.push({ url: String(input), body: String(init?.body) });
+      return Response.json({ ok: true, title: "Boston apron constraints", thread: { ...second, title: "Boston apron constraints" } });
+    };
+    const renamed = await renameThread("t-old", "Boston apron constraints");
+    assert.equal(renamed.title, "Boston apron constraints");
+    assert.equal(patches.length, 1);
+    assert.match(patches[0].url, /\/api\/threads\/t-old$/);
+    assert.equal(JSON.parse(patches[0].body).title, "Boston apron constraints");
+    assert.match(JSON.parse(patches[0].body).client, /^anon:/);
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    const cached = await getThreads();
+    assert.deepEqual(cached.map(row => row.id), ["t-new", "t-old"], "rename never changes recency order");
+    assert.equal(cached[1].title, "Boston apron constraints");
+    assert.equal(cached[1].updated, second.updated);
+  } finally {
+    globalThis.fetch = previous;
+    if (previousWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else globalThis.window = previousWindow;
+  }
+});
+
+test("renameThread failures leave the cached title unchanged", async () => {
+  installLocalStorage();
+  const row = { id: "t-fail", title: "Original title", updated: "2026-12-12T10:00:00Z", turns: 2 };
+  const previous = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => Response.json({ threads: [row] });
+    await getThreads();
+    globalThis.fetch = async () => Response.json({ detail: "store unavailable" }, { status: 503 });
+    await assert.rejects(() => renameThread("t-fail", "Replacement"), /store unavailable/);
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    assert.equal((await getThreads())[0].title, "Original title");
+  } finally {
+    globalThis.fetch = previous;
   }
 });

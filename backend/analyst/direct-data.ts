@@ -29,6 +29,11 @@ export type DirectOperations = {
         owner: string;
         query?: string;
     };
+    product_rename_thread: {
+        thread: string;
+        title: string;
+        owner: string;
+    };
     product_runs: {
         thread: string;
         owner: string;

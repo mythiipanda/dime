@@ -90,3 +90,59 @@ def test_list_threads_query_returns_excerpt_and_turn(monkeypatch, tmp_path):
     assert rows_question_side[0]["match"]["role"] == "human"
     plain = store.list_threads(owner="o1")
     assert "match" not in plain[0]
+
+
+def test_rename_thread_persists_per_owner_title_without_changing_order_or_body_search(monkeypatch, tmp_path):
+    import duckdb
+    from shared import store
+    path = tmp_path / "state.duckdb"
+    con = duckdb.connect(str(path))
+    con.close()
+    monkeypatch.setattr(store, "STATE_PATH", path)
+    store.save_chat("t-apron", "human", "what is the second apron impact for Boston", owner="o1")
+    store.save_chat("t-apron", "ai", "Boston sits 4.1m over the second apron line", owner="o1")
+    store.save_chat("t-rotation", "human", "who closes for the Lakers", owner="o1")
+    store.save_chat("t-rotation", "ai", "Reaves closes next to LeBron and Luka", owner="o1")
+    before = store.list_threads(owner="o1")
+    derived = {row["id"]: row["title"] for row in before}
+    assert derived["t-apron"] == "what is the second apron impact for Boston"
+    detail = store.rename_thread_detail("t-apron", "  Boston apron constraints  ", owner="o1")
+    assert detail["ok"] is True
+    assert detail["title"] == "Boston apron constraints"
+    assert detail["thread"]["title"] == "Boston apron constraints"
+    assert store.rename_thread_detail("t-apron", " ", owner="o1") == {"ok": False, "status": 422, "error": "title required"}
+    assert store.rename_thread_detail("missing", "Missing", owner="o1") == {"ok": False, "status": 404, "error": "thread not found"}
+    after = store.list_threads(owner="o1")
+    assert [row["id"] for row in after] == [row["id"] for row in before]
+    assert {row["id"]: row["updated"] for row in after} == {row["id"]: row["updated"] for row in before}
+    assert {row["id"]: row["title"] for row in after}["t-apron"] == "Boston apron constraints"
+    assert {row["id"]: row["title"] for row in after}["t-rotation"] == derived["t-rotation"]
+    body = store.list_threads(owner="o1", query="second apron")
+    assert [row["id"] for row in body] == ["t-apron"]
+    assert body[0]["title"] == "Boston apron constraints"
+    assert "second apron" in body[0]["match"]["excerpt"]
+    title_hit = store.list_threads(owner="o1", query="apron constraints")
+    assert [row["id"] for row in title_hit] == ["t-apron"]
+    assert "match" not in title_hit[0]
+
+
+def test_rename_thread_rejects_blank_and_scopes_override_to_owner(monkeypatch, tmp_path):
+    import duckdb
+    import pytest
+    from shared import store
+    path = tmp_path / "state.duckdb"
+    con = duckdb.connect(str(path))
+    con.close()
+    monkeypatch.setattr(store, "STATE_PATH", path)
+    store.save_chat("t-shared", "human", "derived shared question", owner="o1")
+    store.save_chat("t-shared", "human", "derived shared question", owner="o2")
+    with pytest.raises(ValueError, match="title required"):
+        store.rename_thread("t-shared", " \n\t ", owner="o1")
+    with pytest.raises(ValueError, match="120 characters"):
+        store.rename_thread("t-shared", "x" * 121, owner="o1")
+    with pytest.raises(KeyError):
+        store.rename_thread("missing", "Missing title", owner="o1")
+    store.rename_thread("t-shared", "Owner one title", owner="o1")
+    assert store.list_threads(owner="o1")[0]["title"] == "Owner one title"
+    assert store.list_threads(owner="o2")[0]["title"] == "derived shared question"
+    assert store.list_threads(owner="o1", query="derived shared")[0]["title"] == "Owner one title"

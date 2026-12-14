@@ -139,6 +139,7 @@
     "owner": "Owner key for the record.",
     "role": "Message role, e.g. 'user' or 'assistant'.",
     "thread": "Thread identifier for the message.",
+    "title": "Display title text to persist.",
     "a": "First side of the comparison; see tool description.",
     "b": "Second side of the comparison; see tool description.",
     "picks_a": "Comma-separated draft picks on side A, e.g. '2027 1st, 2029 2nd'.",
