@@ -34,6 +34,28 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const impactHeader = wrapper.locator("thead th", { hasText: "impact" }).first();
     await expect(impactHeader).toContainText("points/100");
 
+    await expect.poll(async () => wrapper.evaluate(el => {
+      const wrapRect = el.getBoundingClientRect();
+      const rowEl = el.querySelector("tbody tr:nth-child(19)");
+      const firstCell = rowEl?.querySelector("td");
+      const citedCell = rowEl?.querySelector("td.evidence-cited-cell");
+      const thEls = Array.from(el.querySelectorAll("thead th"));
+      const impactTh = thEls.find(t => t.textContent?.includes("impact"));
+      if (!rowEl || !firstCell || !citedCell || !impactTh) return { ok: false, stage: "missing" } as const;
+      const rowRect = rowEl.getBoundingClientRect();
+      const firstRect = firstCell.getBoundingClientRect();
+      const citedRect = citedCell.getBoundingClientRect();
+      const thRect = impactTh.getBoundingClientRect();
+      const headerBottom = Math.max(...thEls.map(t => t.getBoundingClientRect().bottom), wrapRect.top);
+      const fits = {
+        rowVisible: rowRect.top >= headerBottom - 1 && rowRect.bottom <= wrapRect.bottom + 1,
+        identityWhole: firstRect.left >= wrapRect.left - 1 && firstRect.right <= wrapRect.right + 1,
+        headerWhole: thRect.left >= wrapRect.left - 1 && thRect.right <= wrapRect.right + 1 && thRect.top >= wrapRect.top - 1,
+        citedWhole: citedRect.left >= wrapRect.left + firstRect.width - 1 && citedRect.right <= wrapRect.right + 1 && citedRect.top >= headerBottom - 1 && citedRect.bottom <= wrapRect.bottom + 1,
+      };
+      return { ok: fits.rowVisible && fits.identityWhole && fits.headerWhole && fits.citedWhole, ...fits } as const;
+    }), { timeout: 8_000, message: "the reveal fits Rowan Example, the complete impact header and the full 6.4 cell inside the wrapper before any manual scrolling" }).toMatchObject({ ok: true });
+
     await wrapper.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await settle(page, 300);
     const deep = await wrapper.evaluate(el => {
