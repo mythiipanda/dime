@@ -61,6 +61,19 @@ for (const entry of matrix) {
     await expect(section.getByText("fraction_0_1"), "the raw fraction unit never renders in the section").toHaveCount(0);
     await expect(section.getByText("Possession RAPM"), "the lineup input is humanized").toBeVisible();
     await expect(section.getByText("possession_rapm"), "the raw machine id never renders in the section").toHaveCount(0);
+    const seasonHits = card.getByText("Illustrative season");
+    const seasonVisible = await seasonHits.evaluateAll(nodes => nodes.filter(node => {
+      const rect = node.getBoundingClientRect();
+      let el: Element | null = node;
+      while (el) {
+        if (el instanceof HTMLDetailsElement && !el.open) return false;
+        el = el.parentElement;
+      }
+      return rect.width > 0 && rect.height > 0;
+    }).length);
+    expect(seasonVisible, "the season shows exactly once in the visible card copy").toBe(1);
+    await expect(card.getByText("Values come directly from the cited source rows. Dime has not independently verified them."), "the verification caveat survives without repeated source copy").toBeVisible();
+    await expect(section.getByText("Warehouse"), "the warehouse-backed section is labeled since the card source is undeclared").toBeVisible();
 
     if (entry.width === 390) {
       const fit = await section.evaluate(el => {
