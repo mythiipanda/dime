@@ -29,6 +29,7 @@ import { ChatEmptyState } from "./ChatEmptyState";
 import { useContinuityCaret, useContinuityScrollRestore } from "./chat-continuity-hooks";
 import { useAskHandoff } from "./use-ask-handoff";
 import { useEditPark } from "./use-edit-park";
+import { useComposerGrowthCompensation } from "./use-composer-growth";
 import { ComposerContextChip } from "./composer-context-chip";
 import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
@@ -636,6 +637,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const entries = collectRailEntries(chat.messages, chat.live, thread);
   useContinuityScrollRestore(thread, replay, chat);
   useContinuityCaret(thread, replay, chat.historyLoading, chat.live, chat.inputRef, chat.editing);
+  const composerDockRef = useComposerGrowthCompensation(chat.scrollRef, chat.followingRef);
   const [railDismissedAt, setRailDismissedAt] = useState(0);
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [railNavOpen, setRailNavOpen] = useState(false);
@@ -723,7 +725,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
               {chat.pending && <QueuedTurnRow onCancel={cancelQueued} paused={!!chat.pending.paused} onSendNow={chat.sendPendingNow} sendNowDisabled={!chat.canSubmit}><UserTurn text={queuedWireText({ ...chat.pending, text: chat.pending.text.trim() })} /></QueuedTurnRow>}
             </div>
           </div>
-          <div className="composer-dock">
+          <div className="composer-dock" ref={composerDockRef}>
             <ReturnControls citationReturn={citationReturn} readingOrigin={!!readingOrigin} following={chat.following} onReturnToReading={returnToReading} onJumpToLatest={() => { cancelCorrections(); chat.jumpToLatest(); }} />
             {composer}
           </div>
