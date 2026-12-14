@@ -51,12 +51,12 @@ test("open thread metadata loads the saved title keyed by thread id when the det
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<Probe thread="t-arch" threads={[]} />));
+    await act(async () => root.render(<React.StrictMode><Probe thread="t-arch" threads={[]} /></React.StrictMode>));
     assert.ok(mock.pending.length > 0, "the per-thread lookup fires without waiting for the list");
     mock.resolveDetail();
     await flush();
     assert.equal(host.querySelector('[data-testid="title"]')?.textContent, "Boston second apron constraints");
-    await act(async () => root.render(<Probe thread="t-arch" threads={[]} />));
+    await act(async () => root.render(<React.StrictMode><Probe thread="t-arch" threads={[]} /></React.StrictMode>));
     await flush();
     assert.equal(host.querySelector('[data-testid="title"]')?.textContent, "Boston second apron constraints", "the list returning afterwards never reverts the saved title");
     assert.ok(mock.urls.every(url => !url.includes("/runs")), "metadata never falls back to run-derived titles");
@@ -74,10 +74,10 @@ test("open thread metadata survives the list returning before the detail respons
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<Probe thread="t-arch" threads={[]} />));
-    await act(async () => root.render(<Probe thread="t-arch" threads={[
+    await act(async () => root.render(<React.StrictMode><Probe thread="t-arch" threads={[]} /></React.StrictMode>));
+    await act(async () => root.render(<React.StrictMode><Probe thread="t-arch" threads={[
       { id: "t-other", title: "Unrelated conversation", updated: "2026-12-12T09:00:00Z", turns: 2 },
-    ]} />));
+    ]} /></React.StrictMode>));
     await flush();
     assert.equal(host.querySelector('[data-testid="title"]')?.textContent, "New conversation", "no title is fabricated while the detail response is pending");
     mock.resolveDetail();

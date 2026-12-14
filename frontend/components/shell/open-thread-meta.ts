@@ -6,7 +6,10 @@ export function useOpenThreadMeta(thread: string, threads: ThreadInfo[]): Thread
   const lookupAttemptsRef = useRef(new Set<string>());
   const mountedRef = useRef(true);
   const [, setMetaVersion] = useState(0);
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   useEffect(() => {
     for (const item of threads) metaRef.current.set(item.id, item);
   }, [threads]);
