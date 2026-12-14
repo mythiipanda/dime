@@ -2,6 +2,7 @@
 
 import { memoToMarkdown, type MemoArtifactPayload } from "@/lib/dime-stream";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
+import { memoCitationRaw, memoCitationText } from "@/lib/stream/memo-citations";
 
 function fileSlug(title: string): string {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -28,9 +29,9 @@ export default function ArtifactMemo({ artifact }: { artifact: MemoArtifactPaylo
       {(artifact.sections ?? []).map((section, i) => <section key={i} className="min-w-0">
         <h3 className="break-words text-body font-bold tracking-tight text-ink">{section.heading}</h3>
         <p className="mt-1.5 whitespace-pre-wrap break-words text-ui leading-relaxed text-ink-2">{section.body}</p>
-        {section.anchors && section.anchors.length > 0 && (
-          <p className="mt-1 break-all text-meta text-ink-3">
-            Cited rows: {[...new Set(section.anchors.map(a => `${a.ref} row ${a.row}`))].join(" · ")}
+        {memoCitationText(section.anchors) && (
+          <p title={memoCitationRaw(section.anchors)} className="mt-1 break-words text-meta text-ink-3 [overflow-wrap:anywhere]">
+            {memoCitationText(section.anchors)}
           </p>
         )}
       </section>)}

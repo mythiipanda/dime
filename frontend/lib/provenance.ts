@@ -1,4 +1,4 @@
-const SOURCE_WORD_LABELS: Record<string, string> = {
+export const SOURCE_WORD_LABELS: Record<string, string> = {
   api: "API",
   bbref: "Basketball Reference",
   cba: "CBA",

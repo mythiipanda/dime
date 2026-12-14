@@ -158,5 +158,18 @@ for (const entry of matrix) {
     await teamInspect.focus();
     await page.keyboard.press("Escape");
     await expect(teamInspectButton, "Escape returns focus to the team Inspect button").toBeFocused();
+
+    const memo = artifactByTitle(page, "Illustrative scouting memo");
+    await memo.scrollIntoViewIfNeeded();
+    const readable = memo.getByText("Design fixture · Row 1 · Zone, Pct", { exact: true });
+    await expect(readable, "the memo citation leads with the humanized source, one-based row and columns").toBeVisible({ timeout: 5_000 });
+    await expect(memo.getByText("Cited rows:"), "the raw Cited rows copy is gone").toHaveCount(0);
+    const combined = memo.getByText("Design fixture shot profile breakdown · Row 5 · Contest rate, Shot frequency", { exact: true });
+    await expect(combined, "repeated source/row pairs combine their columns into one readable line").toBeVisible();
+    await expect(readable, "the raw anchor stays inspectable on hover").toHaveAttribute("title", "design-fixture row 0 (zone, pct)");
+    const watchouts = memo.locator("section", { hasText: "Watchouts" });
+    await expect(watchouts.getByText(/Row \d+/), "the uncited section shows no citation line").toHaveCount(0);
+    const collision = memo.getByText("Salary records (silver_salaries) · Row 1 · Raw salary, Salary; Salary records (salary_records) · Row 1 · Cap hit", { exact: true });
+    await expect(collision, "colliding labels carry their raw ids, qualifiers survive and the repeated anchor merges").toBeVisible();
   });
 }

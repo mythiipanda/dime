@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import type { MemoArtifactPayload } from "./types";
+import { memoCitationText } from "./memo-citations";
 
 type MemoPdfStyle = "title" | "subtitle" | "heading" | "body" | "meta";
 
@@ -14,10 +15,8 @@ export function memoPdfLines(artifact: MemoArtifactPayload): MemoPdfLine[] {
   for (const section of artifact.sections ?? []) {
     lines.push({ text: section.heading, style: "heading" });
     lines.push({ text: section.body, style: "body" });
-    if (section.anchors?.length) {
-      const refs = [...new Set(section.anchors.map(a => `${a.ref} row ${a.row}`))];
-      lines.push({ text: `Cited rows: ${refs.join(" · ")}`, style: "meta" });
-    }
+    const citation = memoCitationText(section.anchors);
+    if (citation) lines.push({ text: citation, style: "meta" });
   }
   if (artifact.footnote) lines.push({ text: artifact.footnote, style: "meta" });
   if (artifact.source) lines.push({ text: `Source: ${artifact.source}`, style: "meta" });
