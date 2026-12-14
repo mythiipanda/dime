@@ -22,7 +22,7 @@ import { analystContextSchema, type AnalystContext, type AnalystEvent } from "./
 import { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 import { extractSqlSeasonLabels } from "./season-grammar.js";
 import { createSkillInjectionTelemetry, loadSkillFamilyIndex, SKILL_INJECTION_TRACE } from "./skill-injection-telemetry.js";
-import { compactSqlExecDomain } from "./sql-context-slim.js";
+import { compactRunPythonDomain, compactSqlExecDomain } from "./sql-context-slim.js";
 export { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 export { analystContextSchema } from "./pi-events.js";
 export type { AnalystContext, AnalystEvent } from "./pi-events.js";
@@ -461,9 +461,11 @@ function tracedCompile<T extends { name: string; execute: unknown }>(tool: T, em
 }
 
 export function slimSqlExecContextText(toolName: string, domain: Record<string, unknown>): string {
-    if (toolName !== "sql_exec")
-        return JSON.stringify(domain);
-    return JSON.stringify(compactSqlExecDomain(domain));
+    if (toolName === "sql_exec")
+        return JSON.stringify(compactSqlExecDomain(domain));
+    if (toolName === "run_python")
+        return JSON.stringify(compactRunPythonDomain(domain));
+    return JSON.stringify(domain);
 }
 
 export function slimRepeatResult(prior: SourceRecord, notice: string) {
