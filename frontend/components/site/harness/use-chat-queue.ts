@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { loadChatContinuity, patchChatContinuity, type QueuedMessageRecord } from "@/lib/chat-continuity";
 import { serializeViewContext, type ViewContext } from "@/lib/view-context";
 
-export type QueuedMessage = { text: string; context?: ViewContext; seed?: { start: number; end: number; text: string } | null; paused?: boolean };
+export type QueuedMessage = QueuedMessageRecord;
 
 type QueueDeps = {
   live: unknown;
@@ -11,10 +12,17 @@ type QueueDeps = {
   appendMessage: (tabId: string, message: { role: "user"; text: string }) => void;
   runSubmission: (text: string, context: ViewContext | undefined, tabId: string) => void;
   setFollowing: (value: boolean) => void;
+  canSend?: () => boolean;
 };
 
-export function useChatQueue({ live, runOutcome, tabId, onSubmit, appendMessage, runSubmission, setFollowing }: QueueDeps) {
-  const [pending, setPending] = useState<QueuedMessage | null>(null);
+export function useChatQueue({ live, runOutcome, tabId, onSubmit, appendMessage, runSubmission, setFollowing, canSend }: QueueDeps) {
+  const [pending, setPending] = useState<QueuedMessage | null>(() => {
+    const stored = loadChatContinuity(tabId)?.queuedMessage;
+    return stored ? { ...stored, paused: true } : null;
+  });
+  useEffect(() => {
+    patchChatContinuity(tabId, { queuedMessage: pending ?? null });
+  }, [pending, tabId]);
   const drainPending = (item: QueuedMessage) => {
     setPending(null);
     const text = item.text.trim();
@@ -42,7 +50,7 @@ export function useChatQueue({ live, runOutcome, tabId, onSubmit, appendMessage,
   };
   const sendPendingNow = () => {
     const item = pending;
-    if (!item || live) return;
+    if (!item || live || canSend?.() === false) return;
     runOutcome.current = null;
     drainPending(item);
   };
