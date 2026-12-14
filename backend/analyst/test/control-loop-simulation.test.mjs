@@ -910,6 +910,128 @@ test("offline replay drill: information_schema catalog retry loop legacy unfilte
     assert.ok(measurement.savings.conservative_payload_reduction_pct > 50, JSON.stringify(measurement));
 });
 
+const WAREHOUSE_SCHEMA_DRILL_DRIVER = `import copy, json, os, sys, tempfile
+from pathlib import Path
+import duckdb
+warehouse = os.environ.get("DIME_DRILL_WAREHOUSE") or ""
+dictionary = Path(warehouse).parent / "data_dictionary.json" if warehouse else Path("missing")
+fixture_mode = "warehouse" if warehouse and os.path.exists(warehouse) and dictionary.exists() else "synthetic"
+if fixture_mode == "synthetic":
+    tmp = tempfile.mkdtemp(prefix="dime-schema-drill-")
+    warehouse = os.path.join(tmp, "wh.duckdb")
+    seed = duckdb.connect(warehouse)
+    seed.execute("CREATE TABLE silver_stints (game_id VARCHAR, _season VARCHAR, _source VARCHAR, _entity VARCHAR, _fetched_at VARCHAR)")
+    seed.close()
+    entities = [f"00209{index:05d}" for index in range(21759)]
+    doc = {
+        "generated_at": "synthetic-drill",
+        "warehouse_sha256": "0" * 64,
+        "tables": {
+            "silver_stints": {
+                "columns": ["game_id", "_season", "_source", "_entity", "_fetched_at"],
+                "join_keys": ["game_id", "_season"],
+                "provenance": {
+                    "entities": entities,
+                    "last_fetch": "2026-11-20T04:24:05+00:00",
+                    "sources": ["silver_hist_possessions"]
+                },
+                "purpose": "synthetic possession stints",
+                "rows": len(entities),
+                "seasons": "2009-10 – 2026-27"
+            }
+        }
+    }
+    (Path(warehouse).parent / "data_dictionary.json").write_text(json.dumps(doc))
+os.environ["DIME_WAREHOUSE"] = warehouse
+sys.path.insert(0, os.environ["DIME_DRILL_BACKEND"])
+from analyst import python_tools
+from shared.tools.data_dictionary import load_data_dictionary
+fixed = python_tools.catalogue()["warehouse_schema"].invoke({"table": "silver_stints"})
+rawdoc = load_data_dictionary()
+legacy = copy.deepcopy(fixed)
+if rawdoc is not None:
+    rawentry = rawdoc.get("tables", {}).get("silver_stints")
+    if rawentry is not None and legacy.get("data_dictionary", {}).get("entries"):
+        legacy["data_dictionary"]["entries"]["silver_stints"] = rawentry
+print(json.dumps({"fixture_mode": fixture_mode, "fixed": fixed, "legacy": legacy}, default=str))
+`;
+
+function realWarehouseSchemaDrillPayloads() {
+    const backendDir = drillBackendDir();
+    const driver = join(mkdtempSync(join(tmpdir(), "dime-schema-drill-driver-")), "driver.py");
+    writeFileSync(driver, WAREHOUSE_SCHEMA_DRILL_DRIVER);
+    const env = { ...process.env, DIME_DRILL_BACKEND: backendDir };
+    if (!env.DIME_DRILL_WAREHOUSE && env.DIME_WAREHOUSE)
+        env.DIME_DRILL_WAREHOUSE = env.DIME_WAREHOUSE;
+    if (!env.DIME_DRILL_WAREHOUSE) {
+        const candidate = join(backendDir, "data", "warehouse.duckdb");
+        if (existsSync(candidate))
+            env.DIME_DRILL_WAREHOUSE = candidate;
+    }
+    const raw = execFileSync(drillPython(backendDir), [driver], {
+        env,
+        stdio: ["pipe", "pipe", "pipe"],
+        timeout: 180000,
+        maxBuffer: 16 * 1024 * 1024
+    }).toString();
+    return JSON.parse(raw);
+}
+
+test("offline replay drill: warehouse_schema entity provenance dump versus bounded shape metadata", () => {
+    const payload = realWarehouseSchemaDrillPayloads();
+    const fixed = payload.fixed;
+    const legacy = payload.legacy;
+    assert.equal(fixed.ok, true, JSON.stringify(fixed).slice(0, 300));
+    assert.equal(legacy.ok, true, JSON.stringify(legacy).slice(0, 300));
+    const fixedProvenance = fixed.data_dictionary?.entries?.silver_stints?.provenance ?? {};
+    const legacyProvenance = legacy.data_dictionary?.entries?.silver_stints?.provenance ?? {};
+    assert.ok(Array.isArray(legacyProvenance.entities), "legacy reconstruction must carry the raw entity dump");
+    assert.equal(Array.isArray(fixedProvenance.entities), false);
+    assert.equal(fixedProvenance.entity_count, legacyProvenance.entities.length);
+    assert.ok(fixedProvenance.entities_omitted > 1000, JSON.stringify(fixedProvenance));
+    assert.ok(Array.isArray(fixedProvenance.entity_sample), JSON.stringify(fixedProvenance));
+    const legacyBytes = JSON.stringify(legacy).length;
+    const fixedBytes = JSON.stringify(fixed).length;
+    const carriedTurns = 16;
+    const measurement = {
+        drill: "warehouse-schema-entity-provenance-bloat",
+        fixture_mode: payload.fixture_mode,
+        replay_shape: "real single-call payload through the production warehouse_schema path; the context-carried sensitivity arm uses the 16 subsequent tool-results observed after the archived call as an archive-measured persistence proxy, not a model-behavior prediction",
+        archived_recurrence: {
+            file: "nightly34-devhead.json.gz",
+            task: "dab-v1-179",
+            args: { table: "silver_stints" },
+            archived_payload_bytes: 286616,
+            subsequent_tool_results: carriedTurns
+        },
+        real_payloads: {
+            legacy_bytes: legacyBytes,
+            fixed_bytes: fixedBytes,
+            entity_count: fixedProvenance.entity_count,
+            entity_sample_count: fixedProvenance.entity_sample.length
+        },
+        replay: {
+            unguarded_single_call_bytes: legacyBytes,
+            unguarded_single_call_est_tokens: Math.ceil(legacyBytes / 4),
+            guarded_single_call_bytes: fixedBytes,
+            guarded_single_call_est_tokens: Math.ceil(fixedBytes / 4),
+            unguarded_context_carried_bytes: legacyBytes * carriedTurns,
+            unguarded_context_carried_est_tokens: Math.ceil(legacyBytes * carriedTurns / 4),
+            guarded_context_carried_bytes: fixedBytes * carriedTurns,
+            guarded_context_carried_est_tokens: Math.ceil(fixedBytes * carriedTurns / 4)
+        },
+        savings: {
+            single_call_bytes: legacyBytes - fixedBytes,
+            single_call_est_tokens: Math.ceil((legacyBytes - fixedBytes) / 4),
+            single_call_reduction_pct: Number(((legacyBytes - fixedBytes) / legacyBytes * 100).toFixed(1)),
+            context_carried_bytes: (legacyBytes - fixedBytes) * carriedTurns,
+            context_carried_est_tokens: Math.ceil((legacyBytes - fixedBytes) * carriedTurns / 4)
+        }
+    };
+    console.log(`WAREHOUSE_SCHEMA_PROVENANCE_REPLAY ${JSON.stringify(measurement)}`);
+    assert.ok(measurement.savings.single_call_reduction_pct > 80, JSON.stringify(measurement));
+});
+
 function realNameErrorPayload(code) {
     const backendDir = drillBackendDir();
     const driver = join(mkdtempSync(join(tmpdir(), "dime-drill-driver-")), "driver.py");
