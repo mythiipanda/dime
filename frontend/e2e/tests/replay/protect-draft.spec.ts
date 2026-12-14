@@ -37,14 +37,35 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
     await installBackend(page);
-    await countStreamRequests(page);
+    const streamCount = await countStreamRequests(page);
     await page.goto(`/?tab=chat&thread=protect-starters-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
     const starterRows = page.locator(".chat-prompt-row");
     await expect(starterRows.first(), "starter rows render on an empty composer").toBeVisible();
+    await expect(starterRows, "exactly three starters").toHaveCount(3);
+    await expect(starterRows.nth(0), "first starter is the exact Boston question").toHaveText("Where did Boston take its shots in 2024-25?");
+    await expect(starterRows.nth(1), "second starter is the exact Hornets question").toHaveText("Which Hornets lineups led in net rating in 2024-25?");
+    await expect(starterRows.nth(2), "third starter is the exact Brooklyn question").toHaveText("How much cap room did Brooklyn have in July 2025?");
+    expect(await starterRows.first().locator("button").count(), "each starter row is one plain text action — no per-starter send").toBe(1);
     await evidenceShot(page, testInfo, "starters-before");
+
+    await page.getByRole("button", { name: "Composer actions" }).click();
+    const emptyMenu = page.locator("[role=group][aria-label='Composer actions']");
+    await expect(emptyMenu.getByText("Can the Lakers aggregate salaries in a trade for Giannis Antetokounmpo?"), "trade starter stays available in the composer menu").toBeVisible();
+    await expect(emptyMenu.getByText("Where did Boston take its shots in 2024-25?"), "no duplicate starter list under Attach").toBeHidden();
+    await expect(emptyMenu.getByText("Attach CSV or text"), "attach stays available").toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await starterRows.nth(2).locator("button").click();
+    await expect(composer, "starter click inserts the exact question").toHaveValue("How much cap room did Brooklyn have in July 2025?");
+    expect(streamCount(), "inserting a starter never fires a request").toBe(0);
+    const caretState = await composer.evaluate(node => ({ focused: document.activeElement === node, atEnd: (node as HTMLTextAreaElement).selectionStart === (node as HTMLTextAreaElement).value.length }));
+    expect(caretState.focused, "composer keeps focus after the insertion").toBe(true);
+    expect(caretState.atEnd, "caret lands at the end of the inserted text").toBe(true);
+    await expect(starterRows, "starter rows hide behind the inserted draft").toHaveCount(0);
+    await composer.fill("");
 
     await composer.click();
     await expect(composer).toBeEditable({ timeout: 15_000 });

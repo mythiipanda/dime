@@ -258,7 +258,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
           rows={1}
           enterKeyHint="send"
           className="composer-input"
-          placeholder="Ask Dime"
+          placeholder="Ask about a player, team or trade"
           aria-label="Message Dime"
           disabled={blocked}
           aria-describedby={modelError ? "model-error-setup" : blocked ? "provider-setup" : undefined}
@@ -304,7 +304,14 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                     <button key={starter.text} type="button" className="composer-menu-row" onClick={() => {
                       onChange(starter.text);
                       setActionsOpen(false);
-                      inputRef.current?.focus();
+                      const focusEnd = () => {
+                        const el = inputRef.current;
+                        if (!el) return;
+                        el.focus();
+                        el.setSelectionRange(el.value.length, el.value.length);
+                      };
+                      if (typeof requestAnimationFrame === "function") requestAnimationFrame(focusEnd);
+                      else focusEnd();
                     }}>
                       <span className="min-w-0 flex-1 text-left">
                         <span className="block truncate font-medium text-ink">{starter.text}</span>
