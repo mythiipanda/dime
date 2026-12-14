@@ -6,8 +6,9 @@ import { SidebarNav } from "../ds/SidebarNav";
 import DimeCommandPalette, { type PaletteEntry } from "../site/DimeCommandPalette";
 import { ShellContent } from "./ShellContent";
 import { ThreadShareControl } from "./ThreadShareControl";
-import { getRuns, getThreads, renameThread, type ThreadInfo } from "../../lib/api";
+import { getThreads, renameThread, type ThreadInfo } from "../../lib/api";
 import { archiveThreadWithUndo } from "./archive-thread";
+import { useOpenThreadMeta } from "./open-thread-meta";
 import { parseShellTab, shellNavigation, shellUrl, tabFromPath, tabFromUrl, validThread, type ShellTab } from "../../lib/shell-navigation";
 import { WORKBENCH_EVENT, type CapScenarioSeed, type TradeConstructionSeed, type WorkbenchSeed } from "../../lib/workbench-navigation";
 import { consumeTradeSeed } from "../../lib/fork-landing";
@@ -115,29 +116,8 @@ export function DimeShell() {
   const [pinned, setPinned] = useState<string[]>([]);
   const [working, setWorking] = useState<string[]>([]);
   const threadsRef = useRef<ThreadInfo[]>([]);
-  const openThreadMetaRef = useRef(new Map<string, ThreadInfo>());
-  const openThreadLookupAttemptsRef = useRef(new Set<string>());
-  const [, setOpenThreadMetaVersion] = useState(0);
   threadsRef.current = threads;
   useEffect(() => { setPinned(loadPinnedThreads()); }, []);
-  useEffect(() => {
-    for (const item of threads) openThreadMetaRef.current.set(item.id, item);
-  }, [threads]);
-  useEffect(() => {
-    if (!thread || threads.some(item => item.id === thread) || openThreadMetaRef.current.has(thread) || openThreadLookupAttemptsRef.current.has(thread)) return;
-    openThreadLookupAttemptsRef.current.add(thread);
-    let cancelled = false;
-    void getRuns(thread).then(runs => {
-      if (cancelled || !runs.length) return;
-      const first = runs[0];
-      const last = runs[runs.length - 1];
-      const title = first.question.replace(/\s+/g, " ").trim().slice(0, 80);
-      if (!title) return;
-      openThreadMetaRef.current.set(thread, { id: thread, title, updated: last.created_at, turns: runs.length });
-      setOpenThreadMetaVersion(value => value + 1);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [thread, threads]);
   const reload = useCallback(() => {
     void getThreads({ archived: "exclude" }).then(items => setThreads(items.sort((a, b) => b.updated.localeCompare(a.updated))));
     setWorking(listPendingThreads());
@@ -260,7 +240,7 @@ export function DimeShell() {
     window.history.pushState({}, "", url);
     window.dispatchEvent(new PopStateEvent("popstate"));
   };
-  const activeThread = threads.find(item => item.id === thread) ?? openThreadMetaRef.current.get(thread);
+  const activeThread = useOpenThreadMeta(thread, threads);
   const canShareThread = tab === "chat" && !replay && !!activeThread && activeThread.turns > 0;
   const surfaceOwnsTitle = tab === "boards" || tab === "data" || tab === "draft" || tab === "trades" || tab === "cap" || tab === "planner";
   return <div className="dime-shell">
