@@ -16,8 +16,8 @@ export const playerCardFixture: PlayerCardArtifactPayload = {
     { label: "Floorprint impact", sourceRef: "design-impact-fixture", sourceRow: 0,
       metrics: [
         { column: "floorprint", label: "Floorprint", value: 4.23, unit: "points_per_100_vs_average" },
-        { column: "floorprint_offense", label: "Offense", value: 3.14, unit: "points_per_100_vs_average" },
-        { column: "floorprint_defense", label: "Defense", value: 1.09, unit: "points_per_100_vs_average" },
+        { column: "floorprint_offense", label: "Offense", value: null, unit: "points_per_100_vs_average" },
+        { column: "floorprint_defense", label: "Defense", value: 0, unit: "points_per_100_vs_average" },
         { column: "lineup_reliability", label: "Lineup reliability", value: 0.62, unit: "fraction_0_1" },
       ],
       fields: [{ column: "lineup_component_source", label: "Lineup input", value: "possession_rapm" }],

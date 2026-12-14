@@ -1,6 +1,18 @@
 import { formatMoneyCompact, formatSignedNumber } from "./numeric-semantics";
 export function unitEmbeddedInline(unit: string | undefined): boolean {
-  return unit === "%" || unit === "usd_dollars" || unit === "usd_millions" || Boolean(unit && unit.startsWith("$"));
+  return unit === "%" || unit === "fraction_0_1" || unit === "usd_dollars" || unit === "usd_millions" || Boolean(unit && unit.startsWith("$"));
+}
+
+const UNIT_PHRASES: Record<string, string> = {
+  points_per_100_vs_average: "Points per 100 possessions vs. average",
+};
+
+export function unitPhrase(unit: string | undefined): string {
+  if (!unit) return "Unit not declared";
+  const exact = UNIT_PHRASES[unit];
+  if (exact) return exact;
+  const words = unit.replace(/\//g, " per ").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Unit not declared";
 }
 
 export function formatHeadlineMetric(value: unknown, unit: string | undefined): string {
@@ -11,6 +23,7 @@ export function formatHeadlineMetric(value: unknown, unit: string | undefined): 
     return `$${num}${unit.slice(1)}`;
   }
   if (unit === "points_per_100_vs_average") return formatSignedNumber(num, 1);
+  if (unit === "fraction_0_1") return `${parseFloat((num * 100).toFixed(1))}%`;
   if (unit === "%") return `${num}%`;
   if (unit === "usd_dollars" || unit === "usd_millions") {
     const dollars = unit === "usd_millions" ? num * 1_000_000 : num;
