@@ -1,4 +1,5 @@
 import asyncio
+import json
 import importlib
 import importlib.util
 import duckdb
@@ -7,6 +8,7 @@ from shared import store
 from shared.tools import shared as shared_mod
 
 sql_exec_mod = importlib.import_module("shared.tools.sql_exec")
+sql_info_schema_mod = importlib.import_module("shared.tools.sql_info_schema")
 
 
 def _scipy_stats_sklearn_available() -> bool:
@@ -291,3 +293,111 @@ def test_sql_exec_capped_result_carries_truncation_note(warehouse):
     assert "LIMIT ... OFFSET" in meta["truncation_note"]
     res_small = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "SELECT TEAM, WINS FROM silver_standings WHERE WINS < 70"}))
     assert "truncation_note" not in res_small["meta"]
+
+
+def test_information_schema_columns_preserves_projection_filter_order_and_limit(warehouse):
+    filtered = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": """
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_name = 'silver_standings' AND column_name LIKE 'W%'
+        ORDER BY column_name
+    """}))
+    assert filtered["ok"] is True
+    assert filtered["columns"] == ["column_name"]
+    assert filtered["rows"] == [{"column_name": "WINS"}]
+    assert filtered["row_count"] == 1
+    assert filtered["meta"]["catalog_evaluation"] == "declared_columns_sql"
+    assert filtered["meta"]["total_rows"] == 1
+
+    limited = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": """
+        SELECT column_name, data_type
+        FROM information_schema.columns
+        WHERE table_name = 'silver_standings'
+        ORDER BY ordinal_position
+        LIMIT 2
+    """}))
+    assert limited["ok"] is True
+    assert [row["column_name"] for row in limited["rows"]] == ["TEAM", "WINS"]
+    assert limited["rows"][0]["data_type"] == "VARCHAR"
+    assert limited["row_count"] == 2
+
+    grouped = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": """
+        SELECT table_name, COUNT(*) AS n
+        FROM information_schema.columns
+        WHERE table_schema = 'main'
+        GROUP BY table_name
+    """}))
+    assert grouped["ok"] is True
+    assert {"table_name": "silver_standings", "n": 3} in grouped["rows"]
+
+
+def test_information_schema_columns_result_is_row_capped(warehouse):
+    con = duckdb.connect(str(warehouse))
+    try:
+        for index in range(205):
+            con.execute(f"ALTER TABLE silver_standings ADD COLUMN probe_{index:03d} INTEGER")
+    finally:
+        con.close()
+    res = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": """
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_name = 'silver_standings'
+        ORDER BY ordinal_position
+    """}))
+    assert res["ok"] is True
+    assert res["row_count"] == 200
+    assert len(res["rows"]) == 200
+    assert res["meta"]["total_rows"] == 208
+    assert res["meta"]["capped"] is True
+    assert res["meta"]["completeness"] == "row_capped"
+    assert "truncated" in res["meta"]["truncation_note"]
+
+
+def test_information_schema_columns_fail_open_passthrough_and_readonly_guard(warehouse, monkeypatch):
+    quoted = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": """
+        SELECT column_name FROM "information_schema"."columns"
+        WHERE table_name = 'silver_standings'
+    """}))
+    assert quoted["ok"] is True
+    assert quoted["meta"]["catalog_evaluation"] == "declared_columns_sql"
+    assert any(row.get("column_name") == "TEAM" for row in quoted["rows"])
+
+    def raise_frame_error():
+        raise RuntimeError("synthetic catalog frame failure")
+
+    original_frame = sql_info_schema_mod._declared_columns_frame
+    monkeypatch.setattr(sql_info_schema_mod, "_declared_columns_frame", raise_frame_error)
+    passthrough = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": """
+        SELECT column_name FROM information_schema.columns
+        WHERE table_name = 'silver_standings'
+    """}))
+    assert passthrough["ok"] is True
+    assert passthrough["meta"]["catalog_evaluation"] == "legacy_passthrough"
+    assert any(row.get("column_name") == "TEAM" for row in passthrough["rows"])
+    monkeypatch.setattr(sql_info_schema_mod, "_declared_columns_frame", original_frame)
+
+    write = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": "DELETE FROM information_schema.columns WHERE table_name = 'silver_standings'"}))
+    assert write["ok"] is False
+    assert "only SELECT/WITH queries are allowed" in write["error"]
+
+def test_information_schema_columns_result_is_byte_bounded(warehouse, monkeypatch):
+    columns = {
+        f"probe_{index:03d}": {"type": "VARCHAR", "unit": "", "note": "x" * 1800}
+        for index in range(30)
+    }
+
+    def fake_schema():
+        return ["silver_standings"], {"silver_standings": columns}
+
+    monkeypatch.setattr(sql_info_schema_mod, "_get_warehouse_schema", fake_schema)
+    res = asyncio.run(sql_exec_mod.sql_exec.ainvoke({"sql": """
+        SELECT table_name, column_name, note
+        FROM information_schema.columns
+        WHERE table_name = 'silver_standings'
+        ORDER BY ordinal_position
+    """}))
+    assert res["ok"] is True
+    assert res["meta"]["bytes_capped"] is True
+    assert res["meta"]["completeness"] == "bytes_capped"
+    assert res["row_count"] < 30
+    assert len(json.dumps(res, default=str)) < 16000
