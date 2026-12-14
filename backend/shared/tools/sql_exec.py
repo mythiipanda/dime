@@ -15,6 +15,7 @@ from .league import (
 from .season_semantics import annotate_result, annotate_schema, decode_season_value, table_has_declared_season_columns
 from .sql_info_schema import TABLES, _info_schema_result, _schema_rows_for
 from .sql_error_hints import ranked_name_matches, strip_duckdb_name_guesses
+from .sql_on_off_recovery import _rewrite_on_off_failure
 from .scope_evidence import scope_evidence_meta
 from .gdr_schema import schema_identity_meta
 
@@ -690,6 +691,48 @@ def _certify_output_column_lineage(
         item["source_column"] = first_column
         item["encoding"] = next(iter(encodings))
 
+
+async def _recover_on_off_failure(execution_query: str, out: dict[str, Any]) -> tuple[str, dict[str, Any], list[str]]:
+    if out.get("ok"):
+        return execution_query, out, []
+    first_query, first_labels = _rewrite_on_off_failure(execution_query, str(out.get("error") or ""))
+    if first_query == execution_query:
+        return execution_query, out, []
+    first = await rerun_sql(first_query)
+    if first.get("ok"):
+        return first_query, first, first_labels
+    second_query, second_labels = _rewrite_on_off_failure(first_query, str(first.get("error") or ""))
+    if second_query == first_query:
+        return execution_query, out, []
+    second = await rerun_sql(second_query)
+    if second.get("ok"):
+        return second_query, second, sorted(set(first_labels + second_labels))
+    return execution_query, out, []
+
+
+def _sql_failure_result(query: str, out: dict[str, Any]) -> dict[str, Any]:
+    err = str(out.get("error", ""))
+    hint = _refusal_hint(query, err)
+    if hint == _GENERIC_HINT:
+        hint = _binder_hint(query, err)
+    matches = [match for match in _error_suggestions(query, err) if match not in hint]
+    if matches:
+        hint += " Closest declared matches: " + ", ".join(matches) + "."
+    failed = _failure(
+        query,
+        f"{strip_duckdb_name_guesses(err) or 'query failed'}; sql: {query[:500]}",
+        hint,
+    )
+    schema = _mentioned_table_schema(query)
+    if schema:
+        failed["table_schema"] = schema
+        failed["recovery_hint"] = (
+            (failed.get("recovery_hint") or "")
+            + " table_schema below carries exact columns and types — correct the query directly; do not probe with further queries."
+        )
+    return failed
+
+
 @tool("sql_exec", description="Run one agent-written read-only analytical query over the warehouse.\n\nSingle SELECT or WITH over the declared silver tables — writes, stacked statements and undeclared tables are refused before execution. DESCRIBE <table>, SHOW COLUMNS, SHOW TABLES and information_schema queries answer from the schema catalog with column types, units and season notes. Results cap at 200 rows, 30s timeout; a valid 0-row query returns ok=True, rows=[], row_count=0, meta.empty_observation=True (unless DIME_STRICT_NONEMPTY_SQL=1). Name the primary numeric column for what it measures (a percentage answers as TS_PCT, a count as `n`) — the aliased column is what a citation binds to.\n\nColumn casing: silver_hist_* tables are lowercase snake_case; the rest follow raw feed casing (silver_salaries PLAYER_NAME/TEAM, silver_lineups GROUP_ID/TEAM_ABBREVIATION, silver_boxscores camelCase teamTricode/firstName/familyName, minutes 'MM:SS' text). Invented or wrong-case columns are the most common first-query failure — when unsure run DESCRIBE <table> instead of guessing. Named traps: silver_hist_player_seasons carries season (int end-year) + _season (label), no season_type column; silver_hist_shots records makes in shot_result ('Made'/'Missed') — no shot_made_flag exists — seasons in season_type_id int (2 regular, 4 playoffs); silver_hist_possessions keys teams by offense_team_id/defense_team_id, players as ids in off_player_1..5, count_as_possession text 'true'; silver_lineups multiplexes groupings in GROUP_SET — always filter it.\n\nHot table shapes — query directly instead of probing:\nsilver_hist_lineups (lowercase): season int end-year + season_type, group_set (required filter), group_id/group_name, team_abbreviation, gp, min, off_rating/def_rating/net_rating, efg_pct, ts_pct, pace, pie, ast_pct, reb_pct, fgm/fga/fg_pct family, per-stat _rank columns.\nsilver_boxscores (camelCase): GAME_ID, PLAYER_ID, teamTricode, firstName/familyName, minutes 'MM:SS' text, fieldGoalsMade/fieldGoalsAttempted/fieldGoalsPercentage, threePointers*, freeThrows*, reboundsOffensive/reboundsDefensive/reboundsTotal, assists, remaining counting stats.\nsilver_hist_shots (lowercase): game_id, season int, period, clock, person_id, player_name, action_type, sub_type, shot_result, shot_value, shot_distance, x_legacy/y_legacy, season_type_id (2 regular, 4 playoffs).\nsilver_hist_gamelogs (lowercase): season int + season_type, game_id, game_date, matchup, wl, min, fgm/fga/fg_pct, fg3m/fg3a/fg3_pct, ftm/fta/ft_pct, oreb/dreb/reb, ast, stl, blk, tov, pf, pts, plus_minus.\nsilver_hist_possessions (lowercase): game_id, period, offense_team_id/defense_team_id, points, start/end_seconds_remaining, count_as_possession text 'true', off_player_1..5 / def_player_1..5 ids, fg2m/fg2a, fg3m/fg3a, ftm/fta, oreb/dreb/tov.\n\nEvery ok result carries meta.basis and meta.profile. For contributor counts of an expression such as AVG, or distinct-value counts, add COUNT(metric) or COUNT(DISTINCT x) columns to the query.")
 async def sql_exec(sql: str) -> dict[str, Any]:
     query = (sql or "").strip()
@@ -722,24 +765,9 @@ async def sql_exec(sql: str) -> dict[str, Any]:
         like_casts = []
         season_flips = []
         mmss_casts = []
+    execution_query, out, on_off_rewrites = await _recover_on_off_failure(execution_query, out)
     if not out.get("ok"):
-        err = str(out.get("error", ""))
-        hint = _refusal_hint(query, err)
-        if hint == _GENERIC_HINT:
-            hint = _binder_hint(query, err)
-        matches = [match for match in _error_suggestions(query, err) if match not in hint]
-        if matches:
-            hint += " Closest declared matches: " + ", ".join(matches) + "."
-        failed = _failure(
-            query,
-            f"{strip_duckdb_name_guesses(err) or 'query failed'}; sql: {query[:500]}",
-            hint,
-        )
-        schema = _mentioned_table_schema(query)
-        if schema:
-            failed["table_schema"] = schema
-            failed["recovery_hint"] = (failed.get("recovery_hint") or "") + " table_schema below carries exact columns and types — correct the query directly; do not probe with further queries."
-        return failed
+        return _sql_failure_result(query, out)
     rows = out.get("rows") or []
     if not rows and _os.environ.get("DIME_STRICT_NONEMPTY_SQL") == "1":
         return _failure(
@@ -784,6 +812,8 @@ async def sql_exec(sql: str) -> dict[str, Any]:
             f"computed rows, never a curated table. SQL: {query[:300]}"
         ),
     }
+    if on_off_rewrites:
+        meta["on_off_column_rewrites"] = on_off_rewrites
     gdr_schema = schema_identity_meta(tables)
     if gdr_schema is not None:
         meta["gdr_schema"] = gdr_schema
