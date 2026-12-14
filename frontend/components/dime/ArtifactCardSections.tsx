@@ -53,7 +53,7 @@ export function CardSection({ section, sharedCitation, omitSeason, cardOrigin }:
   const citation = cardSectionCitation(section, omitSeason);
   const showCitation = citation && citation !== sharedCitation;
   const originLabel = cardOriginLabel(section.provenance?.origin);
-  const showOrigin = cardOrigin !== undefined && section.provenance?.origin !== cardOrigin;
+  const showOrigin = (section.provenance?.origin ?? "undeclared") !== (cardOrigin ?? "undeclared");
   const fields = section.fields ?? [];
   const metrics = section.metrics ?? [];
   const mixed = fields.length > 0 && metrics.length > 0;

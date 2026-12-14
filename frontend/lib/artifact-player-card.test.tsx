@@ -41,3 +41,19 @@ test("shared section citations render once, distinct citations per section", () 
   assert.match(distinct, /First fixture/);
   assert.match(distinct, /Second fixture/);
 });
+
+test("missing parent provenance keeps the warehouse section labeled; two missing origins show one fallback", () => {
+  const orphan = renderToStaticMarkup(<ArtifactPlayerCard artifact={card([section("Floorprint impact", "warehouse", "Warehouse fixture")], undefined)} />);
+  assert.ok(orphan.indexOf(">Warehouse<") > orphan.indexOf("Floorprint impact"), "the warehouse section stays labeled when the parent has no provenance");
+  const bothMissing = renderToStaticMarkup(<ArtifactPlayerCard artifact={card([], undefined)} />);
+  assert.equal(bothMissing.split("Undeclared source").length - 1, 1, "only one undeclared fallback renders");
+});
+
+test("a section-only citation is not hoisted as shared", () => {
+  const stats = { label: "Stats", sourceRef: "fixture", sourceRow: 0, metrics: [{ column: "pts", label: "Points", value: 1, unit: "points/game" }] } as PlayerCardSectionPayload;
+  const pace = section("Pace", "warehouse", "Possessions");
+  const html = renderToStaticMarkup(<ArtifactPlayerCard artifact={card([stats, pace], { origin: "warehouse", capability: "Design fixture", season: "Illustrative season", liveSources: [] })} />);
+  assert.ok(html.indexOf("Possessions") > html.indexOf("Pace"), "the citation renders inside the Pace section, not above Stats");
+  const statsEnd = html.indexOf("Pace");
+  assert.equal(html.slice(0, statsEnd).includes("Possessions"), false, "no hoisted citation above the sections");
+});

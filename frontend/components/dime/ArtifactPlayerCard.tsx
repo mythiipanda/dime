@@ -23,8 +23,9 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
       </div>)}
     </dl>
     {artifact.sections && artifact.sections.length > 0 && (() => {
-      const citations = [...new Set(artifact.sections.map(section => cardSectionCitation(section, provenance?.season)).filter(Boolean))];
-      const sharedCitation = citations.length === 1 ? citations[0] : undefined;
+      const sectionCitations = artifact.sections.map(section => cardSectionCitation(section, provenance?.season));
+      const citations = [...new Set(sectionCitations.filter(Boolean))];
+      const sharedCitation = citations.length === 1 && sectionCitations.every(citation => citation === citations[0]) ? citations[0] : undefined;
       return <div className="mt-4 space-y-3">
         {sharedCitation && <p className="text-meta text-ink-3">{sharedCitation}</p>}
         {artifact.sections.map((section, i) => <CardSection key={`${section.label}-${i}`} section={section} sharedCitation={sharedCitation} omitSeason={provenance?.season} cardOrigin={provenance?.origin} />)}
