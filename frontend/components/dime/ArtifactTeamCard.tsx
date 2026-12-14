@@ -21,7 +21,7 @@ export default function ArtifactTeamCard({ artifact }: { artifact: TeamCardArtif
       </div>)}
     </dl>
     {artifact.sections && artifact.sections.length > 0 && (() => {
-      const citations = [...new Set(artifact.sections.map(cardSectionCitation).filter(Boolean))];
+      const citations = [...new Set(artifact.sections.map(section => cardSectionCitation(section)).filter(Boolean))];
       const sharedCitation = citations.length === 1 ? citations[0] : undefined;
       return <div className="mt-4 space-y-3">
         {sharedCitation && <p className="text-meta text-ink-3">{sharedCitation}</p>}

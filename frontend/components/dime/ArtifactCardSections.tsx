@@ -4,9 +4,13 @@ import type { PlayerCardSectionPayload } from "@/lib/dime-stream";
 import { displayUnit, formatHeadlineMetric, unitEmbeddedInline, unitPhrase } from "@/lib/metric-format";
 import { humanizeProvenanceText, humanizeSourceName } from "@/lib/provenance";
 
-export function cardSectionCitation(section: PlayerCardSectionPayload): string {
-  const parts = [section.provenance?.dataset, section.provenance?.season, section.provenance?.capability].filter((part): part is string => Boolean(part));
+export function cardSectionCitation(section: PlayerCardSectionPayload, omitSeason?: string): string {
+  const parts = [section.provenance?.dataset, section.provenance?.season === omitSeason ? undefined : section.provenance?.season, section.provenance?.capability].filter((part): part is string => Boolean(part));
   return parts.map((part) => humanizeProvenanceText(part)).join(" · ");
+}
+
+export function cardOriginLabel(origin: string | undefined): string {
+  return origin === "warehouse" ? "Warehouse" : origin === "live" ? "Live" : origin === "mixed" ? "Mixed source" : "Undeclared source";
 }
 
 const FULL_ROW_FIELD_LENGTH = 40;
@@ -45,16 +49,18 @@ function renderMetric(metric: MetricItem, i: number, hideUnit: boolean, mixed: b
   </div>;
 }
 
-export function CardSection({ section, sharedCitation }: { section: PlayerCardSectionPayload; sharedCitation?: string }) {
-  const citation = cardSectionCitation(section);
+export function CardSection({ section, sharedCitation, omitSeason, cardOrigin }: { section: PlayerCardSectionPayload; sharedCitation?: string; omitSeason?: string; cardOrigin?: string }) {
+  const citation = cardSectionCitation(section, omitSeason);
   const showCitation = citation && citation !== sharedCitation;
+  const originLabel = cardOriginLabel(section.provenance?.origin);
+  const showOrigin = cardOrigin !== undefined && section.provenance?.origin !== cardOrigin;
   const fields = section.fields ?? [];
   const metrics = section.metrics ?? [];
   const mixed = fields.length > 0 && metrics.length > 0;
   return <div className=" pt-4" data-testid="card-section">
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
       <p className="text-body font-bold text-ink">{section.label}</p>
-      {showCitation && <p className="text-meta text-ink-3">{citation}</p>}
+      <span className="flex items-baseline gap-2">{showOrigin && <span className="text-meta text-ink-3">{originLabel}</span>}{showCitation && <span className="text-meta text-ink-3">{citation}</span>}</span>
     </div>
     {!mixed && fields.length > 0 && <dl className="mb-3 space-y-1.5">
       {fields.map((item, i) => <div key={`${item.column}-${i}`} className="flex flex-wrap items-baseline justify-between gap-2">
