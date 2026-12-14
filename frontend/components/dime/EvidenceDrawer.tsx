@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 import type { PiSource } from "@/lib/evidence";
+import { columnSnapDelta } from "@/lib/citation-return";
 import { capabilityLabel } from "@/lib/evidence";
 
 export interface EvidenceRequest {
@@ -38,7 +39,7 @@ function metaText(data: unknown, ...keys: string[]): string {
 }
 
 function cellText(value: unknown): string {
-  if (value === null || value === undefined) return "-";
+  if (value === null || value === undefined) return "—";
   if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }
@@ -53,11 +54,29 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
   const rowRef = useRef<HTMLTableRowElement | null>(null);
   const cellRef = useRef<HTMLTableCellElement | null>(null);
   useEffect(() => {
-    const cell = cellRef.current;
-    if (cell) cell.scrollIntoView({ block: "center", inline: "nearest" });
     const node = rowRef.current;
     if (!node) return;
-    if (!cell) node.scrollIntoView({ block: "center" });
+    const cell = cellRef.current;
+    const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" as const : "smooth" as const;
+    const scrollArea = node.closest<HTMLElement>(".evidence-drawer-scroll");
+    if (scrollArea) {
+      const areaRect = scrollArea.getBoundingClientRect();
+      const rowRect = node.getBoundingClientRect();
+      const headerHeight = scrollArea.querySelector("thead tr")?.getBoundingClientRect().height ?? 0;
+      const topBound = areaRect.top + headerHeight + 4;
+      let deltaY = 0;
+      if (rowRect.top < topBound) deltaY = rowRect.top - topBound;
+      else if (rowRect.bottom > areaRect.bottom - 2) deltaY = rowRect.bottom - areaRect.bottom + 6;
+      let deltaX = 0;
+      let wrap: HTMLElement | null = null;
+      if (cell) {
+        wrap = cell.closest<HTMLElement>(".evidence-drawer-tablewrap");
+        if (wrap) deltaX = columnSnapDelta(wrap, cell);
+      }
+      const finalY = Math.abs(deltaY) > 2 ? deltaY : 0;
+      if (finalY !== 0) scrollArea.scrollBy({ top: finalY, behavior });
+      if (wrap && Math.abs(deltaX) > 2) wrap.scrollBy({ left: deltaX, behavior });
+    }
     node.focus({ preventScroll: true });
   }, [source.ref, target]);
   const season = metaText(source.data, "season", "as_of");

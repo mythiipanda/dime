@@ -31,6 +31,45 @@ function scrollBehaviorNow(): ScrollBehavior {
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
+
+export function columnSnapDelta(wrapper: HTMLElement, targetCell: HTMLElement): number {
+  const row = targetCell.parentElement;
+  const cells = row ? Array.from(row.querySelectorAll("td")) : [];
+  const firstCell = cells[0];
+  const pinnedWidth = firstCell?.getBoundingClientRect().width ?? 0;
+  const wrapRect = wrapper.getBoundingClientRect();
+  const freeLeft = wrapRect.left + pinnedWidth + 2;
+  const cellRect = targetCell.getBoundingClientRect();
+  const current = wrapper.scrollLeft;
+  let minimal = 0;
+  if (cellRect.left < freeLeft) {
+    minimal = cellRect.left - freeLeft;
+  } else if (cellRect.right > wrapRect.right + 1) {
+    minimal = cellRect.right - wrapRect.right + 4;
+    const maxBeforePinned = cellRect.left - freeLeft;
+    if (minimal > maxBeforePinned) minimal = maxBeforePinned;
+  }
+  const desired = current + minimal;
+  let deltaX = minimal;
+  if (cells.length > 2) {
+    const contentX = (rect: DOMRect) => rect.left - wrapRect.left + current;
+    const targetStart = contentX(cellRect);
+    const targetEnd = targetStart + cellRect.width;
+    const fits = (scroll: number) =>
+      targetStart >= scroll + pinnedWidth && targetEnd <= scroll + wrapRect.width;
+    const maxScroll = Math.max(0, wrapper.scrollWidth - wrapper.clientWidth);
+    let best: number | null = null;
+    for (let i = 1; i < cells.length; i += 1) {
+      const boundaryScroll = contentX(cells[i].getBoundingClientRect()) - pinnedWidth;
+      if (boundaryScroll < -1 || boundaryScroll > maxScroll + 1) continue;
+      if (!fits(boundaryScroll)) continue;
+      if (best === null || Math.abs(boundaryScroll - desired) < Math.abs(best - desired)) best = boundaryScroll;
+    }
+    if (best !== null) deltaX = best - current;
+  }
+  return deltaX;
+}
+
 export function panWithinTranscript(element: HTMLElement, horizontalTarget?: HTMLElement | null) {
   const behavior = scrollBehaviorNow();
   const transcript = element.closest<HTMLElement>(".conversation");
@@ -51,42 +90,7 @@ export function panWithinTranscript(element: HTMLElement, horizontalTarget?: HTM
   let deltaY = 0;
   if (rowRect.top < topBound) deltaY = rowRect.top - topBound;
   else if (rowRect.bottom > wrapRect.bottom - 2) deltaY = rowRect.bottom - wrapRect.bottom + 4;
-  let deltaX = 0;
-  if (horizontalTarget) {
-    const row = horizontalTarget.parentElement;
-    const cells = row ? Array.from(row.querySelectorAll("td")) : [];
-    const firstCell = cells[0];
-    const pinnedWidth = firstCell?.getBoundingClientRect().width ?? 0;
-    const freeLeft = wrapRect.left + pinnedWidth + 2;
-    const cellRect = horizontalTarget.getBoundingClientRect();
-    const current = wrapper.scrollLeft;
-    let minimal = 0;
-    if (cellRect.left < freeLeft) {
-      minimal = cellRect.left - freeLeft;
-    } else if (cellRect.right > wrapRect.right + 1) {
-      minimal = cellRect.right - wrapRect.right + 4;
-      const maxBeforePinned = cellRect.left - freeLeft;
-      if (minimal > maxBeforePinned) minimal = maxBeforePinned;
-    }
-    const desired = current + minimal;
-    deltaX = minimal;
-    if (cells.length > 2) {
-      const contentX = (rect: DOMRect) => rect.left - wrapRect.left + current;
-      const targetStart = contentX(cellRect);
-      const targetEnd = targetStart + cellRect.width;
-      const fits = (scroll: number) =>
-        targetStart >= scroll + pinnedWidth && targetEnd <= scroll + wrapRect.width;
-      const maxScroll = Math.max(0, wrapper.scrollWidth - wrapper.clientWidth);
-      let best: number | null = null;
-      for (let i = 1; i < cells.length; i += 1) {
-        const boundaryScroll = contentX(cells[i].getBoundingClientRect()) - pinnedWidth;
-        if (boundaryScroll < -1 || boundaryScroll > maxScroll + 1) continue;
-        if (!fits(boundaryScroll)) continue;
-        if (best === null || Math.abs(boundaryScroll - desired) < Math.abs(best - desired)) best = boundaryScroll;
-      }
-      if (best !== null) deltaX = best - current;
-    }
-  }
+  const deltaX = horizontalTarget ? columnSnapDelta(wrapper, horizontalTarget) : 0;
   if (transcript) {
     const shell = transcript.getBoundingClientRect();
     const clearance = 22 + 24;

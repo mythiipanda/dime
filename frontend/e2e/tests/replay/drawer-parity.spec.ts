@@ -1,0 +1,70 @@
+import { evidenceShot, expect, installBackendStub, installTheme, settle, test } from "../../support/harness";
+
+test.use({ hasTouch: true });
+
+async function openGenerative(page: import("playwright/test").Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  await installBackendStub(page);
+  await installTheme(page, "light");
+  await page.goto("/?tab=chat&replay=generative");
+  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Copy answer" })).toBeVisible({ timeout: 30_000 });
+}
+
+for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
+  test(`inline figure drawer matches the source table ${entry.name}`, async ({ page }, testInfo) => {
+    await openGenerative(page, entry.width, entry.height);
+    const transcript = page.locator(".conversation").first();
+    const figure = page.locator(".assistant-turn .evidence-figure-link", { hasText: "6.4" }).first();
+    await expect(figure).toBeVisible({ timeout: 10_000 });
+    await figure.evaluate(el => el.scrollIntoView({ block: "center" }));
+    const transcriptBefore = await transcript.evaluate(el => el.scrollTop);
+    if (entry.name === "phone") await figure.tap();
+    else await figure.click();
+
+    const drawer = page.locator(".evidence-drawer");
+    await expect(drawer).toBeVisible({ timeout: 8_000 });
+    await expect(drawer.getByText(/Row 19 of 24 backs this figure/)).toBeVisible();
+    const impactHeader = drawer.locator("thead th", { hasText: "impact" }).first();
+    await expect(impactHeader).toContainText("points/100");
+    const citedCell = drawer.locator("td.evidence-cell-anchored").first();
+    await expect(citedCell).toHaveText("6.4");
+
+    const missingCell = drawer.locator("tbody tr", { hasText: "Marlowe" }).first().locator("td[data-col=stl]");
+    await expect(missingCell).toHaveText("—");
+
+    await expect.poll(async () => drawer.locator(".evidence-drawer-tablewrap").evaluate(el => {
+      const rowEl = el.querySelector("tr.evidence-row-target");
+      if (!rowEl) return { ok: false } as const;
+      const cells = Array.from(rowEl.querySelectorAll("td"));
+      const wrapRect = el.getBoundingClientRect();
+      const pinnedEdge = cells[0].getBoundingClientRect().right;
+      const cited = rowEl.querySelector("td.evidence-cell-anchored")?.getBoundingClientRect();
+      if (!cited) return { ok: false } as const;
+      const exposed = cells.slice(1).find(c => c.getBoundingClientRect().right > pinnedEdge + 2);
+      const exposedClear = exposed ? exposed.getBoundingClientRect().left >= pinnedEdge - 2 : true;
+      return {
+        ok: cited.right <= wrapRect.right + 1 && cited.left >= pinnedEdge - 2 && exposedClear,
+        citedRight: cited.right, wrapRight: wrapRect.right,
+      } as const;
+    }), { timeout: 8_000, message: "the cited cell lands inside the drawer table wrap on whole-column boundaries" }).toMatchObject({ ok: true });
+
+    const pinnedIdentity = drawer.locator("tbody tr", { hasText: "Rowan Example" }).first().locator("td").first();
+    await expect(pinnedIdentity).toContainText("Rowan Example");
+
+    expect(await transcript.evaluate(el => el.scrollTop), "the transcript never moves while the drawer opens").toBe(transcriptBefore);
+
+    await settle(page, 500);
+    await evidenceShot(page, testInfo, `${entry.name}-drawer-parity`);
+
+    const composer = page.locator("textarea").first();
+    await composer.fill("draft survives the drawer");
+    if (entry.name === "phone") await drawer.getByRole("button", { name: "Close evidence panel" }).tap();
+    else await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden({ timeout: 8_000 });
+    await expect(figure).toBeFocused();
+    expect(await transcript.evaluate(el => el.scrollTop), "the transcript never moves through close").toBe(transcriptBefore);
+    await expect(composer).toHaveValue("draft survives the drawer");
+    await evidenceShot(page, testInfo, `${entry.name}-drawer-closed`);
+  });
+}
