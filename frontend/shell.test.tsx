@@ -86,7 +86,7 @@ test("the expanded rail keeps tool families quiet at rest and anchors workspace 
     assert.match(host.textContent!, /Local workspace/);
     assert.ok(host.querySelector('[aria-label="Switch to dark theme"]'));
     assert.ok(host.querySelector('[aria-label="Collapse sidebar"]'));
-    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Search"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open command menu"]')!.click());
     assert.equal(palette, 1);
     await act(async () => host.querySelector<HTMLButtonElement>(".sidebar-family-toggle")!.click());
     assert.ok(host.querySelector(".sidebar-tool-list"));
