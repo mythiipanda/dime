@@ -16,6 +16,7 @@ export function citationDetails(source: PiSource, anchor: AnchorSelector, prefix
     args: source.args,
     count: source.rows.length,
     rows: resolved ? [Object.fromEntries(anchor.columns.map(column => [source.units[column] ? `${column} (${source.units[column]})` : column, row[column]]))] : [],
+    columns: anchor.columns,
     target: resolved ? `${prefix}source-${anchor.ref}-row-${anchor.row}` : null,
   };
 }

@@ -1,22 +1,71 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ArrowDown } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "../ui/popover";
 import type { citationDetails } from "../../lib/citation-details";
+import { clearCitationReturn, getCitationReturn, showCitationReturn, subscribeCitationReturn } from "../../lib/citation-return";
 
-export function EvidenceAction({ target, onNavigate }: { target: string | null; onNavigate: () => void }) {
-  if (!target) return null;
-  return <button onClick={() => { const element = document.getElementById(target); for (let parent = element?.parentElement; parent; parent = parent.parentElement) { if (parent instanceof HTMLDetailsElement) parent.open = true; } element?.scrollIntoView({ block: "center", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); element?.focus({ preventScroll: true }); onNavigate(); }}>View evidence <ArrowDown width={11} height={11} className="inline" /></button>;
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 }
 
-export function CitationChip({ index, detail, claim, onAccept, onFlag }: {
-  index: number; detail: ReturnType<typeof citationDetails>; claim: string; onAccept?: () => void; onFlag?: () => void;
+function revealCitedCells(row: HTMLElement, columns: string[]) {
+  for (const stale of document.querySelectorAll(".evidence-cited-cell")) stale.classList.remove("evidence-cited-cell");
+  if (!columns.length) return [];
+  const cells: HTMLElement[] = [];
+  for (const cell of row.querySelectorAll<HTMLElement>("td[data-col]")) {
+    if (!columns.includes(cell.dataset.col ?? "")) continue;
+    cell.classList.add("evidence-cited-cell");
+    cells.push(cell);
+  }
+  return cells;
+}
+
+export function EvidenceAction({ target, columns = [], returnId, onNavigate }: { target: string | null; columns?: string[]; returnId?: string; onNavigate: () => void }) {
+  if (!target) return null;
+  return <button onClick={() => {
+    const element = document.getElementById(target);
+    for (let parent = element?.parentElement; parent; parent = parent.parentElement) { if (parent instanceof HTMLDetailsElement) parent.open = true; }
+    const cells = element ? revealCitedCells(element, columns) : [];
+    const anchor = cells[0] ?? element;
+    anchor?.scrollIntoView({ block: "center", inline: "center", behavior: scrollBehavior() });
+    element?.focus({ preventScroll: true });
+    if (returnId) showCitationReturn(returnId);
+    onNavigate();
+  }}>View evidence <ArrowDown width={11} height={11} className="inline" /></button>;
+}
+
+export function CitationReturnHost() {
+  const chipId = useSyncExternalStore(subscribeCitationReturn, getCitationReturn, () => null);
+  useEffect(() => {
+    if (!chipId) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") clearCitationReturn(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [chipId]);
+  if (!chipId || !document.getElementById(chipId)) return null;
+  return <button
+    type="button"
+    className="citation-return-pill"
+    aria-label="Back to answer: return to the citation you followed"
+    onClick={() => {
+      const chip = document.getElementById(chipId);
+      clearCitationReturn();
+      if (!chip) return;
+      chip.scrollIntoView({ block: "center", behavior: scrollBehavior() });
+      chip.focus({ preventScroll: true });
+    }}
+  ><ArrowUp width={11} height={11} className="inline" /> Back to answer</button>;
+}
+
+export function CitationChip({ index, detail, claim, chipId, onAccept, onFlag }: {
+  index: number; detail: ReturnType<typeof citationDetails>; claim: string; chipId?: string; onAccept?: () => void; onFlag?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger className="citation-chip" aria-label={`Show source: ${claim || detail.label}`}>
+    <PopoverTrigger id={chipId} className="citation-chip" aria-label={`Show source: ${claim || detail.label}`}>
       {index + 1}
     </PopoverTrigger>
     <PopoverContent side="top" align="start" aria-label={`Source details: ${detail.label}`} onCloseAutoFocus={event => {
@@ -31,7 +80,7 @@ export function CitationChip({ index, detail, claim, onAccept, onFlag }: {
           ? <div><p className="mb-1.5 text-meta text-ink-3">Tool arguments</p><dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-inset px-2.5 py-2">{Object.entries(detail.args).map(([key, value]) => <div key={key} className="contents"><dt className="text-meta text-ink-3">{key}</dt><dd className="break-words text-right text-meta font-bold text-ink">{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></div>
           : null}
       {detail.rows.length > 0 && <dl className="max-h-32 overflow-auto rounded-md border border-line px-2.5 py-1.5">{detail.rows.flatMap((row, i) => Object.entries(row).filter(([, value]) => value == null || typeof value !== "object").map(([key, value], j) => <div key={`${i}-${j}`} className="flex items-baseline justify-between gap-3 py-1 text-meta last:border-b-0"><dt className="shrink-0 text-ink-3">{key}</dt><dd className="break-words text-right font-bold tabular-nums text-ink">{String(value ?? "-")}</dd></div>))}</dl>}
-      <div className="flex items-center gap-3 text-meta text-ink-2"><EvidenceAction target={detail.target} onNavigate={() => { navigating.current = true; setOpen(false); }} />{onAccept && <button onClick={onAccept}>Accept</button>}{onFlag && <button onClick={onFlag}>Flag</button>}</div>
+      <div className="flex items-center gap-3 text-meta text-ink-2"><EvidenceAction target={detail.target} columns={detail.columns} returnId={chipId} onNavigate={() => { navigating.current = true; setOpen(false); }} />{onAccept && <button onClick={onAccept}>Accept</button>}{onFlag && <button onClick={onFlag}>Flag</button>}</div>
     </PopoverContent>
   </Popover>;
 }

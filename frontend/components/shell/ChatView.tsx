@@ -7,7 +7,7 @@ import { RecordsTable } from "../ds/RecordsTable";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
-import { CitationChip } from "../ds/CitationChip";
+import { CitationChip, CitationReturnHost } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { ReasoningTrace } from "../ds/ReasoningTrace";
 import { StreamingText } from "../ds/StreamingText";
@@ -126,7 +126,7 @@ export function PiAnswer({ text, carry, prefix, animating = false }: { text: str
     <EvidenceBlockMarkdown text={block.text} anchors={block.anchors} sources={sources} animating={animating} className={index === 0 ? "answer-verdict" : undefined} keyPrefix={`${prefix}b${index}`} />
     {block.anchors.map((anchor, anchorIndex) => {
       const source = sources.get(anchor.ref);
-      return source ? <CitationChip key={anchorIndex} index={anchorIndex} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
+      return source ? <CitationChip key={anchorIndex} index={anchorIndex} chipId={`${prefix}citation-b${index}-a${anchorIndex}`} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
     })}
   </div>)}</>;
 }
@@ -312,6 +312,16 @@ function BostonTaxExample() {
         <RecordsTable title="Boston salaries" rows={example.rows.map(row => ({ Player: row.player, Salary: row.salary, Status: "option" in row ? "Team option" : "Committed" }))} source={example.source} />
       </details>
     </article>
+  );
+}
+
+function RailOverlay({ entries, liveWorking, onClose, onNavigate }: { entries: RailEntry[]; liveWorking: boolean; onClose: () => void; onNavigate: (anchorId: string) => void }) {
+  return (
+    <div className="rail-overlay-backdrop" onClick={onClose}>
+      <aside className="rail-overlay" aria-label="Artifacts in this thread" onClick={(event) => event.stopPropagation()}>
+        <ArtifactRail entries={entries} mode="overlay" liveWorking={liveWorking} onClose={onClose} onNavigate={onNavigate} />
+      </aside>
+    </div>
   );
 }
 
@@ -513,6 +523,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
               {chat.pending && <QueuedTurnRow onCancel={cancelQueued} paused={!!chat.pending.paused} onSendNow={chat.sendPendingNow} sendNowDisabled={!chat.canSubmit}><UserTurn text={queuedWireText({ ...chat.pending, text: chat.pending.text.trim() })} /></QueuedTurnRow>}
             </div>
           </div>
+          <CitationReturnHost />
           <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
             {!chat.following && <div className="flex justify-center pb-2"><button type="button" className="jump-latest" style={{ margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button></div>}
             {composer}
@@ -524,13 +535,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             <ArtifactRail entries={entries} mode="panel" liveWorking={liveWorking} onClose={closeRails} onNavigate={navigateToArtifact} />
           </aside>
         )}
-        {overlayOpen && (
-          <div className="rail-overlay-backdrop" onClick={() => setOverlayOpen(false)}>
-            <aside className="rail-overlay" aria-label="Artifacts in this thread" onClick={(event) => event.stopPropagation()}>
-              <ArtifactRail entries={entries} mode="overlay" liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} />
-            </aside>
-          </div>
-        )}
+        {overlayOpen && <RailOverlay entries={entries} liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} />}
       </div>
     </>}
   </div></EvidenceDrawerHost>;
