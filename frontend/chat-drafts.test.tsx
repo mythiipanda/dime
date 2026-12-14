@@ -24,6 +24,7 @@ async function boot(thread: string, options: { modelAvailable?: boolean; runs?: 
     Element: dom.window.Element,
     Node: dom.window.Node,
     localStorage: sharedStorage,
+    requestAnimationFrame: (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 0),
     IS_REACT_ACT_ENVIRONMENT: true,
   });
   const previousFetch = globalThis.fetch;
@@ -50,7 +51,7 @@ test("unsent drafts survive remount (navigation/reload) and are keyed per thread
   try {
     await act(async () => first.root.render(<first.ChatView thread="thread-a" replay={null} onRunDone={() => {}} />));
     await flush();
-    const suggestion = [...first.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Nets create this summer"));
+    const suggestion = [...first.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("cap room did Brooklyn"));
     assert.ok(suggestion, "suggested prompts render in the empty state");
     const textarea = first.host.querySelector("textarea") as HTMLTextAreaElement;
     assert.ok(textarea, "composer renders");
@@ -148,24 +149,41 @@ test("blocked composer offers a verifiable example without a model", async () =>
   }
 });
 
-test("suggested prompt rows hide once a draft exists and the fill click fills explicitly", async () => {
+test("starter rows insert without sending, focus the caret at the end and hide once a draft exists", async () => {
   sharedStorage?.removeItem("dime.chat-draft:thread-explicit");
   const session = await boot("thread-explicit");
   try {
     await act(async () => session.root.render(<session.ChatView thread="thread-explicit" replay={null} onRunDone={() => {}} />));
     await flush(80);
     const rows = [...session.host.querySelectorAll(".chat-prompt-row")];
-    assert.ok(rows.length > 0, "starter rows render on an empty composer");
+    assert.equal(rows.length, 3, "exactly three starter rows render on an empty composer");
+    assert.deepEqual(rows.map(row => row.textContent), [
+      "Where did Boston take its shots in 2024-25?",
+      "Which Hornets lineups led in net rating in 2024-25?",
+      "How much cap room did Brooklyn have in July 2025?",
+    ]);
     for (const row of rows) {
-      assert.ok(row.querySelector('[aria-label="Send this question"]'), "each prompt row carries an explicit send control");
+      assert.equal(row.querySelector('[aria-label="Send this question"]'), null, "no per-starter send control — the composer is the only place to send");
+      assert.equal(row.querySelectorAll("button").length, 1, "each starter row is one plain text action");
     }
-    const fill = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("Nets create this summer"));
+    const fill = [...session.host.querySelectorAll("button")].find(button => (button.textContent ?? "").includes("cap room did Brooklyn"));
     assert.ok(fill, "suggested prompt renders");
+    let streamRequests = 0;
+    const previousFetch = globalThis.fetch;
+    const counting = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (String(input).includes("/chat/stream")) streamRequests += 1;
+      return counting(input, init);
+    };
     await act(async () => fill.click());
     await flush();
+    globalThis.fetch = previousFetch;
     const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement;
-    assert.ok(textarea.value.includes("Nets create this summer"), `click fills the draft, got "${textarea.value}"`);
-    assert.equal(session.dom.window.document.activeElement, textarea);
+    assert.equal(textarea.value, "How much cap room did Brooklyn have in July 2025?", `click inserts the exact question, got "${textarea.value}"`);
+    assert.equal(streamRequests, 0, "inserting a starter never fires a request");
+    assert.equal(session.dom.window.document.activeElement, textarea, "composer keeps focus after insertion");
+    assert.equal(textarea.selectionStart, textarea.value.length, "caret lands at the end of the inserted text");
+    assert.equal(textarea.selectionEnd, textarea.value.length);
     assert.equal(session.host.querySelectorAll(".chat-prompt-row").length, 0, "starter rows hide once the draft holds text");
     const send = session.host.querySelector<HTMLButtonElement>('[aria-label="Send message"]');
     assert.ok(send && !send.disabled, "the composer send control stays available for the filled draft");

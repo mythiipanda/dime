@@ -134,6 +134,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
   const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const insertFocusPending = useRef(false);
   const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const bindInputRef = useCallback((node: HTMLTextAreaElement | null) => {
     inputRef.current = node;
@@ -258,7 +259,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
           rows={1}
           enterKeyHint="send"
           className="composer-input"
-          placeholder="Ask Dime"
+          placeholder="Ask about a player, team or trade"
           aria-label="Message Dime"
           disabled={blocked}
           aria-describedby={modelError ? "model-error-setup" : blocked ? "provider-setup" : undefined}
@@ -286,7 +287,15 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                   <Plus aria-hidden="true" className="size-4" />
                 </button>
               </PopoverTrigger>
-              <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-72 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
+              <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-72 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay" onCloseAutoFocus={event => {
+                if (!insertFocusPending.current) return;
+                event.preventDefault();
+                insertFocusPending.current = false;
+                const el = inputRef.current;
+                if (!el) return;
+                el.focus();
+                el.setSelectionRange(el.value.length, el.value.length);
+              }}>
                 <div className="grid gap-0.5" role="group" aria-label="Composer actions">
                   {onAttachmentsChange ? (
                     <button type="button" className="composer-menu-row" disabled={attachments.length >= MAX_ATTACHMENTS} onClick={() => {
@@ -303,8 +312,8 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                   {starters.slice(0, 3).map(starter => (
                     <button key={starter.text} type="button" className="composer-menu-row" onClick={() => {
                       onChange(starter.text);
+                      insertFocusPending.current = true;
                       setActionsOpen(false);
-                      inputRef.current?.focus();
                     }}>
                       <span className="min-w-0 flex-1 text-left">
                         <span className="block truncate font-medium text-ink">{starter.text}</span>
@@ -314,8 +323,8 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                   ))}
                   <button type="button" className="composer-menu-row" disabled={!value} onClick={() => {
                     onChange("");
+                    insertFocusPending.current = true;
                     setActionsOpen(false);
-                    inputRef.current?.focus();
                   }}>
                     <span className="min-w-0 flex-1 text-left font-medium text-ink">Clear draft</span>
                   </button>
