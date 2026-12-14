@@ -1,8 +1,8 @@
 "use client";
 
 import type { PlayerCardSectionPayload } from "@/lib/dime-stream";
-import { displayUnit, formatHeadlineMetric, unitEmbeddedInline } from "@/lib/metric-format";
-import { humanizeProvenanceText } from "@/lib/provenance";
+import { displayUnit, formatHeadlineMetric, unitEmbeddedInline, unitPhrase } from "@/lib/metric-format";
+import { humanizeProvenanceText, humanizeSourceName } from "@/lib/provenance";
 
 export function cardSectionCitation(section: PlayerCardSectionPayload): string {
   const parts = [section.provenance?.dataset, section.provenance?.season, section.provenance?.capability].filter((part): part is string => Boolean(part));
@@ -10,6 +10,40 @@ export function cardSectionCitation(section: PlayerCardSectionPayload): string {
 }
 
 const FULL_ROW_FIELD_LENGTH = 40;
+
+const MACHINE_ID_VALUE = /^[a-z0-9]+(_[a-z0-9]+)+$/;
+
+function fieldDisplayValue(value: string): string {
+  return MACHINE_ID_VALUE.test(value) ? humanizeSourceName(value) : value;
+}
+
+type MetricItem = PlayerCardSectionPayload["metrics"] extends (infer T)[] | undefined ? T : never;
+
+function unitRuns(metrics: MetricItem[]): { unit: string | undefined; metrics: MetricItem[] }[] {
+  const runs: { unit: string | undefined; metrics: MetricItem[] }[] = [];
+  for (const metric of metrics) {
+    const unit = metric.value === null || unitEmbeddedInline(metric.unit) ? undefined : metric.unit;
+    const last = runs[runs.length - 1];
+    if (last && last.unit === unit && unit !== undefined) last.metrics.push(metric);
+    else runs.push({ unit, metrics: [metric] });
+  }
+  return runs;
+}
+
+function renderMetric(metric: MetricItem, i: number, hideUnit: boolean, mixed: boolean) {
+  const value = metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit);
+  const showUnit = !hideUnit && !unitEmbeddedInline(metric.unit) && metric.value !== null;
+  if (mixed) return <div key={`${metric.column}-${i}`} className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 @sm:justify-start">
+    <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
+    <dd className="break-words text-right text-ui font-bold tabular-nums text-ink">{value}</dd>
+    {showUnit && <dd className="mt-0.5 basis-full break-words text-right text-meta text-ink-3 @sm:text-left">{displayUnit(metric.unit, metric.value)}</dd>}
+  </div>;
+  return <div key={`${metric.column}-${i}`} className="min-w-0">
+    <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
+    <dd className="mt-1 break-words text-body font-bold tabular-nums tracking-tight text-ink">{value}</dd>
+    {showUnit && <dd className="mt-0.5 break-words text-meta text-ink-3">{displayUnit(metric.unit, metric.value)}</dd>}
+  </div>;
+}
 
 export function CardSection({ section, sharedCitation }: { section: PlayerCardSectionPayload; sharedCitation?: string }) {
   const citation = cardSectionCitation(section);
@@ -25,27 +59,26 @@ export function CardSection({ section, sharedCitation }: { section: PlayerCardSe
     {!mixed && fields.length > 0 && <dl className="mb-3 space-y-1.5">
       {fields.map((item, i) => <div key={`${item.column}-${i}`} className="flex flex-wrap items-baseline justify-between gap-2">
         <dt className="break-words text-meta text-ink-2">{item.label}</dt>
-        <dd className="break-words text-ui font-bold text-ink">{item.value === null ? <span aria-label="Not available">-</span> : item.value}</dd>
+        <dd className="break-words text-ui font-bold text-ink">{item.value === null ? <span aria-label="Not available">-</span> : fieldDisplayValue(item.value)}</dd>
       </div>)}
     </dl>}
     {!mixed && metrics.length > 0 && <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
-      {metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="min-w-0">
-        <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
-        <dd className="mt-1 break-words text-body font-bold tabular-nums tracking-tight text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
-        {!(unitEmbeddedInline(metric.unit)) && metric.value !== null && <dd className="mt-0.5 break-words text-meta text-ink-3">{displayUnit(metric.unit, metric.value)}</dd>}
-      </div>)}
+      {unitRuns(metrics).flatMap((run, r) => {
+        const shared = run.metrics.length > 1 && run.unit ? [<div key={`unit-${r}`} className="col-span-full -mb-2 text-meta text-ink-3">{unitPhrase(run.unit)}</div>] : [];
+        return [...shared, ...run.metrics.map((metric, i) => renderMetric(metric, i, run.metrics.length > 1 && Boolean(run.unit), false))];
+      })}
     </dl>}
     {mixed && <div className="@container"><dl className="grid gap-x-6 gap-y-2 @xs:grid-cols-2 @xl:grid-cols-3">
-      {metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 @sm:justify-start">
-        <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
-        <dd className="break-words text-right text-ui font-bold tabular-nums text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
-        {!(unitEmbeddedInline(metric.unit)) && metric.value !== null && <dd className="mt-0.5 basis-full break-words text-right text-meta text-ink-3 @sm:text-left">{displayUnit(metric.unit, metric.value)}</dd>}
-      </div>)}
+      {unitRuns(metrics).flatMap((run, r) => {
+        const shared = run.metrics.length > 1 && run.unit ? [<div key={`unit-${r}`} className="col-span-full text-meta text-ink-3">{unitPhrase(run.unit)}</div>] : [];
+        return [...shared, ...run.metrics.map((metric, i) => renderMetric(metric, i, run.metrics.length > 1 && Boolean(run.unit), true))];
+      })}
       {fields.map((item, i) => {
-        const fullRow = item.value !== null && item.value.length > FULL_ROW_FIELD_LENGTH;
+        const display = item.value === null ? null : fieldDisplayValue(item.value);
+        const fullRow = display !== null && display.length > FULL_ROW_FIELD_LENGTH;
         return <div key={`${item.column}-${i}`} className={`${fullRow ? "col-span-full " : ""}flex min-w-0 flex-wrap items-baseline justify-between gap-2 @sm:justify-start`}>
           <dt className="break-words text-meta text-ink-2">{item.label}</dt>
-          <dd className="break-words text-ui font-bold text-ink">{item.value === null ? <span aria-label="Not available">-</span> : item.value}</dd>
+          <dd className="break-words text-ui font-bold text-ink">{display === null ? <span aria-label="Not available">-</span> : display}</dd>
         </div>;
       })}
     </dl></div>}

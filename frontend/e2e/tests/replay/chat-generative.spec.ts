@@ -51,6 +51,14 @@ for (const entry of matrix) {
     await evidenceShot(page, testInfo, "final-viewport");
     if (screenshotsEnabled()) await expect(page).toHaveScreenshot(`chat-generative-${entry.name}.png`);
     const card = artifactByTitle(page, "Illustrative player snapshot");
+    await expect(card.getByText("Points per 100 possessions vs. average"), "the shared floorprint unit shows once above the group").toHaveCount(1);
+    await expect(card.getByText("points_per_100_vs_average"), "the raw unit id never renders on the card").toHaveCount(0);
+    await expect(card.getByText("62%"), "lineup reliability renders as a percent").toBeVisible();
+    await expect(card.getByText("fraction_0_1"), "the raw fraction unit never renders on the card").toHaveCount(0);
+    await expect(card.getByText("Possession RAPM"), "the lineup input is humanized").toBeVisible();
+    await expect(card.getByText("possession_rapm"), "the raw machine id never renders on the card").toHaveCount(0);
+    await expect(card.locator("dd", { hasText: /^0$/ }).first(), "zero values render as zero").toBeVisible();
+    await expect(card.locator("dd span[aria-label='Not available']").first(), "missing values render the missing marker").toBeVisible();
     await card.scrollIntoViewIfNeeded();
     await settle(page, 120);
     if (screenshotsEnabled()) await expect(card).toHaveScreenshot(`player-card-${entry.name}.png`);
