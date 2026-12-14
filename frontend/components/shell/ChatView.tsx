@@ -248,6 +248,25 @@ function scrollToArtifactAnchor(anchorId: string) {
   window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
 }
 
+function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: boolean) => void) {
+  const pendingNavFocusRef = useRef<string | null>(null);
+  const navigateToArtifact = (anchorId: string) => {
+    scrollToArtifactAnchor(anchorId);
+    if (overlayOpen) {
+      pendingNavFocusRef.current = anchorId;
+      setOverlayOpen(false);
+    } else {
+      focusArtifactAnchor(anchorId);
+    }
+  };
+  const onOverlayCloseAutoFocus = (event: Event) => {
+    const anchorId = pendingNavFocusRef.current;
+    pendingNavFocusRef.current = null;
+    if (anchorId && focusArtifactAnchor(anchorId)) event.preventDefault();
+  };
+  return { navigateToArtifact, onOverlayCloseAutoFocus };
+}
+
 function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact[]; carry: VerificationCarry | null } | null | undefined, thread: string): RailEntry[] {
   const entries: RailEntry[] = [];
   const seenArtifacts = new Set<string>();
@@ -461,21 +480,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [panelOpen, overlayOpen, entries.length]);
-  const pendingNavFocusRef = useRef<string | null>(null);
-  const navigateToArtifact = (anchorId: string) => {
-    scrollToArtifactAnchor(anchorId);
-    if (overlayOpen) {
-      pendingNavFocusRef.current = anchorId;
-      setOverlayOpen(false);
-    } else {
-      focusArtifactAnchor(anchorId);
-    }
-  };
-  const onOverlayCloseAutoFocus = (event: Event) => {
-    const anchorId = pendingNavFocusRef.current;
-    pendingNavFocusRef.current = null;
-    if (anchorId && focusArtifactAnchor(anchorId)) event.preventDefault();
-  };
+  const { navigateToArtifact, onOverlayCloseAutoFocus } = useArtifactNavigation(overlayOpen, setOverlayOpen);
   const openRail = () => {
     if (wide) {
       setRailDismissedAt(0);
