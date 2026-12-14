@@ -95,7 +95,9 @@ test("reduced motion removes sidebar motion at mobile width", async ({ page }) =
   await installTheme(page, "light");
   await openStubbed(page);
   await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
-  const motion = await page.locator(".dime-sidebar").evaluate(element => {
+  await page.getByRole("button", { name: "Open navigation" }).click();
+  await expect(page.locator(".nav-drawer")).toBeVisible({ timeout: 5_000 });
+  const motion = await page.locator(".nav-drawer .dime-sidebar").evaluate(element => {
     const style = getComputedStyle(element);
     return {
       media: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
