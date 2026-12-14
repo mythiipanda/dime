@@ -32,6 +32,15 @@ function installDom() {
   return dom;
 }
 
+function userClick(element) {
+  const win = element.ownerDocument.defaultView;
+  for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+    const eventClass = type.startsWith("pointer") && typeof win.PointerEvent === "function" ? win.PointerEvent : win.MouseEvent;
+    element.dispatchEvent(new eventClass(type, { bubbles: true, cancelable: true, composed: true, detail: type === "mousedown" || type === "mouseup" ? 1 : 0 }));
+  }
+  element.click();
+}
+
 test("scout rotation renders per-game points rather than season totals", async () => {
   const dom = installDom();
   const previousFetch = globalThis.fetch;
@@ -165,7 +174,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.doesNotMatch(host.textContent!, /\+4\.26/, "Floorprint avoids false precision");
     const methodButton = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.includes("Method"));
     assert.ok(methodButton, "the impact methodology is available on demand");
-    await act(async () => methodButton.click());
+    await act(async () => userClick(methodButton));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
@@ -173,7 +182,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(methodPanel?.textContent ?? "", /Floorprint blends box-score and lineup evidence into net point impact per 100 possessions versus an average player/, "the impact metric is defined in plain language");
     assert.match(methodPanel?.textContent ?? "", /positive defense helps/, "the defense sign convention stays explicit");
     assert.match(methodPanel?.textContent ?? "", /Reliability rises with lineup possessions/, "reliability explains its possession-evidence driver");
-    await act(async () => methodButton.click());
+    await act(async () => userClick(methodButton));
     assert.match(host.textContent!, /Recent form/);
     for (const title of ["Rotation shape", "Top lineups", "Shot profile", "Four factors"]) {
       const heading = Array.from(host.querySelectorAll("h2")).find((candidate) => candidate.textContent === title);
@@ -203,7 +212,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(topLineupsSection?.querySelector('[role="alert"]'), null, "routine missing evidence does not wear error urgency");
     const sourcesButton = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Sources");
     assert.ok(sourcesButton, "the edge strip owns the source action");
-    await act(async () => sourcesButton.click());
+    await act(async () => userClick(sourcesButton));
     for (let attempt = 0; attempt < 100; attempt += 1) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -224,7 +233,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(details.open, true, "technical details open on demand");
     assert.match(details.textContent ?? "", /silver_player_game_stats/, "technical details reveal the exact table when opened");
     assert.match(details.textContent ?? "", /warehouse-test/, "technical details reveal the warehouse reference when opened");
-    await act(async () => sourcesButton.click());
+    await act(async () => userClick(sourcesButton));
     const factorMeter = host.querySelector('[role="meter"][aria-label*="eFG%"]');
     assert.ok(factorMeter, "four factors render as normalized delta meters");
     const factorLabel = factorMeter?.getAttribute("aria-label") ?? "";
