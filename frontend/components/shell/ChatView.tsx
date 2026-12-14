@@ -237,9 +237,9 @@ function focusArtifactAnchor(anchorId: string): boolean {
   return document.activeElement === target;
 }
 
-function scrollToArtifactAnchor(anchorId: string) {
+function scrollToArtifactAnchor(anchorId: string): boolean {
   const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
-  if (!(target instanceof HTMLElement)) return;
+  if (!(target instanceof HTMLElement)) return false;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const scroller = target.closest(".conversation");
   if (scroller instanceof HTMLElement) {
@@ -252,12 +252,54 @@ function scrollToArtifactAnchor(anchorId: string) {
   void target.offsetWidth;
   target.classList.add("anchor-flash");
   window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
+  return true;
 }
 
-function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: boolean) => void) {
+type ReadingOrigin = { childIndex: number; offset: number; artifactKey: string | null };
+
+function captureReadingPosition(): { childIndex: number; offset: number } | null {
+  const scroller = document.querySelector(".conversation");
+  if (!(scroller instanceof HTMLElement)) return null;
+  const scrollerTop = scroller.getBoundingClientRect().top;
+  const children = Array.from(scroller.children);
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index];
+    if (!(child instanceof HTMLElement)) continue;
+    const rect = child.getBoundingClientRect();
+    if (rect.bottom > scrollerTop + 22 && rect.height > 0) {
+      const childTop = rect.top - scrollerTop + scroller.scrollTop;
+      return { childIndex: index, offset: scroller.scrollTop - childTop };
+    }
+  }
+  return null;
+}
+
+function restoreReadingPosition(origin: ReadingOrigin) {
+  const scroller = document.querySelector(".conversation");
+  if (!(scroller instanceof HTMLElement)) return;
+  const child = scroller.children[origin.childIndex];
+  if (!(child instanceof HTMLElement)) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const childTop = child.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+  scroller.scrollTo({ top: Math.max(0, childTop + origin.offset), behavior: reduced ? "auto" : "smooth" });
+}
+
+function focusNavigationInitiator(artifactKey: string | null) {
+  if (artifactKey) {
+    const item = Array.from(document.querySelectorAll(".artifact-rail [data-rail-item]")).find(el => el.getAttribute("data-rail-item") === artifactKey);
+    if (item instanceof HTMLElement) { item.focus({ preventScroll: true }); return; }
+  }
+  const strip = document.querySelector(".rail-strip-open");
+  if (strip instanceof HTMLElement) strip.focus({ preventScroll: true });
+}
+
+function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: boolean) => void, entries: RailEntry[]) {
   const pendingNavFocusRef = useRef<string | null>(null);
+  const [readingOrigin, setReadingOrigin] = useState<ReadingOrigin | null>(null);
   const navigateToArtifact = (anchorId: string) => {
-    scrollToArtifactAnchor(anchorId);
+    const captured = readingOrigin ? null : captureReadingPosition();
+    if (!scrollToArtifactAnchor(anchorId)) return;
+    if (captured) { const entry = entries.find(item => item.anchorId === anchorId); setReadingOrigin({ ...captured, artifactKey: entry ? artifactDedupeKey(entry.artifact) : null }); }
     if (overlayOpen) {
       pendingNavFocusRef.current = anchorId;
       setOverlayOpen(false);
@@ -270,7 +312,14 @@ function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: bool
     pendingNavFocusRef.current = null;
     if (anchorId && focusArtifactAnchor(anchorId)) event.preventDefault();
   };
-  return { navigateToArtifact, onOverlayCloseAutoFocus };
+  const returnToReading = () => {
+    if (!readingOrigin) return;
+    restoreReadingPosition(readingOrigin);
+    focusNavigationInitiator(readingOrigin.artifactKey);
+    setReadingOrigin(null);
+  };
+  const clearReadingOrigin = () => setReadingOrigin(null);
+  return { navigateToArtifact, onOverlayCloseAutoFocus, readingOrigin, returnToReading, clearReadingOrigin };
 }
 
 function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact[]; carry: VerificationCarry | null } | null | undefined, thread: string): RailEntry[] {
@@ -350,6 +399,15 @@ function BostonTaxExample() {
   );
 }
 
+function ReturnControls({ citationReturn, readingOrigin, following, onReturnToReading, onJumpToLatest }: { citationReturn: string | null; readingOrigin: boolean; following: boolean; onReturnToReading: () => void; onJumpToLatest: () => void }) {
+  if (citationReturn) return <div className="flex justify-center pb-2"><CitationReturnButton chipId={citationReturn} /></div>;
+  if (!readingOrigin && following) return null;
+  return <div className="flex flex-wrap justify-center gap-2 pb-2">
+    {readingOrigin ? <button type="button" className="jump-latest reading-return" style={{ margin: 0 }} onClick={onReturnToReading}><ArrowUp aria-hidden="true" className="size-3.5" />Back to reading</button> : null}
+    {!following ? <button type="button" className="jump-latest" style={{ margin: 0 }} onClick={onJumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button> : null}
+  </div>;
+}
+
 function RailOverlay({ entries, liveWorking, onClose, onNavigate, onCloseAutoFocus }: { entries: RailEntry[]; liveWorking: boolean; onClose: () => void; onNavigate: (anchorId: string) => void; onCloseAutoFocus: (event: Event) => void }) {
   return (
     <DialogContent className="rail-drawer" aria-label="Artifacts in this thread" onCloseAutoFocus={onCloseAutoFocus}>
@@ -414,6 +472,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const submitWithContext = (text?: string) => {
     const q = (text ?? chat.draft).trim();
     if (!q) return;
+    clearReadingOrigin();
     const accepted = chat.submit(text, mergeAttachments(baseContext, attachments), { seed: handoff.captureSeed() });
     if (!accepted) return;
     handoff.clear();
@@ -486,7 +545,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [panelOpen, overlayOpen, entries.length]);
-  const { navigateToArtifact, onOverlayCloseAutoFocus } = useArtifactNavigation(overlayOpen, setOverlayOpen);
+  const { navigateToArtifact, onOverlayCloseAutoFocus, readingOrigin, returnToReading, clearReadingOrigin } = useArtifactNavigation(overlayOpen, setOverlayOpen, entries);
   const openRail = () => {
     if (wide) {
       setRailDismissedAt(0);
@@ -556,9 +615,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             </div>
           </div>
           <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
-            {citationReturn
-              ? <div className="flex justify-center pb-2"><CitationReturnButton chipId={citationReturn} /></div>
-              : !chat.following && <div className="flex justify-center pb-2"><button type="button" className="jump-latest" style={{ margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button></div>}
+            <ReturnControls citationReturn={citationReturn} readingOrigin={!!readingOrigin} following={chat.following} onReturnToReading={returnToReading} onJumpToLatest={chat.jumpToLatest} />
             {composer}
           </div>
         </div>

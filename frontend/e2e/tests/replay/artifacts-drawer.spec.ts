@@ -141,3 +141,85 @@ test("desktop inline jumps move focus without disturbing expansion 1440px", asyn
   await expect(panel, "the desktop panel stays open through the jump").toBeVisible();
   expect(await page.evaluate(() => window.scrollY), "the desktop window never scrolls").toBe(0);
 });
+
+test("back to reading restores the original line after two jumps and a streamed update 390px touch", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const page = await context.newPage();
+  await openGenerative(page, 390, 844);
+  const transcript = page.locator(".conversation").first();
+  await page.getByRole("textbox").first().fill("hold this draft");
+  await transcript.evaluate(el => { el.scrollTop = 140; });
+  await page.waitForTimeout(120);
+  const readingScroll = await transcript.evaluate(el => el.scrollTop);
+  expect(readingScroll, "the reading position is away from the bottom").toBeGreaterThan(0);
+
+  const strip = page.getByRole("button", { name: /Show artifacts panel/ });
+  await strip.tap();
+  const drawer = page.locator(".rail-drawer");
+  await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await drawer.locator(".rail-item-main", { hasText: "Illustrative scouting memo" }).tap();
+  await expect(drawer).toHaveCount(0, { timeout: 5_000 });
+  const backToReading = page.getByRole("button", { name: "Back to reading" });
+  await expect(backToReading, "Back to reading appears after the first inline jump").toBeVisible({ timeout: 5_000 });
+  const jumpedScroll = await transcript.evaluate(el => el.scrollTop);
+  expect(Math.abs(jumpedScroll - readingScroll), "the jump leaves the reading position").toBeGreaterThan(2);
+
+  await strip.tap();
+  await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await drawer.locator(".rail-item-main", { hasText: "Illustrative player snapshot" }).tap();
+  await expect(drawer).toHaveCount(0, { timeout: 5_000 });
+  await expect(backToReading, "the origin survives consecutive selections").toBeVisible();
+
+  await backToReading.tap();
+  await expect.poll(async () => Math.abs(await transcript.evaluate(el => el.scrollTop) - readingScroll), "the original line is restored within 2px").toBeLessThanOrEqual(2);
+  await expect(strip, "focus returns to the initiating strip on mobile").toBeFocused();
+  expect(await page.evaluate(() => window.scrollY), "the window never scrolls").toBe(0);
+  await expect(page.getByRole("textbox").first(), "the draft is unchanged").toHaveValue("hold this draft");
+  await expect(backToReading, "Back to reading clears after use").toHaveCount(0);
+  await context.close();
+});
+
+test("back to reading restores the original line across a streamed update 1440px keyboard", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await installBackendStub(page);
+  await installTheme(page, "light");
+  await page.goto("/?tab=chat&replay=generative");
+  const panel = page.locator(".artifact-rail");
+  const shortlist = panel.locator(".rail-item-main", { hasText: "Illustrative shortlist" });
+  await expect(shortlist, "the shortlist streams into the rail").toBeVisible({ timeout: 20_000 });
+  const transcript = page.locator(".conversation").first();
+  await transcript.evaluate(el => { el.scrollTop = 120; });
+  await page.waitForTimeout(120);
+  const readingScroll = await transcript.evaluate(el => el.scrollTop);
+
+  await shortlist.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => page.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLElement && el.hasAttribute("data-artifact-anchor") && (el.textContent ?? "").includes("Illustrative shortlist");
+  }), "the first keyboard jump lands focus on the shortlist").toBe(true);
+
+  const timeline = panel.locator(".rail-item-main", { hasText: "Fictional 40+ point, 5+ block games since 2020" });
+  await expect(timeline, "the timeline streams in after the first jump").toBeVisible({ timeout: 20_000 });
+  await timeline.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => page.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLElement && el.hasAttribute("data-artifact-anchor") && (el.textContent ?? "").includes("Fictional 40+ point");
+  }), "the second keyboard jump lands focus on the timeline").toBe(true);
+
+  await expect(page.getByRole("button", { name: "Copy answer" }), "the streamed update finishes").toBeVisible({ timeout: 30_000 });
+  const backToReading = page.getByRole("button", { name: "Back to reading" });
+  await expect(backToReading, "Back to reading survives the streamed update").toBeVisible({ timeout: 5_000 });
+  await page.getByRole("textbox").first().fill("draft keeps its text");
+  await backToReading.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => Math.abs(await transcript.evaluate(el => el.scrollTop) - readingScroll), "the original line is restored within 2px after streaming").toBeLessThanOrEqual(2);
+  await expect.poll(async () => page.evaluate(() => {
+    const el = document.activeElement;
+    return el instanceof HTMLElement && el.hasAttribute("data-rail-item") && (el.textContent ?? "").includes("Illustrative shortlist");
+  }), "focus returns to the initiating rail item on desktop").toBe(true);
+  expect(await page.evaluate(() => window.scrollY), "the window never scrolls").toBe(0);
+  await expect(page.getByRole("textbox").first(), "the draft is unchanged").toHaveValue("draft keeps its text");
+  await expect(panel, "the panel stays open").toBeVisible();
+});

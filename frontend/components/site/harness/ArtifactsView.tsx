@@ -634,6 +634,7 @@ function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }:
         <button
           type="button"
           className="rail-item-main"
+          data-rail-item={artifactDedupeKey(artifact)}
           aria-expanded={expandable ? expanded : undefined}
           title={artifact.title}
           onClick={activate}
