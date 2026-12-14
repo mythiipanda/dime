@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
-import { ChevronDown, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Search, UserRound } from "lucide-react";
+import { ChevronDown, Command, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Search, UserRound } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
 import { Button } from "@/components/ds/Button";
 import { Tooltip } from "@/components/motion/tooltip";
@@ -17,8 +17,10 @@ export interface SidebarRecent { id: string; label: string; updated?: string; ex
 export interface SidebarUtility { id: string; label: string; icon: ReactNode; onSelect: () => void }
 
 const RAIL_FONT = (weight: number) => `${weight} 13px "IBM Plex Sans Variable", sans-serif`;
-const ROW_HORIZONTAL_PADDING = 20;
+const ROW_LEFT_PADDING = 10;
 const WIDTH_SAFETY = 4;
+const TITLE_META_GAP = 10;
+const MIN_TITLE_WIDTH = 48;
 
 function useRailMeasurer() {
   const [measurer, setMeasurer] = useState<((text: string, weight?: number) => number) | null>(null);
@@ -113,29 +115,75 @@ function SidebarToolFamily({ family, activeNav, open, onToggle, onNavigate }: { 
 
 const RECENTS_CAP = 10;
 
-type MeasuredRecent = { recent: SidebarRecent; text: string; date: string | null; excerpt?: ExcerptWindow };
+type MeasuredRecent = { recent: SidebarRecent; text: string; chip: string | null; time: string | null; dayKey: string | null; stamp: string | null; hideMeta: boolean; excerpt?: ExcerptWindow };
 
-function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, menuReserve = 30): MeasuredRecent[] {
-  const stamps = list.map((recent) => railDate(recent.updated));
-  const uniform = stamps.length > 1 && stamps.every((stamp) => stamp !== null && stamp === stamps[0]);
-  const times = uniform ? list.map((entry) => railTime(entry.updated)) : [];
-  const timesUniform = times.length > 0 && times.every((time) => time !== null && time === times[0]);
+function dayKeyOf(iso?: string): string | null {
+  if (!iso) return null;
+  const stamp = new Date(iso);
+  if (Number.isNaN(stamp.getTime())) return null;
+  return `${stamp.getFullYear()}-${stamp.getMonth()}-${stamp.getDate()}`;
+}
+
+function fullTimestamp(iso?: string): string | null {
+  if (!iso) return null;
+  const stamp = new Date(iso);
+  if (Number.isNaN(stamp.getTime())) return null;
+  return stamp.toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function dayHeading(iso?: string): string | null {
+  if (!iso) return null;
+  const stamp = new Date(iso);
+  if (Number.isNaN(stamp.getTime())) return null;
+  const startOf = (value: Date) => new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const diffDays = Math.round((startOf(new Date()) - startOf(stamp)) / 86_400_000);
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  if (stamp.getFullYear() === new Date().getFullYear()) return stamp.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return stamp.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+
+type ChatDayGroup = { key: string; label: string | null; rows: { row: MeasuredRecent; meta: string | null }[] };
+
+function groupChatsByDay(rows: MeasuredRecent[]): ChatDayGroup[] {
+  const groups: ChatDayGroup[] = [];
+  for (const row of rows) {
+    const key = row.dayKey ?? "undated";
+    let group = groups[groups.length - 1];
+    if (!group || group.key !== key) {
+      group = { key, label: row.dayKey ? dayHeading(row.recent.updated) : null, rows: [] };
+      groups.push(group);
+    }
+    const previous = group.rows[group.rows.length - 1];
+    const repeated = previous != null && previous.row.time !== null && previous.row.time === row.time;
+    group.rows.push({ row, meta: row.time && !repeated ? row.time : null });
+  }
+  return groups;
+}
+
+function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, actionsReserve = 58): MeasuredRecent[] {
   const fallbackMeasure = (value: string) => Array.from(value).length * 7.8;
-  const chrome = 24 + menuReserve;
-  const titleWidth = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - chrome : 0;
-  const titles = collisionAwareTitles(list.map((recent) => recent.label), titleWidth, measure, list.map((recent) => activeThread === recent.id ? 650 : 400));
+  const measureText = measure ?? fallbackMeasure;
+  const widestMeta = list.reduce((widest, recent) => {
+    if (recent.excerpt) return widest;
+    const chip = railDate(recent.updated);
+    const time = railTime(recent.updated);
+    const width = Math.max(chip ? measureText(chip, 400) : 0, time ? measureText(time, 400) : 0);
+    return Math.max(widest, width);
+  }, 0);
+  const copyWidth = listWidth > 0 ? listWidth - ROW_LEFT_PADDING - WIDTH_SAFETY - actionsReserve : 0;
+  const hideMeta = copyWidth > 0 && widestMeta > 0 && copyWidth - widestMeta - TITLE_META_GAP < MIN_TITLE_WIDTH;
+  const metaReserve = hideMeta || widestMeta === 0 ? 0 : widestMeta + TITLE_META_GAP;
+  const titles = collisionAwareTitles(list.map((recent) => recent.label), copyWidth - metaReserve, measure, list.map((recent) => activeThread === recent.id ? 650 : 400));
   return list.map((recent, index) => {
-    let date = stamps[index];
-    if (uniform) date = timesUniform ? null : times[index];
-    if (recent.excerpt) date = null;
     const text = titles[index];
     let excerpt: ExcerptWindow | undefined;
     if (recent.excerpt) {
       const raw = excerptWindow(recent.excerpt, recent.excerptStart ?? -1, recent.excerptEnd ?? -1);
-      const available = listWidth > 0 ? listWidth - ROW_HORIZONTAL_PADDING - WIDTH_SAFETY - chrome : 148;
-      excerpt = fitExcerptToWidth(raw.text, raw.matchStart, raw.matchEnd, Math.max(72, available), measure ?? fallbackMeasure);
+      const available = copyWidth > 0 ? copyWidth : 148;
+      excerpt = fitExcerptToWidth(raw.text, raw.matchStart, raw.matchEnd, Math.max(72, available), measureText);
     }
-    return { recent, text, date, excerpt };
+    return { recent, text, chip: recent.excerpt ? null : railDate(recent.updated), time: railTime(recent.updated), dayKey: dayKeyOf(recent.updated), stamp: fullTimestamp(recent.updated), hideMeta, excerpt };
   });
 }
 
@@ -166,13 +214,13 @@ function SidebarExcerpt({ excerpt }: { excerpt: ExcerptWindow }) {
 
 type RenameEdit = { id: string; value: string; error: string; saving: boolean };
 
-function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick, onTogglePin, onStartRename, onArchive, onRenameDraft, onCancelRename, onSaveRename }: {
-  row: MeasuredRecent; active: boolean; streaming: boolean; pinned: boolean; rename: RenameEdit | null;
+function SidebarConversationRow({ row, meta, active, streaming, pinned, rename, onPick, onTogglePin, onStartRename, onArchive, onRenameDraft, onCancelRename, onSaveRename }: {
+  row: MeasuredRecent; meta: string | null; active: boolean; streaming: boolean; pinned: boolean; rename: RenameEdit | null;
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
   onStartRename?: (recent: SidebarRecent) => void; onArchive?: (id: string) => void; onRenameDraft?: (value: string) => void;
   onCancelRename?: () => void; onSaveRename?: () => void;
 }) {
-  const { recent, text, date, excerpt } = row;
+  const { recent, text, chip, stamp, excerpt } = row;
   const editing = rename?.id === recent.id;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rowRef = useRef<HTMLButtonElement | null>(null);
@@ -193,6 +241,10 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
   const safeId = recent.id.replace(/[^a-zA-Z0-9_-]/g, "-");
   const errorId = `sidebar-rename-error-${safeId}`;
   const excerptId = `sidebar-excerpt-${safeId}`;
+  const stampId = `sidebar-stamp-${safeId}`;
+  const stampNode = stamp ? <span id={stampId} className="sr-only">{stamp}</span> : null;
+  const threadDescription = stamp ? stampId : undefined;
+  const hitDescription = [excerptId, stamp ? stampId : null].filter(Boolean).join(" ");
   return <div className="sidebar-recent-row" data-editing={editing || undefined}>
     {editing && rename ? <div className="sidebar-rename-editor">
       <input ref={inputRef} className="sidebar-rename-input" aria-label={`Rename ${recent.label}`} value={rename.value} maxLength={120} disabled={rename.saving} aria-invalid={rename.error ? true : undefined} aria-describedby={rename.error ? errorId : undefined} onChange={(event) => onRenameDraft?.(event.target.value)} onKeyDown={(event) => {
@@ -212,21 +264,23 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
       </div>
       {rename.error && <p id={errorId} className="sidebar-rename-error">{rename.error}</p>}
     </div> : <>
-      {excerpt ? <button ref={rowRef} type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-label={recent.label} aria-describedby={excerptId} aria-current={active ? "page" : undefined} onClick={pickRow}>
+      {excerpt ? <button ref={rowRef} type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-label={recent.label} aria-describedby={hitDescription} aria-current={active ? "page" : undefined} onClick={pickRow}>
         {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
         <span className="sidebar-hit-copy">
           <span className="sidebar-hit-title">
             <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
-            {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
+            {chip && <span className="shrink-0 text-meta tabular-nums text-ink-3">{chip}</span>}
           </span>
           <span id={excerptId} className="sidebar-hit-excerpt"><SidebarExcerpt excerpt={excerpt} /></span>
         </span>
-      </button> : <button ref={rowRef} type="button" className="sidebar-row sidebar-row-thread" title={recent.label} aria-label={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
+        {stampNode}
+      </button> : <button ref={rowRef} type="button" className="sidebar-row sidebar-row-thread" title={recent.label} aria-label={recent.label} aria-describedby={threadDescription} aria-current={active ? "page" : undefined} onClick={pickRow}>
         {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
         <span className="sidebar-thread-copy">
           <span className="sidebar-thread-title">{text}</span>
-          {date && <span className="sidebar-thread-date tabular-nums">{date}</span>}
+          {meta && <span className="sidebar-thread-date tabular-nums">{meta}</span>}
         </span>
+        {stampNode}
       </button>}
       {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><Pin size={12} strokeWidth={1.75} aria-hidden="true" /></button>}
       {(onStartRename || onArchive) && <div className="sidebar-row-menu"><OverflowMenu label={`Actions for ${recent.label}`} align="end" size="icon" contentClassName="z-[70]">
@@ -372,8 +426,8 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
   const activeBeyondCap = capped && activeThread && !capSlice.some((r) => r.id === activeThread) ? recentList.find((r) => r.id === activeThread) : null;
   const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
   const touchLayout = useTouchLayout();
-  const menuReserve = touchLayout ? 54 : 30;
-  const rowData = measureRecentRows([...pinnedList, ...visibleRecents], measure, listWidth, activeThread, menuReserve);
+  const actionsReserve = touchLayout ? 88 : 58;
+  const rowData = measureRecentRows([...pinnedList, ...visibleRecents], measure, listWidth, activeThread, actionsReserve);
   const pinnedRowData = rowData.slice(0, pinnedList.length);
   const recentRowData = rowData.slice(pinnedList.length);
   useLayoutEffect(() => {
@@ -417,12 +471,13 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
       setRename(active => active?.id === current.id ? { ...active, error: "The title could not be saved. Try again.", saving: false } : active);
     });
   };
-  const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onArchive={onArchive} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
+  const renderRow = (row: MeasuredRecent, meta: string | null) => <SidebarConversationRow key={row.recent.id} row={row} meta={row.hideMeta ? null : meta} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onArchive={onArchive} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
+  const chatGroups = searching ? [] : groupChatsByDay(recentRowData);
   return <>
     {pinnedRowData.length > 0 && <div className="sidebar-recents sidebar-copy">
       <p className="sidebar-recents-heading">Pinned</p>
       <div ref={pinnedListRef} className="sidebar-recents-list" role="region" aria-label="Pinned conversations">
-        {pinnedRowData.map(renderRow)}
+        {pinnedRowData.map((row) => renderRow(row, row.chip))}
       </div>
     </div>}
     {(recents.length > 0 || searching) && <div className="sidebar-recents sidebar-copy">
@@ -433,7 +488,10 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
           <span>Couldn't search messages</span>
           <Button variant="quiet" size="xs" className="text-accent-ink" onClick={() => { retryServerSearch(); searchInputRef.current?.focus(); }}>Retry</Button>
         </div>}
-        {recentRowData.map(renderRow)}
+        {searching ? recentRowData.map((row) => renderRow(row, row.chip)) : chatGroups.map((group, groupIndex) => <div key={`${group.key}-${groupIndex}`} className="sidebar-day-group" role="group" aria-label={group.label ?? undefined}>
+          {group.label && <p className="sidebar-day-heading">{group.label}</p>}
+          {group.rows.map(({ row, meta }) => renderRow(row, meta))}
+        </div>)}
         {capped && <button type="button" className="sidebar-row sidebar-show-all" onClick={() => setShowAll(true)}>Show all</button>}
         {searching && !filtered.length && !serverPending && !serverError && (currentPhrase.length < 2 || serverCurrent?.status === "success") && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
       </div>
@@ -486,7 +544,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
     <div className="sidebar-brand-row">
       <div className="flex min-w-0 items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
       <div className="flex">
-        {onCommand && <SidebarDockButton label="Search" onClick={onCommand}><Search size={16} /></SidebarDockButton>}
+        {onCommand && <SidebarDockButton label="Open command menu" onClick={onCommand}><Command size={16} /></SidebarDockButton>}
         {collapsed && <SidebarDockButton label="New chat" onClick={onNewChat}><Pencil size={16} /></SidebarDockButton>}
       </div>
     </div>
