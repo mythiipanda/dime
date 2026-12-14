@@ -318,7 +318,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   const activeBeyondCap = capped && activeThread && !capSlice.some((r) => r.id === activeThread) ? recentList.find((r) => r.id === activeThread) : null;
   const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
   const touchLayout = useTouchLayout();
-  const menuReserve = touchLayout ? 52 : 30;
+  const menuReserve = touchLayout ? 54 : 30;
   const pinnedRowData = measureRecentRows(pinnedList, measure, listWidth, activeThread, menuReserve);
   const recentRowData = measureRecentRows(visibleRecents, measure, listWidth, activeThread, menuReserve);
   useLayoutEffect(() => {

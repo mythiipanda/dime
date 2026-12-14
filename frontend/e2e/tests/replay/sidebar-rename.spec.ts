@@ -61,18 +61,56 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 
     const actions = pinnedRegion.getByRole("button", { name: `Actions for ${INITIAL.title}` });
     if (entry.width < 760) {
-      const hitTarget = await actions.evaluate(el => {
-        const rect = el.getBoundingClientRect();
-        const x = rect.left + rect.width / 2;
-        const y = rect.top + rect.height / 2;
-        const probe = (dx: number, dy: number) => {
-          const hit = document.elementFromPoint(x + dx, y + dy);
-          return { same: hit === el, tag: hit?.tagName, cls: hit?.getAttribute("class"), label: hit?.getAttribute("aria-label") };
+      const slots = await pinnedRegion.locator(".sidebar-recent-row").first().evaluate(rowElement => {
+        const pin = rowElement.querySelector<HTMLButtonElement>(".sidebar-pin-toggle");
+        const menu = rowElement.querySelector<HTMLButtonElement>(".sidebar-row-menu button");
+        const row = rowElement.querySelector<HTMLElement>(".sidebar-row");
+        if (!pin || !menu || !row) return null;
+        const pinRect = pin.getBoundingClientRect();
+        const menuRect = menu.getBoundingClientRect();
+        const rowRect = row.getBoundingClientRect();
+        return {
+          pinWidth: pinRect.width,
+          pinHeight: pinRect.height,
+          menuWidth: menuRect.width,
+          menuHeight: menuRect.height,
+          sharedGap: menuRect.left - pinRect.right,
+          pinInsideRow: pinRect.left >= rowRect.left - 0.5 && pinRect.right <= rowRect.right + 0.5,
+          menuInsideRow: menuRect.left >= rowRect.left - 0.5 && menuRect.right <= rowRect.right + 0.5,
+          y: pinRect.top + pinRect.height / 2,
+          pinEdgeX: menuRect.left - 2,
+          menuEdgeX: menuRect.left + 2,
         };
-        return { rect: { width: rect.width, height: rect.height }, left: probe(-14, 0), right: probe(14, 0), top: probe(0, -14), bottom: probe(0, 14) };
       });
-      expect(hitTarget.left.same && hitTarget.right.same, `phone row-menu trigger horizontal touch target ${JSON.stringify(hitTarget)}`).toBe(true);
-      expect(hitTarget.top.same && hitTarget.bottom.same, `phone row-menu trigger vertical touch target ${JSON.stringify(hitTarget)}`).toBe(true);
+      expect(slots, "phone pin and actions slots measurable").toBeTruthy();
+      if (slots) {
+        expect(slots.pinWidth, "pin slot width").toBeCloseTo(44, 0);
+        expect(slots.pinHeight, "pin slot height").toBeCloseTo(44, 0);
+        expect(slots.menuWidth, "actions slot width").toBeCloseTo(44, 0);
+        expect(slots.menuHeight, "actions slot height").toBeCloseTo(44, 0);
+        expect(Math.abs(slots.sharedGap), `pin and actions slots adjacent without overlap ${JSON.stringify(slots)}`).toBeLessThanOrEqual(1);
+        expect(slots.pinInsideRow && slots.menuInsideRow, `pin and actions slots inside row bounds ${JSON.stringify(slots)}`).toBe(true);
+
+        await page.evaluate(() => {
+          const target = window as unknown as { edgeTapTargets: string[] };
+          target.edgeTapTargets = [];
+          document.addEventListener("click", event => {
+            const button = event.target instanceof Element ? event.target.closest("button") : null;
+            target.edgeTapTargets.push(button?.getAttribute("aria-label") ?? button?.textContent ?? "unknown");
+          }, { capture: true });
+        });
+        await page.touchscreen.tap(slots.menuEdgeX, slots.y);
+        await expect(page.getByRole("button", { name: "Rename" }), "tap just right of the shared edge opens Actions").toBeVisible();
+        await page.touchscreen.tap(slots.menuEdgeX, slots.y);
+        await expect(page.getByRole("button", { name: "Rename" })).toHaveCount(0);
+        await page.touchscreen.tap(slots.pinEdgeX, slots.y);
+        await expect.poll(() => page.evaluate(() => {
+          const targets = (window as unknown as { edgeTapTargets: string[] }).edgeTapTargets;
+          return { first: targets[0], last: targets[targets.length - 1] };
+        })).toEqual({ first: `Actions for ${INITIAL.title}`, last: "Unpin conversation" });
+        await sidebar.getByRole("button", { name: "Pin conversation" }).first().click();
+        await expect(pinnedRegion.locator(`button[title="${INITIAL.title}"]`)).toBeVisible();
+      }
     }
     await actions.click();
     const renameItem = page.getByRole("button", { name: "Rename" });

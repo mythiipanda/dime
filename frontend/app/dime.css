@@ -44,11 +44,10 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-rename-action:disabled { opacity: 0.55; }
 .sidebar-rename-error { margin: 2px 0 0; color: var(--red); font-size: var(--type-meta); line-height: 1.35; }
 @media (hover: none), (max-width: 760px) {
-  .sidebar-pin-toggle { opacity: 1; position: relative; }
-  .sidebar-pin-toggle::after { content: ""; position: absolute; inset: -10px; }
-  .sidebar-row-menu { right: 24px; opacity: 1; }
+  .sidebar-pin-toggle { position: absolute; top: 50%; right: 44px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; transform: translateY(-50%); opacity: 1; }
+  .sidebar-row-menu { right: 0; opacity: 1; }
   .sidebar-row-menu .ds-button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-  .sidebar-recent-row .sidebar-row { padding-right: 52px; }
+  .sidebar-recent-row .sidebar-row { padding-right: 88px; }
   .sidebar-rename-input { height: 44px; min-height: 44px; font-size: 1rem; }
   .sidebar-rename-actions { display: flex; }
 }
