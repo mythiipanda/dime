@@ -20,32 +20,55 @@ type EditParkDeps = {
 
 export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editEndReason, beginEdit, setDraft, attachments, setAttachments, handoff }: EditParkDeps) {
   const editPark = useRef<EditParkBundle | null>(null);
-  const pendingCaret = useRef<{ start: number; end: number } | null>(null);
-  const applyCaret = (caret: { start: number; end: number }): boolean => {
+  const pendingRestore = useRef<{ text: string; caret: { start: number; end: number } | null; inputScroll: number | null } | null>(null);
+  const restoreInputScrollRef = useRef<(inputScroll: number) => void>(() => {});
+  const tryApplyPending = (): boolean => {
+    const pending = pendingRestore.current;
+    if (!pending) return false;
     const input = inputRef.current;
-    if (!input || input.value.length < caret.end) return false;
-    input.focus({ preventScroll: true });
-    input.setSelectionRange(Math.min(caret.start, input.value.length), Math.min(caret.end, input.value.length));
+    if (!input || input.value !== pending.text) return false;
+    if (pending.caret) {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(Math.min(pending.caret.start, input.value.length), Math.min(pending.caret.end, input.value.length));
+    }
+    if (pending.inputScroll != null) restoreInputScrollRef.current(pending.inputScroll);
+    pendingRestore.current = null;
     return true;
   };
   const restoreInputScroll = (inputScroll: number) => {
-    const apply = () => {
-      const input = inputRef.current;
-      if (!input) return;
-      input.scrollTop = Math.min(inputScroll, Math.max(0, input.scrollHeight - input.clientHeight));
+    let cancelled = false;
+    const input = inputRef.current;
+    if (!input) return;
+    const cancel = () => { cancelled = true; };
+    input.addEventListener("wheel", cancel, { once: true });
+    input.addEventListener("keydown", cancel, { once: true });
+    input.addEventListener("touchmove", cancel, { once: true });
+    let frames = 0;
+    const step = () => {
+      if (cancelled) return;
+      const el = inputRef.current;
+      if (!el) return;
+      const target = Math.min(inputScroll, Math.max(0, el.scrollHeight - el.clientHeight));
+      el.scrollTop = target;
+      frames += 1;
+      if (frames < 24 && typeof requestAnimationFrame === "function") requestAnimationFrame(step);
     };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(apply));
-    else setTimeout(apply, 0);
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(step));
+    else step();
   };
+  restoreInputScrollRef.current = restoreInputScroll;
   const restoreBundle = (parked: EditParkBundle, restoreScroll: boolean) => {
     setAttachments(parked.attachments);
     if (parked.context) handoff.restore(parked.context, parked.seed, parked.draftText);
     else handoff.clear();
-    if (parked.caret) {
-      pendingCaret.current = parked.caret;
-      if (applyCaret(parked.caret)) pendingCaret.current = null;
+    if (parked.caret || typeof parked.inputScrollTop === "number") {
+      pendingRestore.current = {
+        text: parked.draftText,
+        caret: parked.caret ?? null,
+        inputScroll: typeof parked.inputScrollTop === "number" ? parked.inputScrollTop : null,
+      };
+      tryApplyPending();
     }
-    if (typeof parked.inputScrollTop === "number") restoreInputScroll(parked.inputScrollTop);
     if (restoreScroll && typeof parked.scrollTop === "number") {
       const scroll = parked.scrollTop;
       const applyScroll = () => {
@@ -73,7 +96,7 @@ export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editE
       if (attachments.length) setAttachments([]);
       handoff.clear();
     }
-    pendingCaret.current = null;
+    pendingRestore.current = null;
     beginEdit(index);
   };
   const restoreEditPark = (restoreScroll = true) => {
@@ -91,7 +114,7 @@ export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editE
     restoreBundle(orphaned, false);
   }, []);
   useLayoutEffect(() => {
-    if (pendingCaret.current && applyCaret(pendingCaret.current)) pendingCaret.current = null;
+    tryApplyPending();
   }, [draft]);
   const wasEditing = useRef(false);
   useLayoutEffect(() => {

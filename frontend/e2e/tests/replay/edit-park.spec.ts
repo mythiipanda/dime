@@ -153,6 +153,43 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     }
   });
 
+  test(`reload mid-edit restores the selection and the next keystroke ${entry.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    const probe = await probeStreams(page);
+    await page.goto(`/?tab=chat&thread=${THREAD}-reloadsel-${entry.name}`);
+    const composer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(composer).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("How deep is Boston over the cap?").first()).toBeVisible({ timeout: 15_000 });
+    await settle(page, 300);
+
+    const draft = "compare the biggest contracts instead";
+    await composer.click();
+    await composer.fill(draft);
+    await expect(composer).toHaveValue(draft);
+    await composer.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(8, 11));
+
+    await page.getByRole("button", { name: "Edit question" }).first().click();
+    await expect(composer).toHaveValue("How deep is Boston over the cap?");
+    await composer.fill("Revised question");
+    await expect(composer).toHaveValue("Revised question");
+
+    await page.reload();
+    const back = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(back).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("How deep is Boston over the cap?").first(), "history loaded after reload").toBeVisible({ timeout: 15_000 });
+    await expect(back, "the parked draft restores after reload").toHaveValue(draft, { timeout: 15_000 });
+
+    const endpoints = await back.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]);
+    expect(endpoints[0], "selection start restored to the parked range").toBe(8);
+    expect(endpoints[1], "selection end restored to the parked range").toBe(11);
+
+    await page.keyboard.type("those", { delay: 60 });
+    await expect(back, "the next keystroke replaces only the selected word").toHaveValue("compare those biggest contracts instead");
+    expect(probe.count(), "restoring sends nothing").toBe(0);
+  });
+
   test(`cancelling the edit restores the parked draft, csv and comparison ${entry.name}`, async ({ page }) => {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
@@ -174,6 +211,45 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(probe.count(), "cancelling sends nothing").toBe(0);
   });
 }
+
+test("reload mid-edit restores the long draft textarea scroll 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await installTheme(page, "dark");
+  await installBackend(page);
+  await page.goto(`/?tab=chat&thread=${THREAD}-reloadscroll`);
+  const composer = page.getByRole("textbox", { name: "Message Dime" });
+  await expect(composer).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("How deep is Boston over the cap?").first()).toBeVisible({ timeout: 15_000 });
+  await settle(page, 300);
+
+  const longDraft = Array.from({ length: 17 }, () => "Compare the two biggest contracts.").join("\n") + " instead";
+  await composer.click();
+  await composer.fill(longDraft);
+  await expect(composer).toHaveValue(longDraft);
+  const sel: [number, number] = [longDraft.length - 12, longDraft.length - 9];
+  const inputScrollBefore = await composer.evaluate((el, range) => {
+    const input = el as HTMLTextAreaElement;
+    input.scrollTop = 240;
+    input.setSelectionRange(range[0], range[1]);
+    return input.scrollTop;
+  }, sel);
+  expect(inputScrollBefore, "a long draft scrolls inside the textarea").toBeGreaterThan(100);
+
+  await page.getByRole("button", { name: "Edit question" }).first().click();
+  await expect(composer).toHaveValue("How deep is Boston over the cap?");
+
+  await page.reload();
+  const back = page.getByRole("textbox", { name: "Message Dime" });
+  await expect(back).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("How deep is Boston over the cap?").first(), "history loaded after reload").toBeVisible({ timeout: 15_000 });
+  await expect(back, "the long parked draft restores after reload").toHaveValue(longDraft, { timeout: 15_000 });
+
+  await expect.poll(async () => back.evaluate(el => {
+    const input = el as HTMLTextAreaElement;
+    return document.activeElement === input ? [input.selectionStart, input.selectionEnd] : null;
+  }), "the long-draft selection survives reload").toEqual(sel);
+  await expect.poll(async () => back.evaluate(el => (el as HTMLTextAreaElement).scrollTop), "the textarea scroll survives reload on the final textarea").toBeGreaterThan(100);
+});
 
 async function fileInputSet(page: Page): Promise<void> {
   const fileInput = page.locator('input[type="file"]');
