@@ -203,6 +203,8 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 
     const renamedHit = results.locator(`button[title="${LONG_TITLE}"]`);
     await expect(renamedHit, "active search result reflects the new title without a requery").toBeVisible();
+    await expect(renamedHit, "accessible name is the full renamed title").toHaveAccessibleName(LONG_TITLE);
+    await expect(renamedHit, "matched excerpt survives in the accessible description").toHaveAccessibleDescription(/second apron/i);
     await expect(results.locator("mark"), "excerpt highlight survives the rename").toContainText("second apron");
     await expect(results.locator(`button[title="${INITIAL.title}"]`)).toHaveCount(0);
 

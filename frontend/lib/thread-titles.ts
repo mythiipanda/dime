@@ -114,6 +114,7 @@ function collisionGroups(labels: string[], width: number, measure: RailMeasure, 
   for (let a = 0; a < labels.length; a += 1) {
     for (let b = a + 1; b < labels.length; b += 1) {
       if (labels[a] === labels[b]) continue;
+      if (capacities[a] >= labels[a].length && capacities[b] >= labels[b].length) continue;
       const shared = commonPrefixLength(labels[a], labels[b]);
       if (shared >= Math.min(capacities[a], capacities[b])) {
         const rootA = union(parent, a);

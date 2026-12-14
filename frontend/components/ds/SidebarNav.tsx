@@ -189,7 +189,9 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
     wasEditing.current = editing;
   }, [editing]);
   const pickRow = () => onPick(recent.id, recent.jump);
-  const errorId = `sidebar-rename-error-${recent.id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+  const safeId = recent.id.replace(/[^a-zA-Z0-9_-]/g, "-");
+  const errorId = `sidebar-rename-error-${safeId}`;
+  const excerptId = `sidebar-excerpt-${safeId}`;
   return <div className="sidebar-recent-row" data-editing={editing || undefined}>
     {editing && rename ? <div className="sidebar-rename-editor">
       <input ref={inputRef} className="sidebar-rename-input" aria-label={`Rename ${recent.label}`} value={rename.value} maxLength={120} disabled={rename.saving} aria-invalid={rename.error ? true : undefined} aria-describedby={rename.error ? errorId : undefined} onChange={(event) => onRenameDraft?.(event.target.value)} onKeyDown={(event) => {
@@ -209,14 +211,14 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
       </div>
       {rename.error && <p id={errorId} className="sidebar-rename-error">{rename.error}</p>}
     </div> : <>
-      {excerpt ? <button ref={rowRef} type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-label={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
+      {excerpt ? <button ref={rowRef} type="button" className="sidebar-row sidebar-row-hit" title={recent.label} aria-label={recent.label} aria-describedby={excerptId} aria-current={active ? "page" : undefined} onClick={pickRow}>
         {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
         <span className="sidebar-hit-copy">
           <span className="sidebar-hit-title">
             <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
             {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
           </span>
-          <span className="sidebar-hit-excerpt"><SidebarExcerpt excerpt={excerpt} /></span>
+          <span id={excerptId} className="sidebar-hit-excerpt"><SidebarExcerpt excerpt={excerpt} /></span>
         </span>
       </button> : <button ref={rowRef} type="button" className="sidebar-row sidebar-row-thread" title={recent.label} aria-label={recent.label} aria-current={active ? "page" : undefined} onClick={pickRow}>
         {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}

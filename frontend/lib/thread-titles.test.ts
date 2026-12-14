@@ -39,6 +39,23 @@ test("collision-aware titles leave visibly distinct openings complete", () => {
   assert.equal(titles[1], CELTICS_TITLE);
 });
 
+test("collision-aware titles leave fully fitting short titles intact in either ordering", () => {
+  const short = "Lakers cap space";
+  const longer = "Lakers cap space 2026";
+  for (const pair of [[short, longer], [longer, short]]) {
+    const titles = collisionAwareTitles(pair, 400, testMeasure, [400, 400]);
+    assert.deepEqual(titles, pair, "titles that already fit must not be shortened");
+    assert.ok(titles.every(title => !title.startsWith("…")), "no ellipsis mangling when nothing truncates");
+  }
+});
+
+test("collision-aware titles still shorten a shared opening when one label truncates", () => {
+  const short = "How much cap space can the Lakers create";
+  const longer = "How much cap space can the Lakers create without moving LeBron James?";
+  const titles = collisionAwareTitles([short, longer], 120, testMeasure, [400, 400]);
+  assert.notEqual(titles[1], longer, "the truncated label is still disambiguated");
+});
+
 test("collision-aware titles need measurement and never split identical titles apart", () => {
   assert.deepEqual(collisionAwareTitles([REAVES_TITLE, LEBRON_TITLE], 0, testMeasure), [REAVES_TITLE, LEBRON_TITLE]);
   assert.deepEqual(collisionAwareTitles([REAVES_TITLE, LEBRON_TITLE], 120, null), [REAVES_TITLE, LEBRON_TITLE]);
