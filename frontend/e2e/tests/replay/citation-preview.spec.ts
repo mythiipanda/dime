@@ -28,6 +28,12 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(popover.getByText("Illustrative impact").first()).toBeVisible();
     await expect(popover.getByText("Illustrative season")).toBeVisible();
 
+    const evidenceBox = popover.locator("dl.rounded-md.border").first();
+    await expect(evidenceBox).toBeVisible();
+    await expect(evidenceBox).toContainText("impact (points/100)");
+    await expect(evidenceBox).toContainText("6.4");
+    expect(await evidenceBox.evaluate(el => el.getBoundingClientRect().height), "the evidence rows box keeps its full height inside the scroll partition").toBeGreaterThan(30);
+
     const viewEvidence = popover.getByRole("button", { name: /View evidence/ });
     await expect(viewEvidence).toBeVisible();
     expect(await popover.getByText(/ORDER BY impact DESC/).isVisible(), "the query stays collapsed inside source details").toBe(false);
