@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, PanelRight, Pencil } from "lucide-react";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
@@ -36,6 +37,19 @@ import { findFigureLinks, injectFigureLinks, parseEvidenceHref } from "../../lib
 import type { AnchorSelector, PiSource } from "../../lib/evidence";
 
 const HOISTED_KINDS = ["cap_summary", "memo", "team_card", "player_card", "trade_verdict", "chart", "compare", "scatter", "shot_chart"];
+
+function useNarrowLayout() {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(max-width: 640px)");
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return narrow;
+}
 
 function useWideLayout() {
   const [wide, setWide] = useState(false);
@@ -616,6 +630,12 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const modelMissing = !chat.modelsLoading && chat.model !== AUTO_MODEL_ID && !chat.modelOptions.some(item => item.available !== false);
   const promptsBlocked = !replay && (chat.modelsError || modelMissing);
   const wide = useWideLayout();
+  const narrow = useNarrowLayout();
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!narrow) { setHeaderSlot(null); return; }
+    setHeaderSlot(document.querySelector<HTMLElement>(".artifact-header-slot"));
+  }, [narrow]);
   const entries = collectRailEntries(chat.messages, chat.live, thread);
   useContinuityScrollRestore(thread, replay, chat);
   useContinuityCaret(thread, replay, chat.historyLoading, chat.live, chat.inputRef);
@@ -699,20 +719,29 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       <div className="chat-split">
         <div className="chat-main">
           <div className="conversation-shell">
-            <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} style={{ width: "min(920px, calc(100% - 48px))", paddingBottom: 48, maskImage: "linear-gradient(to bottom, transparent 0, black 22px, black calc(100% - 24px), transparent 100%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 22px, black calc(100% - 24px), transparent 100%)" }}>
+            <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} >
               {conversationRows}
               {pendingQuestionMissing && chat.pendingServerRun && <UserTurn text={chat.pendingServerRun.question} />}
               {chat.live && <LiveTurn live={chat.live} thread={thread} commitIndex={chat.messages.length} hoistLarge={hoistLarge} />}
               {chat.pending && <QueuedTurnRow onCancel={cancelQueued} paused={!!chat.pending.paused} onSendNow={chat.sendPendingNow} sendNowDisabled={!chat.canSubmit}><UserTurn text={queuedWireText({ ...chat.pending, text: chat.pending.text.trim() })} /></QueuedTurnRow>}
             </div>
           </div>
-          <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
+          <div className="composer-dock">
             <ReturnControls citationReturn={citationReturn} readingOrigin={!!readingOrigin} following={chat.following} onReturnToReading={returnToReading} onJumpToLatest={() => { cancelCorrections(); chat.jumpToLatest(); }} />
             {composer}
           </div>
         </div>
         <Dialog open={overlayOpen} onOpenChange={(next) => { if (!next) setOverlayOpen(false); else if (!wide) setOverlayOpen(true); }}>
-          {stripVisible && <RailStrip entries={entries} onOpen={openRail} />}
+          {stripVisible && !narrow && <RailStrip entries={entries} onOpen={openRail} />}
+          {stripVisible && narrow && headerSlot && createPortal(
+            <DialogTrigger asChild>
+              <button type="button" className="rail-strip-open rail-strip-header-open" aria-label={`Show artifacts panel (${entries.length} ${entries.length === 1 ? "artifact" : "artifacts"})`} title="Show artifacts panel" onClick={openRail}>
+                <PanelRight width={15} height={15} aria-hidden="true" />
+                <span className="rail-strip-count tabular-nums">{entries.length}</span>
+              </button>
+            </DialogTrigger>,
+            headerSlot,
+          )}
           <RailOverlay entries={entries} liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} onCloseAutoFocus={onOverlayCloseAutoFocus} />
         </Dialog>
         {panelOpen && (
