@@ -71,6 +71,15 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       return { ok: top >= headerBottom - 2, top, headerBottom } as const;
     }), { timeout: 8_000, message: "the first exposed row starts cleanly below the pinned header, no chopped digits" }).toMatchObject({ ok: true });
 
+    const pinnedIdentity = drawer.locator("tbody tr", { hasText: "Rowan Example" }).first().locator("td").first();
+    await expect(pinnedIdentity).toContainText("Rowan Example");
+
+    expect(await transcript.evaluate(el => el.scrollTop), "the transcript never moves while the drawer opens").toBe(transcriptBefore);
+    await expect(composer).toHaveValue("multiline draft line one\nline two\nline three");
+
+    await settle(page, 500);
+    await evidenceShot(page, testInfo, `${entry.name}-drawer-parity`);
+
     const scrollRegion = drawer.getByRole("region", { name: "Source rows behind this figure" });
     await expect(scrollRegion).toBeVisible();
     await scrollRegion.focus();
@@ -85,15 +94,6 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       const summaryBox = await drawer.locator(".evidence-drawer-provenance summary").first().boundingBox();
       expect(summaryBox && summaryBox.height >= 44, "the lookup arguments target is at least 44px on phone").toBeTruthy();
     }
-
-    const pinnedIdentity = drawer.locator("tbody tr", { hasText: "Rowan Example" }).first().locator("td").first();
-    await expect(pinnedIdentity).toContainText("Rowan Example");
-
-    expect(await transcript.evaluate(el => el.scrollTop), "the transcript never moves while the drawer opens").toBe(transcriptBefore);
-    await expect(composer).toHaveValue("multiline draft line one\nline two\nline three");
-
-    await settle(page, 500);
-    await evidenceShot(page, testInfo, `${entry.name}-drawer-parity`);
 
     if (entry.name === "phone") await drawer.getByRole("button", { name: "Close evidence panel" }).tap();
     else await page.keyboard.press("Escape");
