@@ -3,6 +3,7 @@ import asyncio
 from shared.tools.sql_exec import (_rewrite_like_on_numeric,
                                    _rewrite_mmss_casts,
                                    _rewrite_season_comparisons, sql_exec)
+from shared.tools.sql_on_off_recovery import _rewrite_on_off_failure
 
 
 def test_like_on_bigint_column_rewritten_to_cast():
@@ -190,3 +191,119 @@ def test_end_to_end_minutes_aggregation_returns_decimal_minutes():
     for row in result["rows"]:
         assert isinstance(row["total_minutes"], (int, float))
         assert row["total_minutes"] > 0
+
+
+def test_on_off_archive_projection_rewritten_after_parser_failure():
+    query = ("SELECT Stat, On, Off, \"On-Off\" FROM silver_on_off "
+             "WHERE _season = '2024-25' LIMIT 20")
+    rewritten, labels = _rewrite_on_off_failure(query, "invalid SQL syntax")
+    assert labels == ["reserved-column"]
+    assert 'SELECT Stat, "On", "Off", "On-Off"' in rewritten
+    assert "_season = '2024-25'" in rewritten
+
+
+def test_on_off_hyphenated_archive_form_rewritten_once():
+    query = ("SELECT _entity, _season, On-Off, pts, On, Off, Stat "
+             "FROM silver_on_off WHERE _entity = 'Nikola Jokić'")
+    rewritten, labels = _rewrite_on_off_failure(query, "invalid SQL syntax")
+    assert labels == ["hyphenated-column", "reserved-column"]
+    assert '"On-Off", pts, "On", "Off"' in rewritten
+    assert "'Nikola Jokić'" in rewritten
+
+
+def test_on_off_order_by_compound_keyword_rewritten():
+    query = "SELECT Stat, On FROM silver_on_off ORDER BY On DESC LIMIT 10"
+    rewritten, labels = _rewrite_on_off_failure(query, "invalid SQL syntax")
+    assert labels == ["reserved-column"]
+    assert rewritten.count('"On"') == 2
+    assert "ORDER BY \"On\" DESC" in rewritten
+    grouped, grouped_labels = _rewrite_on_off_failure(
+        "SELECT Stat, On FROM silver_on_off GROUP BY On", "invalid SQL syntax")
+    assert grouped_labels == ["reserved-column"]
+    assert "GROUP BY \"On\"" in grouped
+
+
+def test_on_off_lowercase_normalizes_to_declared_pivot_casing():
+    query = "SELECT stat, on, off FROM silver_on_off LIMIT 2"
+    rewritten, labels = _rewrite_on_off_failure(query, "invalid SQL syntax")
+    assert labels == ["reserved-column"]
+    assert "SELECT stat, \"On\", \"Off\"" in rewritten
+
+
+def test_on_off_bracket_archive_form_rewritten():
+    query = "SELECT _season, _entity, [On], [Off] FROM silver_on_off LIMIT 10"
+    rewritten, labels = _rewrite_on_off_failure(query, "invalid SQL syntax")
+    assert labels == ["bracket-quoted"]
+    assert '"On", "Off"' in rewritten
+    assert "[" not in rewritten
+
+
+def test_on_off_join_keyword_literals_and_existing_quotes_untouched():
+    query = ("SELECT o.On, \"Off\" FROM silver_on_off o "
+             "JOIN silver_boxscores b ON o._entity = b.PLAYER_ID "
+             "WHERE b.firstName = 'On Off On-Off'")
+    rewritten, labels = _rewrite_on_off_failure(query, "invalid SQL syntax")
+    assert labels == ["reserved-column"]
+    assert "SELECT o.\"On\", \"Off\"" in rewritten
+    assert " b ON o._entity" in rewritten
+    assert "'On Off On-Off'" in rewritten
+
+
+def test_on_off_underscore_alias_rewritten_only_after_missing_column_failure():
+    query = "SELECT on_off FROM silver_on_off LIMIT 3"
+    unchanged, labels = _rewrite_on_off_failure(query, "invalid SQL syntax")
+    assert labels == []
+    assert unchanged == query
+    rewritten, labels = _rewrite_on_off_failure(
+        query, 'Binder Error: Referenced column "on_off" not found in FROM clause')
+    assert labels == ["underscore-alias"]
+    assert rewritten == 'SELECT "On-Off" FROM silver_on_off LIMIT 3'
+
+
+def test_on_off_passthrough_without_table_or_matching_failure():
+    query = "SELECT On, Off FROM silver_lineups"
+    assert _rewrite_on_off_failure(query, "invalid SQL syntax") == (query, [])
+    derived_query = "SELECT On, Off FROM silver_on_off_derived"
+    assert _rewrite_on_off_failure(derived_query, "invalid SQL syntax") == (derived_query, [])
+    on_off_query = "SELECT On, Off FROM silver_on_off"
+    assert _rewrite_on_off_failure(on_off_query, "MCP request aborted") == (on_off_query, [])
+    literal_query = "SELECT On, Off FROM silver_lineups WHERE GROUP_NAME = 'silver_on_off'"
+    assert _rewrite_on_off_failure(literal_query, "invalid SQL syntax") == (literal_query, [])
+
+
+def test_on_off_rewrite_bounded_on_uncertain_large_shape():
+    projection = ", ".join(["On"] * 25)
+    query = f"SELECT {projection} FROM silver_on_off"
+    rewritten, labels = _rewrite_on_off_failure(query, "invalid SQL syntax")
+    assert labels == []
+    assert rewritten == query
+
+
+def test_end_to_end_on_off_archive_query_recovers_rows():
+    result = asyncio.run(sql_exec.ainvoke({"sql": (
+        "SELECT Stat, On, Off, \"On-Off\" FROM silver_on_off "
+        "WHERE _season = '2024-25' LIMIT 2")}))
+    assert result["ok"] is True
+    assert result["row_count"] == 2
+    assert result["meta"]["on_off_column_rewrites"] == ["reserved-column"]
+    assert {"Stat", "On", "Off", "On-Off"}.issubset(result["rows"][0])
+
+
+def test_end_to_end_on_off_second_error_evidence_recovers_underscore_alias():
+    result = asyncio.run(sql_exec.ainvoke({"sql": (
+        "SELECT _entity, Stat, On as Value_On, Off as Value_Off, On_Off "
+        "FROM silver_on_off WHERE _entity = 'player:1629027' "
+        "AND _season = '2024-25' ORDER BY Stat LIMIT 2")}))
+    assert result["ok"] is True
+    assert result["row_count"] == 2
+    assert result["meta"]["on_off_column_rewrites"] == ["reserved-column", "underscore-alias"]
+    assert "On-Off" in result["rows"][0]
+
+
+def test_end_to_end_on_off_failed_recovery_preserves_original_error():
+    result = asyncio.run(sql_exec.ainvoke({"sql": (
+        "SELECT Stat, On, missing_col FROM silver_on_off "
+        "WHERE _season = '2024-25' LIMIT 2")}))
+    assert result["ok"] is False
+    assert result["error"].startswith("invalid SQL syntax")
+    assert not result["error"].startswith("Binder Error")
