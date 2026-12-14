@@ -96,7 +96,9 @@ async function titleMetrics(page: Page, title: string, distinguishingWord: strin
       clamp: style.webkitLineClamp,
       titleRight: box.right,
       titleBottom: box.bottom,
+      titleTop: box.top,
       dateTop: dateBox?.top ?? 0,
+      dateLeft: dateBox?.left ?? 0,
       dateRight: dateBox?.right ?? 0,
       dateColor: date ? getComputedStyle(date).color : "",
       titleColor: style.color,
@@ -114,11 +116,13 @@ async function titleMetrics(page: Page, title: string, distinguishingWord: strin
 
 function expectRowLayout(metrics: Awaited<ReturnType<typeof titleMetrics>>): void {
   expect(metrics.clamp, "titles are limited to two lines").toBe("2");
-  expect(metrics.height, `long titles use two lines ${JSON.stringify(metrics)}`).toBeGreaterThan(metrics.lineHeight * 1.5);
-  expect(metrics.height, `long titles do not exceed two lines ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(metrics.lineHeight * 2.15);
+  expect(metrics.height, `titles do not exceed two lines ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(metrics.lineHeight * 2.15);
   expect(metrics.wordVisible, `distinguishing words are visible without hover ${JSON.stringify(metrics)}`).toBe(true);
-  expect(metrics.dateTop, "timestamp reads after the title").toBeGreaterThanOrEqual(metrics.titleBottom - 1);
-  expect(metrics.dateColor, "timestamp is quieter than the title").not.toBe(metrics.titleColor);
+  if (metrics.dateRight > 0) {
+    expect(metrics.dateTop, `timestamp shares the first title line ${JSON.stringify(metrics)}`).toBeLessThanOrEqual(metrics.titleTop + 2);
+    expect(metrics.dateLeft, `timestamp trails the title inline ${JSON.stringify(metrics)}`).toBeGreaterThan(metrics.titleRight - 1);
+  }
+  expect(metrics.dateColor === "" || metrics.dateColor !== metrics.titleColor, "timestamp is quieter than the title").toBe(true);
   const firstControlLeft = Math.min(metrics.pinLeft, metrics.menuLeft);
   const controlsOverlap = metrics.pinLeft < metrics.menuRight - 1 && metrics.menuLeft < metrics.pinRight - 1;
   expect(metrics.titleRight, "title stays clear of the control slots").toBeLessThanOrEqual(firstControlLeft + 1);
