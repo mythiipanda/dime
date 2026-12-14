@@ -76,5 +76,11 @@ for (const entry of matrix) {
     await card.scrollIntoViewIfNeeded();
     await settle(page, 120);
     if (screenshotsEnabled()) await expect(card).toHaveScreenshot(`player-card-${entry.name}.png`);
+
+    await card.getByRole("button", { name: "Inspect source values" }).click();
+    await expect(page.getByText("4.23 · points_per_100_vs_average"), "raw values and units stay in Inspect source values").toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText("0.62 · fraction_0_1")).toBeVisible();
+    await expect(page.getByText(/possession_rapm/).first()).toBeVisible();
+    await page.keyboard.press("Escape");
   });
 }
