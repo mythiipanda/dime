@@ -237,6 +237,7 @@ test("back to reading restores the original line after two jumps and a streamed 
 
   await releaseReplay(page);
   await expect(copyAnswer, "the streamed update completes before returning").toBeVisible({ timeout: 30_000 });
+  const returnAt = Date.now();
   await backToReading.tap();
   await expect.poll(async () => {
     if (!readingBefore) return Number.POSITIVE_INFINITY;
@@ -247,7 +248,19 @@ test("back to reading restores the original line after two jumps and a streamed 
   await expect(strip, "the focused strip is visible").toBeInViewport();
   expect(await page.evaluate(() => window.scrollY), "the window never scrolls").toBe(0);
   await expect(page.locator(".composer-input"), "the draft is unchanged").toHaveValue("hold this draft");
-  await expect(backToReading, "Back to reading clears after use").toHaveCount(0);
+
+  const untilUserScroll = 880 - (Date.now() - returnAt);
+  if (untilUserScroll > 0) await page.waitForTimeout(untilUserScroll);
+  const preWheel = await transcript.evaluate(el => el.scrollTop);
+  await page.mouse.move(195, 400);
+  await page.mouse.wheel(0, 260);
+  await page.waitForTimeout(120);
+  const userScroll = await transcript.evaluate(el => el.scrollTop);
+  expect(Math.abs(userScroll - preWheel), "the user scroll leaves the reading position behind").toBeGreaterThan(40);
+  const untilAfterCorrections = 1520 - (Date.now() - returnAt);
+  if (untilAfterCorrections > 0) await page.waitForTimeout(untilAfterCorrections);
+  const heldScroll = await transcript.evaluate(el => el.scrollTop);
+  expect(Math.abs(heldScroll - userScroll), "the user's scroll position holds past the last correction window").toBeLessThanOrEqual(2);
   await context.close();
 });
 
@@ -290,6 +303,7 @@ test("back to reading restores the original line across a streamed update 1440px
   const backToReading = page.getByRole("button", { name: "Back to reading" });
   await expect(backToReading, "Back to reading survives the live-to-committed replacement").toBeVisible({ timeout: 5_000 });
   await backToReading.focus();
+  const returnAt = Date.now();
   await page.keyboard.press("Enter");
   await expect.poll(async () => {
     if (!readingBefore) return Number.POSITIVE_INFINITY;
@@ -309,4 +323,16 @@ test("back to reading restores the original line across a streamed update 1440px
   expect(await page.evaluate(() => window.scrollY), "the window never scrolls").toBe(0);
   await expect(page.locator(".composer-input"), "the draft is unchanged").toHaveValue("draft keeps its text");
   await expect(panel, "the panel stays open").toBeVisible();
+
+  const untilJump = 880 - (Date.now() - returnAt);
+  if (untilJump > 0) await page.waitForTimeout(untilJump);
+  const jumpLatest = page.getByRole("button", { name: "Jump to latest" });
+  await expect(jumpLatest, "Jump to latest stays available beside Back to reading").toBeVisible();
+  await jumpLatest.click();
+  await expect.poll(async () => transcript.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop), "Jump to latest reaches the bottom").toBeLessThan(4);
+  const bottomScroll = await transcript.evaluate(el => el.scrollTop);
+  const untilAfterCorrections = 1520 - (Date.now() - returnAt);
+  if (untilAfterCorrections > 0) await page.waitForTimeout(untilAfterCorrections);
+  const heldScroll = await transcript.evaluate(el => el.scrollTop);
+  expect(Math.abs(heldScroll - bottomScroll), "the jump to latest holds past the last correction window").toBeLessThanOrEqual(2);
 });

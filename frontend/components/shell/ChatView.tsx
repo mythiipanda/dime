@@ -321,9 +321,10 @@ function refindReadingElement(origin: ReadingOrigin, scroller: HTMLElement): HTM
   return null;
 }
 
-function restoreReadingPosition(origin: ReadingOrigin) {
+function restoreReadingPosition(origin: ReadingOrigin): () => void {
+  const noop = () => {};
   const scroller = document.querySelector(".conversation");
-  if (!(scroller instanceof HTMLElement)) return;
+  if (!(scroller instanceof HTMLElement)) return noop;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let target: number | null = null;
   const element = refindReadingElement(origin, scroller);
@@ -337,18 +338,19 @@ function restoreReadingPosition(origin: ReadingOrigin) {
       target = childTop + origin.offset;
     }
   }
+  const timers: number[] = [];
   if (target !== null) {
     scroller.scrollTo({ top: Math.max(0, target), behavior: reduced ? "auto" : "smooth" });
-    for (const ms of [420, 840, 1260]) {
-      window.setTimeout(() => {
-        const settled = refindReadingElement(origin, scroller);
-        if (!settled) return;
-        const current = settled.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-        const delta = current - origin.viewportOffset;
-        if (Math.abs(delta) > 1) scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + delta), behavior: "auto" });
-      }, ms);
-    }
+    const correct = () => {
+      const settled = refindReadingElement(origin, scroller);
+      if (!settled) return;
+      const current = settled.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const delta = current - origin.viewportOffset;
+      if (Math.abs(delta) > 1) scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + delta), behavior: "auto" });
+    };
+    for (const ms of [420, 840, 1260]) timers.push(window.setTimeout(correct, ms));
   }
+  return () => timers.forEach(timer => window.clearTimeout(timer));
 }
 
 function revealInRail(item: HTMLElement) {
@@ -380,8 +382,11 @@ function focusNavigationInitiator(artifactKey: string | null) {
 
 function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: boolean) => void, entries: RailEntry[]) {
   const pendingNavFocusRef = useRef<string | null>(null);
+  const cancelCorrectionsRef = useRef<(() => void) | null>(null);
   const [readingOrigin, setReadingOrigin] = useState<ReadingOrigin | null>(null);
   const navigateToArtifact = (anchorId: string) => {
+    cancelCorrectionsRef.current?.();
+    cancelCorrectionsRef.current = null;
     const captured = readingOrigin ? null : captureReadingPosition();
     if (!scrollToArtifactAnchor(anchorId)) return;
     if (captured) { const entry = entries.find(item => item.anchorId === anchorId); setReadingOrigin({ ...captured, artifactKey: entry ? artifactDedupeKey(entry.artifact) : null }); }
@@ -399,12 +404,35 @@ function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: bool
   };
   const returnToReading = () => {
     if (!readingOrigin) return;
-    restoreReadingPosition(readingOrigin);
+    cancelCorrectionsRef.current?.();
+    cancelCorrectionsRef.current = restoreReadingPosition(readingOrigin);
     focusNavigationInitiator(readingOrigin.artifactKey);
     setReadingOrigin(null);
   };
-  const clearReadingOrigin = () => setReadingOrigin(null);
-  return { navigateToArtifact, onOverlayCloseAutoFocus, readingOrigin, returnToReading, clearReadingOrigin };
+  const cancelCorrections = () => {
+    cancelCorrectionsRef.current?.();
+    cancelCorrectionsRef.current = null;
+  };
+  const clearReadingOrigin = () => {
+    cancelCorrections();
+    setReadingOrigin(null);
+  };
+  useEffect(() => {
+    const cancelOnInput = (event: Event) => {
+      if (event.target instanceof HTMLElement && event.target.closest(".conversation")) cancelCorrections();
+    };
+    window.addEventListener("wheel", cancelOnInput, { passive: true, capture: true });
+    window.addEventListener("touchmove", cancelOnInput, { passive: true, capture: true });
+    window.addEventListener("keydown", cancelOnInput, { capture: true });
+    return () => {
+      window.removeEventListener("wheel", cancelOnInput, { capture: true });
+      window.removeEventListener("touchmove", cancelOnInput, { capture: true });
+      window.removeEventListener("keydown", cancelOnInput, { capture: true });
+      cancelCorrectionsRef.current?.();
+      cancelCorrectionsRef.current = null;
+    };
+  }, []);
+  return { navigateToArtifact, onOverlayCloseAutoFocus, readingOrigin, returnToReading, clearReadingOrigin, cancelCorrections };
 }
 
 function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact[]; carry: VerificationCarry | null } | null | undefined, thread: string): RailEntry[] {
@@ -630,7 +658,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [panelOpen, overlayOpen, entries.length]);
-  const { navigateToArtifact, onOverlayCloseAutoFocus, readingOrigin, returnToReading, clearReadingOrigin } = useArtifactNavigation(overlayOpen, setOverlayOpen, entries);
+  const { navigateToArtifact, onOverlayCloseAutoFocus, readingOrigin, returnToReading, clearReadingOrigin, cancelCorrections } = useArtifactNavigation(overlayOpen, setOverlayOpen, entries);
   const openRail = () => {
     if (wide) {
       setRailDismissedAt(0);
@@ -700,7 +728,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             </div>
           </div>
           <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
-            <ReturnControls citationReturn={citationReturn} readingOrigin={!!readingOrigin} following={chat.following} onReturnToReading={returnToReading} onJumpToLatest={chat.jumpToLatest} />
+            <ReturnControls citationReturn={citationReturn} readingOrigin={!!readingOrigin} following={chat.following} onReturnToReading={returnToReading} onJumpToLatest={() => { cancelCorrections(); chat.jumpToLatest(); }} />
             {composer}
           </div>
         </div>
