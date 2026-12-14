@@ -1283,3 +1283,136 @@ test("leaderframe audit does not recompute across an era-scoped ask", () => {
   );
   assert.deepEqual(flags, []);
 });
+
+test("auditAnswerNumbers does not extract claims from month-year date labels", () => {
+  const sources = [
+    makeSourceRecord("src-1", {
+      rows: [{ season_year: 2021, month: "2021-10", efg: 0.464, tov: 16.5, gp: 6 }],
+    }),
+  ];
+  const audit = auditAnswerNumbers(
+    {
+      blocks: [{ text: "October 2021 (6 games) opened at 46.4% eFG and 16.5 turnovers per game. March 2022 was the peak month at 53.1% eFG." }],
+      artifacts: [
+        {
+          kind: "table",
+          title: "Monthly",
+          columns: [{ key: "month" }, { key: "efg", numeric: true }],
+          rows: [{ month: "2021-10", efg: 0.464 }],
+        },
+      ],
+    },
+    sources
+  );
+  const raws = audit.missing_in_artifacts.map(claim => claim.raw);
+  assert.equal(raws.includes("2021"), false, JSON.stringify(raws));
+  assert.equal(raws.includes("2022"), false, JSON.stringify(raws));
+});
+
+test("auditAnswerNumbers does not extract claims from ISO dates or full calendar dates", () => {
+  const sources = [
+    makeSourceRecord("src-1", {
+      rows: [{ season_year: 2026, player: "Luka Doncic", tov: 4.6, gp: 25 }],
+    }),
+  ];
+  const audit = auditAnswerNumbers(
+    {
+      blocks: [{ text: "As of December 13, 2026, the season has played approximately 25 games. The 2026-03-14 roundup confirmed Luka Doncic at 4.6 turnovers per game." }],
+      artifacts: [
+        {
+          kind: "table",
+          title: "t",
+          columns: [{ key: "player" }, { key: "tov", numeric: true }],
+          rows: [{ player: "Luka Doncic", tov: 4.6 }],
+        },
+      ],
+    },
+    sources
+  );
+  const raws = audit.missing_in_artifacts.map(claim => claim.raw);
+  assert.equal(raws.includes("2026"), false, JSON.stringify(raws));
+});
+
+test("auditAnswerNumbers does not extract claims from season key encodings or inline code spans", () => {
+  const sources = [
+    makeSourceRecord("src-1", {
+      rows: [{ season: 2025, player: "x", pace: 102.4 }],
+    }),
+  ];
+  const audit = auditAnswerNumbers(
+    {
+      blocks: [{ text: "Lineups qualified in the regular season (season=2025) using `silver_hist_player_seasons` filters; the warehouse season identifier: 2025 scope held. Pace leader hit 102.4." }],
+      artifacts: [
+        {
+          kind: "table",
+          title: "t",
+          columns: [{ key: "lineup" }, { key: "pace", numeric: true }],
+          rows: [{ lineup: "x", pace: 102.4 }],
+        },
+      ],
+    },
+    sources
+  );
+  const raws = audit.missing_in_artifacts.map(claim => claim.raw);
+  assert.equal(raws.includes("2025"), false, JSON.stringify(raws));
+});
+
+test("auditAnswerNumbers still extracts bare figures in the year range when they are real data", () => {
+  const sources = [
+    makeSourceRecord("src-1", {
+      rows: [{ team: "DET", rim_makes: 1170, rim_att: 1967, rim_pct: 0.595 }],
+    }),
+  ];
+  const audit = auditAnswerNumbers(
+    {
+      blocks: [{ text: "Rim FG% (made/attempts) 59.5% (1170/1967) for Detroit." }],
+      artifacts: [
+        {
+          kind: "table",
+          title: "t",
+          columns: [{ key: "team" }, { key: "rim_pct", numeric: true }],
+          rows: [{ team: "DET", rim_pct: 0.595 }],
+        },
+      ],
+    },
+    sources
+  );
+  const raws = audit.missing_in_artifacts.map(claim => claim.raw);
+  assert.ok(raws.includes("1170") || raws.includes("1967"), JSON.stringify(raws));
+});
+
+test("auditAnswerNumbers treats empty and date-only prose as a passthrough with no claims", () => {
+  const sources = [makeSourceRecord("src-1", { rows: [{ season_year: 2024, pts: 30 }] })];
+  for (const text of ["", "October 2021.", "See `silver_hist_shots` for 2024-25 detail."]) {
+    const audit = auditAnswerNumbers(
+      {
+        blocks: [{ text }],
+        artifacts: [{ kind: "table", title: "t", columns: [{ key: "x" }], rows: [{ x: 1 }] }],
+      },
+      sources
+    );
+    const raws = audit.missing_in_artifacts.map(claim => claim.raw);
+    assert.equal(raws.includes("2021"), false, JSON.stringify(raws));
+    assert.equal(raws.includes("2024"), false, JSON.stringify(raws));
+  }
+});
+
+test("offline replay drill: archived date-token audit flags eliminated while true figures persist", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const path = fileURLToPath(new URL("./test/fixtures/dab-date-token-drillcases.json", import.meta.url));
+  const cases = JSON.parse(readFileSync(path, "utf8"));
+  const measurement = {};
+  for (const [key, drill] of Object.entries(cases)) {
+    const sources = [makeSourceRecord("src-1", { rows: drill.evidence_rows })];
+    const audit = auditAnswerNumbers({ blocks: drill.blocks, artifacts: drill.artifacts }, sources, "", "");
+    const raws = audit.missing_in_artifacts.map(claim => claim.raw);
+    const yearHits = drill.year_raws.filter(raw => raws.includes(raw));
+    const trueHits = drill.true_raws.filter(raw => raws.includes(raw) || raws.some(r => String(r).startsWith(String(raw))));
+    measurement[key] = { year_flags_remaining: yearHits.length, true_figures_preserved: trueHits.length, archive: drill.archive };
+    assert.equal(yearHits.length, 0, `${key} year raws still flagged: ${JSON.stringify(yearHits)} of ${JSON.stringify(raws)}`);
+  }
+  const control = measurement["dab-v1-078-shot-counts-control"];
+  assert.ok(control.true_figures_preserved > 0, JSON.stringify(measurement));
+  console.log(`DATE_TOKEN_AUDIT_REPLAY ${JSON.stringify(measurement)}`);
+});
