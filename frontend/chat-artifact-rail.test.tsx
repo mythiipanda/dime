@@ -23,7 +23,7 @@ function linkArtifact(title: string): DimeArtifact {
 }
 
 function entry(artifact: DimeArtifact, overrides: Partial<RailEntry> = {}): RailEntry {
-  return { key: `k-${artifact.title}`, artifact, anchorId: `aa-${artifact.title}`, inlineOnly: false, defaultExpanded: false, ...overrides };
+  return { key: `k-${artifact.title}`, artifact, anchorId: `aa-${artifact.title}`, inlineOnly: false, ...overrides };
 }
 
 async function renderInto(host: HTMLElement, node: React.ReactNode) {
@@ -65,8 +65,8 @@ test("panel rows start collapsed and open one at a time on selection", async () 
   const host = document.createElement("div");
   document.body.appendChild(host);
   const entries = [
-    entry(tableArtifact("Older table"), { key: "old", defaultExpanded: false }),
-    entry(tableArtifact("Newer table"), { key: "new", defaultExpanded: true }),
+    entry(tableArtifact("Older table"), { key: "old" }),
+    entry(tableArtifact("Newer table"), { key: "new" }),
   ];
   const root = await renderInto(host, <ArtifactRail entries={entries} mode="panel" onClose={() => {}} onNavigate={() => {}} />);
   const rows = [...host.querySelectorAll<HTMLElement>(".rail-item")];
