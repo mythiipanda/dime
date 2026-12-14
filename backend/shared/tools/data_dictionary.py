@@ -6,6 +6,53 @@ from .. import store as _store
 
 _cache: dict[str, Any] = {"path": None, "mtime_ns": None, "doc": None}
 
+_ENTITY_BUDGET_BYTES = 1024
+_ENTITY_SAMPLE_LIMIT = 8
+_ENTITY_VALUE_CHARS = 120
+_ENTITY_SCALAR_TYPES = (str, int, float, bool, type(None))
+
+
+def _compact_entity_provenance(provenance: dict[str, Any]) -> dict[str, Any]:
+    entities = provenance.get("entities")
+    if not isinstance(entities, list):
+        return provenance
+    try:
+        entity_bytes = len(_json.dumps(entities, separators=(",", ":")))
+    except (TypeError, ValueError):
+        return provenance
+    if entity_bytes <= _ENTITY_BUDGET_BYTES:
+        return provenance
+    sample = []
+    for entity in entities[:_ENTITY_SAMPLE_LIMIT]:
+        if not isinstance(entity, _ENTITY_SCALAR_TYPES):
+            return provenance
+        if isinstance(entity, str) and len(entity) > _ENTITY_VALUE_CHARS:
+            return provenance
+        sample.append(entity)
+    compacted = dict(provenance)
+    compacted.pop("entities", None)
+    compacted["entity_sample"] = sample
+    compacted["entity_count"] = len(entities)
+    compacted["entities_omitted"] = len(entities) - len(sample)
+    compacted["entity_provenance_shape"] = (
+        "sampled source entity identifiers; query the warehouse table when exact entity membership is needed"
+    )
+    return compacted
+
+
+def _compact_dictionary_entry(entry: Any) -> Any:
+    if not isinstance(entry, dict):
+        return entry
+    provenance = entry.get("provenance")
+    if not isinstance(provenance, dict):
+        return entry
+    compacted = _compact_entity_provenance(provenance)
+    if compacted is provenance:
+        return entry
+    out = dict(entry)
+    out["provenance"] = compacted
+    return out
+
 
 def dictionary_path() -> Path:
     return Path(_store.DB_PATH).parent / "data_dictionary.json"
@@ -38,7 +85,7 @@ def dictionary_for_tables(names: list[str]) -> dict[str, Any] | None:
     if doc is None:
         return None
     tables = doc["tables"]
-    out = {name: tables[name] for name in names if name in tables}
+    out = {name: _compact_dictionary_entry(tables[name]) for name in names if name in tables}
     if not out:
         return None
     return {

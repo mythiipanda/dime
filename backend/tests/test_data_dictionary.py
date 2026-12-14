@@ -11,7 +11,6 @@ import publish_warehouse as pw
 import refresh_warehouse as rw
 from analyst import python_tools
 from shared import store
-from shared.tools import league
 from shared.tools.data_dictionary import (
     clear_data_dictionary_cache,
     dictionary_for_tables,
@@ -95,6 +94,86 @@ def test_loader_missing_file_returns_none(tmp_path, monkeypatch):
     clear_data_dictionary_cache()
     assert load_data_dictionary() is None
     assert dictionary_for_tables(["silver_advanced"]) is None
+
+
+def _rewrite_entities(db: Path, entities: list) -> None:
+    path = db.parent / "data_dictionary.json"
+    doc = json.loads(path.read_text())
+    doc["tables"]["silver_advanced"]["provenance"]["entities"] = entities
+    path.write_text(json.dumps(doc))
+
+
+def test_dictionary_bounds_large_entity_provenance(tmp_path, monkeypatch):
+    db = _make_db(tmp_path / "w.duckdb")
+    bdd.write_dictionary(db)
+    entities = [f"002260{index:04d}" for index in range(100)]
+    _rewrite_entities(db, entities)
+    monkeypatch.setattr(store, "DB_PATH", db)
+    clear_data_dictionary_cache()
+    entries = dictionary_for_tables(["silver_advanced"])
+    assert entries is not None
+    provenance = entries["entries"]["silver_advanced"]["provenance"]
+    assert "entities" not in provenance
+    assert provenance["entity_count"] == 100
+    assert provenance["entities_omitted"] == 92
+    assert provenance["entity_sample"] == entities[:8]
+    assert provenance["sources"] == ["nba_api"]
+    assert entities[-1] not in json.dumps(entries)
+    raw = load_data_dictionary()
+    assert raw is not None
+    assert raw["tables"]["silver_advanced"]["provenance"]["entities"] == entities
+
+
+def test_dictionary_preserves_small_entity_provenance(tmp_path, monkeypatch):
+    db = _make_db(tmp_path / "w.duckdb")
+    bdd.write_dictionary(db)
+    entities = ["season:2024-25", "season:2025-26"]
+    _rewrite_entities(db, entities)
+    monkeypatch.setattr(store, "DB_PATH", db)
+    clear_data_dictionary_cache()
+    entries = dictionary_for_tables(["silver_advanced"])
+    assert entries is not None
+    provenance = entries["entries"]["silver_advanced"]["provenance"]
+    assert provenance["entities"] == entities
+    assert "entity_count" not in provenance
+
+
+def test_dictionary_entity_compaction_fails_open_on_unexpected_shape(tmp_path, monkeypatch):
+    db = _make_db(tmp_path / "w.duckdb")
+    bdd.write_dictionary(db)
+    entities = [{"game": f"002260{index:04d}", "padding": "x" * 30} for index in range(40)]
+    _rewrite_entities(db, entities)
+    monkeypatch.setattr(store, "DB_PATH", db)
+    clear_data_dictionary_cache()
+    entries = dictionary_for_tables(["silver_advanced"])
+    assert entries is not None
+    provenance = entries["entries"]["silver_advanced"]["provenance"]
+    assert provenance["entities"] == entities
+    assert "entity_sample" not in provenance
+    long_entities = ["x" * 121 for _ in range(40)]
+    _rewrite_entities(db, long_entities)
+    clear_data_dictionary_cache()
+    entries = dictionary_for_tables(["silver_advanced"])
+    assert entries is not None
+    provenance = entries["entries"]["silver_advanced"]["provenance"]
+    assert provenance["entities"] == long_entities
+    assert "entity_sample" not in provenance
+
+
+def test_warehouse_schema_bounded_dictionary_payload(tmp_path, monkeypatch):
+    db = _make_db(tmp_path / "w.duckdb")
+    bdd.write_dictionary(db)
+    _rewrite_entities(db, [f"002260{index:04d}" for index in range(500)])
+    monkeypatch.setattr(store, "DB_PATH", db)
+    monkeypatch.setattr(store, "LOCK_PATH", tmp_path / ".write.lock")
+    clear_data_dictionary_cache()
+    tools = python_tools.catalogue()
+    res = tools["warehouse_schema"].invoke({"tables": ["silver_advanced"]})
+    assert res["ok"] is True
+    provenance = res["data_dictionary"]["entries"]["silver_advanced"]["provenance"]
+    assert provenance["entity_count"] == 500
+    assert provenance["entities_omitted"] == 492
+    assert len(json.dumps(res)) < 5000
 
 
 def test_warehouse_schema_surfaces_dictionary(tmp_path, monkeypatch):
