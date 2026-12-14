@@ -1,77 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { distinguishingTitle, railTitles, railDate, truncateAtWordBoundary } from "./thread-titles";
-
-const CAP_QUESTIONS = [
-  "How much cap space can the Lakers create in 2026-27?",
-  "How much cap space can the Celtics create in 2026-27?",
-  "How much cap space can the Knicks create in 2026-27?",
-  "How much cap space can the Suns create in 2026-27?",
-];
-
-test("shared opening phrases strip to the discriminating entity tail", () => {
-  const titles = railTitles(CAP_QUESTIONS);
-  assert.equal(titles[0].text, "…Lakers create in 2026-27?");
-  assert.equal(titles[1].text, "…Celtics create in 2026-27?");
-  assert.ok(titles.every((title) => title.stripped));
-  assert.equal(new Set(titles.map((title) => title.text)).size, CAP_QUESTIONS.length);
-});
-
-test("unique labels keep their full text", () => {
-  const titles = railTitles(["Who won MVP in 1998?", "Compare Luka and Tatum this season"]);
-  assert.equal(titles[0].text, "Who won MVP in 1998?");
-  assert.equal(titles[0].stripped, false);
-  assert.equal(titles[1].text, "Compare Luka and Tatum this season");
-});
-
-test("a lone conversation is never stripped", () => {
-  const titles = railTitles([CAP_QUESTIONS[0]]);
-  assert.equal(titles[0].text, CAP_QUESTIONS[0]);
-  assert.equal(titles[0].stripped, false);
-});
-
-test("identical labels are left intact so dates carry the distinction", () => {
-  const titles = railTitles(["Lakers cap space?", "Lakers cap space?"]);
-  assert.equal(titles[0].text, "Lakers cap space?");
-  assert.equal(titles[1].text, "Lakers cap space?");
-});
-
-test("mixed lists strip only the rows that collide", () => {
-  const titles = railTitles([...CAP_QUESTIONS.slice(0, 2), "Who leads the league in scoring?"]);
-  assert.equal(titles[0].stripped, true);
-  assert.equal(titles[1].stripped, true);
-  assert.equal(titles[2].stripped, false);
-});
-
-test("the cut never lands mid-word", () => {
-  const a = "How much cap space can the Lakers create in 2026-27?";
-  const b = "How much cap space can the Lakershield scenario work?";
-  const title = distinguishingTitle(a, [b]);
-  assert.match(title.text, /^…?\S+/);
-  assert.ok(!title.text.startsWith("…Lakersh"));
-  const stripped = title.text.replace(/^…/, "");
-  assert.ok(a.includes(stripped), "tail is a verbatim slice of the original");
-});
-
-test("word-boundary truncation fits the measured width", () => {
-  const measure = (text: string) => text.length * 6;
-  const out = truncateAtWordBoundary(measure, "How much cap space can the Lakers create", 90);
-  assert.equal(out, "How much cap…");
-  assert.ok(measure(out) <= 90);
-});
-
-test("word-boundary truncation leaves fitting text untouched", () => {
-  const measure = (text: string) => text.length * 6;
-  const short = "Lakers cap space";
-  assert.equal(truncateAtWordBoundary(measure, short, 500), short);
-  assert.equal(truncateAtWordBoundary(measure, short, 0), short);
-});
-
-test("a single overlong word falls back to css ellipsis rather than an empty row", () => {
-  const measure = (text: string) => text.length * 6;
-  const out = truncateAtWordBoundary(measure, "Supercalifragilisticexpialidocious", 30);
-  assert.equal(out, "Supercalifragilisticexpialidocious");
-});
+import { collisionAwareTitles, railDate } from "./thread-titles";
 
 test("rail dates format like the rest of the product and reject junk", () => {
   const formatted = railDate("2026-03-04T15:00:00.000Z");
@@ -89,4 +18,46 @@ test("same-day threads stamp with the time of day so rows distinguish themselves
   const b = railDate(evening.toISOString());
   assert.match(a!, /^\d{1,2}:\d{2}\s?[AP]M$/);
   assert.notEqual(a, b, "distinct times on the same day must not collapse into one stamp");
+});
+
+const REAVES_TITLE = "How much cap space can the Lakers create without moving Austin Reaves?";
+const LEBRON_TITLE = "How much cap space can the Lakers create without moving LeBron James?";
+const CELTICS_TITLE = "How much cap space can the Celtics create without moving Derrick White?";
+const testMeasure = (text: string, weight = 400) => Array.from(text).length * (weight >= 650 ? 6.5 : 6);
+
+test("collision-aware titles shorten only a hidden shared opening at a word boundary", () => {
+  const titles = collisionAwareTitles([REAVES_TITLE, LEBRON_TITLE], 120, testMeasure, [650, 400]);
+  assert.equal(titles[0], "…without moving Austin Reaves?");
+  assert.equal(titles[1], "…without moving LeBron James?");
+  assert.ok(titles.every(title => title.startsWith("…without moving")), "the opening is shortened after a complete word");
+  assert.notEqual(titles[0], titles[1]);
+});
+
+test("collision-aware titles leave visibly distinct openings complete", () => {
+  const titles = collisionAwareTitles([REAVES_TITLE, CELTICS_TITLE], 120, testMeasure, [650, 400]);
+  assert.equal(titles[0], REAVES_TITLE);
+  assert.equal(titles[1], CELTICS_TITLE);
+});
+
+test("collision-aware titles leave fully fitting short titles intact in either ordering", () => {
+  const short = "Lakers cap space";
+  const longer = "Lakers cap space 2026";
+  for (const pair of [[short, longer], [longer, short]]) {
+    const titles = collisionAwareTitles(pair, 400, testMeasure, [400, 400]);
+    assert.deepEqual(titles, pair, "titles that already fit must not be shortened");
+    assert.ok(titles.every(title => !title.startsWith("…")), "no ellipsis mangling when nothing truncates");
+  }
+});
+
+test("collision-aware titles still shorten a shared opening when one label truncates", () => {
+  const short = "How much cap space can the Lakers create";
+  const longer = "How much cap space can the Lakers create without moving LeBron James?";
+  const titles = collisionAwareTitles([short, longer], 120, testMeasure, [400, 400]);
+  assert.notEqual(titles[1], longer, "the truncated label is still disambiguated");
+});
+
+test("collision-aware titles need measurement and never split identical titles apart", () => {
+  assert.deepEqual(collisionAwareTitles([REAVES_TITLE, LEBRON_TITLE], 0, testMeasure), [REAVES_TITLE, LEBRON_TITLE]);
+  assert.deepEqual(collisionAwareTitles([REAVES_TITLE, LEBRON_TITLE], 120, null), [REAVES_TITLE, LEBRON_TITLE]);
+  assert.deepEqual(collisionAwareTitles([REAVES_TITLE, REAVES_TITLE], 120, testMeasure), [REAVES_TITLE, REAVES_TITLE]);
 });
