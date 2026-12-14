@@ -55,7 +55,8 @@ export function useAskHandoff({
     const base = workflowDraft ? workflowDraft.text : draft;
     const storedStaged = loadChatContinuity(thread)?.stagedContext ?? null;
     const oldSeed = storedStaged?.seed ?? null;
-    const replacing = !!(oldSeed && base.slice(oldSeed.start, oldSeed.end) === oldSeed.text);
+    const bothComparisons = storedStaged?.context?.kind === "compare" && handoff.context?.kind === "compare";
+    const replacing = !!(bothComparisons && oldSeed && base.slice(oldSeed.start, oldSeed.end) === oldSeed.text);
     const addition = handoff.text.trim();
     let merged: string;
     let nextSeed: AskSeedRange | null;
@@ -80,8 +81,11 @@ export function useAskHandoff({
     const storedCaret = loadChatContinuity(thread)?.caret ?? null;
     const delta = replacing && oldSeed ? addition.length - (oldSeed.end - oldSeed.start) : 0;
     const shiftCaret = (position: number) => {
-      if (!replacing || !oldSeed || position < oldSeed.end) return position;
-      return Math.max(oldSeed.start + addition.length, position + delta);
+      if (!replacing || !oldSeed) return position;
+      const newEnd = oldSeed.start + addition.length;
+      if (position <= oldSeed.start) return position;
+      if (position < oldSeed.end) return newEnd;
+      return Math.max(newEnd, position + delta);
     };
     let start: number;
     let end: number;

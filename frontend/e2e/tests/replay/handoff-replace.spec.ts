@@ -121,6 +121,103 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect((sent.context?.entities?.user_files ?? []).some(file => file.name === "rotations.csv"), "csv rides the send").toBe(true);
   });
 
+
+  test(`restaging only replaces compare-to-compare — cap and trade stagings append ${entry.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    await probeStreams(page);
+    const capKey = `${THREAD}-capfirst-${entry.name}`;
+    const capSeedText = "Cap scenario: waive the end of the bench and stretch the hit.";
+    await page.addInitScript((args: { capKey: string; capSeedText: string }) => {
+      window.localStorage.setItem(`dime.chat-draft:${args.capKey}`, args.capSeedText);
+      window.localStorage.setItem(`dime.chat-continuity:${args.capKey}`, JSON.stringify({
+        stagedContext: {
+          context: { kind: "cap_scenario", summary: "cap scenario: bench waive", entities: { scenario: "bench-waive" } },
+          seed: { start: 0, end: args.capSeedText.length, text: args.capSeedText },
+        },
+      }));
+    }, { capKey, capSeedText });
+    await page.goto(`/?tab=chat&thread=${capKey}`);
+    const capComposer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(capComposer).toBeVisible({ timeout: 15_000 });
+    await expect(capComposer).toHaveValue(capSeedText, { timeout: 10_000 });
+
+    await stageHandoff(page, "Stephen Curry", "Joel Embiid");
+    await page.reload();
+    const capBack = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(capBack).toBeVisible({ timeout: 15_000 });
+    await expect(capBack).toHaveValue(/Stephen Curry/, { timeout: 10_000 });
+    const capValue = await capBack.inputValue();
+    expect(capValue, "the cap scenario prompt is preserved").toContain("waive the end of the bench");
+    expect(capValue, "the comparison appends after the cap prompt").toContain("Stephen Curry");
+    expect(capValue.indexOf("waive the end of the bench") < capValue.indexOf("Stephen Curry"), "append order preserved").toBe(true);
+
+    const tradeKey = `${THREAD}-tradefirst-${entry.name}`;
+    await page.goto(`/?tab=chat&thread=${tradeKey}`);
+    const tradeComposer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(tradeComposer).toBeVisible({ timeout: 15_000 });
+    await page.evaluate((payload: string) => {
+      window.sessionStorage.setItem("dime_ask_handoff_v1", payload);
+    }, handoffPayload("Nikola Jokić", "Joel Embiid"));
+    await page.reload();
+    const stagedComposer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(stagedComposer).toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
+    await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "comparison staged").toBeVisible();
+
+    await page.evaluate(() => {
+      window.sessionStorage.setItem("dime_ask_handoff_v1", JSON.stringify({
+        text: "Trade machine outcome: the package barely clears the apron.",
+        source: "trade builder",
+        createdAt: Date.now(),
+        context: { kind: "trade", summary: "trade: package apron check", entities: { trade: "apron-check" } },
+      }));
+    });
+    await page.reload();
+    const tradeBack = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(tradeBack).toBeVisible({ timeout: 15_000 });
+    await expect(tradeBack).toHaveValue(/Trade machine outcome/, { timeout: 10_000 });
+    const tradeValue = await tradeBack.inputValue();
+    expect(tradeValue, "the comparison prompt is preserved when a trade stages").toContain("Nikola Jokić");
+    expect(tradeValue.indexOf("Nikola Jokić") < tradeValue.indexOf("Trade machine outcome"), "the trade appends after the comparison").toBe(true);
+  });
+
+  test(`a shorter replacement clamps both selection endpoints correctly ${entry.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    await probeStreams(page);
+    await seedFirstHandoff(page);
+    const thread = `${THREAD}-caret-${entry.name}`;
+    await page.goto(`/?tab=chat&thread=${thread}`);
+    const composer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(composer).toBeVisible({ timeout: 15_000 });
+    await expect(composer).toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
+
+    await composer.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+    await composer.pressSequentially(" notes after the seed", { delay: 3 });
+
+    await composer.evaluate((el: HTMLTextAreaElement) => {
+      const seedStart = 0;
+      const seedEnd = el.value.indexOf(" notes after the seed");
+      el.focus();
+      el.setSelectionRange(seedStart + 10, seedEnd + 5);
+    });
+    const before = await composer.evaluate((el: HTMLTextAreaElement) => ({ start: el.selectionStart, end: el.selectionEnd, seedEndBefore: el.value.indexOf(" notes after the seed") }));
+
+    await stageHandoff(page, "Trae Young", "Joel Embiid");
+    await page.reload();
+    const back = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(back).toBeVisible({ timeout: 15_000 });
+    await expect(back).toHaveValue(/Trae Young/, { timeout: 10_000 });
+    const delta = "Trae Young".length - "Nikola Jokić".length;
+    const after = await back.evaluate((el: HTMLTextAreaElement) => ({ start: el.selectionStart, end: el.selectionEnd, value: el.value }));
+    const newSeedEnd = `Compare Trae Young (2026-27) vs Joel Embiid (2026-27): season lines, impact and rank.`.length;
+    expect(after.start, "the selection start inside the old prompt clamps to the new end").toBe(newSeedEnd);
+    expect(after.end, "the selection end after the seed shifts by the length difference").toBe(before.end + delta);
+    expect(after.value, "user notes survive").toContain("notes after the seed");
+  });
+
   test(`restaging after editing inside the seed appends instead of replacing ${entry.name}`, async ({ page }) => {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
