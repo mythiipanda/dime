@@ -190,14 +190,22 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
           </div>
         )}
         {rows.length === 0 && <p className="evidence-drawer-note">This source returned no rows.</p>}
-        {source.label && (
+        {(source.label || queryInputs.length > 0) && (
           <details className="evidence-drawer-provenance">
             <summary>Source details</summary>
             <dl>
-              <div className="evidence-drawer-arg">
-                <dt>source</dt>
-                <dd>{source.label}</dd>
-              </div>
+              {source.label && (
+                <div className="evidence-drawer-arg">
+                  <dt>source</dt>
+                  <dd>{source.label}</dd>
+                </div>
+              )}
+              {queryInputs.map(([key, value]) => (
+                <div className="evidence-drawer-arg" key={key}>
+                  <dt>{key}</dt>
+                  <dd>{queryInputText(value)}</dd>
+                </div>
+              ))}
             </dl>
           </details>
         )}

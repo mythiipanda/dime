@@ -77,3 +77,14 @@ test("the drawer headline falls back to the source label when the row is unresol
   assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Illustrative leaders");
   assert.equal(document.querySelector(".evidence-drawer-subtitle")?.textContent?.includes("Illustrative leaders"), false);
 });
+
+test("the full query inputs live inside source details, not only the header preview", async (t) => {
+  t.after(await openDrawer({ source: source([{ player: "Alex Example", pts: 24.6, ast: 7.2 }]), row: 0, columns: ["pts"] }));
+  const details = document.querySelector(".evidence-drawer-provenance");
+  assert.ok(details, "source details render when query inputs exist");
+  const terms = Array.from(details!.querySelectorAll("dt")).map(node => node.textContent);
+  const values = Array.from(details!.querySelectorAll("dd")).map(node => node.textContent);
+  assert.ok(terms.includes("stat"), "the stat input key renders inside source details");
+  assert.ok(values.includes("pts"), "the stat input value renders inside source details");
+  assert.ok(terms.includes("season"), "the season input key renders inside source details");
+});

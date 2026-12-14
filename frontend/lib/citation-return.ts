@@ -58,12 +58,24 @@ export function columnSnapDelta(wrapper: HTMLElement, targetCell: HTMLElement): 
     const fits = (scroll: number) =>
       targetStart >= scroll + pinnedWidth && targetEnd <= scroll + wrapRect.width;
     const maxScroll = Math.max(0, wrapper.scrollWidth - wrapper.clientWidth);
-    let best: number | null = null;
-    for (let i = 1; i < cells.length; i += 1) {
-      const boundaryScroll = contentX(cells[i].getBoundingClientRect()) - pinnedWidth;
-      if (boundaryScroll < -1 || boundaryScroll > maxScroll + 1) continue;
-      if (!fits(boundaryScroll)) continue;
-      if (best === null || Math.abs(boundaryScroll - desired) < Math.abs(best - desired)) best = boundaryScroll;
+    const pickBoundary = (limit: number) => {
+      let best: number | null = null;
+      for (let i = 1; i < cells.length; i += 1) {
+        const boundaryScroll = contentX(cells[i].getBoundingClientRect()) - pinnedWidth;
+        if (boundaryScroll < -1 || boundaryScroll > limit + 1) continue;
+        if (!fits(boundaryScroll)) continue;
+        if (best === null || Math.abs(boundaryScroll - desired) < Math.abs(best - desired)) best = boundaryScroll;
+      }
+      return best;
+    };
+    let best = pickBoundary(maxScroll);
+    if (best === null) {
+      const extended = pickBoundary(Number.POSITIVE_INFINITY);
+      if (extended !== null && extended > maxScroll + 1) {
+        const padding = parseFloat(getComputedStyle(wrapper).paddingRight) || 0;
+        wrapper.style.paddingRight = `${padding + Math.ceil(extended - maxScroll) + 2}px`;
+        best = extended;
+      }
     }
     if (best !== null) deltaX = best - current;
   }
