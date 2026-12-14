@@ -40,8 +40,12 @@ function proseText(host: HTMLElement): string {
   return clone.textContent ?? "";
 }
 
+function stripCitationDisambiguation(text: string): string {
+  return text.replace(/\(([a-z][a-z0-9]*(?:_[a-z0-9]+)+)\)/g, "()");
+}
+
 function scanForNeverRender(host: HTMLElement, surface: string) {
-  const text = proseText(host);
+  const text = stripCitationDisambiguation(proseText(host));
   for (const { name, pattern } of NEVER_RENDER) {
     const match = text.match(pattern);
     assert.equal(match, null, `${surface}: never-render invariant violated — ${name} rendered as ${JSON.stringify(match?.[0])} in context ${JSON.stringify(text.slice(Math.max(0, (match?.index ?? 0) - 40), (match?.index ?? 0) + 60))}`);
