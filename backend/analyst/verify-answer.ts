@@ -88,8 +88,21 @@ function expandMoney(num: number, suffix: string | undefined): number[] {
     return values;
 }
 
+const INLINE_CODE_SPAN_RE = /`[^`\n]+`/g;
+const ISO_DATE_TOKEN_RE = /\b(?:19|20)\d{2}-\d{1,2}(?:-\d{1,2})?\b/g;
+const MONTH_NAME_YEAR_TOKEN_RE = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?(?:\s+\d{1,2}(?:st|nd|rd|th)?,?)?\s+(?:19|20)\d{2}\b/gi;
+const SEASON_KEY_YEAR_TOKEN_RE = /\bseason(?:\s+(?:id|identifier|encoding|year))?\s*[:=]\s*(?:19|20)\d{2}\b/gi;
+
+function maskNonStatisticalDateTokens(text: string): string {
+    return text
+        .replace(INLINE_CODE_SPAN_RE, " ")
+        .replace(ISO_DATE_TOKEN_RE, " ")
+        .replace(MONTH_NAME_YEAR_TOKEN_RE, " ")
+        .replace(SEASON_KEY_YEAR_TOKEN_RE, " ");
+}
+
 function addTextClaims(text: string, claims: NumericClaim[], seen: Set<string>) {
-    const cleaned = text.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, " ").replace(SEASON_RE, " ");
+    const cleaned = maskNonStatisticalDateTokens(text).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, " ").replace(SEASON_RE, " ");
     for (const match of cleaned.matchAll(MONEY_RE)) {
         const num = Number(match[1].replace(/,/g, ""));
         if (!Number.isFinite(num))
