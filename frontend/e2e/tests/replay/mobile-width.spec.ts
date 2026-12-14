@@ -63,6 +63,15 @@ test("drawer interactions preserve draft, caret and scroll — escape returns to
   await waitStreamHeld(page);
   const composer = page.locator(".composer-input").first();
   await composer.fill("width continuity draft");
+  await composer.evaluate(el => {
+    const input = el as HTMLTextAreaElement | HTMLInputElement;
+    input.focus();
+    input.setSelectionRange(6, 11);
+  });
+  const transcript = page.locator(".conversation").first();
+  await transcript.evaluate(el => { el.scrollTop = Math.min(600, el.scrollHeight - el.clientHeight); });
+  const scrollSet = await transcript.evaluate(el => el.scrollTop);
+  expect(scrollSet, "a nonzero reading position established before the drawer").toBeGreaterThan(0);
   const headerTrigger = page.locator(".artifact-header-slot .rail-strip-open");
   await expect(headerTrigger, "header trigger visible once artifacts stream in").toBeVisible({ timeout: 20_000 });
 
@@ -76,12 +85,16 @@ test("drawer interactions preserve draft, caret and scroll — escape returns to
   const backButton = page.getByRole("button", { name: "Back to reading" });
   await expect(backButton, "inline jump offers return").toBeVisible({ timeout: 5_000 });
 
-  const scrollBefore = await page.evaluate(() => (document.querySelector(".conversation") as HTMLElement | null)?.scrollTop ?? -1);
   await backButton.click();
   await settle(page, 1400);
-  const scrollAfter = await page.evaluate(() => (document.querySelector(".conversation") as HTMLElement | null)?.scrollTop ?? -1);
-  expect(scrollAfter >= 0 && scrollBefore >= 0, "conversation scroll positions measurable").toBe(true);
+  const scrollAfter = await transcript.evaluate(el => el.scrollTop);
+  expect(Math.abs(scrollAfter - scrollSet), `reading position restored within 2px (${scrollSet} vs ${scrollAfter})`).toBeLessThanOrEqual(2);
   await expect(composer, "draft survives drawer and jumps").toHaveValue("width continuity draft");
+  const caret = await composer.evaluate(el => {
+    const input = el as HTMLTextAreaElement | HTMLInputElement;
+    return { start: input.selectionStart, end: input.selectionEnd };
+  });
+  expect(caret.start === 6 && caret.end === 11, `caret selection preserved (${caret.start}–${caret.end})`).toBe(true);
   expect(await page.evaluate(() => window.scrollY), "window never scrolls").toBe(0);
 
   await headerTrigger.click();

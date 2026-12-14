@@ -461,9 +461,6 @@ function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact
     return true;
   };
   messages.forEach((message, messageIndex) => {
-    if (message.role !== "assistant" || message.artifacts.length === 0) return;
-  });
-  messages.forEach((message, messageIndex) => {
     if (message.role !== "assistant") return;
     message.artifacts.forEach((artifact, artifactIndex) => {
       if (!unseen(artifact)) return;
@@ -489,18 +486,23 @@ function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact
   return entries;
 }
 
-function RailStrip({ entries, onOpen }: { entries: RailEntry[]; onOpen: () => void }) {
+function RailStrip({ entries, narrow, onOpen }: { entries: RailEntry[]; narrow: boolean; onOpen: () => void }) {
   const artifactLabel = entries.length === 1 ? "artifact" : "artifacts";
-  return (
-    <div className="rail-strip" role="navigation" aria-label="Artifacts in this thread">
-      <DialogTrigger asChild>
-        <button type="button" className="rail-strip-open" aria-label={`Show artifacts panel (${entries.length} ${artifactLabel})`} title="Show artifacts panel" onClick={onOpen}>
-          <PanelRight width={14} height={14} aria-hidden="true" />
-          <span className="rail-strip-count tabular-nums">{entries.length}</span>
-        </button>
-      </DialogTrigger>
-    </div>
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!narrow) { setSlot(null); return; }
+    setSlot(document.querySelector<HTMLElement>(".artifact-header-slot"));
+  }, [narrow]);
+  const trigger = (
+    <DialogTrigger asChild>
+      <button type="button" className={`rail-strip-open${narrow ? " rail-strip-header-open" : ""}`} aria-label={`Show artifacts panel (${entries.length} ${artifactLabel})`} title="Show artifacts panel" onClick={onOpen}>
+        <PanelRight width={narrow ? 15 : 14} height={narrow ? 15 : 14} aria-hidden="true" />
+        <span className="rail-strip-count tabular-nums">{entries.length}</span>
+      </button>
+    </DialogTrigger>
   );
+  if (narrow) return slot ? createPortal(trigger, slot) : null;
+  return <div className="rail-strip" role="navigation" aria-label="Artifacts in this thread">{trigger}</div>;
 }
 
 function ReturnControls({ citationReturn, readingOrigin, following, onReturnToReading, onJumpToLatest }: { citationReturn: string | null; readingOrigin: boolean; following: boolean; onReturnToReading: () => void; onJumpToLatest: () => void }) {
@@ -631,11 +633,6 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const promptsBlocked = !replay && (chat.modelsError || modelMissing);
   const wide = useWideLayout();
   const narrow = useNarrowLayout();
-  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    if (!narrow) { setHeaderSlot(null); return; }
-    setHeaderSlot(document.querySelector<HTMLElement>(".artifact-header-slot"));
-  }, [narrow]);
   const entries = collectRailEntries(chat.messages, chat.live, thread);
   useContinuityScrollRestore(thread, replay, chat);
   useContinuityCaret(thread, replay, chat.historyLoading, chat.live, chat.inputRef);
@@ -732,16 +729,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
           </div>
         </div>
         <Dialog open={overlayOpen} onOpenChange={(next) => { if (!next) setOverlayOpen(false); else if (!wide) setOverlayOpen(true); }}>
-          {stripVisible && !narrow && <RailStrip entries={entries} onOpen={openRail} />}
-          {stripVisible && narrow && headerSlot && createPortal(
-            <DialogTrigger asChild>
-              <button type="button" className="rail-strip-open rail-strip-header-open" aria-label={`Show artifacts panel (${entries.length} ${entries.length === 1 ? "artifact" : "artifacts"})`} title="Show artifacts panel" onClick={openRail}>
-                <PanelRight width={15} height={15} aria-hidden="true" />
-                <span className="rail-strip-count tabular-nums">{entries.length}</span>
-              </button>
-            </DialogTrigger>,
-            headerSlot,
-          )}
+          {stripVisible && <RailStrip entries={entries} narrow={narrow} onOpen={openRail} />}
           <RailOverlay entries={entries} liveWorking={liveWorking} onClose={() => setOverlayOpen(false)} onNavigate={navigateToArtifact} onCloseAutoFocus={onOverlayCloseAutoFocus} />
         </Dialog>
         {panelOpen && (
