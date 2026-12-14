@@ -21,7 +21,7 @@ function groupAnchors(anchors: Array<MemoAnchor>): Array<MemoCitationGroup> {
   return [...groups.values()];
 }
 
-export function humanizeColumnName(raw: string): string {
+function humanizeColumnName(raw: string): string {
   const words = String(raw ?? "").trim().replace(/[/_-]+/g, " ").split(/\s+/).filter(Boolean)
     .map((word) => SOURCE_WORD_LABELS[word.toLowerCase()] ?? word.toLowerCase());
   const text = words.join(" ");
