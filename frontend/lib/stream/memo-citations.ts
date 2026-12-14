@@ -1,4 +1,4 @@
-import { humanizeMachineIdentifier, humanizeSourceName } from "@/lib/provenance";
+import { humanizeSourceName, SOURCE_WORD_LABELS } from "@/lib/provenance";
 import type { MemoAnchor } from "./artifact-types.generated";
 
 interface MemoCitationGroup {
@@ -21,16 +21,25 @@ function groupAnchors(anchors: Array<MemoAnchor>): Array<MemoCitationGroup> {
   return [...groups.values()];
 }
 
-function humanizeColumn(raw: string): string {
-  const text = humanizeMachineIdentifier(raw);
+export function humanizeColumnName(raw: string): string {
+  const words = String(raw ?? "").trim().replace(/[/_-]+/g, " ").split(/\s+/).filter(Boolean)
+    .map((word) => SOURCE_WORD_LABELS[word.toLowerCase()] ?? word.toLowerCase());
+  const text = words.join(" ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export function memoCitationText(anchors: Array<MemoAnchor> | undefined): string | undefined {
   if (!anchors?.length) return undefined;
-  return groupAnchors(anchors).map((group) => {
-    const parts = [humanizeSourceName(group.ref), `Row ${group.row + 1}`];
-    if (group.columns.size) parts.push([...group.columns].map(humanizeColumn).join(", "));
+  const entries = groupAnchors(anchors).map((group) => ({ group, label: humanizeSourceName(group.ref) }));
+  const refsByLabel = new Map<string, Set<string>>();
+  for (const entry of entries) {
+    if (!refsByLabel.has(entry.label)) refsByLabel.set(entry.label, new Set());
+    refsByLabel.get(entry.label)?.add(entry.group.ref);
+  }
+  return entries.map(({ group, label }) => {
+    const collides = (refsByLabel.get(label)?.size ?? 0) > 1;
+    const parts = [collides ? `${label} (${group.ref})` : label, `Row ${group.row + 1}`];
+    if (group.columns.size) parts.push([...group.columns].map(humanizeColumnName).join(", "));
     return parts.join(" · ");
   }).join("; ");
 }

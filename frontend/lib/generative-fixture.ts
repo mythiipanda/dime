@@ -122,6 +122,11 @@ export const generativeFixtures: DimeArtifact[] = [
         { ref: "design_fixture_shot_profile_breakdown", row: 4, columns: ["contest_rate"] },
         { ref: "design_fixture_shot_profile_breakdown", row: 4, columns: ["shot_frequency"] },
       ] },
+      { heading: "Salary notes", body: "The books stay flexible if the mid-tier deals expire together.", anchors: [
+        { ref: "silver_salaries", row: 0, columns: ["raw_salary"] },
+        { ref: "silver_salaries", row: 0, columns: ["salary"] },
+        { ref: "salary_records", row: 0, columns: ["cap_hit"] },
+      ] },
     ],
     footnote: "Fictional memo. Section citations reference fixture rows only." },
   tradeVerdictFixture,
