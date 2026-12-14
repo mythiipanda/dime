@@ -51,8 +51,36 @@ for (const entry of matrix) {
     await evidenceShot(page, testInfo, "final-viewport");
     if (screenshotsEnabled()) await expect(page).toHaveScreenshot(`chat-generative-${entry.name}.png`);
     const card = artifactByTitle(page, "Illustrative player snapshot");
+    const section = card.getByTestId("card-section").first();
+    await expect(section.getByText("Points per 100 possessions vs. average"), "the shared floorprint unit shows once above the group despite the missing offense value").toHaveCount(1);
+    await expect(section.getByText("points_per_100_vs_average"), "the raw unit id never renders in the section").toHaveCount(0);
+    await expect(section.locator("dd", { hasText: /^\+4\.2$/ }), "the present floorprint value renders signed").toBeVisible();
+    await expect(section.locator("dd span[aria-label='Not available']").first(), "the missing offense value renders the missing marker inside the group").toBeVisible();
+    await expect(section.locator("dd", { hasText: /^0\.0$/ }), "the zero defense value renders 0.0 inside the group").toBeVisible();
+    await expect(section.getByText("62%"), "lineup reliability renders as a percent").toBeVisible();
+    await expect(section.getByText("fraction_0_1"), "the raw fraction unit never renders in the section").toHaveCount(0);
+    await expect(section.getByText("Possession RAPM"), "the lineup input is humanized").toBeVisible();
+    await expect(section.getByText("possession_rapm"), "the raw machine id never renders in the section").toHaveCount(0);
+
+    if (entry.width === 390) {
+      const fit = await section.evaluate(el => {
+        el.scrollIntoView({ block: "center" });
+        const transcript = document.querySelector(".conversation")?.getBoundingClientRect();
+        const heading = Array.from(el.querySelectorAll("p, dt, dd, div")).find(node => node.textContent === "Points per 100 possessions vs. average")?.getBoundingClientRect();
+        const input = Array.from(el.querySelectorAll("dd")).find(node => node.textContent === "Possession RAPM")?.getBoundingClientRect();
+        return transcript && heading && input ? { headingTop: heading.top, inputBottom: input.bottom, top: transcript.top, bottom: transcript.bottom } : null;
+      });
+      expect(fit, "the floorprint section exists with its heading and lineup input").toBeTruthy();
+      if (fit) expect(fit.headingTop >= fit.top + 22 && fit.inputBottom <= fit.bottom, "the section heading through Possession RAPM fits inside the unfaded transcript before capture").toBeTruthy();
+    }
     await card.scrollIntoViewIfNeeded();
     await settle(page, 120);
     if (screenshotsEnabled()) await expect(card).toHaveScreenshot(`player-card-${entry.name}.png`);
+
+    await card.getByRole("button", { name: "Inspect source values" }).click();
+    await expect(page.getByText("4.23 · points_per_100_vs_average"), "raw values and units stay in Inspect source values").toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText("0.62 · fraction_0_1")).toBeVisible();
+    await expect(page.getByText(/possession_rapm/).first()).toBeVisible();
+    await page.keyboard.press("Escape");
   });
 }

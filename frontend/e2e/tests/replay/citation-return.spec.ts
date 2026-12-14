@@ -126,7 +126,8 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 test("repeated source ids across turns return to the exact originating citation", async ({ page }) => {
   await openGenerative(page, 1440, 900);
   const composer = page.getByRole("textbox", { name: "Message Dime" });
-  await composer.pressSequentially("and the assists?", { delay: 3 });
+  await expect(composer).toBeEditable({ timeout: 15_000 });
+  await composer.fill("and the assists?");
   await composer.press("Enter");
   await expect(page.getByText("Recovery fixture").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Copy answer" })).toHaveCount(2, { timeout: 20_000 });
