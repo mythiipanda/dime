@@ -22,7 +22,10 @@ import ArtifactPlayerCard from "@/components/dime/ArtifactPlayerCard";
 import { ReportLinkCard } from "@/components/dime/ReportLinkCard";
 import { NotebookLinkCard } from "@/components/dime/NotebookLinkCard";
 import ArtifactTeamCard from "@/components/dime/ArtifactTeamCard";
-import OpenInViewButton from "@/components/dime/OpenInViewButton";
+import OpenInViewButton, { VIEW_LABELS } from "@/components/dime/OpenInViewButton";
+import { navigateToView, viewTargetForArtifact } from "@/lib/open-in-view";
+import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
+import { Button } from "@/components/ds/Button";
 import { WorkbenchOpenButton } from "@/components/dime/WorkbenchOpenButton";
 import PinButton from "@/components/dime/PinButton";
 import { KIND_ICONS } from "@/components/dime/ArtifactShell";
@@ -553,66 +556,6 @@ export type RailEntry = {
   defaultExpanded: boolean;
 };
 
-function RailCopyButton({ artifact }: { artifact: DimeArtifact }) {
-  const [copied, setCopied] = useState(false);
-  const [failed, setFailed] = useState(false);
-  return (
-    <button
-      type="button"
-      className="icon-button rail-action"
-      aria-label={copied ? "Copied" : failed ? "Copy failed" : "Copy artifact data"}
-      title={copied ? "Copied" : failed ? "Could not copy the data" : "Copy artifact data"}
-      onClick={(event) => {
-        event.stopPropagation();
-        setFailed(false);
-        void navigator.clipboard.writeText(artifactToCopyText(artifact) || artifact.title).then(() => {
-          setCopied(true);
-          window.setTimeout(() => setCopied(false), 1600);
-        }).catch(() => setFailed(true));
-      }}
-    >
-      {copied ? <Check width={13} height={13} aria-hidden="true" /> : <Copy width={13} height={13} aria-hidden="true" />}
-    </button>
-  );
-}
-
-function RailShareButton({ shareContext, share, mint }: { shareContext?: { run_id: string; thread: string; index: number }; share: SharePhase; mint: () => void }) {
-  if (!shareContext) return null;
-  return (
-    <button
-      type="button"
-      className="icon-button rail-action"
-      aria-label={share.phase === "minting" ? "Creating share link" : "Share artifact"}
-      title={share.phase === "error" ? "Could not create share link; try again" : "Share artifact"}
-      disabled={share.phase === "minting"}
-      onClick={(event) => { event.stopPropagation(); mint(); }}
-    >
-      <Share2 width={13} height={13} aria-hidden="true" />
-    </button>
-  );
-}
-
-function RailOpenButton({ artifact }: { artifact: DimeArtifact }) {
-  const target = workbenchTargetFor(artifact);
-  if (!target) return <OpenInViewButton artifact={artifact} />;
-  const label = target === "trade" ? "Open in war room" : "Open in cap sheet";
-  return (
-    <button
-      type="button"
-      className="icon-button rail-action"
-      aria-label={label}
-      title={label}
-      onClick={(event) => {
-        event.stopPropagation();
-        if (artifact.kind === "trade_verdict" && artifact.construction) openTradeInWorkbench(artifact.construction);
-        else if (artifact.kind === "cap_summary" && artifact.construction) openCapScenarioInWorkbench(artifact.construction);
-      }}
-    >
-      <ArrowUpRight width={13} height={13} aria-hidden="true" />
-    </button>
-  );
-}
-
 function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }: {
   entry: RailEntry;
   expandable: boolean;
@@ -624,9 +567,20 @@ function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }:
   const { share, mint, copyLink } = useArtifactShare(artifact, entry.shareContext);
   const KindIcon = KIND_ICONS[artifact.kind] ?? KIND_ICONS.memo;
   const freshness = artifactFreshness(artifact);
+  const [copied, setCopied] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const workbench = workbenchTargetFor(artifact);
+  const viewTarget = workbench ? null : viewTargetForArtifact(artifact);
   const activate = () => {
     if (expandable) onToggle();
     else onNavigate(entry.anchorId);
+  };
+  const copyData = () => {
+    setCopyFailed(false);
+    void navigator.clipboard.writeText(artifactToCopyText(artifact) || artifact.title).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }).catch(() => setCopyFailed(true));
   };
   return (
     <div className="rail-item" data-expanded={expanded || undefined}>
@@ -645,10 +599,24 @@ function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }:
           {freshness ? <span className="rail-chip">{freshness}</span> : null}
         </button>
         <div className="rail-item-actions">
-          <RailOpenButton artifact={artifact} />
           <PinButton artifact={artifact} shareContext={entry.shareContext} />
-          <RailShareButton shareContext={entry.shareContext} share={share} mint={mint} />
-          <RailCopyButton artifact={artifact} />
+          <OverflowMenu label={`Actions for ${artifact.title}`} align="end" size="icon">
+            {workbench ? <OverflowMenuItem onSelect={() => {
+              if (artifact.kind === "trade_verdict" && artifact.construction) openTradeInWorkbench(artifact.construction);
+              else if (artifact.kind === "cap_summary" && artifact.construction) openCapScenarioInWorkbench(artifact.construction);
+            }}>{workbench === "trade" ? "Open in war room" : "Open in cap sheet"}</OverflowMenuItem> : null}
+            {viewTarget ? <OverflowMenuItem onSelect={() => navigateToView(viewTarget)}>Open in {VIEW_LABELS[viewTarget.tab]}</OverflowMenuItem> : null}
+            {entry.shareContext ? <OverflowMenuItem disabled={share.phase === "minting"} onSelect={mint}>{share.phase === "minting" ? "Creating share link…" : "Share artifact"}</OverflowMenuItem> : null}
+            <Button
+              variant="quiet"
+              size="sm"
+              className="w-full justify-start"
+              aria-label={copied ? "Copied" : copyFailed ? "Copy failed" : "Copy artifact data"}
+              onClick={copyData}
+            >
+              {copied ? "Copied" : copyFailed ? "Copy failed — try again" : "Copy artifact data"}
+            </Button>
+          </OverflowMenu>
         </div>
       </div>
       {share.phase === "minted" ? (
@@ -679,7 +647,7 @@ export function ArtifactRail({ entries, mode, liveWorking, onClose, onNavigate }
   onClose: () => void;
   onNavigate: (anchorId: string) => void;
 }) {
-  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const panel = mode === "panel";
   return (
     <div className="rail-inner">
@@ -693,14 +661,15 @@ export function ArtifactRail({ entries, mode, liveWorking, onClose, onNavigate }
       </div>
       {entries.map((entry) => {
         const expandable = panel && !entry.inlineOnly;
-        const expanded = expandable && (overrides[entry.key] ?? entry.defaultExpanded);
+        const identity = artifactDedupeKey(entry.artifact);
+        const expanded = expandable && expandedKey === identity;
         return (
           <ArtifactRailItem
             key={entry.key}
             entry={entry}
             expandable={expandable}
             expanded={expanded}
-            onToggle={() => setOverrides((current) => ({ ...current, [entry.key]: !expanded }))}
+            onToggle={() => setExpandedKey(current => current === identity ? null : identity)}
             onNavigate={onNavigate}
           />
         );

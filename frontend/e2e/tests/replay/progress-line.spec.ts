@@ -88,9 +88,58 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.evaluate(() => (window as unknown as { __dimeReplayRelease: () => void }).__dimeReplayRelease());
     await expect(page.getByText("A lead creator to build around").first(), "stream completes").toBeVisible({ timeout: 20_000 });
     const doneTrigger = page.locator(".tool-chips [aria-expanded]").first();
-    await expect(doneTrigger, "completion collapses the line even though it was left open").toHaveAttribute("aria-expanded", "false", { timeout: 10_000 });
-    await expect(doneTrigger).toContainText("Made 1 data lookup");
+    await expect(doneTrigger, "explicit expansion survives stream completion").toHaveAttribute("aria-expanded", "true", { timeout: 10_000 });
+    await expect(doneTrigger, "count and duration on one line").toContainText(/1 lookup · \d/);
     expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer unmoved after completion").toBe(composerYBefore);
     await evidenceShot(page, testInfo, `progress-complete-${entry.name}`);
+  });
+}
+
+for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
+  test(`partial failure surfaces in one line and details open to the failed step ${entry.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    await installBackend(page);
+    await installBackendStub(page);
+    await page.goto(`/?tab=chat&replay=generative&thread=progress-partial-${entry.name}`);
+    const trigger = page.locator(".tool-chips [aria-expanded]").first();
+    await expect(trigger, "partial-failure summary line").toBeVisible({ timeout: 30_000 });
+    await expect(trigger).toContainText(/web search failed · 5 other lookups completed/i);
+    await expect(trigger, "failure auto-opens details").toHaveAttribute("aria-expanded", "true");
+    const failedRow = page.locator('.tool-chips [data-status="fail"]').first();
+    await expect(failedRow, "disclosure opens to the failed step").toBeVisible();
+    const rowBox = await failedRow.boundingBox();
+    const regionBox = await page.locator(".tool-chips").first().boundingBox();
+    expect(rowBox && regionBox && rowBox.y < regionBox.y + regionBox.height + 200, "failed step within reach of the disclosure").toBe(true);
+
+    await trigger.focus();
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await page.keyboard.press("Enter");
+    await expect(trigger, "keyboard closes the disclosure").toHaveAttribute("aria-expanded", "false");
+    expect(await page.evaluate(() => window.scrollY), "keyboard toggle must not scroll the page").toBe(scrollBefore);
+    await page.keyboard.press("Enter");
+    await expect(trigger, "keyboard reopens the disclosure").toHaveAttribute("aria-expanded", "true");
+    expect(await page.evaluate(() => window.scrollY), "keyboard toggle must not scroll the page").toBe(scrollBefore);
+    if (entry.width === 390) {
+      await page.locator(".conversation").evaluate(el => { el.scrollTop = 0; });
+      await settle(page, 200);
+      const fits = await page.evaluate(() => {
+        const trigger = document.querySelector(".tool-chips [aria-expanded]");
+        const composer = document.querySelector(".composer-input")?.closest("form") ?? document.querySelector(".composer-input");
+        const answer = document.querySelector(".conversation .answer-body p, .conversation [data-testid='answer-body'] p, .conversation article p");
+        if (!trigger || !composer || !answer) return null;
+        const triggerBox = trigger.getBoundingClientRect();
+        const composerBox = composer.getBoundingClientRect();
+        const answerBox = answer.getBoundingClientRect();
+        return { triggerBottom: triggerBox.bottom, answerBottom: answerBox.bottom, composerTop: composerBox.top };
+      });
+      expect(fits, "failure label and first answer paragraph measurable").toBeTruthy();
+      if (fits) {
+        expect(fits.triggerBottom <= fits.composerTop, "partial-failure label fits above the composer at the turn start").toBe(true);
+        expect(fits.answerBottom <= fits.composerTop, "first answer paragraph fits above the composer at the turn start").toBe(true);
+      }
+    }
+    await settle(page);
+    await evidenceShot(page, testInfo, `progress-partial-${entry.name}`);
   });
 }

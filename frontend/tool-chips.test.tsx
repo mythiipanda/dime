@@ -79,8 +79,9 @@ test("busy with an active lookup names the lookup on the line and expands for de
     const trigger = chipTrigger(host)!;
     const title = trigger.querySelector(".font-medium")!;
     const titleText = title.textContent ?? "";
-    const verbatim = "Querying warehouse, season=2026-27";
-    assert.ok(titleText.includes(verbatim), "the lookup label renders verbatim with its first argument");
+    const verbatim = "Querying warehouse";
+    assert.ok(titleText.includes(verbatim), "the lookup label renders verbatim");
+    assert.ok(!titleText.includes("season=2026-27"), "no raw arguments in the summary");
     assert.ok(titleText.split(verbatim).every(piece => piece === ""), "the title is solely the verbatim label — no added prefix (animation layers may repeat it)");
     assert.equal(trigger.getAttribute("aria-expanded"), "false");
     await act(async () => trigger.click());
@@ -99,7 +100,8 @@ test("success collapses the line while failures stay visible", async () => {
   const ok = await renderChips(okTools, false);
   try {
     const trigger = chipTrigger(ok.host)!;
-    assert.match(trigger.textContent ?? "", /Made 1 data lookup/);
+    assert.match(trigger.textContent ?? "", /1 lookup/, "count-first compact summary");
+    assert.doesNotMatch(trigger.textContent ?? "", /Made .* data lookup/, "narration copy gone");
     assert.equal(trigger.getAttribute("aria-expanded"), "false", "collapsed on success");
   } finally {
     await act(async () => ok.root.unmount());
@@ -113,10 +115,72 @@ test("success collapses the line while failures stay visible", async () => {
   try {
     const trigger = chipTrigger(fail.host)!;
     assert.equal(trigger.getAttribute("aria-expanded"), "true", "failures keep the details visible");
+    assert.match(trigger.textContent ?? "", /Standings failed/, "failure surfaced in the summary line");
+    assert.match(trigger.textContent ?? "", /1 other lookup completed/, "success count beside the failure");
     assert.match(fail.host.textContent ?? "", /Pulled standings/);
     assert.match(fail.host.textContent ?? "", /Failed/);
   } finally {
     await act(async () => fail.root.unmount());
     fail.host.remove();
+  }
+});
+
+test("one partial failure reads exactly like the spec line and a stopped stream reads as interrupted", async () => {
+  const tools: ToolState[] = [
+    { key: "run-1", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 12, ms: 340 },
+    { key: "run-2", name: "web_search", label: "Searched the web", status: "fail", rows: 0, error: "provider timeout" },
+    { key: "run-3", name: "web_search", label: "Searched the web", status: "ok", rows: 5, ms: 900 },
+    { key: "run-4", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 4, ms: 200 },
+    { key: "run-5", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 8, ms: 410 },
+    { key: "run-6", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 2, ms: 150 },
+  ];
+  const { host, root } = await renderChips(tools, false);
+  try {
+    const trigger = chipTrigger(host)!;
+    assert.match(trigger.textContent ?? "", /Web search failed · 5 other lookups completed/, "exact partial-failure line");
+    assert.doesNotMatch(trigger.textContent ?? "", /provider timeout/, "no raw error detail in the summary");
+    assert.doesNotMatch(trigger.textContent ?? "", /sql=|SELECT/i, "no SQL or raw arguments in the summary");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+
+  const stopped: ToolState[] = [
+    { key: "run-1", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 12, ms: 340 },
+    { key: "run-2", name: "sql_exec", label: "Querying warehouse", status: "running" },
+  ];
+  const interrupted = await renderChips(stopped, false);
+  try {
+    const trigger = chipTrigger(interrupted.host)!;
+    assert.match(trigger.textContent ?? "", /Interrupted/, "stopped stream reads as interrupted");
+    assert.match(trigger.textContent ?? "", /1 lookup completed/, "completed count beside interruption");
+  } finally {
+    await act(async () => interrupted.root.unmount());
+    interrupted.host.remove();
+  }
+});
+
+test("durations fold into the summary line in compact form", async () => {
+  const tools: ToolState[] = [
+    { key: "run-1", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 12, ms: 340 },
+    { key: "run-2", name: "sql_exec", label: "Querying warehouse", status: "ok", rows: 4, ms: 900 },
+  ];
+  const { host, root } = await renderChips(tools, false);
+  try {
+    host.remove();
+  } finally {
+    await act(async () => root.unmount());
+  }
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const host2 = document.createElement("div");
+  document.body.append(host2);
+  const root2 = createRoot(host2);
+  await act(async () => root2.render(<ToolChips busy={false} tools={tools} startedAt={undefined} durationMs={7000} />));
+  try {
+    const trigger = chipTrigger(host2)!;
+    assert.match(trigger.textContent ?? "", /2 lookups · 7s/, "count and compact duration on one line");
+  } finally {
+    await act(async () => root2.unmount());
+    host2.remove();
   }
 });
