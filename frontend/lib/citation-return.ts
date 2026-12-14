@@ -32,18 +32,74 @@ function scrollBehaviorNow(): ScrollBehavior {
 }
 
 export function panWithinTranscript(element: HTMLElement, horizontalTarget?: HTMLElement | null) {
+  const behavior = scrollBehaviorNow();
   const transcript = element.closest<HTMLElement>(".conversation");
-  if (transcript) {
-    const rect = element.getBoundingClientRect();
-    const shell = transcript.getBoundingClientRect();
-    const delta = rect.top - shell.top - (shell.height - rect.height) / 2;
-    if (Math.abs(delta) > 2) transcript.scrollBy({ top: delta, behavior: scrollBehaviorNow() });
+  const wrapper = element.closest<HTMLElement>(".source-table-wrap");
+  if (!wrapper) {
+    if (transcript) {
+      const rect = element.getBoundingClientRect();
+      const shell = transcript.getBoundingClientRect();
+      const delta = rect.top - shell.top - (shell.height - rect.height) / 2;
+      if (Math.abs(delta) > 2) transcript.scrollBy({ top: delta, behavior });
+    }
+    return;
   }
-  if (!horizontalTarget) return;
-  const wrapper = horizontalTarget.closest<HTMLElement>(".source-table-wrap");
-  if (!wrapper) return;
-  const cellRect = horizontalTarget.getBoundingClientRect();
   const wrapRect = wrapper.getBoundingClientRect();
-  const deltaX = cellRect.left - wrapRect.left - (wrapRect.width - cellRect.width) / 2;
-  if (Math.abs(deltaX) > 2) wrapper.scrollBy({ left: deltaX, behavior: scrollBehaviorNow() });
+  const rowRect = element.getBoundingClientRect();
+  const headerHeight = wrapper.querySelector("thead tr")?.getBoundingClientRect().height ?? 0;
+  const topBound = wrapRect.top + headerHeight + 4;
+  let deltaY = 0;
+  if (rowRect.top < topBound) deltaY = rowRect.top - topBound;
+  else if (rowRect.bottom > wrapRect.bottom - 2) deltaY = rowRect.bottom - wrapRect.bottom + 4;
+  let deltaX = 0;
+  if (horizontalTarget) {
+    const row = horizontalTarget.parentElement;
+    const cells = row ? Array.from(row.querySelectorAll("td")) : [];
+    const firstCell = cells[0];
+    const pinnedWidth = firstCell?.getBoundingClientRect().width ?? 0;
+    const freeLeft = wrapRect.left + pinnedWidth + 2;
+    const cellRect = horizontalTarget.getBoundingClientRect();
+    const current = wrapper.scrollLeft;
+    let minimal = 0;
+    if (cellRect.left < freeLeft) {
+      minimal = cellRect.left - freeLeft;
+    } else if (cellRect.right > wrapRect.right + 1) {
+      minimal = cellRect.right - wrapRect.right + 4;
+      const maxBeforePinned = cellRect.left - freeLeft;
+      if (minimal > maxBeforePinned) minimal = maxBeforePinned;
+    }
+    const desired = current + minimal;
+    deltaX = minimal;
+    if (cells.length > 2) {
+      const contentX = (rect: DOMRect) => rect.left - wrapRect.left + current;
+      const targetStart = contentX(cellRect);
+      const targetEnd = targetStart + cellRect.width;
+      const fits = (scroll: number) =>
+        targetStart >= scroll + pinnedWidth && targetEnd <= scroll + wrapRect.width;
+      const maxScroll = Math.max(0, wrapper.scrollWidth - wrapper.clientWidth);
+      let best: number | null = null;
+      for (let i = 1; i < cells.length; i += 1) {
+        const boundaryScroll = contentX(cells[i].getBoundingClientRect()) - pinnedWidth;
+        if (boundaryScroll < -1 || boundaryScroll > maxScroll + 1) continue;
+        if (!fits(boundaryScroll)) continue;
+        if (best === null || Math.abs(boundaryScroll - desired) < Math.abs(best - desired)) best = boundaryScroll;
+      }
+      if (best !== null) deltaX = best - current;
+    }
+  }
+  if (transcript) {
+    const shell = transcript.getBoundingClientRect();
+    const clearance = 22 + 24;
+    const headerTargetTop = shell.top + clearance;
+    let delta = 0;
+    if (wrapRect.top < headerTargetTop) {
+      delta = wrapRect.top - headerTargetTop;
+    } else if (wrapRect.bottom > shell.bottom - 10) {
+      delta = Math.min(wrapRect.bottom - shell.bottom + 10, wrapRect.top - headerTargetTop);
+    }
+    if (Math.abs(delta) > 2) transcript.scrollBy({ top: delta, behavior });
+  }
+  const finalY = Math.abs(deltaY) > 2 ? deltaY : 0;
+  const finalX = Math.abs(deltaX) > 2 ? deltaX : 0;
+  if (finalY !== 0 || finalX !== 0) wrapper.scrollBy({ top: finalY, left: finalX, behavior });
 }
