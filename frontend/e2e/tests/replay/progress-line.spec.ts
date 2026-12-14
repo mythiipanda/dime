@@ -37,6 +37,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("how is the league scoring", { delay: 5 });
     await composer.press("Enter");
 

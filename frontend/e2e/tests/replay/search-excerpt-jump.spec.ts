@@ -126,6 +126,7 @@ async function typeSearch(page: Page, width: number): Promise<void> {
   await openSidebarNav(page, width);
   const input = page.getByRole("textbox", { name: "Search chats" });
   await input.click();
+  await expect(input).toBeEditable({ timeout: 15_000 });
   await input.pressSequentially(QUERY, { delay: 10 });
 }
 

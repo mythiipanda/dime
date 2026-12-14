@@ -90,6 +90,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       el.focus();
       el.setSelectionRange(at, at + "Nikola Jokić".length);
     });
+    await expect(returned).toBeEditable({ timeout: 15_000 });
     await returned.pressSequentially("Victor Wembanyama", { delay: 5 });
     await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "editing a player inside the seed clears the stale metadata").toHaveCount(0, { timeout: 10_000 });
     expect(probe.count(), "editing sends nothing").toBe(0);
@@ -148,6 +149,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer).toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
     await composer.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially(" plus my own words", { delay: 5 });
     await fileInputSet(page);
 

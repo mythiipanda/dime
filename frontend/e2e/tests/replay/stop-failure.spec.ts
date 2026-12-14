@@ -70,6 +70,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("failing question", { delay: 5 });
     await composer.press("Enter");
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
@@ -81,6 +82,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(retry, "failure retry is present inside the alert").toBeVisible();
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("newer draft after failure", { delay: 5 });
     await retry.click();
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(2);
@@ -101,6 +103,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("question alpha", { delay: 5 });
     await composer.press("Enter");
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
@@ -111,6 +114,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(page.getByRole("button", { name: "Try again" }), "the latest stopped turn offers retry").toHaveCount(1);
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("question beta", { delay: 5 });
     await composer.press("Enter");
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(2);
@@ -120,6 +124,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(page.getByRole("button", { name: "Try again" }), "only the latest stopped turn keeps its retry — turn A stays intact").toHaveCount(1);
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("newer draft after two stops", { delay: 5 });
     await page.getByRole("button", { name: "Try again" }).click();
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(3);

@@ -58,11 +58,13 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("first question while idle", { delay: 5 });
     await composer.press("Enter");
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
 
     await fileInputSet(page);
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("queued comparison follow-up", { delay: 5 });
     await composer.press("Enter");
     await expect(page.getByRole("button", { name: "Cancel queued message" }), "queued message staged").toBeVisible();
@@ -79,6 +81,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await settle(page, 300);
     await evidenceShot(page, testInfo, `queue-recovered-${entry.name}`);
 
+    await expect(back).toBeEditable({ timeout: 15_000 });
     await back.pressSequentially("a newer draft typed after reload", { delay: 5 });
     await sendNow.click();
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(2);
@@ -154,6 +157,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(cancelComposer).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "Cancel queued message" }), "cancel thread restores its queue").toBeVisible({ timeout: 10_000 });
 
+    await expect(cancelComposer).toBeEditable({ timeout: 15_000 });
     await cancelComposer.pressSequentially("newer typing in the composer", { delay: 5 });
     await page.getByRole("button", { name: "Cancel queued message" }).click();
     await expect(cancelComposer, "cancel never overwrites newer typing").toHaveValue("newer typing in the composer");
