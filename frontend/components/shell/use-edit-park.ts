@@ -10,6 +10,7 @@ type EditParkDeps = {
   draft: string;
   inputRef: React.RefObject<HTMLTextAreaElement | null>;
   scrollRef: React.RefObject<HTMLElement | null>;
+  historyLoading: boolean;
   editEndReason: React.RefObject<"cancel" | "submit" | null>;
   beginEdit: (index: number) => void;
   setDraft: (text: string) => void;
@@ -18,10 +19,9 @@ type EditParkDeps = {
   handoff: { context: ViewContext | null; clear: () => void; restore: (context: ViewContext, seed: AskSeedRange | null, restoredDraft: string) => void; captureSeed: () => AskSeedRange | null };
 };
 
-export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editEndReason, beginEdit, setDraft, attachments, setAttachments, handoff }: EditParkDeps) {
+export function useEditPark({ thread, editing, draft, inputRef, scrollRef, historyLoading, editEndReason, beginEdit, setDraft, attachments, setAttachments, handoff }: EditParkDeps) {
   const editPark = useRef<EditParkBundle | null>(null);
   const pendingRestore = useRef<{ text: string; caret: { start: number; end: number } | null; inputScroll: number | null } | null>(null);
-  const restoreInputScrollRef = useRef<(inputScroll: number) => void>(() => {});
   const tryApplyPending = (): boolean => {
     const pending = pendingRestore.current;
     if (!pending) return false;
@@ -31,43 +31,35 @@ export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editE
       input.focus({ preventScroll: true });
       input.setSelectionRange(Math.min(pending.caret.start, input.value.length), Math.min(pending.caret.end, input.value.length));
     }
-    if (pending.inputScroll != null) restoreInputScrollRef.current(pending.inputScroll);
     pendingRestore.current = null;
     return true;
   };
-  const restoreInputScroll = (inputScroll: number) => {
-    let cancelled = false;
+  const pendingInputScroll = useRef<{ text: string; scroll: number } | null>(null);
+  const applyInputScroll = () => {
+    const pending = pendingInputScroll.current;
+    if (!pending || historyLoading) return;
     const input = inputRef.current;
-    if (!input) return;
-    const cancel = () => { cancelled = true; };
-    input.addEventListener("wheel", cancel, { once: true });
-    input.addEventListener("keydown", cancel, { once: true });
-    input.addEventListener("touchmove", cancel, { once: true });
-    let frames = 0;
-    const step = () => {
-      if (cancelled) return;
+    if (!input || input.value !== pending.text) return;
+    const write = () => {
       const el = inputRef.current;
-      if (!el) return;
-      const target = Math.min(inputScroll, Math.max(0, el.scrollHeight - el.clientHeight));
-      el.scrollTop = target;
-      frames += 1;
-      if (frames < 24 && typeof requestAnimationFrame === "function") requestAnimationFrame(step);
+      if (!el || el.value !== pending.text) return;
+      el.scrollTop = Math.min(pending.scroll, Math.max(0, el.scrollHeight - el.clientHeight));
     };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(step));
-    else step();
+    pendingInputScroll.current = null;
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(write);
+    else write();
   };
-  restoreInputScrollRef.current = restoreInputScroll;
   const restoreBundle = (parked: EditParkBundle, restoreScroll: boolean) => {
     setAttachments(parked.attachments);
     if (parked.context) handoff.restore(parked.context, parked.seed, parked.draftText);
     else handoff.clear();
-    if (parked.caret || typeof parked.inputScrollTop === "number") {
-      pendingRestore.current = {
-        text: parked.draftText,
-        caret: parked.caret ?? null,
-        inputScroll: typeof parked.inputScrollTop === "number" ? parked.inputScrollTop : null,
-      };
+    if (parked.caret) {
+      pendingRestore.current = { text: parked.draftText, caret: parked.caret, inputScroll: null };
       tryApplyPending();
+    }
+    if (typeof parked.inputScrollTop === "number") {
+      pendingInputScroll.current = { text: parked.draftText, scroll: parked.inputScrollTop };
+      applyInputScroll();
     }
     if (restoreScroll && typeof parked.scrollTop === "number") {
       const scroll = parked.scrollTop;
@@ -97,6 +89,7 @@ export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editE
       handoff.clear();
     }
     pendingRestore.current = null;
+    pendingInputScroll.current = null;
     beginEdit(index);
   };
   const restoreEditPark = (restoreScroll = true) => {
@@ -113,9 +106,23 @@ export function useEditPark({ thread, editing, draft, inputRef, scrollRef, editE
     setDraft(orphaned.draftText);
     restoreBundle(orphaned, false);
   }, []);
+  useEffect(() => {
+    const cancel = (event: Event) => {
+      if (event.target === inputRef.current) pendingInputScroll.current = null;
+    };
+    document.addEventListener("wheel", cancel, { capture: true });
+    document.addEventListener("keydown", cancel, { capture: true });
+    document.addEventListener("touchmove", cancel, { capture: true });
+    return () => {
+      document.removeEventListener("wheel", cancel, { capture: true });
+      document.removeEventListener("keydown", cancel, { capture: true });
+      document.removeEventListener("touchmove", cancel, { capture: true });
+    };
+  }, [inputRef]);
   useLayoutEffect(() => {
     tryApplyPending();
-  }, [draft]);
+    applyInputScroll();
+  }, [draft, historyLoading]);
   const wasEditing = useRef(false);
   useLayoutEffect(() => {
     if (wasEditing.current && !editing) restoreEditPark(editEndReason.current !== "submit");

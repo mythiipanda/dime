@@ -621,7 +621,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     if (pieces.attachments.length) setAttachments(pieces.attachments);
     if (pieces.stagedContext) handoff.restore(pieces.stagedContext, item.seed ?? null, item.text);
   };
-  const { startEdit } = useEditPark({ thread, editing: chat.editing, draft: chat.draft, inputRef: chat.inputRef, scrollRef: chat.scrollRef, editEndReason: chat.editEndReason, beginEdit: chat.beginEdit, setDraft: chat.setDraft, attachments, setAttachments, handoff });
+  const { startEdit } = useEditPark({ thread, editing: chat.editing, draft: chat.draft, inputRef: chat.inputRef, scrollRef: chat.scrollRef, historyLoading: chat.historyLoading, editEndReason: chat.editEndReason, beginEdit: chat.beginEdit, setDraft: chat.setDraft, attachments, setAttachments, handoff });
   const citationReturn = useCitationReturn();
   const composer = <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
