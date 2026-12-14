@@ -58,24 +58,19 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
     if (!node) return;
     const cell = cellRef.current;
     const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" as const : "smooth" as const;
-    const scrollArea = node.closest<HTMLElement>(".evidence-drawer-scroll");
-    if (scrollArea) {
-      const areaRect = scrollArea.getBoundingClientRect();
+    const wrap = node.closest<HTMLElement>(".evidence-drawer-tablewrap");
+    if (wrap) {
+      const wrapRect = wrap.getBoundingClientRect();
       const rowRect = node.getBoundingClientRect();
-      const headerHeight = scrollArea.querySelector("thead tr")?.getBoundingClientRect().height ?? 0;
-      const topBound = areaRect.top + headerHeight + 4;
+      const headerHeight = wrap.querySelector("thead tr")?.getBoundingClientRect().height ?? 0;
+      const topBound = wrapRect.top + headerHeight + 4;
       let deltaY = 0;
       if (rowRect.top < topBound) deltaY = rowRect.top - topBound;
-      else if (rowRect.bottom > areaRect.bottom - 2) deltaY = rowRect.bottom - areaRect.bottom + 6;
-      let deltaX = 0;
-      let wrap: HTMLElement | null = null;
-      if (cell) {
-        wrap = cell.closest<HTMLElement>(".evidence-drawer-tablewrap");
-        if (wrap) deltaX = columnSnapDelta(wrap, cell);
-      }
+      else if (rowRect.bottom > wrapRect.bottom - 2) deltaY = rowRect.bottom - wrapRect.bottom + 6;
+      const deltaX = cell ? columnSnapDelta(wrap, cell) : 0;
       const finalY = Math.abs(deltaY) > 2 ? deltaY : 0;
-      if (finalY !== 0) scrollArea.scrollBy({ top: finalY, behavior });
-      if (wrap && Math.abs(deltaX) > 2) wrap.scrollBy({ left: deltaX, behavior });
+      const finalX = Math.abs(deltaX) > 2 ? deltaX : 0;
+      if (finalY !== 0 || finalX !== 0) wrap.scrollBy({ top: finalY, left: finalX, behavior });
     }
     node.focus({ preventScroll: true });
   }, [source.ref, target]);

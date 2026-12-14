@@ -49,6 +49,15 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       } as const;
     }), { timeout: 8_000, message: "the cited cell lands inside the drawer table wrap on whole-column boundaries" }).toMatchObject({ ok: true });
 
+    await expect.poll(async () => drawer.locator(".evidence-drawer-tablewrap").evaluate(el => {
+      const rowEl = el.querySelector("tr.evidence-row-target");
+      if (!rowEl) return { ok: false } as const;
+      const wrapRect = el.getBoundingClientRect();
+      const rowRect = rowEl.getBoundingClientRect();
+      const headerBottom = Math.max(...Array.from(el.querySelectorAll("thead th")).map(t => t.getBoundingClientRect().bottom), wrapRect.top);
+      return { ok: rowRect.top >= headerBottom - 1 && rowRect.bottom <= wrapRect.bottom + 1, rowTop: rowRect.top, headerBottom, wrapBottom: wrapRect.bottom } as const;
+    }), { timeout: 8_000, message: "the reveal brings Rowan's row inside the drawer table below the pinned header" }).toMatchObject({ ok: true });
+
     const pinnedIdentity = drawer.locator("tbody tr", { hasText: "Rowan Example" }).first().locator("td").first();
     await expect(pinnedIdentity).toContainText("Rowan Example");
 
