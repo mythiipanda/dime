@@ -237,9 +237,9 @@ function focusArtifactAnchor(anchorId: string): boolean {
   return document.activeElement === target;
 }
 
-function scrollToArtifactAnchor(anchorId: string) {
+function scrollToArtifactAnchor(anchorId: string): boolean {
   const target = document.querySelector(`[data-artifact-anchor="${anchorId}"]`);
-  if (!(target instanceof HTMLElement)) return;
+  if (!(target instanceof HTMLElement)) return false;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const scroller = target.closest(".conversation");
   if (scroller instanceof HTMLElement) {
@@ -252,12 +252,144 @@ function scrollToArtifactAnchor(anchorId: string) {
   void target.offsetWidth;
   target.classList.add("anchor-flash");
   window.setTimeout(() => target.classList.remove("anchor-flash"), 1600);
+  return true;
 }
 
-function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: boolean) => void) {
+type ReadingTextKey = { tag: string; text: string; occurrence: number };
+type ReadingOrigin = { element: HTMLElement | null; viewportOffset: number; childIndex: number; offset: number; artifactKey: string | null; anchorOrdinal: number | null; textKey: ReadingTextKey | null };
+
+const READABLE_SELECTOR = "p, h1, h2, h3, h4, li, td, [data-artifact-anchor]";
+
+function captureReadingPosition(): Omit<ReadingOrigin, "artifactKey"> | null {
+  const scroller = document.querySelector(".conversation");
+  if (!(scroller instanceof HTMLElement)) return null;
+  const scrollerRect = scroller.getBoundingClientRect();
+  let element: HTMLElement | null = null;
+  let viewportOffset = 0;
+  for (const candidate of Array.from(scroller.querySelectorAll(READABLE_SELECTOR))) {
+    if (!(candidate instanceof HTMLElement)) continue;
+    const rect = candidate.getBoundingClientRect();
+    if (rect.height === 0) continue;
+    if (rect.bottom > scrollerRect.top + 22 && rect.top < scrollerRect.bottom) {
+      element = candidate;
+      viewportOffset = rect.top - scrollerRect.top;
+      break;
+    }
+  }
+  let anchorOrdinal: number | null = null;
+  let textKey: ReadingTextKey | null = null;
+  if (element) {
+    const anchor = element.hasAttribute("data-artifact-anchor") ? element : element.closest("[data-artifact-anchor]");
+    if (anchor) {
+      const anchors = Array.from(scroller.querySelectorAll("[data-artifact-anchor]"));
+      const ordinal = anchors.indexOf(anchor);
+      if (ordinal >= 0) anchorOrdinal = ordinal;
+    }
+    if (!element.hasAttribute("data-artifact-anchor")) {
+      const text = (element.textContent ?? "").trim().slice(0, 160);
+      if (text) {
+        const same = Array.from(scroller.querySelectorAll(element.tagName.toLowerCase())).filter(node => node instanceof HTMLElement && (node.textContent ?? "").trim().slice(0, 160) === text);
+        const occurrence = same.indexOf(element);
+        if (occurrence >= 0) textKey = { tag: element.tagName.toLowerCase(), text, occurrence };
+      }
+    }
+  }
+  const children = Array.from(scroller.children);
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index];
+    if (!(child instanceof HTMLElement)) continue;
+    const rect = child.getBoundingClientRect();
+    if (rect.bottom > scrollerRect.top + 22 && rect.height > 0) {
+      const childTop = rect.top - scrollerRect.top + scroller.scrollTop;
+      return { element, viewportOffset, childIndex: index, offset: scroller.scrollTop - childTop, anchorOrdinal, textKey };
+    }
+  }
+  return element ? { element, viewportOffset, childIndex: -1, offset: 0, anchorOrdinal, textKey } : null;
+}
+
+function refindReadingElement(origin: ReadingOrigin, scroller: HTMLElement): HTMLElement | null {
+  if (origin.element?.isConnected) return origin.element;
+  if (origin.textKey) {
+    const same = Array.from(scroller.querySelectorAll(origin.textKey.tag)).filter(node => node instanceof HTMLElement && (node.textContent ?? "").trim().slice(0, 160) === origin.textKey?.text);
+    const match = same[origin.textKey.occurrence];
+    if (match instanceof HTMLElement) return match;
+  }
+  if (origin.anchorOrdinal !== null) {
+    const anchor = scroller.querySelectorAll("[data-artifact-anchor]")[origin.anchorOrdinal];
+    if (anchor instanceof HTMLElement) return anchor;
+  }
+  return null;
+}
+
+function restoreReadingPosition(origin: ReadingOrigin): () => void {
+  const noop = () => {};
+  const scroller = document.querySelector(".conversation");
+  if (!(scroller instanceof HTMLElement)) return noop;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let target: number | null = null;
+  const element = refindReadingElement(origin, scroller);
+  if (element) {
+    const currentOffset = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    target = scroller.scrollTop + (currentOffset - origin.viewportOffset);
+  } else if (origin.childIndex >= 0) {
+    const child = scroller.children[origin.childIndex];
+    if (child instanceof HTMLElement) {
+      const childTop = child.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+      target = childTop + origin.offset;
+    }
+  }
+  const timers: number[] = [];
+  if (target !== null) {
+    scroller.scrollTo({ top: Math.max(0, target), behavior: reduced ? "auto" : "smooth" });
+    const correct = () => {
+      const settled = refindReadingElement(origin, scroller);
+      if (!settled) return;
+      const current = settled.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const delta = current - origin.viewportOffset;
+      if (Math.abs(delta) > 1) scroller.scrollTo({ top: Math.max(0, scroller.scrollTop + delta), behavior: "auto" });
+    };
+    for (const ms of [420, 840, 1260]) timers.push(window.setTimeout(correct, ms));
+  }
+  return () => timers.forEach(timer => window.clearTimeout(timer));
+}
+
+function revealInRail(item: HTMLElement) {
+  const rail = item.closest(".artifact-rail");
+  if (!(rail instanceof HTMLElement)) return;
+  const itemRect = item.getBoundingClientRect();
+  const railRect = rail.getBoundingClientRect();
+  const margin = 6;
+  let delta = 0;
+  if (itemRect.top < railRect.top + margin) delta = itemRect.top - railRect.top - margin;
+  else if (itemRect.bottom > railRect.bottom - margin) delta = itemRect.bottom - railRect.bottom + margin;
+  if (delta === 0) return;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  rail.scrollTo({ top: rail.scrollTop + delta, behavior: reduced ? "auto" : "smooth" });
+}
+
+function focusNavigationInitiator(artifactKey: string | null) {
+  if (artifactKey) {
+    const item = Array.from(document.querySelectorAll(".artifact-rail [data-rail-item]")).find(el => el.getAttribute("data-rail-item") === artifactKey);
+    if (item instanceof HTMLElement) {
+      revealInRail(item);
+      item.focus({ preventScroll: true });
+      return;
+    }
+  }
+  const strip = document.querySelector(".rail-strip-open");
+  if (strip instanceof HTMLElement) strip.focus({ preventScroll: true });
+}
+
+function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: boolean) => void, entries: RailEntry[]) {
   const pendingNavFocusRef = useRef<string | null>(null);
+  const cancelCorrectionsRef = useRef<(() => void) | null>(null);
+  const [readingOrigin, setReadingOrigin] = useState<ReadingOrigin | null>(null);
   const navigateToArtifact = (anchorId: string) => {
-    scrollToArtifactAnchor(anchorId);
+    cancelCorrectionsRef.current?.();
+    cancelCorrectionsRef.current = null;
+    const captured = readingOrigin ? null : captureReadingPosition();
+    if (!scrollToArtifactAnchor(anchorId)) return;
+    if (captured) { const entry = entries.find(item => item.anchorId === anchorId); setReadingOrigin({ ...captured, artifactKey: entry ? artifactDedupeKey(entry.artifact) : null }); }
     if (overlayOpen) {
       pendingNavFocusRef.current = anchorId;
       setOverlayOpen(false);
@@ -270,7 +402,37 @@ function useArtifactNavigation(overlayOpen: boolean, setOverlayOpen: (next: bool
     pendingNavFocusRef.current = null;
     if (anchorId && focusArtifactAnchor(anchorId)) event.preventDefault();
   };
-  return { navigateToArtifact, onOverlayCloseAutoFocus };
+  const returnToReading = () => {
+    if (!readingOrigin) return;
+    cancelCorrectionsRef.current?.();
+    cancelCorrectionsRef.current = restoreReadingPosition(readingOrigin);
+    focusNavigationInitiator(readingOrigin.artifactKey);
+    setReadingOrigin(null);
+  };
+  const cancelCorrections = () => {
+    cancelCorrectionsRef.current?.();
+    cancelCorrectionsRef.current = null;
+  };
+  const clearReadingOrigin = () => {
+    cancelCorrections();
+    setReadingOrigin(null);
+  };
+  useEffect(() => {
+    const cancelOnInput = (event: Event) => {
+      if (event.target instanceof HTMLElement && event.target.closest(".conversation")) cancelCorrections();
+    };
+    window.addEventListener("wheel", cancelOnInput, { passive: true, capture: true });
+    window.addEventListener("touchmove", cancelOnInput, { passive: true, capture: true });
+    window.addEventListener("keydown", cancelOnInput, { capture: true });
+    return () => {
+      window.removeEventListener("wheel", cancelOnInput, { capture: true });
+      window.removeEventListener("touchmove", cancelOnInput, { capture: true });
+      window.removeEventListener("keydown", cancelOnInput, { capture: true });
+      cancelCorrectionsRef.current?.();
+      cancelCorrectionsRef.current = null;
+    };
+  }, []);
+  return { navigateToArtifact, onOverlayCloseAutoFocus, readingOrigin, returnToReading, clearReadingOrigin, cancelCorrections };
 }
 
 function collectRailEntries(messages: ChatMsg[], live: { artifacts: DimeArtifact[]; carry: VerificationCarry | null } | null | undefined, thread: string): RailEntry[] {
@@ -350,6 +512,15 @@ function BostonTaxExample() {
   );
 }
 
+function ReturnControls({ citationReturn, readingOrigin, following, onReturnToReading, onJumpToLatest }: { citationReturn: string | null; readingOrigin: boolean; following: boolean; onReturnToReading: () => void; onJumpToLatest: () => void }) {
+  if (citationReturn) return <div className="flex justify-center pb-2"><CitationReturnButton chipId={citationReturn} /></div>;
+  if (!readingOrigin && following) return null;
+  return <div className="flex flex-wrap justify-center gap-2 pb-2">
+    {readingOrigin ? <button type="button" className="jump-latest reading-return" style={{ margin: 0 }} onClick={onReturnToReading}><ArrowUp aria-hidden="true" className="size-3.5" />Back to reading</button> : null}
+    {!following ? <button type="button" className="jump-latest" style={{ margin: 0 }} onClick={onJumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button> : null}
+  </div>;
+}
+
 function RailOverlay({ entries, liveWorking, onClose, onNavigate, onCloseAutoFocus }: { entries: RailEntry[]; liveWorking: boolean; onClose: () => void; onNavigate: (anchorId: string) => void; onCloseAutoFocus: (event: Event) => void }) {
   return (
     <DialogContent className="rail-drawer" aria-label="Artifacts in this thread" onCloseAutoFocus={onCloseAutoFocus}>
@@ -414,6 +585,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const submitWithContext = (text?: string) => {
     const q = (text ?? chat.draft).trim();
     if (!q) return;
+    clearReadingOrigin();
     const accepted = chat.submit(text, mergeAttachments(baseContext, attachments), { seed: handoff.captureSeed() });
     if (!accepted) return;
     handoff.clear();
@@ -486,7 +658,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [panelOpen, overlayOpen, entries.length]);
-  const { navigateToArtifact, onOverlayCloseAutoFocus } = useArtifactNavigation(overlayOpen, setOverlayOpen);
+  const { navigateToArtifact, onOverlayCloseAutoFocus, readingOrigin, returnToReading, clearReadingOrigin, cancelCorrections } = useArtifactNavigation(overlayOpen, setOverlayOpen, entries);
   const openRail = () => {
     if (wide) {
       setRailDismissedAt(0);
@@ -556,9 +728,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
             </div>
           </div>
           <div className="composer-dock" style={{ paddingLeft: "max(24px, calc((100% - 920px) / 2))", paddingRight: "max(24px, calc((100% - 920px) / 2))" }}>
-            {citationReturn
-              ? <div className="flex justify-center pb-2"><CitationReturnButton chipId={citationReturn} /></div>
-              : !chat.following && <div className="flex justify-center pb-2"><button type="button" className="jump-latest" style={{ margin: 0 }} onClick={chat.jumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button></div>}
+            <ReturnControls citationReturn={citationReturn} readingOrigin={!!readingOrigin} following={chat.following} onReturnToReading={returnToReading} onJumpToLatest={() => { cancelCorrections(); chat.jumpToLatest(); }} />
             {composer}
           </div>
         </div>
