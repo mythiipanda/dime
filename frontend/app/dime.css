@@ -89,6 +89,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-search input { min-width: 0; width: 100%; border: 0; outline: none; background: transparent; color: var(--ink); font-size: var(--type-meta); }
 .sidebar-search input::placeholder { color: var(--ink-3); }
 .sidebar-search input:focus-visible { outline: none; }
+.sidebar-search-state { position: sticky; top: 0; z-index: 3; display: flex; min-height: 30px; align-items: center; gap: 8px; padding: 5px 10px; background: var(--canvas); color: var(--ink-3); font-size: var(--type-meta); line-height: 1.4; }
+.sidebar-search-state-error { flex-direction: column; align-items: flex-start; gap: 2px; color: var(--red); }
 .dime-sidebar.is-collapsed .sidebar-copy { display: none; }
 .sidebar-recents { display: flex; min-height: 0; max-height: max(13rem, calc(100dvh - 31.5rem)); flex: 0 0 auto; flex-direction: column; margin-top: 14px; padding-top: 4px; }
 .sidebar-shortcuts { display: grid; gap: 2px; margin-top: 16px; }
@@ -114,17 +116,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .icon-button:active { transform: scale(0.96); }
 .chat-view { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; }
 .chat-empty { width: min(720px, calc(100% - 48px)); margin: clamp(48px, 14vh, 160px) auto 64px; }
-.chat-prompt-list { display: grid; gap: 2px; margin-top: 32px; }
+.chat-prompt-list { display: grid; gap: 2px; margin-top: 12px; }
 .chat-prompt-row { display: flex; align-items: center; gap: 8px; border-radius: var(--radius-control); transition: background-color 150ms var(--ease-out-strong); }
 .chat-prompt-row:hover { background: var(--hover); }
 .chat-prompt { display: flex; flex: 1; min-width: 0; align-items: center; min-height: 44px; padding: 10px 10px; color: var(--ink-2); text-align: left; transition: color 150ms var(--ease-out-strong); }
 .chat-prompt:hover:not(:disabled) { color: var(--accent-ink); }
 .chat-prompt:disabled { opacity: 0.55; }
 .chat-prompt-text { display: block; color: inherit; font-size: var(--type-ui); line-height: 1.5; overflow-wrap: anywhere; }
-.chat-prompt-send { display: inline-flex; width: 32px; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; color: var(--ink-3); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
-.chat-prompt-send:hover:not(:disabled), .chat-prompt-send:focus-visible { background: var(--accent-tint); color: var(--accent-ink); }
-.chat-prompt-send:active:not(:disabled) { transform: scale(0.94); }
-.chat-prompt-send:disabled { opacity: 0.4; cursor: not-allowed; }
 .prompt-bar, .composer-stack { min-width: 0; }
 .prompt-setup { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 8px; padding: 10px 12px; border-radius: var(--radius-control); background: var(--inset); color: var(--ink-2); font-size: var(--type-meta); line-height: 1.55; }
 .prompt-setup-copy { margin: 0; overflow-wrap: anywhere; }
@@ -147,7 +145,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .composer-icon { display: inline-flex; width: 32px; height: 32px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; color: var(--ink-2); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .composer-icon:hover:not(:disabled), .composer-icon[aria-expanded=true] { background: var(--hover); color: var(--ink); }
 .composer-icon:active:not(:disabled) { transform: scale(0.96); }
-.composer-model { display: inline-flex; min-width: 0; max-width: min(220px, 32vw); min-height: 32px; align-items: center; gap: 6px; padding: 0 8px; border-radius: 999px; color: var(--ink-3); font-size: var(--type-ui); font-weight: 400; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
+.composer-model { display: inline-flex; flex-shrink: 1; min-width: 0; max-width: min(220px, 32vw); min-height: 32px; align-items: center; gap: 6px; padding: 0 8px; border-radius: 999px; color: var(--ink-3); font-size: var(--type-ui); font-weight: 400; transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong), transform 120ms var(--ease-out-strong); }
 .composer-model:active:not(:disabled) { transform: scale(0.97); }
 .composer-model:hover:not(:disabled), .composer-model[aria-expanded=true] { background: var(--hover); color: var(--ink); }
 .composer-model:disabled { opacity: 0.55; }
@@ -470,15 +468,15 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .icon-button { width: 44px; height: 44px; }
   .composer-input { min-height: 48px; font-size: 1rem; }
   .composer-model, .composer-model-option, .tool-chips-summary, .reasoning-trace-summary, .jump-latest, .pending-run-refresh { min-height: 44px; }
-  .composer-icon, .chat-prompt-send { width: 44px; height: 44px; }
+  .composer-icon { width: 44px; height: 44px; }
   .composer-send-cluster, .composer-send { height: 44px; }
   .composer-send { width: 46px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-prompt, .chat-prompt-send, .sidebar-row, .sidebar-search, .icon-button, .composer-shell, .composer-icon, .composer-model, .composer-model-option, .composer-menu-row, .composer-send-cluster, .composer-send { transition-property: background-color, color, border-color, box-shadow; }
+  .chat-prompt, .sidebar-row, .sidebar-search, .icon-button, .composer-shell, .composer-icon, .composer-model, .composer-model-option, .composer-menu-row, .composer-send-cluster, .composer-send { transition-property: background-color, color, border-color, box-shadow; }
   .edited-turn-caret, .reasoning-trace-caret { transition: none; }
-  .sidebar-row:active, .icon-button:active, .composer-icon:active, .composer-model:active, .composer-send-cluster:active, .chat-prompt-send:active { transform: none; }
+  .sidebar-row:active, .icon-button:active, .composer-icon:active, .composer-model:active, .composer-send-cluster:active { transform: none; }
 }
 
 .mobile-menu-button, .mobile-utility-button { display: none; }

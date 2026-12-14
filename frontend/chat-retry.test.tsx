@@ -65,7 +65,7 @@ test("failed run renders a Try again button that resubmits without duplicating t
   try {
     await act(async () => env.root.render(<env.ChatView thread="thread-retry" replay={null} onRunDone={() => {}} />));
     await flush();
-    const suggestion = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Nets create this summer"));
+    const suggestion = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("cap room did Brooklyn"));
     assert.ok(suggestion, "suggested prompt renders");
     await act(async () => (suggestion as HTMLElement).click());
     const send = [...env.host.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? "").toLowerCase().includes("send"));
@@ -96,7 +96,7 @@ test("contentless run renders Try again and resubmits without duplicating the us
   try {
     await act(async () => env.root.render(<env.ChatView thread="thread-contentless-retry" replay={null} onRunDone={() => {}} />));
     await flush();
-    const suggestion = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("Nets create this summer"));
+    const suggestion = [...env.host.querySelectorAll("button")].find((b) => (b.textContent ?? "").includes("cap room did Brooklyn"));
     assert.ok(suggestion, "suggested prompt renders");
     await act(async () => (suggestion as HTMLElement).click());
     const send = [...env.host.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? "").toLowerCase().includes("send"));
@@ -118,14 +118,14 @@ test("contentless run renders Try again and resubmits without duplicating the us
 });
 
 test("edit action repopulates the composer and resend collapses the replaced turn", async () => {
-  const original = "How much cap space can the Nets create this summer?";
+  const original = "How much cap room did Brooklyn have in July 2025?";
   const edited = "How much cap space can the Nets create in 2026?";
   const env = await boot("thread-edit", [okStream("Original answer"), okStream("Edited answer")]);
   let remount: ReturnType<typeof createRoot> | null = null;
   try {
     await act(async () => env.root.render(<env.ChatView thread="thread-edit" replay={null} onRunDone={() => {}} />));
     await flush();
-    const suggestion = [...env.host.querySelectorAll("button")].find((button) => (button.textContent ?? "").includes("Nets create this summer"));
+    const suggestion = [...env.host.querySelectorAll("button")].find((button) => (button.textContent ?? "").includes("cap room did Brooklyn"));
     assert.ok(suggestion, "suggested prompt renders");
     await act(async () => (suggestion as HTMLElement).click());
     const send = [...env.host.querySelectorAll("button")].find((button) => (button.getAttribute("aria-label") ?? "").toLowerCase().includes("send"));

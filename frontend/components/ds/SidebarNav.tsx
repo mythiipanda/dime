@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { ChevronDown, LayoutGrid, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Search, UserRound } from "lucide-react";
 import { BasketballIcon } from "@/components/ds/BasketballIcon";
+import { Button } from "@/components/ds/Button";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
@@ -236,11 +237,12 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
   </div>;
 }
 
-type ServerSearch = { query: string; rows: SidebarRecent[] | null };
+type ServerSearch = { query: string; rows: SidebarRecent[] | null; status: "pending" | "success" | "error"; pendingVisible: boolean };
 
-function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<SetStateAction<ServerSearch | null>>] {
+function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<SetStateAction<ServerSearch | null>>, () => void] {
   const [serverResult, setServerResult] = useState<ServerSearch | null>(null);
   const [searchEpoch, setSearchEpoch] = useState(0);
+  const sequence = useRef(0);
   useEffect(() => {
     const bump = () => setSearchEpoch(value => value + 1);
     window.addEventListener("dime:threads-changed", bump);
@@ -248,13 +250,23 @@ function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<
   }, []);
   useEffect(() => {
     const phrase = search.trim();
+    const generation = ++sequence.current;
     if (phrase.length < 2) { setServerResult(null); return; }
     let cancelled = false;
+    let slowTimer = 0;
     const timer = window.setTimeout(async () => {
+      setServerResult(current => current?.query === phrase ? { ...current, status: "pending", pendingVisible: false } : { query: phrase, rows: null, status: "pending", pendingVisible: false });
+      slowTimer = window.setTimeout(() => {
+        if (cancelled || generation !== sequence.current) return;
+        setServerResult(current => current?.query === phrase && current.status === "pending" ? { ...current, pendingVisible: true } : current);
+      }, 250);
       const rows = await searchThreads(phrase, "exclude", excerptWidthForViewports());
-      if (cancelled) return;
+      window.clearTimeout(slowTimer);
+      if (cancelled || generation !== sequence.current) return;
       setServerResult({
         query: phrase,
+        status: rows ? "success" : "error",
+        pendingVisible: false,
         rows: rows ? rows.map((row) => {
           const match = row.match;
           const jump = match && (match.role === "human" || match.role === "ai") && match.turn >= 1
@@ -273,15 +285,21 @@ function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<
         }) : null,
       });
     }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); };
+    return () => { cancelled = true; window.clearTimeout(timer); window.clearTimeout(slowTimer); };
   }, [search, searchEpoch]);
-  return [serverResult, setServerResult];
+  const retry = () => {
+    const phrase = search.trim();
+    if (phrase.length < 2) return;
+    setServerResult({ query: phrase, rows: null, status: "pending", pendingVisible: false });
+    setSearchEpoch(value => value + 1);
+  };
+  return [serverResult, setServerResult, retry];
 }
 
-function SidebarSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function SidebarSearch({ value, onChange, inputRef }: { value: string; onChange: (value: string) => void; inputRef: RefObject<HTMLInputElement | null> }) {
   return <label className="sidebar-search">
     <Search width={13} height={13} aria-hidden="true" />
-    <input aria-label="Search chats" placeholder="Search chats" value={value} onChange={(event) => onChange(event.target.value)} />
+    <input ref={inputRef} aria-label="Search chats" placeholder="Search chats" value={value} onChange={(event) => onChange(event.target.value)} />
   </label>;
 }
 
@@ -296,23 +314,23 @@ function useResetScrollOnSearch(listRef: { readonly current: HTMLDivElement | nu
   }, [search, listRef]);
 }
 
-function SidebarConversations({ recents, activeThread, working, pinned, mobileOpen, search, onSearchChange, onPick, onTogglePin, onRename, onArchive }: {
+function SidebarConversations({ recents, activeThread, working, pinned, mobileOpen, search, onSearchChange, searchInputRef, onPick, onTogglePin, onRename, onArchive }: {
   recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
   mobileOpen?: boolean;
-  search: string; onSearchChange: Dispatch<SetStateAction<string>>;
+  search: string; onSearchChange: Dispatch<SetStateAction<string>>; searchInputRef: RefObject<HTMLInputElement | null>;
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
   onRename?: (id: string, title: string) => Promise<void>; onArchive?: (id: string) => void;
 }) {
   const [rename, setRename] = useState<RenameEdit | null>(null);
   const setSearch = onSearchChange;
   const [showAll, setShowAll] = useState(false);
-  const [serverResult, setServerResult] = useSidebarServerSearch(search);
+  const [serverResult, setServerResult, retryServerSearch] = useSidebarServerSearch(search);
   const searchUrlReady = useRef(false);
   const measure = useRailMeasurer();
-  const [listRef, listWidth] = useRowWidth(recents.length > 0);
+  const searching = search.trim().length > 0;
+  const [listRef, listWidth] = useRowWidth(recents.length > 0 || searching);
   useResetScrollOnSearch(listRef, search);
   const pinnedListRef = useRef<HTMLDivElement | null>(null);
-  const searching = search.trim().length > 0;
   useEffect(() => {
     const syncFromUrl = () => {
       const value = (new URL(window.location.href).searchParams.get("sq") ?? "").slice(0, 120);
@@ -336,7 +354,9 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
   }, [search]);
   const currentPhrase = search.trim();
   const serverCurrent = serverResult && serverResult.query === currentPhrase ? serverResult : null;
-  const awaitingServer = searching && currentPhrase.length >= 2 && !serverCurrent;
+  const serverPending = searching && currentPhrase.length >= 2 && (!serverCurrent || serverCurrent.status === "pending");
+  const serverError = serverCurrent?.status === "error";
+  const serverPendingVisible = serverCurrent?.status === "pending" && serverCurrent.pendingVisible;
   const filtered = useMemo(() => {
     if (!searching) return recents;
     if (serverCurrent?.rows) return serverCurrent.rows;
@@ -405,12 +425,17 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
         {pinnedRowData.map(renderRow)}
       </div>
     </div>}
-    {recents.length > 0 && <div className="sidebar-recents sidebar-copy">
+    {(recents.length > 0 || searching) && <div className="sidebar-recents sidebar-copy">
       <p className="sidebar-recents-heading">Chats</p>
       <div ref={listRef} className="sidebar-recents-list" role="region" aria-label="Recent conversations" tabIndex={0}>
+        {serverPendingVisible && <p role="status" className="sidebar-search-state">Searching messages...</p>}
+        {serverError && <div role="alert" className="sidebar-search-state sidebar-search-state-error">
+          <span>Couldn't search messages</span>
+          <Button variant="quiet" size="xs" className="text-accent-ink" onClick={() => { retryServerSearch(); searchInputRef.current?.focus(); }}>Retry</Button>
+        </div>}
         {recentRowData.map(renderRow)}
         {capped && <button type="button" className="sidebar-row sidebar-show-all" onClick={() => setShowAll(true)}>Show all</button>}
-        {searching && !filtered.length && !awaitingServer && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
+        {searching && !filtered.length && !serverPending && !serverError && (currentPhrase.length < 2 || serverCurrent?.status === "success") && <p className="px-2 py-2 text-meta text-ink-3">No matching chats.</p>}
       </div>
     </div>}
   </>;
@@ -431,6 +456,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
 }) {
   const [preference, setPreference] = useState<boolean | null>(null);
   const [chatSearch, setChatSearch] = useState("");
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   useLayoutEffect(() => {
     const stored = window.localStorage.getItem("dime-sidebar-collapsed");
     if (stored !== null) setPreference(stored === "1");
@@ -469,7 +495,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
         <button type="button" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
           <Pencil size={17} strokeWidth={1.5} aria-hidden="true" />New chat
         </button>
-        <SidebarSearch value={chatSearch} onChange={setChatSearch} />
+        <SidebarSearch value={chatSearch} onChange={setChatSearch} inputRef={searchInputRef} />
       </div>}
       <div style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="sidebar-nav-scroll">
         <div className="flex flex-col gap-1">
@@ -483,7 +509,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
               </PopoverContent>
             </Popover>
           </> : <>
-            <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} mobileOpen={mobileOpen} search={chatSearch} onSearchChange={setChatSearch} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
+            <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} mobileOpen={mobileOpen} search={chatSearch} onSearchChange={setChatSearch} searchInputRef={searchInputRef} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
             <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
             {shortcuts.length > 0 && <div className="sidebar-shortcuts">
               <p className="sidebar-recents-heading">Tools</p>

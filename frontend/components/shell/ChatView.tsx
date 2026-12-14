@@ -2,8 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, PanelRight, Pencil } from "lucide-react";
-import { bostonTax as example } from "../../lib/boston-tax";
-import { RecordsTable } from "../ds/RecordsTable";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
@@ -26,6 +24,7 @@ import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments
 import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continuity";
 import { caretInsertion } from "../../lib/caret-insert";
 import { QueuedTurnRow, queuedRestorePieces, queuedWireText } from "./QueuedTurn";
+import { ChatEmptyState } from "./ChatEmptyState";
 import { useContinuityCaret, useContinuityScrollRestore } from "./chat-continuity-hooks";
 import { useAskHandoff } from "./use-ask-handoff";
 import { useEditPark } from "./use-edit-park";
@@ -52,9 +51,12 @@ function useWideLayout() {
 }
 
 const suggestedPrompts = [
-  { text: "Where do the Celtics' shots come from, and how does that compare to league average?" },
-  { text: "Which five-man units have the best net rating on the Hornets?" },
-  { text: "How much cap space can the Nets create this summer?" },
+  { text: "Where did Boston take its shots in 2024-25?" },
+  { text: "Which Hornets lineups led in net rating in 2024-25?" },
+  { text: "How much cap room did Brooklyn have in July 2025?" },
+];
+
+const menuPrompts = [
   { text: "Can the Lakers aggregate salaries in a trade for Giannis Antetokounmpo?" },
 ];
 
@@ -492,26 +494,6 @@ function RailStrip({ entries, onOpen }: { entries: RailEntry[]; onOpen: () => vo
   );
 }
 
-function BostonTaxExample() {
-  return (
-    <article className="mb-8" aria-label="Boston payroll example">
-      <p className="text-ui text-ink-2">Worked example · {example.season} · {example.date}</p>
-      <h2 className="mt-2 font-head text-xl font-bold">{example.question}</h2>
-      <p className="mt-4 text-body leading-relaxed tabular-nums">
-        Boston’s <strong>{example.payroll}</strong> in committed payroll puts it <strong>{example.gap} below</strong> the {example.tax} tax line. {example.note}
-      </p>
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-5 text-body text-accent-ink">
-        <a href="/cap?team=BOS" className="py-3 font-bold hover:underline">Open Boston’s cap sheet</a>
-        <a href="/compare" className="py-3 hover:underline">Compare players</a>
-      </div>
-      <details>
-        <summary className="cursor-pointer py-3 text-ui text-ink-2">Inspect {example.rows.length} contracts</summary>
-        <RecordsTable title="Boston salaries" rows={example.rows.map(row => ({ Player: row.player, Salary: row.salary, Status: "option" in row ? "Team option" : "Committed" }))} source={example.source} />
-      </details>
-    </article>
-  );
-}
-
 function ReturnControls({ citationReturn, readingOrigin, following, onReturnToReading, onJumpToLatest }: { citationReturn: string | null; readingOrigin: boolean; following: boolean; onReturnToReading: () => void; onJumpToLatest: () => void }) {
   if (citationReturn) return <div className="flex justify-center pb-2"><CitationReturnButton chipId={citationReturn} /></div>;
   if (!readingOrigin && following) return null;
@@ -593,7 +575,18 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   };
   const pendingContext = baseContext ?? null;
   const composerProtected = chat.draft.trim().length > 0 || attachments.length > 0 || !!pendingContext;
-  const visibleStarters = composerProtected ? [] : suggestedPrompts;
+  const visibleStarters = composerProtected ? [] : menuPrompts;
+  const insertStarter = (text: string) => {
+    changeDraft(text);
+    const focusEnd = () => {
+      const el = chat.inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(focusEnd);
+    else focusEnd();
+  };
   const insertFollowUp = (text: string) => {
     const input = chat.inputRef.current;
     const current = chat.draft;
@@ -706,24 +699,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   return <EvidenceDrawerHost><div className="chat-view">
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
-    {empty ? <section className="chat-empty" aria-label="Ask Dime">
-      <h1 className="mb-6 font-head text-title font-bold tracking-tight">Ask Dime</h1>
-      {promptsBlocked && !chat.historyLoading && !chat.historyError && <BostonTaxExample />}
-      {composer}
-      {!promptsBlocked && !composerProtected && <div className="chat-prompt-list">{suggestedPrompts.map(prompt => <div key={prompt.text} className="chat-prompt-row">
-        <button type="button" className="chat-prompt" disabled={chat.historyLoading} onClick={event => {
-          changeDraft(prompt.text);
-          event.currentTarget.closest(".chat-empty")?.querySelector("textarea")?.focus();
-        }}>
-          <span className="chat-prompt-text">{prompt.text}</span>
-        </button>
-        <button type="button" className="chat-prompt-send" aria-label="Send this question" title="Send this question" disabled={chat.historyLoading || busy || !chat.canSubmit} onClick={() => submitWithContext(prompt.text)}>
-          <ArrowUp aria-hidden="true" className="size-3.5" />
-        </button>
-      </div>)}</div>}
-      {chat.historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
-      {chat.historyError && <p role="alert" className="mt-4 text-meta text-red">{chat.historyError}</p>}
-    </section> : <>
+    {empty ? <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} showExample={promptsBlocked && !chat.historyLoading && !chat.historyError} starters={composerProtected ? [] : suggestedPrompts} onStarter={insertStarter} /> : <>
       <h1 className="sr-only">{chat.messages.find(m => m.role === "user" && !m.superseded)?.text.slice(0, 80) || "Conversation"}</h1>
       <div className="chat-split">
         <div className="chat-main">

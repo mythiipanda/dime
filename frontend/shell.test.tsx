@@ -370,7 +370,7 @@ test("shell reads URL/history, real threads, library, theme and sends the select
   const clickFamily = async (label: string) => act(async () => { const button = [...host.querySelectorAll<HTMLButtonElement>(".sidebar-family-toggle")].find(item => item.textContent?.startsWith(label)); assert.ok(button, label); button.click(); });
   try {
     await act(async () => root.render(<DimeShell />));
-    assert.match(host.textContent!, /Nets create this summer/); assert.match(host.textContent!, /Real saved research/);
+    assert.match(host.textContent!, /cap room did Brooklyn have in July 2025/); assert.match(host.textContent!, /Real saved research/);
     assert.deepEqual([...host.querySelectorAll(".sidebar-shortcuts button")].map(button => button.textContent), ["Compare", "Scout", "Trades", "Cap"]);
     assert.doesNotMatch(host.textContent!, /Workflows/);
     await clickFamily("More tools");
