@@ -26,7 +26,7 @@ function fulfillJson(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
 }
 
-async function installBaseApi(page: Page, searchHandler: (route: Route, query: string) => Promise<void>): Promise<void> {
+async function installBaseApi(page: Page, searchHandler: (route: Route, query: string) => Promise<void>, threads: unknown[] = THREADS): Promise<void> {
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
     const query = (url.searchParams.get("query") ?? "").trim();
@@ -35,7 +35,7 @@ async function installBaseApi(page: Page, searchHandler: (route: Route, query: s
       return;
     }
     if (url.pathname === "/api/threads") {
-      await fulfillJson(route, { threads: THREADS });
+      await fulfillJson(route, { threads });
       return;
     }
     if (url.pathname === "/api/models") {
@@ -127,6 +127,71 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 
     await settle(page, 300);
     await evidenceShot(page, testInfo, "sidebar-search-recovered");
+  });
+
+  test(`sidebar search empty history states ${entry.name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: entry.width, height: entry.height });
+    await installTheme(page, "dark");
+    let releaseFirstStealth: () => void = () => undefined;
+    const firstStealthGate = new Promise<void>(resolve => { releaseFirstStealth = resolve; });
+    let stealthRequests = 0;
+    await installBaseApi(page, async (route, query) => {
+      if (query === "stealth") {
+        stealthRequests += 1;
+        if (stealthRequests === 1) {
+          await firstStealthGate;
+          await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: "not-json" });
+          return;
+        }
+        await fulfillJson(route, { threads: [BODY_HIT] });
+        return;
+      }
+      await fulfillJson(route, { threads: [] });
+    }, []);
+
+    await page.goto("/?tab=chat");
+    const composer = page.getByRole("textbox", { name: "Message Dime" });
+    await expect(composer).toBeVisible({ timeout: 15_000 });
+    await composer.click();
+    await composer.pressSequentially(DRAFT, { delay: 3 });
+    await expect(composer).toHaveValue(DRAFT);
+    await openSidebarNav(page, entry.width);
+    const sidebar = page.locator(".dime-sidebar");
+    const searchBox = sidebar.getByRole("textbox", { name: "Search chats" });
+    await expect(searchBox).toBeVisible();
+    const region = sidebar.getByRole("region", { name: "Recent conversations" });
+    const expectEmptyContinuity = async (query: string) => {
+      await expect(composer).toHaveValue(DRAFT);
+      await expect(page).toHaveURL(new RegExp(`sq=${encodeURIComponent(query)}`));
+      await expect(page).toHaveURL(/tab=chat/);
+      await expect(searchBox).toBeFocused();
+    };
+
+    await searchBox.click();
+    await searchBox.fill("z");
+    await expect(region, "one-character search renders the chats region with zero recents").toBeVisible();
+    await expect(region.getByText("No matching chats."), "one-character no-match empty state is visible").toBeVisible({ timeout: 5_000 });
+    await expectEmptyContinuity("z");
+
+    await searchBox.fill("stealth");
+    await expect.poll(() => stealthRequests, "first body search starts").toBe(1);
+    await expect(sidebar.getByText("Searching messages..."), "slow request announces itself with zero recents").toBeVisible({ timeout: 2_000 });
+    await expect(region.getByText("No matching chats."), "pending search never uses the empty state").toHaveCount(0);
+    releaseFirstStealth();
+    await expect(sidebar.getByText("Couldn't search messages"), "failure is explicit with zero recents").toBeVisible({ timeout: 5_000 });
+    await expect(sidebar.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(region.getByText("No matching chats."), "failed search never uses the empty state").toHaveCount(0);
+    await expectEmptyContinuity("stealth");
+
+    await sidebar.getByRole("button", { name: "Retry" }).click();
+    await expect.poll(() => stealthRequests, "retry issues a replacement request").toBe(2);
+    await expect(region.locator('button[title="Cap sheet questions"]'), "retry recovers to a body-only hit with zero recents").toBeVisible({ timeout: 5_000 });
+    await expect(region.locator("mark"), "body hit excerpt stays highlighted").toHaveText("stealth");
+    await expect(sidebar.getByText("Couldn't search messages")).toHaveCount(0);
+    await expectEmptyContinuity("stealth");
+
+    await settle(page, 300);
+    await evidenceShot(page, testInfo, "sidebar-search-empty-history-recovered");
   });
 
   test(`sidebar search stale response stays keyed to the current query ${entry.name}`, async ({ page }, testInfo) => {

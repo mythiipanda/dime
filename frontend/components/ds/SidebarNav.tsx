@@ -327,10 +327,10 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
   const [serverResult, setServerResult, retryServerSearch] = useSidebarServerSearch(search);
   const searchUrlReady = useRef(false);
   const measure = useRailMeasurer();
-  const [listRef, listWidth] = useRowWidth(recents.length > 0);
+  const searching = search.trim().length > 0;
+  const [listRef, listWidth] = useRowWidth(recents.length > 0 || searching);
   useResetScrollOnSearch(listRef, search);
   const pinnedListRef = useRef<HTMLDivElement | null>(null);
-  const searching = search.trim().length > 0;
   useEffect(() => {
     const syncFromUrl = () => {
       const value = (new URL(window.location.href).searchParams.get("sq") ?? "").slice(0, 120);
@@ -425,7 +425,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
         {pinnedRowData.map(renderRow)}
       </div>
     </div>}
-    {recents.length > 0 && <div className="sidebar-recents sidebar-copy">
+    {(recents.length > 0 || searching) && <div className="sidebar-recents sidebar-copy">
       <p className="sidebar-recents-heading">Chats</p>
       <div ref={listRef} className="sidebar-recents-list" role="region" aria-label="Recent conversations" tabIndex={0}>
         {serverPendingVisible && <p role="status" className="sidebar-search-state">Searching messages...</p>}
