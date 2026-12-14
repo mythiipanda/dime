@@ -28,17 +28,14 @@ export function useAskHandoff({
   const [handoffContext, setHandoffContext] = useState<ViewContext | null>(null);
   const seedRange = useRef<AskSeedRange | null>(null);
   const previousDraft = useRef(draft);
-  const appliedSeedDraft = useRef<string | null>(null);
   const handoffConsumed = useRef(false);
   useEffect(() => {
     const previous = previousDraft.current;
     previousDraft.current = draft;
-    if (appliedSeedDraft.current === draft) {
-      appliedSeedDraft.current = null;
-      return;
-    }
-    if (previous === draft || !seedRange.current) return;
-    const adjusted = adjustAskSeedRange(seedRange.current, previous, draft);
+    const range = seedRange.current;
+    if (!range || previous === draft) return;
+    if (draft.slice(range.start, range.end) === range.text) return;
+    const adjusted = adjustAskSeedRange(range, previous, draft);
     seedRange.current = adjusted;
     if (!adjusted) setHandoffContext(null);
   }, [draft]);
@@ -50,7 +47,6 @@ export function useAskHandoff({
       const stored = loadChatContinuity(thread)?.stagedContext;
       if (!stored) return;
       seedRange.current = stored.seed && draft.slice(stored.seed.start, stored.seed.end) === stored.seed.text ? stored.seed : null;
-      appliedSeedDraft.current = draft;
       setHandoffContext(stored.context);
       return;
     }
@@ -64,7 +60,6 @@ export function useAskHandoff({
       onWorkflowConsumed?.();
     }
     seedRange.current = locateAskSeed(base, handoff.text);
-    appliedSeedDraft.current = merged;
     setDraft(merged);
     if (handoff.context) setHandoffContext(handoff.context);
     const userContent = base.trimEnd();
@@ -119,7 +114,6 @@ export function useAskHandoff({
   }, [handoffContext, draft, thread, replay]);
   const restore = (context: ViewContext, seed: AskSeedRange | null, restoredDraft: string) => {
     seedRange.current = seed && restoredDraft.slice(seed.start, seed.end) === seed.text ? seed : null;
-    appliedSeedDraft.current = restoredDraft;
     setHandoffContext(context);
   };
   const captureSeed = () => seedRange.current;

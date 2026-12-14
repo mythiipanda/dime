@@ -15,13 +15,18 @@ async function installBackend(page: Page): Promise<void> {
   });
 }
 
-async function probeStreams(page: Page): Promise<{ count: () => number }> {
-  const state = { count: 0 };
+async function probeStreams(page: Page): Promise<{ count: () => number; bodies: () => Record<string, unknown>[] }> {
+  const state = { count: 0, bodies: [] as Record<string, unknown>[] };
   await page.route("**/api/v2/chat/stream**", async route => {
     state.count += 1;
+    try {
+      state.bodies.push(JSON.parse(route.request().postData() ?? "{}") as Record<string, unknown>);
+    } catch {
+      state.bodies.push({});
+    }
     await route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: final_answer\ndata: {"text":"x"}\n\nevent: graph_end\ndata: {}\n\n` });
   });
-  return { count: () => state.count };
+  return { count: () => state.count, bodies: () => state.bodies };
 }
 
 async function seedHandoffOnce(page: Page): Promise<void> {
@@ -30,10 +35,10 @@ async function seedHandoffOnce(page: Page): Promise<void> {
     if (window.localStorage.getItem(marker)) return;
     window.localStorage.setItem(marker, "1");
     window.sessionStorage.setItem("dime_ask_handoff_v1", JSON.stringify({
-      text: "how does this comparison hold up?",
+      text: "Compare Nikola Jokić (2026-27) vs Joel Embiid (2026-27): season lines, impact and rank.",
       source: "compare",
       createdAt: Date.now(),
-      context: { kind: "compare", summary: "Staged comparison: Example A vs Example B", entities: { players: ["Example A", "Example B"] } },
+      context: { kind: "compare", summary: "compare Nikola Jokić vs Joel Embiid", entities: { players: [{ name: "Nikola Jokić", season: "2026-27" }, { name: "Joel Embiid", season: "2026-27" }] } },
     }));
   });
 }
@@ -54,16 +59,16 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.goto(`/?tab=chat&thread=${thread}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
-    await expect(composer, "handoff comparison text staged").toHaveValue(/comparison hold up/, { timeout: 10_000 });
-    await expect(page.getByText("Staged comparison"), "comparison chip staged").toBeVisible();
+    await expect(composer, "handoff comparison text staged").toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
+    await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "comparison chip staged").toBeVisible();
     await fileInputSet(page);
     await expect(page.locator(".prompt-bar").first(), "csv staged").toContainText("rotations.csv");
 
     await page.reload();
     const back = page.getByRole("textbox", { name: "Message Dime" });
     await expect(back).toBeVisible({ timeout: 15_000 });
-    await expect(back, "draft text survives reload").toHaveValue(/comparison hold up/, { timeout: 10_000 });
-    await expect(page.getByText("Staged comparison"), "comparison chip survives reload").toBeVisible({ timeout: 10_000 });
+    await expect(back, "draft text survives reload").toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
+    await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "comparison chip survives reload").toBeVisible({ timeout: 10_000 });
     expect(await page.locator(".prompt-bar").first().textContent(), "csv survives reload").toContain("rotations.csv");
     expect(probe.count(), "restoring sends nothing").toBe(0);
     await settle(page, 300);
@@ -73,18 +78,28 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const sibling = page.getByRole("textbox", { name: "Message Dime" });
     await expect(sibling).toBeVisible({ timeout: 15_000 });
     await settle(page, 500);
-    await expect(page.getByText("Staged comparison"), "no spillover into a sibling chat").toHaveCount(0);
+    await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "no spillover into a sibling chat").toHaveCount(0);
 
     await page.goto(`/?tab=chat&thread=${thread}`);
     const returned = page.getByRole("textbox", { name: "Message Dime" });
     await expect(returned).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText("Staged comparison"), "chip still intact back in its own chat").toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "chip still intact back in its own chat").toBeVisible({ timeout: 10_000 });
 
-    await returned.click();
-    await returned.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(5, 5));
-    await returned.pressSequentially("EDIT", { delay: 5 });
-    await expect(page.getByText("Staged comparison"), "editing inside the seed range clears the stale metadata").toHaveCount(0, { timeout: 10_000 });
+    await returned.evaluate((el: HTMLTextAreaElement) => {
+      const at = el.value.indexOf("Nikola Jokić");
+      el.focus();
+      el.setSelectionRange(at, at + "Nikola Jokić".length);
+    });
+    await returned.pressSequentially("Victor Wembanyama", { delay: 5 });
+    await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "editing a player inside the seed clears the stale metadata").toHaveCount(0, { timeout: 10_000 });
     expect(probe.count(), "editing sends nothing").toBe(0);
+
+    await returned.press("Enter");
+    await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
+    const sent = probe.bodies()[0] as { q?: string; context?: { entities?: { players?: { name?: string }[]; user_files?: { name?: string }[] } } };
+    expect(sent.q, "the edited question text posts verbatim").toContain("Victor Wembanyama");
+    expect(sent.context?.entities?.players?.length ?? 0, "the stale A/B player metadata is dropped from the send").toBe(0);
+    expect((sent.context?.entities?.user_files ?? []).some(file => file.name === "rotations.csv"), "the csv still rides the send").toBe(true);
   });
 
   test(`removing a restored comparison chip keeps user text and csv intact ${entry.name}`, async ({ page }) => {
@@ -97,7 +112,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.goto(`/?tab=chat&thread=${thread}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
-    await expect(composer).toHaveValue(/comparison hold up/, { timeout: 10_000 });
+    await expect(composer).toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
     await composer.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(el.value.length, el.value.length));
     await composer.pressSequentially(" plus my own words", { delay: 5 });
     await fileInputSet(page);
@@ -105,13 +120,13 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.reload();
     const back = page.getByRole("textbox", { name: "Message Dime" });
     await expect(back).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText("Staged comparison"), "chip restored after reload").toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "chip restored after reload").toBeVisible({ timeout: 10_000 });
 
     const chip = page.locator(".composer-context-chip").first();
     await chip.getByRole("button").first().click();
-    await expect(page.getByText("Staged comparison"), "chip dismissed").toHaveCount(0);
+    await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "chip dismissed").toHaveCount(0);
     await expect(back, "user text survives the chip removal").toHaveValue(/plus my own words/);
-    expect(await back.inputValue(), "the comparison text itself is removed with the chip").not.toContain("comparison hold up");
+    expect(await back.inputValue(), "the comparison text itself is removed with the chip").not.toContain("Nikola Jokić");
     expect(await page.locator(".prompt-bar").first().textContent(), "csv survives the chip removal").toContain("rotations.csv");
     expect(probe.count(), "dismissing sends nothing").toBe(0);
   });
