@@ -12,7 +12,7 @@ async function openGenerative(page: import("playwright/test").Page, width: numbe
 for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
   test(`wide tall source tables keep the metric header and row identity visible while scrolling ${entry.name}`, async ({ page }, testInfo) => {
     await openGenerative(page, entry.width, entry.height);
-    const chip = page.getByRole("button", { name: /Show source:.*impact/ }).first();
+    const chip = page.getByRole("button", { name: /Source 1: Rowan Example, impact/ }).first();
     await expect(chip).toBeVisible({ timeout: 10_000 });
     await chip.evaluate(el => el.scrollIntoView({ block: "center" }));
     await chip.click();

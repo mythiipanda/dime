@@ -15,7 +15,7 @@ async function openGenerative(page: import("playwright/test").Page, width: numbe
 for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
   test(`citation preview leads with the evidence ${entry.name}`, async ({ page }, testInfo) => {
     await openGenerative(page, entry.width, entry.height);
-    const chip = page.getByRole("button", { name: /Show source: illustrative_impact · row 19 · impact/ }).first();
+    const chip = page.getByRole("button", { name: "Source 1: Rowan Example, impact 6.4 points per 100." }).first();
     await expect(chip).toBeVisible();
     await chip.scrollIntoViewIfNeeded();
     await settle(page, 300);
@@ -78,9 +78,55 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(chip).toBeFocused();
   });
 
+  test(`adjacent citations open the right evidence and return focus ${entry.name}`, async ({ page }) => {
+    await openGenerative(page, entry.width, entry.height);
+    const ptsChip = page.locator("[id$='citation-b1-a0']");
+    const astChip = page.locator("[id$='citation-b1-a1']");
+    await expect(ptsChip).toHaveAttribute("aria-label", "Source 1: Alex Example, 24.6 points per game.");
+    await expect(astChip).toHaveAttribute("aria-label", "Source 2: Alex Example, 7.2 assists per game.");
+
+    if (entry.name === "phone") {
+      await ptsChip.scrollIntoViewIfNeeded();
+      const bounds = await Promise.all([ptsChip, astChip].map(chip => chip.evaluate(el => { const b = el.getBoundingClientRect(); return { left: b.left, right: b.right, width: b.width, height: b.height }; })));
+      expect(bounds[0].width, "the first target is a real 44px button").toBeGreaterThanOrEqual(44);
+      expect(bounds[0].height, "the first target is a real 44px button").toBeGreaterThanOrEqual(44);
+      expect(bounds[1].width).toBeGreaterThanOrEqual(44);
+      expect(bounds[1].height).toBeGreaterThanOrEqual(44);
+      expect(bounds[0].right <= bounds[1].left + 1, "adjacent touch targets never overlap").toBeTruthy();
+
+      for (const chip of [ptsChip, astChip]) {
+        const probes = await chip.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          const cx = box.left + box.width / 2;
+          const cy = box.top + box.height / 2;
+          return [[cx - 20, cy], [cx + 20, cy], [cx, cy - 20], [cx, cy + 20], [cx - 20, cy - 20], [cx + 20, cy - 20], [cx - 20, cy + 20], [cx + 20, cy + 20]].map(([x, y]) => document.elementFromPoint(x, y) === el);
+        });
+        expect(probes.every(Boolean), "probes 20px horizontally, vertically and at the corners all land on the chip's own target").toBeTruthy();
+      }
+    }
+
+    await ptsChip.scrollIntoViewIfNeeded();
+    await ptsChip.focus();
+    await page.keyboard.press("Enter");
+    const popover = page.locator(".citation-card");
+    await expect(popover).toBeVisible({ timeout: 8_000 });
+    await expect(popover.getByTestId("citation-headline"), "chip 1 opens the points evidence").toHaveText("Alex Example · Pts · 24.6 points/game");
+    await page.keyboard.press("Escape");
+    await expect(popover).toBeHidden({ timeout: 8_000 });
+    await expect(ptsChip, "focus returns to the points number").toBeFocused();
+
+    if (entry.name === "phone") await astChip.tap();
+    else await astChip.click();
+    await expect(popover).toBeVisible({ timeout: 8_000 });
+    await expect(popover.getByTestId("citation-headline"), "chip 2 opens the assists evidence").toHaveText("Alex Example · Ast · 7.2 assists/game");
+    await page.keyboard.press("Escape");
+    await expect(popover).toBeHidden({ timeout: 8_000 });
+    await expect(astChip, "focus returns to the assists number").toBeFocused();
+  });
+
   test(`missing value preview renders the em dash ${entry.name}`, async ({ page }) => {
     await openGenerative(page, entry.width, entry.height);
-    const chip = page.getByRole("button", { name: /Show source: illustrative_impact · row 13 · stl/ }).first();
+    const chip = page.getByRole("button", { name: /Source 1: Marlowe Example-Extralongname, steals/ }).first();
     await expect(chip).toBeVisible();
     await chip.scrollIntoViewIfNeeded();
     if (entry.name === "phone") await chip.tap();
