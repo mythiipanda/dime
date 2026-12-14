@@ -26,6 +26,7 @@ export type ChatContinuity = {
   caret?: ComposerCaret | null;
   editPark?: EditParkBundle | null;
   queuedMessage?: QueuedMessageRecord | null;
+  stagedContext?: { context: ViewContext; seed: AskSeedRange | null } | null;
 };
 
 const continuityKey = (thread: string) => `dime.chat-continuity:${thread || "new"}`;
@@ -58,6 +59,14 @@ function validQueuedMessage(value: unknown): value is QueuedMessageRecord {
   return true;
 }
 
+function validStagedContext(value: unknown): value is { context: ViewContext; seed: AskSeedRange | null } {
+  if (typeof value !== "object" || value === null) return false;
+  const row = value as { context?: unknown; seed?: unknown };
+  if (typeof row.context !== "object" || row.context === null) return false;
+  if (row.seed !== null && row.seed !== undefined && !validSeedRange(row.seed)) return false;
+  return true;
+}
+
 function validEditPark(value: unknown): value is EditParkBundle {
   if (typeof value !== "object" || value === null) return false;
   const row = value as Partial<EditParkBundle>;
@@ -85,6 +94,8 @@ function sanitize(raw: unknown): ChatContinuity | null {
   else if (validEditPark(row.editPark)) out.editPark = row.editPark;
   if (row.queuedMessage === null) out.queuedMessage = null;
   else if (validQueuedMessage(row.queuedMessage)) out.queuedMessage = row.queuedMessage;
+  if (row.stagedContext === null) out.stagedContext = null;
+  else if (validStagedContext(row.stagedContext)) out.stagedContext = row.stagedContext;
   return Object.keys(out).length ? out : null;
 }
 
@@ -122,6 +133,10 @@ export function patchChatContinuity(thread: string, patch: ChatContinuity): void
     if (patch.queuedMessage !== undefined) {
       if (patch.queuedMessage) next.queuedMessage = patch.queuedMessage;
       else delete next.queuedMessage;
+    }
+    if (patch.stagedContext !== undefined) {
+      if (patch.stagedContext) next.stagedContext = patch.stagedContext;
+      else delete next.stagedContext;
     }
     if (Object.keys(next).length) window.localStorage.setItem(key, JSON.stringify(next));
     else window.localStorage.removeItem(key);
