@@ -90,10 +90,61 @@ for (const entry of matrix) {
     await settle(page, 120);
     if (screenshotsEnabled()) await expect(card).toHaveScreenshot(`player-card-${entry.name}.png`);
 
-    await card.getByRole("button", { name: "Inspect source values" }).click();
+    const inspectButton = card.getByRole("button", { name: "Inspect source values" });
+    const transcript = page.locator(".conversation");
+    await inspectButton.click();
     await expect(page.getByText("4.23 · points_per_100_vs_average"), "raw values and units stay in Inspect source values").toBeVisible({ timeout: 5_000 });
+    const scrollBefore = await transcript.evaluate(el => el.scrollTop);
     await expect(page.getByText("0.62 · fraction_0_1")).toBeVisible();
     await expect(page.getByText(/possession_rapm/).first()).toBeVisible();
+    const inspect = page.getByTestId("inspect-scroll");
+    await expect(inspect.getByText("Floorprint", { exact: true }), "readable metric labels pair with raw columns").toBeVisible();
+    await expect(inspect.getByText("floorprint_offense"), "raw column ids stay visible").toBeVisible();
+    await expect(inspect.getByText(/unbrokenunitidentifierx{40,}/), "the long unbroken unit id renders").toBeVisible();
+    await expect(inspect.getByText(/source designimpactfixturex{40,}/), "the long unbroken section reference renders").toBeVisible();
+    const noOverflow = await inspect.evaluate(el => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+    expect(noOverflow.scrollWidth <= noOverflow.clientWidth + 1, `long unbroken ids and references wrap instead of overflowing (scrollWidth ${noOverflow.scrollWidth} <= clientWidth ${noOverflow.clientWidth})`).toBeTruthy();
+    await inspect.focus();
+    for (let i = 0; i < 30; i += 1) await page.keyboard.press("ArrowDown");
+    const lastRow = inspect.getByText("lineup_reliability");
+    await expect(lastRow, "the last source row is reachable by keyboard scrolling").toBeInViewport({ timeout: 5_000 });
+    const keyboardFullRow = await inspect.evaluate(el => {
+      const row = Array.from(el.querySelectorAll("dt span")).find(node => node.textContent === "lineup_reliability")?.closest("div");
+      if (!row) return null;
+      const r = row.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, boxTop: box.top, boxBottom: box.bottom };
+    });
+    expect(keyboardFullRow, "the last row exists").toBeTruthy();
+    if (keyboardFullRow) expect(keyboardFullRow.top >= keyboardFullRow.boxTop && keyboardFullRow.bottom <= keyboardFullRow.boxBottom, "the full last row sits inside the popover after keyboard scrolling").toBeTruthy();
+    await inspect.evaluate(el => { el.scrollTop = 0; });
+    const swipe = await inspect.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: swipe.x, y: swipe.y }] });
+    for (let step = 1; step <= 20; step += 1) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: swipe.x, y: swipe.y - step * 45 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(() => inspect.evaluate(el => el.scrollTop), { timeout: 5_000 }).toBeGreaterThan(0);
+    const touchFullRow = await inspect.evaluate(el => {
+      const row = Array.from(el.querySelectorAll("dt span")).find(node => node.textContent === "lineup_reliability")?.closest("div");
+      if (!row) return null;
+      const r = row.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, boxTop: box.top, boxBottom: box.bottom, scrollTop: el.scrollTop, max: el.scrollHeight - el.clientHeight };
+    });
+    expect(touchFullRow, "the last row exists after the touch swipe").toBeTruthy();
+    if (touchFullRow) expect(touchFullRow.top >= touchFullRow.boxTop && touchFullRow.bottom <= touchFullRow.boxBottom, "the full last row sits inside the popover after the touch swipe").toBeTruthy();
+    await page.keyboard.press("Escape");
+    await expect(inspectButton, "Escape returns focus to the Inspect button").toBeFocused();
+    const scrollAfter = await transcript.evaluate(el => el.scrollTop);
+    expect(scrollAfter, "the transcript does not move through inspect and Escape").toBe(scrollBefore);
+    await inspectButton.click();
+    const reopened = page.getByTestId("inspect-scroll");
+    await expect(reopened.getByText("Source values", { exact: true }), "the popover title is visible at the top on reopen").toBeVisible({ timeout: 5_000 });
+    const reopenedScroll = await reopened.evaluate(el => el.scrollTop);
+    expect(reopenedScroll, "the popover reopens at scrollTop 0").toBe(0);
     await page.keyboard.press("Escape");
   });
 }
