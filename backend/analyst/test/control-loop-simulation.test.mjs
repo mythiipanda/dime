@@ -788,6 +788,128 @@ res = run_python.invoke({"code": sys.stdin.read()})
 print(json.dumps(res))
 `;
 
+const INFO_SCHEMA_DRILL_DRIVER = `import asyncio, json, os, sys, tempfile
+import duckdb
+warehouse = os.environ.get("DIME_DRILL_WAREHOUSE") or ""
+fixture_mode = "warehouse" if warehouse and os.path.exists(warehouse) else "synthetic"
+if fixture_mode == "synthetic":
+    tmp = tempfile.mkdtemp(prefix="dime-info-schema-drill-")
+    warehouse = os.path.join(tmp, "wh.duckdb")
+    seed = duckdb.connect(warehouse)
+    cols = ["player_id INTEGER", "pos VARCHAR"] + [f"probe_{i:03d} INTEGER" for i in range(251)]
+    seed.execute("CREATE TABLE silver_hist_player_seasons (" + ", ".join(cols) + ")")
+    seed.close()
+os.environ["DIME_WAREHOUSE"] = warehouse
+sys.path.insert(0, os.environ["DIME_DRILL_BACKEND"])
+from shared.tools.sql_exec import sql_exec
+from shared.tools.sql_info_schema import _legacy_info_columns_result, TABLES
+queries = [
+    """
+    SELECT table_name, column_name
+    FROM information_schema.columns
+    WHERE column_name ILIKE '%pos%'
+      AND table_schema = 'main'
+    ORDER BY table_name
+    """,
+    """
+    SELECT table_name FROM information_schema.columns
+    WHERE LOWER(column_name) = 'pos' OR LOWER(column_name) = 'position'
+    AND table_schema = 'main'
+    ORDER BY table_name
+    """,
+    """
+    SELECT table_name, column_name FROM information_schema.columns
+    WHERE LOWER(column_name) = 'pos' OR LOWER(column_name) = 'position'
+    AND table_schema = 'main'
+    ORDER BY table_name, column_name
+    """,
+]
+async def main():
+    fixed = []
+    for query in queries:
+        fixed.append(await sql_exec.ainvoke({"sql": query}))
+    legacy = _legacy_info_columns_result(queries[0], list(TABLES))
+    print(json.dumps({"fixture_mode": fixture_mode, "queries": queries, "fixed": fixed, "legacy": legacy}, default=str))
+asyncio.run(main())
+`;
+
+function realInfoSchemaDrillPayloads() {
+    const backendDir = drillBackendDir();
+    const driver = join(mkdtempSync(join(tmpdir(), "dime-info-schema-drill-driver-")), "driver.py");
+    writeFileSync(driver, INFO_SCHEMA_DRILL_DRIVER);
+    const env = { ...process.env, DIME_DRILL_BACKEND: backendDir };
+    if (!env.DIME_DRILL_WAREHOUSE) {
+        const candidate = join(backendDir, "data", "warehouse.duckdb");
+        if (existsSync(candidate))
+            env.DIME_DRILL_WAREHOUSE = candidate;
+    }
+    const raw = execFileSync(drillPython(backendDir), [driver], {
+        env,
+        stdio: ["pipe", "pipe", "pipe"],
+        timeout: 180000
+    }).toString();
+    return JSON.parse(raw);
+}
+
+test("offline replay drill: information_schema catalog retry loop legacy unfiltered versus evaluated bounded catalog", () => {
+    const payload = realInfoSchemaDrillPayloads();
+    const [first, second, secondProjection] = payload.fixed;
+    const legacy = payload.legacy;
+    assert.equal(first.ok, true, JSON.stringify(first).slice(0, 300));
+    assert.equal(second.ok, true, JSON.stringify(second).slice(0, 300));
+    assert.equal(legacy.ok, true, JSON.stringify(legacy).slice(0, 300));
+    assert.ok(first.rows.length > 0, "archived position-column probe should still answer rows");
+    assert.ok(first.rows.every(row => String(row.column_name ?? "").toLowerCase().includes("pos")), JSON.stringify(first.rows).slice(0, 300));
+    assert.ok(second.rows.every(row => String(row.table_name ?? "").startsWith("silver_")), JSON.stringify(second.rows).slice(0, 300));
+    assert.ok(secondProjection.rows.every(row => ["pos", "position"].includes(String(row.column_name ?? "").toLowerCase())), JSON.stringify(secondProjection.rows).slice(0, 300));
+    assert.ok(legacy.row_count > first.row_count, `legacy must reproduce the unfiltered catalog recurrence: ${legacy.row_count} <= ${first.row_count}`);
+    const legacyBytes = JSON.stringify(legacy).length;
+    const firstBytes = JSON.stringify(first).length;
+    const secondBytes = JSON.stringify(second).length;
+    const archivedUnguardedBytes = legacyBytes * 2;
+    const guardedExpectedBytes = firstBytes;
+    const guardedConservativeBytes = firstBytes + secondBytes;
+    const measurement = {
+        drill: "information-schema-catalog-retry-loop",
+        fixture_mode: payload.fixture_mode,
+        replay_shape: "synthetic model-behavior assumption grounded in nightly34-devhead dab-v1-167: the archived run received two 3038-row information_schema payloads after filter/LIMIT clauses were ignored; guarded assumes the first correctly filtered answer avoids the reformulation, with a conservative two-query arm also reported",
+        archived_recurrence: {
+            file: "nightly34-devhead.json.gz",
+            task: "dab-v1-167",
+            repeated_unfiltered_rows: 3038,
+            repeated_payloads: 2
+        },
+        real_payloads: {
+            legacy_rows: legacy.row_count,
+            legacy_bytes: legacyBytes,
+            fixed_first_rows: first.row_count,
+            fixed_first_bytes: firstBytes,
+            fixed_second_rows: second.row_count,
+            fixed_second_bytes: secondBytes
+        },
+        replay: {
+            unguarded_payload_bytes: archivedUnguardedBytes,
+            unguarded_est_tokens: Math.ceil(archivedUnguardedBytes / 4),
+            guarded_expected_payload_bytes: guardedExpectedBytes,
+            guarded_expected_est_tokens: Math.ceil(guardedExpectedBytes / 4),
+            guarded_conservative_payload_bytes: guardedConservativeBytes,
+            guarded_conservative_est_tokens: Math.ceil(guardedConservativeBytes / 4)
+        },
+        savings: {
+            expected_payload_bytes: archivedUnguardedBytes - guardedExpectedBytes,
+            expected_est_tokens: Math.ceil((archivedUnguardedBytes - guardedExpectedBytes) / 4),
+            expected_payload_reduction_pct: Number(((archivedUnguardedBytes - guardedExpectedBytes) / archivedUnguardedBytes * 100).toFixed(1)),
+            expected_catalog_queries_avoided: 1,
+            conservative_payload_bytes: archivedUnguardedBytes - guardedConservativeBytes,
+            conservative_est_tokens: Math.ceil((archivedUnguardedBytes - guardedConservativeBytes) / 4),
+            conservative_payload_reduction_pct: Number(((archivedUnguardedBytes - guardedConservativeBytes) / archivedUnguardedBytes * 100).toFixed(1))
+        }
+    };
+    console.log(`INFO_SCHEMA_LOOP_REPLAY ${JSON.stringify(measurement)}`);
+    assert.ok(measurement.savings.conservative_payload_bytes > 0, JSON.stringify(measurement));
+    assert.ok(measurement.savings.conservative_payload_reduction_pct > 50, JSON.stringify(measurement));
+});
+
 function realNameErrorPayload(code) {
     const backendDir = drillBackendDir();
     const driver = join(mkdtempSync(join(tmpdir(), "dime-drill-driver-")), "driver.py");
