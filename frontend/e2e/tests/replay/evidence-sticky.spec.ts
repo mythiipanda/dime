@@ -34,6 +34,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const impactHeader = wrapper.locator("thead th", { hasText: "impact" }).first();
     await expect(impactHeader).toContainText("points/100");
 
+    const transcript = page.locator(".conversation").first();
     await expect.poll(async () => wrapper.evaluate(el => {
       const wrapRect = el.getBoundingClientRect();
       const rowEl = el.querySelector("tbody tr:nth-child(19)");
@@ -55,6 +56,27 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       };
       return { ok: fits.rowVisible && fits.identityWhole && fits.headerWhole && fits.citedWhole, ...fits } as const;
     }), { timeout: 8_000, message: "the reveal fits Rowan Example, the complete impact header and the full 6.4 cell inside the wrapper before any manual scrolling" }).toMatchObject({ ok: true });
+
+    await expect.poll(async () => {
+      const shell = await transcript.boundingBox();
+      const thBox = await impactHeader.boundingBox();
+      return shell && thBox ? thBox.y - shell.y : -1;
+    }, { timeout: 8_000, message: "the pinned metric header sits below the transcript top fade" }).toBeGreaterThanOrEqual(22);
+
+    await expect.poll(async () => wrapper.evaluate(el => {
+      const rowEl = el.querySelector("tbody tr:nth-child(19)");
+      if (!rowEl) return { ok: false } as const;
+      const cells = Array.from(rowEl.querySelectorAll("td"));
+      const pinned = cells[0].getBoundingClientRect();
+      const pinnedEdge = pinned.right;
+      const exposed = cells.slice(1).find(c => c.getBoundingClientRect().right > pinnedEdge + 2);
+      if (!exposed) return { ok: false } as const;
+      const rect = exposed.getBoundingClientRect();
+      return { ok: rect.left >= pinnedEdge - 2, exposedLeft: rect.left, pinnedEdge } as const;
+    }), { timeout: 8_000, message: "the first exposed numeric column clears the pinned edge with no partial digits" }).toMatchObject({ ok: true });
+
+    await settle(page, 400);
+    await evidenceShot(page, testInfo, `${entry.name}-settled-reveal`);
 
     await wrapper.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await settle(page, 300);
