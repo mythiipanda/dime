@@ -79,6 +79,8 @@ export interface ToolResultProps {
 
   statusVisible?: boolean;
 
+  wrapTitle?: boolean;
+
   className?: string;
 
   contentClassName?: string;
@@ -179,6 +181,7 @@ export function ToolResultOutput({
 
 
 interface ToolResultTriggerProps {
+  wrapTitle?: boolean;
   triggerId: string;
   contentId: string;
   currentOpen: boolean;
@@ -214,7 +217,8 @@ function ToolResultTrigger({
   statusLabel,
   statusVisible,
   reduce,
-}: ToolResultTriggerProps) {
+
+  wrapTitle,}: ToolResultTriggerProps) {
   return (
     <button
       id={triggerId}
@@ -231,11 +235,15 @@ function ToolResultTrigger({
         {icon ?? <KindIcon kind={kind} />}
       </span>
       <span className="flex min-w-0 flex-1 items-baseline gap-2">
-        <span className="min-w-0 truncate font-medium text-foreground/90">
-          <ActionSwapRollText value={titleKey}>
-            {title}
-          </ActionSwapRollText>
-        </span>
+        {wrapTitle ? (
+          <span className="min-w-0 flex-1 whitespace-normal font-medium text-foreground/90">{title}</span>
+        ) : (
+          <span className="min-w-0 truncate font-medium text-foreground/90">
+            <ActionSwapRollText value={titleKey}>
+              {title}
+            </ActionSwapRollText>
+          </span>
+        )}
         {meta ? (
           <span className="shrink-0 text-xs text-muted-foreground/60">
             <ActionSwapRollText value={metaKey}>
@@ -380,6 +388,7 @@ export function ToolResult({
   onRetry,
   labels,
   statusVisible = true,
+  wrapTitle = false,
   className,
   contentClassName,
 }: ToolResultProps) {
@@ -453,6 +462,7 @@ export function ToolResult({
         status={status}
         statusLabel={statusLabel}
         statusVisible={statusVisible}
+        wrapTitle={wrapTitle}
         reduce={reduce}
       />
 

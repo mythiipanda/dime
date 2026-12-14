@@ -1,4 +1,15 @@
+import type { Page } from "playwright/test";
 import { artifactByTitle, evidenceShot, expect, installBackendStub, installTheme, settle, screenshotsEnabled, test, type ThemeName } from "../../support/harness";
+
+async function expandRailItemIfPresent(page: Page, title: string): Promise<void> {
+  const item = page.locator(".rail-item").filter({ has: page.locator(".rail-item-title").filter({ hasText: title }) }).first();
+  if (await item.count() === 0) return;
+  const main = item.locator(".rail-item-main").first();
+  if (await main.getAttribute("aria-expanded") !== "true") {
+    await main.click();
+    await expect(main, "selecting the artifact opens its details on demand").toHaveAttribute("aria-expanded", "true");
+  }
+}
 
 const matrix: { name: string; width: number; height: number; theme: ThemeName }[] = [
   { name: "desktop-light", width: 1440, height: 900, theme: "light" },
@@ -50,6 +61,7 @@ for (const entry of matrix) {
     await settle(page);
     await evidenceShot(page, testInfo, "final-viewport");
     if (screenshotsEnabled()) await expect(page).toHaveScreenshot(`chat-generative-${entry.name}.png`);
+    await expandRailItemIfPresent(page, "Illustrative player snapshot");
     const card = artifactByTitle(page, "Illustrative player snapshot");
     const section = card.getByTestId("card-section").first();
     await expect(section.getByText("Points per 100 possessions vs. average"), "the shared floorprint unit shows once above the group despite the missing offense value").toHaveCount(1);
@@ -147,6 +159,7 @@ for (const entry of matrix) {
     expect(reopenedScroll, "the popover reopens at scrollTop 0").toBe(0);
     await page.keyboard.press("Escape");
 
+    await expandRailItemIfPresent(page, "Illustrative team snapshot");
     const teamCard = artifactByTitle(page, "Illustrative team snapshot");
     const teamInspectButton = teamCard.getByRole("button", { name: "Inspect source values" });
     await teamInspectButton.click();
@@ -159,6 +172,7 @@ for (const entry of matrix) {
     await page.keyboard.press("Escape");
     await expect(teamInspectButton, "Escape returns focus to the team Inspect button").toBeFocused();
 
+    await expandRailItemIfPresent(page, "Illustrative scouting memo");
     const memo = artifactByTitle(page, "Illustrative scouting memo");
     await memo.scrollIntoViewIfNeeded();
     const readable = memo.getByText("Design fixture · Row 1 · Zone, Pct", { exact: true });
