@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Surface } from "@/components/ds/Panel";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Share2 } from "lucide-react";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -662,6 +662,14 @@ export function ArtifactRail({ entries, mode, liveWorking, onClose, onNavigate }
   onNavigate: (anchorId: string) => void;
 }) {
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !active.closest(".artifact-rail")) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === active) revealRailRow(active);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [expandedKey]);
   const panel = mode === "panel";
   return (
     <div className="rail-inner">

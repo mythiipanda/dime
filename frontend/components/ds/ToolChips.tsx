@@ -105,16 +105,25 @@ function revealFirstFailure(list: HTMLOListElement | null) {
   if (rows.length === 0) return;
   const scrollerRect = scroller.getBoundingClientRect();
   const toDocument = (el: HTMLElement) => scroller.scrollTop + el.getBoundingClientRect().top - scrollerRect.top;
-  const failedBottom = toDocument(failed) + failed.getBoundingClientRect().height;
-  const ideal = Math.max(0, failedBottom - scroller.clientHeight);
-  let snapped = 0;
-  for (const row of rows) {
-    const position = toDocument(row);
-    if (position <= ideal + 1) snapped = position;
-    else break;
+  const rowPositions = rows.map(row => ({ start: toDocument(row), end: toDocument(row) + row.getBoundingClientRect().height }));
+  const failedIndex = rows.indexOf(failed);
+  const failedRow = rowPositions[failedIndex];
+  const minimum = Math.max(0, failedRow.end - scroller.clientHeight);
+  let target = rowPositions[rowPositions.length - 1].start;
+  for (const position of rowPositions) {
+    if (position.start >= minimum - 1) {
+      target = position.start;
+      break;
+    }
   }
-  const target = Math.max(0, Math.min(snapped, scroller.scrollHeight - scroller.clientHeight));
-  if (Math.abs(scroller.scrollTop - target) < 1) return;
+  const contentEnd = rowPositions[rowPositions.length - 1].end + (scroller.scrollHeight - rowPositions[rowPositions.length - 1].end > 0 ? scroller.scrollHeight - rowPositions[rowPositions.length - 1].end : 0);
+  const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  if (target > maxScroll) {
+    const shortage = target - maxScroll;
+    const currentPadding = parseFloat(getComputedStyle(list).paddingBottom) || 0;
+    const needed = shortage + 1;
+    if (needed > currentPadding) list.style.paddingBottom = `${needed}px`;
+  }
   scroller.scrollTop = target;
 }
 

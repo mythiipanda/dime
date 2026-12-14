@@ -645,7 +645,9 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     if (!wide) { if (railNavOpen) setRailNavOpen(false); return; }
     if (overlayOpen) setOverlayOpen(false);
   }, [wide, overlayOpen, railNavOpen]);
-  const closeRails = () => {
+  const stripFocusPendingRef = useRef(false);
+  const closeRails = (focusStrip = false) => {
+    if (focusStrip) stripFocusPendingRef.current = true;
     setRailDismissedAt(entries.length);
     setRailNavOpen(false);
     setOverlayOpen(false);
@@ -653,11 +655,17 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   useEffect(() => {
     if (!panelOpen && !overlayOpen) return;
     const close = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !(event.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(event.target.tagName))) closeRails();
+      if (event.key === "Escape" && !event.defaultPrevented && !(event.target instanceof HTMLElement && ["INPUT", "TEXTAREA"].includes(event.target.tagName))) closeRails(true);
     };
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [panelOpen, overlayOpen, entries.length]);
+  useEffect(() => {
+    if (!stripVisible || !stripFocusPendingRef.current) return;
+    stripFocusPendingRef.current = false;
+    const strip = document.querySelector<HTMLElement>(".rail-strip-open");
+    if (strip instanceof HTMLElement) strip.focus({ preventScroll: true });
+  }, [stripVisible]);
   const { navigateToArtifact, onOverlayCloseAutoFocus, readingOrigin, returnToReading, clearReadingOrigin, cancelCorrections } = useArtifactNavigation(overlayOpen, setOverlayOpen, entries);
   const openRail = () => {
     if (wide) {

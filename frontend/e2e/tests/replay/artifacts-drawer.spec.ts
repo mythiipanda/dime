@@ -134,6 +134,8 @@ test("escape dismisses one layer at a time — menu then rail 1440px", async ({ 
   await expect(menuTrigger, "focus returns to the same Actions button").toBeFocused();
   await page.keyboard.press("Escape");
   await expect(panel, "second Escape dismisses the rail").toHaveCount(0);
+  const strip = page.locator(".rail-strip-open");
+  await expect(strip, "focus lands on the newly mounted strip").toBeFocused({ timeout: 5_000 });
 });
 
 test("rail rows keyed by identity keep focus visible through commit 1440px", async ({ page }) => {

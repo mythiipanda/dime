@@ -105,6 +105,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.goto(`/?tab=chat&replay=generative&thread=progress-partial-${entry.name}`);
     const trigger = page.locator(".tool-chips [aria-expanded]").first();
     await expect(trigger, "partial-failure summary line").toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "Copy answer" }).first(), "turn committed before the settled headline is checked").toBeVisible({ timeout: 30_000 });
     await expect(trigger).toContainText(/web search failed · 5 other lookups completed/i);
     await expect(trigger, "partial failure stays closed by default — the line itself surfaces the gap").toHaveAttribute("aria-expanded", "false");
 
@@ -113,6 +114,27 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await settle(page, 500);
     const failedRow = page.locator('.tool-chips [data-status="fail"]').first();
     await expect(failedRow, "disclosure opens to the failed step").toBeVisible();
+    const rowClip = await page.evaluate(() => {
+      const failedEl = document.querySelector('.tool-chips [data-status="fail"]');
+      if (!(failedEl instanceof HTMLElement)) return null;
+      let scroller = failedEl.parentElement;
+      while (scroller && scroller.scrollHeight <= scroller.clientHeight + 1) scroller = scroller.parentElement;
+      if (!scroller) return null;
+      const row = failedEl.getBoundingClientRect();
+      const box = scroller.getBoundingClientRect();
+      const rows = [...document.querySelectorAll('.tool-chips [data-status]')];
+      const firstVisible = rows.find(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.bottom > box.top + 1;
+      });
+      const firstRect = firstVisible?.getBoundingClientRect();
+      return { rowTop: row.top, rowBottom: row.bottom, boxTop: box.top, boxBottom: box.bottom, firstTop: firstRect?.top ?? null, scrollTop: scroller.scrollTop };
+    });
+    expect(rowClip, "log clip measurements available").toBeTruthy();
+    if (rowClip) {
+      expect(rowClip.rowTop >= rowClip.boxTop - 1 && rowClip.rowBottom <= rowClip.boxBottom + 1, `entire failed row inside the log (${rowClip.rowTop}–${rowClip.rowBottom} vs ${rowClip.boxTop}–${rowClip.boxBottom})`).toBe(true);
+      if (rowClip.firstTop !== null) expect(rowClip.firstTop >= rowClip.boxTop - 1, `first visible row title not clipped (starts ${rowClip.firstTop} vs box ${rowClip.boxTop})`).toBe(true);
+    }
     const clipCheck = await page.evaluate(() => {
       const triggerEl = document.querySelector(".tool-chips [aria-expanded]");
       const failedEl = document.querySelector('.tool-chips [data-status="fail"]');
