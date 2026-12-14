@@ -187,7 +187,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .composer-chip-remove { display: inline-flex; width: 20px; height: 20px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 6px; color: var(--ink-3); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong); }
 .composer-chip-remove:hover { background: var(--hover); color: var(--ink); }
 .composer-chip-preview { max-height: 16rem; overflow: auto; margin: 0; padding: 8px 12px; white-space: pre-wrap; color: var(--ink-2); font-family: var(--font-ui); font-size: var(--type-meta); line-height: 1.5; }
-.conversation { flex: 1; min-height: 0; overflow-y: auto; width: min(760px, calc(100% - 64px)); margin: 0 auto; padding: 24px 4px 16px; mask-image: linear-gradient(to bottom, transparent 0, black 22px, black calc(100% - 10px), transparent 100%); display: flex; flex-direction: column; }
+.conversation { flex: 1; min-height: 0; overflow-y: auto; width: min(920px, calc(100% - 48px)); margin: 0 auto; padding: 24px 4px 48px; mask-image: linear-gradient(to bottom, transparent 0, black 22px, black calc(100% - 24px), transparent 100%); display: flex; flex-direction: column; }
 .conversation > :first-child { margin-top: auto; }
 .user-turn-context { display: block; margin: 0 0 4px; color: var(--ink-3); font-size: var(--type-meta); line-height: 1.4; white-space: normal;  overflow-wrap: anywhere; }
 .user-turn-context::before { content: "from view · "; font-weight: 700; color: var(--ink-2); }
@@ -406,7 +406,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .tool-chip-ms { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .tool-chip-pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-ink); }
 
-.composer-dock { flex-shrink: 0; padding: 10px max(24px, calc((100% - 760px) / 2)) 14px; background: var(--page); margin-top: auto; }
+.composer-dock { flex-shrink: 0; padding: 10px max(24px, calc((100% - 920px) / 2)) 14px; background: var(--page); margin-top: auto; }
 .cap-grid-table { width: 100%; min-width: calc(170px + var(--cap-grid-seasons-width, 0px)); }
 @media (min-width: 640px) {
   .cap-grid-table { min-width: calc(248px + var(--cap-grid-seasons-width, 0px)); }
@@ -464,6 +464,16 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .workspace-page { padding: 28px 20px; }
 }
 
+@media (max-width: 640px) {
+  .rail-strip { display: none; }
+  .conversation, .pending-run-notice { width: calc(100% - 40px); }
+  .composer-dock { padding-left: 20px; padding-right: 20px; }
+}
+.rail-strip-header-open { display: flex; width: 44px; min-height: 44px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); color: var(--ink-3); transition: background-color 150ms var(--ease-out-strong), color 150ms var(--ease-out-strong); }
+.rail-strip-header-open:hover { background: var(--hover); color: var(--ink); }
+.rail-strip-header-open:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 1px; }
+.artifact-header-slot:empty { display: none; }
+
 @media (pointer: coarse), (max-width: 760px) {
   .icon-button { width: 44px; height: 44px; }
   .composer-input { min-height: 48px; font-size: 1rem; }
@@ -484,6 +494,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 @media (max-width: 640px) {
   .dime-header-actions { display: flex; }
   .mobile-menu-button, .mobile-utility-button { display: inline-flex; }
+  .mobile-utility-button.theme-utility-button { display: none; }
+  .dime-top-tab > span:first-child { display: none; }
   .sidebar-dock .icon-button { width: 44px; height: 44px; }
   .dime-main { border-radius: 0; }
   .dime-sidebar {
