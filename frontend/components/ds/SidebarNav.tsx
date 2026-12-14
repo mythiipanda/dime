@@ -285,6 +285,17 @@ function SidebarSearch({ value, onChange }: { value: string; onChange: (value: s
   </label>;
 }
 
+function useResetScrollOnSearch(listRef: { readonly current: HTMLDivElement | null }, search: string) {
+  useLayoutEffect(() => {
+    if (!search.trim()) return;
+    const list = listRef.current;
+    if (!list) return;
+    list.scrollTop = 0;
+    const outer = list.closest(".sidebar-nav-scroll");
+    if (outer instanceof HTMLElement) outer.scrollTop = 0;
+  }, [search, listRef]);
+}
+
 function SidebarConversations({ recents, activeThread, working, pinned, mobileOpen, search, onSearchChange, onPick, onTogglePin, onRename, onArchive }: {
   recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
   mobileOpen?: boolean;
@@ -299,6 +310,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
   const searchUrlReady = useRef(false);
   const measure = useRailMeasurer();
   const [listRef, listWidth] = useRowWidth(recents.length > 0);
+  useResetScrollOnSearch(listRef, search);
   const pinnedListRef = useRef<HTMLDivElement | null>(null);
   const searching = search.trim().length > 0;
   useEffect(() => {

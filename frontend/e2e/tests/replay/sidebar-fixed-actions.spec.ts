@@ -1,4 +1,4 @@
-import type { Browser, Page } from "playwright/test";
+import type { Browser, Locator, Page } from "playwright/test";
 import { evidenceShot, expect, installTheme, settle, test } from "../../support/harness";
 
 const CLIENT = "anon:fixedactions";
@@ -14,17 +14,31 @@ const THREADS = Array.from({ length: THREAD_COUNT }, (_, index) => ({
 }));
 const PINNED_IDS = THREADS.slice(THREAD_COUNT - PINNED_COUNT).map(row => row.id);
 
+const SERVER_SEARCH_DELAY_MS = 900;
+
+function searchResultsFor(query: string) {
+  const needle = query.trim().toLowerCase();
+  return THREADS.filter(thread => thread.title.toLowerCase().includes(needle)).map(thread => ({
+    ...thread,
+    match: { excerpt: `Seeded answer body mentioning ${query.trim()} in passing.`, turn: 1, role: "ai" as const, occurrence: 0, offset: 0 },
+  }));
+}
+
 async function installSeededBackend(page: Page): Promise<void> {
   await page.route("**/api/**", async route => {
     const url = new URL(route.request().url());
     const runsMatch = url.pathname.match(/^\/api\/threads\/([^/]+)\/runs$/);
-    const body = url.pathname === "/api/threads"
-      ? { threads: THREADS }
-      : url.pathname === "/api/models"
-        ? { models: [{ id: "replay:model", engine: "replay", label: "Replay model", default: true, available: true }], available: { replay: true } }
-        : runsMatch
-          ? { runs: [{ question: "seeded question", answer: "Seeded answer body.", tables: [], suggestions: [], created_at: "2026-12-01T10:00:00Z" }] }
-          : { ok: true };
+    const query = url.searchParams.get("query") ?? "";
+    const body = url.pathname === "/api/threads" && query
+      ? { threads: searchResultsFor(query) }
+      : url.pathname === "/api/threads"
+        ? { threads: THREADS }
+        : url.pathname === "/api/models"
+          ? { models: [{ id: "replay:model", engine: "replay", label: "Replay model", default: true, available: true }], available: { replay: true } }
+          : runsMatch
+            ? { runs: [{ question: "seeded question", answer: "Seeded answer body.", tables: [], suggestions: [], created_at: "2026-12-01T10:00:00Z" }] }
+            : { ok: true };
+    if (url.pathname === "/api/threads" && query) await new Promise(resolve => setTimeout(resolve, SERVER_SEARCH_DELAY_MS));
     await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
   });
 }
@@ -83,6 +97,22 @@ async function openSidebarNav(page: Page, width: number): Promise<void> {
   if (width < 760) await page.getByRole("button", { name: "Open navigation" }).click();
 }
 
+type BelowSearchGeometry = { found: boolean; belowSearch: boolean; fullyVisible: boolean };
+
+async function readBelowSearchGeometry(target: Locator, searchChrome: Locator, nav: Locator): Promise<BelowSearchGeometry> {
+  try {
+    const [t, s, n] = await Promise.all([target.boundingBox(), searchChrome.boundingBox(), nav.boundingBox()]);
+    if (!t || !s || !n || t.height <= 0) return { found: false, belowSearch: false, fullyVisible: false };
+    return {
+      found: true,
+      belowSearch: t.y >= s.y + s.height - 1,
+      fullyVisible: t.y >= n.y - 1 && t.y + t.height <= n.y + n.height + 1,
+    };
+  } catch {
+    return { found: false, belowSearch: false, fullyVisible: false };
+  }
+}
+
 for (const entry of [
   { name: "desktop", width: 1440, height: 900 },
   { name: "phone", width: 390, height: 844 },
@@ -126,8 +156,30 @@ for (const entry of [
       await search.click();
       await page.keyboard.type("9");
       await expect(search).toHaveValue("9");
+      await expect(search, "focus stays in the search field while filtering").toBeFocused();
+      const searchChrome = fixed.locator(".sidebar-search");
+      const chatsRegion = sidebar.locator('[aria-label="Recent conversations"]');
+      const firstMatch = chatsRegion.locator('button[title="Conversation 9"]').first();
+      await expect.poll(() => readBelowSearchGeometry(firstMatch, searchChrome, nav), { message: "the first match fits fully below the Search input" }).toMatchObject({ found: true, belowSearch: true, fullyVisible: true });
       await settle(page, 300);
       await evidenceShot(page, testInfo, "sidebar-fixed-actions-bottom");
+
+      await search.fill("19");
+      const serverHit = chatsRegion.locator(".sidebar-hit-excerpt").first();
+      await expect(serverHit, "server search rows arrive after the delay").toBeVisible({ timeout: 10_000 });
+      const serverMatch = chatsRegion.locator('button[title="Conversation 19"]').first();
+      await expect.poll(() => readBelowSearchGeometry(serverMatch, searchChrome, nav), { message: "delayed server matches land fully below the Search input" }).toMatchObject({ found: true, belowSearch: true, fullyVisible: true });
+      await evidenceShot(page, testInfo, "sidebar-fixed-actions-server-match");
+
+      await search.fill("zzzz");
+      const emptyState = chatsRegion.getByText("No matching chats");
+      await expect(emptyState, "the empty state renders once the server returns no rows").toBeVisible({ timeout: 10_000 });
+      await expect.poll(() => readBelowSearchGeometry(emptyState, searchChrome, nav), { message: "the empty state fits fully below the Search input" }).toMatchObject({ found: true, belowSearch: true, fullyVisible: true });
+
+      await search.fill("");
+      await expect.poll(async () => readFixedGeometry(page), { message: "clearing the query restores the active pin reveal" }).toMatchObject({ found: true, rowInsideNav: true, rowClearOfFixed: true });
+      await expect(search, "focus stays in the search field after the query is cleared").toBeFocused();
+
       const before = new URL(page.url()).searchParams.get("thread");
       await newChat.click();
       await expect.poll(() => new URL(page.url()).searchParams.get("thread"), { message: "New chat remains clickable at bottom scroll" }).not.toBe(before);
