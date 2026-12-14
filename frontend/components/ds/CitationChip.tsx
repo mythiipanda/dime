@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Popover, PopoverTrigger, PopoverContent } from "../ui/popover";
-import type { citationDetails } from "../../lib/citation-details";
+import { SPOKEN_STATS, spokenUnit, unitNamesStat, type citationDetails } from "../../lib/citation-details";
 import { humanizeSourceName } from "../../lib/provenance";
 import { clearCitationReturn, getCitationReturn, panWithinTranscript, showCitationReturn, subscribeCitationReturn } from "../../lib/citation-return";
 
@@ -58,16 +58,17 @@ export function CitationReturnButton({ chipId }: { chipId: string }) {
   ><ArrowUp width={11} height={11} className="inline" /> Back to answer</button>;
 }
 
-const SPOKEN_STATS: Record<string, string> = {
-  pts: "points", ast: "assists", reb: "rebounds", stl: "steals", blk: "blocks", gp: "games", min: "minutes", tov: "turnovers", oreb: "offensive rebounds", dreb: "defensive rebounds", pf: "fouls", fgm: "field goals made", fga: "field goal attempts", tpm: "threes made", tpa: "three attempts", ftm: "free throws made", fta: "free throw attempts",
-};
+function spokenStatName(column: string): string {
+  const key = column.toLowerCase();
+  return SPOKEN_STATS[key] ?? key;
+}
 
 function spokenEvidence(headline: { column: string; value: string; unit: string }) {
-  const column = headline.column.toLowerCase();
-  const stat = SPOKEN_STATS[column] ?? column;
-  const unitPhrase = headline.unit === "%" ? "percent" : headline.unit.replace(/\//g, " per ");
-  if (!unitPhrase) return `${stat} ${headline.value}`;
-  return unitPhrase.startsWith(stat) ? `${headline.value} ${unitPhrase}` : `${stat} ${headline.value} ${unitPhrase}`;
+  const redundant = unitNamesStat(headline.column, headline.unit);
+  const stat = redundant ? "" : spokenStatName(headline.column);
+  const unitPhrase = spokenUnit(headline.unit);
+  if (!unitPhrase) return `${stat} ${headline.value}`.trim();
+  return stat ? `${stat} ${headline.value} ${unitPhrase}` : `${headline.value} ${unitPhrase}`;
 }
 
 export function CitationChip({ index, detail, claim, chipId, onAccept, onFlag }: {
@@ -88,7 +89,7 @@ export function CitationChip({ index, detail, claim, chipId, onAccept, onFlag }:
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         {detail.headline && (
           <p className="text-ui font-bold leading-snug text-ink" data-testid="citation-headline">
-            {[detail.headline.identity, detail.headline.column, `${detail.headline.value}${detail.headline.unit ? ` ${detail.headline.unit}` : ""}`].filter(part => part && part.trim()).join(" · ")}
+            {[detail.headline.identity, unitNamesStat(detail.headline.column, detail.headline.unit) ? "" : detail.headline.column, `${detail.headline.value}${detail.headline.unit ? ` ${detail.headline.unit}` : ""}`].filter(part => part && part.trim()).join(" · ")}
           </p>
         )}
         <div className="flex items-center gap-2 text-meta font-bold">{humanizeSourceName(detail.label)}<span className="ml-auto text-meta font-normal text-ink-3">Source {index + 1}</span></div>
@@ -98,7 +99,7 @@ export function CitationChip({ index, detail, claim, chipId, onAccept, onFlag }:
           <summary className="cursor-pointer font-bold text-ink-2">Source details</summary>
           <dl className="grid grid-cols-[52px_1fr] gap-x-3 gap-y-2 py-3 text-meta"><dt className="text-ink-3">Table</dt><dd className="break-all">{detail.table}</dd><dt className="text-ink-3">Rows</dt><dd>{detail.count || "Not recorded"}</dd><dt className="text-ink-3">Source</dt><dd>{detail.origin}</dd></dl>
           {detail.query && <div><p className="mb-1.5 text-meta text-ink-3">Query</p><pre className="whitespace-pre-wrap rounded-md bg-inset p-2 text-meta leading-relaxed text-ink-2">{detail.query}</pre></div>}
-          {Object.keys(detail.args).length > 0 && <div><p className="mb-1.5 text-meta text-ink-3">Tool arguments</p><dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-inset px-2.5 py-2">{Object.entries(detail.args).map(([key, value]) => <div key={key} className="contents"><dt className="text-meta text-ink-3">{key}</dt><dd className="break-words text-right text-meta font-bold text-ink">{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></div>}
+          {Object.keys(detail.args).length > 0 && <div><p className="mb-1.5 text-meta text-ink-3">Query inputs</p><dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 rounded-md bg-inset px-2.5 py-2">{Object.entries(detail.args).map(([key, value]) => <div key={key} className="contents"><dt className="text-meta text-ink-3">{key}</dt><dd className="break-words text-right text-meta font-bold text-ink">{typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></div>}
         </details>
       </div>
       <div className="flex shrink-0 items-center gap-3 border-t border-line-soft pt-2.5 text-meta text-ink-2"><EvidenceAction target={detail.target} columns={detail.columns} returnId={chipId} onNavigate={() => { navigating.current = true; setOpen(false); }} />{onAccept && <button onClick={onAccept}>Accept</button>}{onFlag && <button onClick={onFlag}>Flag</button>}</div>
