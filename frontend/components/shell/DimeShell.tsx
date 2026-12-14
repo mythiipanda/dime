@@ -21,7 +21,6 @@ import { loadPinnedThreads, togglePinnedThread } from "../../lib/thread-pins";
 import { encodeSearchJump, type SearchJump } from "../../lib/search-jump";
 import { useMobileNavigation } from "./useMobileNavigation";
 
-export { parseShellTab, shellNavigation } from "../../lib/shell-navigation";
 const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, league: Scale, planner: CalendarRange, scenarios: ListOrdered, history: History, awards: Award };
 
 const dataSurfaceTabs = new Set<ShellTab>(["data", "boards", "trades", "compare", "draft", "cap", "league", "planner", "scenarios", "history", "matchups", "scout", "awards"]);
