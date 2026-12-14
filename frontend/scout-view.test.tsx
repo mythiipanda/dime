@@ -32,8 +32,8 @@ function installDom() {
   return dom;
 }
 
-function userClick(element) {
-  const win = element.ownerDocument.defaultView;
+function userClick(element: HTMLElement) {
+  const win = element.ownerDocument.defaultView!;
   for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
     const eventClass = type.startsWith("pointer") && typeof win.PointerEvent === "function" ? win.PointerEvent : win.MouseEvent;
     element.dispatchEvent(new eventClass(type, { bubbles: true, cancelable: true, composed: true, detail: type === "mousedown" || type === "mouseup" ? 1 : 0 }));
