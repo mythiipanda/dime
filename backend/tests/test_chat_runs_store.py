@@ -146,3 +146,79 @@ def test_rename_thread_rejects_blank_and_scopes_override_to_owner(monkeypatch, t
     assert store.list_threads(owner="o1")[0]["title"] == "Owner one title"
     assert store.list_threads(owner="o2")[0]["title"] == "derived shared question"
     assert store.list_threads(owner="o1", query="derived shared")[0]["title"] == "Owner one title"
+
+
+def _fresh_state(monkeypatch, tmp_path):
+    import duckdb
+    from shared import store
+    path = tmp_path / "state.duckdb"
+    con = duckdb.connect(str(path))
+    con.close()
+    monkeypatch.setattr(store, "STATE_PATH", path)
+    return store
+
+
+def test_archive_hides_thread_from_default_listing_and_preserves_recency_on_restore(monkeypatch, tmp_path):
+    store = _fresh_state(monkeypatch, tmp_path)
+    store.save_chat("t-old", "human", "first question about the apron", owner="o1")
+    store.save_chat("t-old", "ai", "apron answer", owner="o1")
+    store.save_chat("t-new", "human", "second question about rotations", owner="o1")
+    store.save_chat("t-new", "ai", "rotation answer", owner="o1")
+    before = store.list_threads(owner="o1")
+    assert [r["id"] for r in before] == ["t-new", "t-old"]
+    detail = store.set_thread_archived_detail("t-new", True, owner="o1")
+    assert detail["ok"] is True
+    assert detail["archived"] is True
+    assert detail["archived_at"]
+    visible = store.list_threads(owner="o1")
+    assert [r["id"] for r in visible] == ["t-old"]
+    archived_rows = store.list_threads(owner="o1", archived="only")
+    assert [r["id"] for r in archived_rows] == ["t-new"]
+    assert archived_rows[0]["archived"] is True
+    assert archived_rows[0]["archived_at"] == detail["archived_at"]
+    everything = store.list_threads(owner="o1", archived="all")
+    assert [r["id"] for r in everything] == ["t-new", "t-old"]
+    restored = store.set_thread_archived_detail("t-new", False, owner="o1")
+    assert restored["ok"] is True
+    assert restored["archived"] is False
+    after = store.list_threads(owner="o1")
+    assert [r["id"] for r in after] == ["t-new", "t-old"]
+    assert [r["updated"] for r in after] == [r["updated"] for r in before]
+    assert all("archived" not in r for r in after)
+
+
+def test_archive_search_matches_body_text_in_archived_threads(monkeypatch, tmp_path):
+    store = _fresh_state(monkeypatch, tmp_path)
+    store.save_chat("t-apron", "human", "what is the second apron impact for Boston", owner="o1")
+    store.save_chat("t-apron", "ai", "Boston sits 4.1m over the second apron line", owner="o1")
+    store.set_thread_archived_detail("t-apron", True, owner="o1")
+    assert store.list_threads(owner="o1", query="second apron") == []
+    hits = store.list_threads(owner="o1", query="second apron", archived="only")
+    assert [r["id"] for r in hits] == ["t-apron"]
+    assert "second apron" in hits[0]["match"]["excerpt"].lower()
+    everything = store.list_threads(owner="o1", query="second apron", archived="all")
+    assert [r["id"] for r in everything] == ["t-apron"]
+
+
+def test_archive_is_owner_scoped_and_requires_existing_thread(monkeypatch, tmp_path):
+    store = _fresh_state(monkeypatch, tmp_path)
+    store.save_chat("t-apron", "human", "apron question", owner="o1")
+    store.save_chat("t-apron", "human", "apron question from another owner", owner="o2")
+    missing = store.set_thread_archived_detail("t-nope", True, owner="o1")
+    assert missing["ok"] is False
+    assert missing["status"] == 404
+    other = store.set_thread_archived_detail("t-apron", True, owner="o2")
+    assert other["ok"] is True
+    assert [r["id"] for r in store.list_threads(owner="o1")] == ["t-apron"]
+    assert store.list_threads(owner="o2") == []
+    assert [r["id"] for r in store.list_threads(owner="o2", archived="only")] == ["t-apron"]
+
+
+def test_archive_state_survives_reopen(monkeypatch, tmp_path):
+    store = _fresh_state(monkeypatch, tmp_path)
+    store.save_chat("t-apron", "human", "apron question", owner="o1")
+    store.set_thread_archived_detail("t-apron", True, owner="o1")
+    rows = store.list_threads(owner="o1", archived="only")
+    assert [r["id"] for r in rows] == ["t-apron"]
+    again = store.list_threads(owner="o1", archived="only")
+    assert [r["id"] for r in again] == ["t-apron"]

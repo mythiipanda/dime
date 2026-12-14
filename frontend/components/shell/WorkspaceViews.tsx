@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, LayoutGrid, List, Search, Trash2, X } from "lucide-react";
+import { ArchiveRestore, ArrowRight, LayoutGrid, List, Search, Trash2, X } from "lucide-react";
+import { toast } from "sonner";
 import WarehouseView from "../dime/views/WarehouseView";
 import MorningPage from "../dime/views/MorningPage";
 import ArtifactChart from "../dime/ArtifactChart";
@@ -15,7 +16,7 @@ import { BACKEND } from "../../lib/chat";
 import { humanizeProvenanceText, humanizeSourceName } from "../../lib/provenance";
 import { SourceLine } from "../ds/SourceLine";
 import { QuietDetails } from "../ds/QuietDetails";
-import { getClientId, getThreads, type ThreadInfo } from "../../lib/api";
+import { getClientId, getThreads, listArchivedThreads, searchThreads, setThreadArchived, type ThreadInfo } from "../../lib/api";
 import { getHomeSnapshot, type HomeSnapshot } from "../../lib/warehouse";
 import { listObjects, readTokenFor, type ObjectMetadata } from "../../lib/objects-client";
 import { ArtifactBody, ProvenancePanel } from "../site/harness/ArtifactsView";
@@ -162,6 +163,80 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
   </section>;
 }
 
+
+function ArchivedExcerpt({ excerpt, start, end }: { excerpt: string; start?: number; end?: number }) {
+  if (typeof start !== "number" || typeof end !== "number" || end <= start) return <>{excerpt}</>;
+  return <>{excerpt.slice(0, start)}<mark className="sidebar-hit-mark">{excerpt.slice(start, end)}</mark>{excerpt.slice(end)}</>;
+}
+
+function ArchivedLibraryView({ query, onThread, onChanged }: { query: string; onThread: (id: string) => void; onChanged: () => void }) {
+  const [items, setItems] = useState<ThreadInfo[] | null>(null);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [busyId, setBusyId] = useState("");
+  const [serverResult, setServerResult] = useState<{ query: string; rows: ThreadInfo[] | null } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setError(false);
+    listArchivedThreads().then(rows => {
+      if (cancelled) return;
+      if (rows) setItems(rows);
+      else setError(true);
+    });
+    return () => { cancelled = true; };
+  }, [attempt]);
+  const phrase = query.trim();
+  useEffect(() => {
+    if (phrase.length < 2) { setServerResult(null); return; }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const rows = await searchThreads(phrase, "only");
+      if (!cancelled) setServerResult({ query: phrase, rows });
+    }, 250);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [phrase]);
+  const serverCurrent = serverResult && serverResult.query === phrase ? serverResult.rows : null;
+  const visible = useMemo(() => {
+    const base = items ?? [];
+    if (!phrase) return base;
+    if (serverCurrent) return serverCurrent;
+    const needle = phrase.toLowerCase();
+    return base.filter(item => (item.title || "").toLowerCase().includes(needle));
+  }, [items, phrase, serverCurrent]);
+  const restore = (item: ThreadInfo) => {
+    setBusyId(item.id);
+    void setThreadArchived(item.id, false).then(result => {
+      setBusyId("");
+      if (!result.ok) {
+        toast.error("Could not restore the conversation", { description: result.error || "Try again in a moment." });
+        return;
+      }
+      setItems(current => current ? current.filter(row => row.id !== item.id) : current);
+      setServerResult(current => current ? { ...current, rows: current.rows ? current.rows.filter(row => row.id !== item.id) : current.rows } : current);
+      toast(`Restored “${(item.title || "Conversation").slice(0, 60)}”`);
+      onChanged();
+    });
+  };
+  if (items === null && !error) return <p role="status" className="py-16 text-center text-ui text-ink-3">Loading archived conversations…</p>;
+  if (error) return <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Archived conversations could not be loaded.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div>;
+  if (!visible.length) return <div className="py-16 text-center">
+    <h2 className="text-body font-bold">{phrase ? "No matching archived conversations" : "No archived conversations"}</h2>
+    <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">{phrase ? `Nothing archived matches “${phrase}”.` : "Conversations you archive from the sidebar land here."}</p>
+  </div>;
+  return <div className="grid gap-px overflow-hidden rounded-[var(--radius-panel)] border border-line bg-line-soft">{visible.map(item => {
+    const excerpt = item.match?.excerpt;
+    return <div key={item.id} className="flex items-center overflow-hidden bg-surface transition-colors duration-150 hover:bg-hover">
+      <button type="button" onClick={() => onThread(item.id)} className="flex min-w-0 flex-1 basis-0 items-center gap-4 overflow-hidden rounded-none px-4 py-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink">
+        <span className="w-56 shrink-0 truncate text-ui font-bold text-ink max-md:w-36">{item.title || "Untitled conversation"}</span>
+        {excerpt ? <span className="min-w-0 flex-1 basis-0 truncate text-meta text-ink-2"><ArchivedExcerpt excerpt={excerpt} start={item.match?.excerpt_start} end={item.match?.excerpt_end} /></span> : <span className="min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 max-lg:hidden">{cleanPreviewText(item.preview) ?? ""}</span>}
+        <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">Archived{item.archived_at ? ` ${new Date(item.archived_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
+        <span className="shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3">{item.turns} {item.turns === 1 ? "turn" : "turns"} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+      </button>
+      <Button variant="quiet" size="sm" className="mr-2 shrink-0" loading={busyId === item.id} onClick={() => restore(item)}><ArchiveRestore width={13} height={13} aria-hidden="true" />Restore</Button>
+    </div>;
+  })}</div>;
+}
+
 export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: string) => void; onBoard?: (id: string) => void; onAsk?: () => void }) {
   const [boards, setBoards] = useState<Board[]>([]);
   useEffect(() => {
@@ -201,7 +276,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
         setCachedThreads(threadResult.status === "fulfilled" && threadResult.value.fromCache && threads.length > 0);
         setError((threadsFailed || projectResult.status === "rejected") && !threads.length && !projects.length);
         setItems([
-          ...threads.map((item: ThreadInfo): LibraryItem => ({ id: item.id, title: item.title || "Untitled conversation", updated: item.updated, meta: `${item.turns} ${item.turns === 1 ? "turn" : "turns"}`, kind: "thread", preview: cleanPreviewText(item.preview) })),
+          ...threads.filter((item: ThreadInfo) => !item.archived).map((item: ThreadInfo): LibraryItem => ({ id: item.id, title: item.title || "Untitled conversation", updated: item.updated, meta: `${item.turns} ${item.turns === 1 ? "turn" : "turns"}`, kind: "thread", preview: cleanPreviewText(item.preview) })),
           ...projects.map((item): LibraryItem => ({ id: item.id, title: item.goal || "Untitled project", updated: item.updated_at, meta: item.status, kind: "project" })),
         ].sort((a, b) => b.updated.localeCompare(a.updated)));
       }).catch(() => { if (!cancelled) setError(true); }).finally(() => { if (!cancelled) setLoading(false); });
@@ -233,15 +308,16 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
   const failed = error && !boards.length && !artifactItems.length;
   return <div className="workspace-page">
     <PageHeader title="Library" />
-    {allItems.length ? <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: `All research (${allItems.length})`, thread: `Conversations (${allItems.filter(item => item.kind === "thread").length})`, project: `Projects (${allItems.filter(item => item.kind === "project").length})`, board: `Boards (${allItems.filter(item => item.kind === "board").length})`, artifact: `Artifacts (${allItems.filter(item => item.kind === "artifact").length})` }} /></div>
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact", "archived"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: `All research (${allItems.length})`, thread: `Conversations (${allItems.filter(item => item.kind === "thread").length})`, project: `Projects (${allItems.filter(item => item.kind === "project").length})`, board: `Boards (${allItems.filter(item => item.kind === "board").length})`, artifact: `Artifacts (${allItems.filter(item => item.kind === "artifact").length})`, archived: "Archived" }} /></div>
       <div className="flex items-center gap-1"><div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
       <div role="group" aria-label="Library view" className="flex">
         <Button variant="quiet" size="icon" aria-label="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "text-ink" : "text-ink-3"} onClick={() => changeView("grid")}><LayoutGrid width={14} height={14} aria-hidden="true" /></Button>
         <Button variant="quiet" size="icon" aria-label="List view" aria-pressed={view === "list"} className={view === "list" ? "text-ink" : "text-ink-3"} onClick={() => changeView("list")}><List width={14} height={14} aria-hidden="true" /></Button>
       </div></div>
-    </div> : null}
+    </div>
     {openArtifact && <WorkspaceArtifactDetail object={openArtifact} onClose={closeArtifact} />}
+    {filter === "archived" ? <ArchivedLibraryView query={query} onThread={onThread} onChanged={() => { setAttempt(value => value + 1); window.dispatchEvent(new Event("dime:threads-changed")); }} /> : <>
     {!loading && !failed && projectsError && <p role="status" className="mb-4 text-meta text-ink-3">Projects could not be loaded. Conversations are still available. <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry projects</button></p>}
     {!loading && !failed && threadsError && <p role="status" className="mb-4 text-meta text-ink-3">Conversations could not be loaded.{cachedThreads ? " Showing conversations saved in this browser." : ""} <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry conversations</button></p>}
     {loading && !boards.length ? <p role="status" className="py-16 text-center text-ui text-ink-3">Loading your library…</p> : failed ? <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Could not load your library.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : !visible.length ? <div className="py-16 text-center">{allItems.length ? <>
@@ -276,6 +352,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
       </div>
     </Surface>;
     })}</div>}
+    </>}
   </div>;
 }
 

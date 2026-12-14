@@ -441,3 +441,18 @@ select:focus-visible,
 .dime-toast-description {
   color: var(--ink-2);
 }
+
+.dime-toast [data-button] {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-control);
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+  font-size: var(--type-meta);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.dime-toast [data-button]:hover {
+  opacity: 0.85;
+}

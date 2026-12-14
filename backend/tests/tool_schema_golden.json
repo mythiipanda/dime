@@ -5109,6 +5109,12 @@
             "description": "Free-text name or identifier to resolve. Default: ''.",
             "title": "Query",
             "type": "string"
+          },
+          "archived": {
+            "default": "exclude",
+            "description": "Archive scope: 'exclude' (default), 'only' or 'all' for listings; boolean true/false when setting archive state. Default: 'exclude'.",
+            "title": "Archived",
+            "type": "string"
           }
         },
         "required": [
@@ -5146,6 +5152,37 @@
           "owner"
         ],
         "title": "product_rename_thread",
+        "type": "object"
+      }
+    },
+    "product_archive_thread": {
+      "name": "product_archive_thread",
+      "description": "Archive or restore one owner-scoped product state thread without mutating its messages or recency.",
+      "args_schema": {
+        "description": "Archive or restore one owner-scoped product state thread without mutating its messages or recency.",
+        "properties": {
+          "thread": {
+            "description": "Thread identifier for the message.",
+            "title": "Thread",
+            "type": "string"
+          },
+          "owner": {
+            "description": "Owner key for the record.",
+            "title": "Owner",
+            "type": "string"
+          },
+          "archived": {
+            "description": "Archive scope: 'exclude' (default), 'only' or 'all' for listings; boolean true/false when setting archive state.",
+            "title": "Archived",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "thread",
+          "owner",
+          "archived"
+        ],
+        "title": "product_archive_thread",
         "type": "object"
       }
     },

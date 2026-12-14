@@ -659,3 +659,72 @@ test("renameThread failures leave the cached title unchanged", async () => {
     globalThis.fetch = previous;
   }
 });
+
+test("setThreadArchived patches the owner-scoped archive route and purges the cache on archive", async () => {
+  const store = installLocalStorage();
+  const seen: { url: string; method?: string; body?: string }[] = [];
+  (globalThis as Record<string, unknown>).fetch = async (url: string, init?: { method?: string; body?: string }) => {
+    seen.push({ url: String(url), method: init?.method, body: init?.body });
+    return {
+      ok: true,
+      json: async () => ({ ok: true, archived: true, archived_at: "2026-12-12T00:00:00Z" }),
+    };
+  };
+  try {
+    const { rememberCachedThread, setThreadArchived, getThreads } = await import("./api");
+    rememberCachedThread("t-arch", "apron question for Boston");
+    const result = await setThreadArchived("t-arch", true);
+    assert.equal(result.ok, true);
+    assert.equal(result.archived, true);
+    assert.match(seen[0].url, /\/threads\/t-arch\/archive$/);
+    assert.equal(seen[0].method, "PATCH");
+    assert.match(String(seen[0].body), /"archived":true/);
+    assert.match(String(seen[0].body), /"client":/);
+    const cachedRaw = [...store.keys()].filter(key => key.startsWith("dime_threads_"));
+    assert.equal(cachedRaw.length, 1);
+    assert.ok(!String(store.get(cachedRaw[0])).includes("t-arch"), "archived thread is purged from the offline cache");
+    void getThreads;
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+});
+
+test("setThreadArchived surfaces server errors", async () => {
+  installLocalStorage();
+  (globalThis as Record<string, unknown>).fetch = async () => ({
+    ok: false,
+    status: 404,
+    json: async () => ({ ok: false, error: "thread not found" }),
+  });
+  try {
+    const { setThreadArchived } = await import("./api");
+    const result = await setThreadArchived("t-missing", true);
+    assert.equal(result.ok, false);
+    assert.match(String(result.error), /thread not found/);
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+});
+
+test("searchThreads passes the archived scope and listArchivedThreads hits the only-scope", async () => {
+  installLocalStorage();
+  const seen: string[] = [];
+  (globalThis as Record<string, unknown>).fetch = async (url: string) => {
+    seen.push(String(url));
+    return {
+      ok: true,
+      json: async () => ({ threads: [{ id: "t-1", title: "Cap sheet questions", updated: "2026-12-01T10:00:00Z", turns: 2, archived: true }] }),
+    };
+  };
+  try {
+    const { searchThreads, listArchivedThreads } = await import("./api");
+    const rows = await searchThreads("apron", "only");
+    assert.equal(rows?.length, 1);
+    assert.match(seen[0], /archived=only/);
+    await listArchivedThreads();
+    assert.match(seen[1], /archived=only/);
+    assert.ok(!seen[1].includes("query="), "listing archived threads does not require a query");
+  } finally {
+    delete (globalThis as Record<string, unknown>).fetch;
+  }
+});

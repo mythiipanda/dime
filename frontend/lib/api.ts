@@ -268,6 +268,8 @@ export interface ThreadInfo {
   updated: string;
   turns: number;
   preview?: string;
+  archived?: boolean;
+  archived_at?: string;
   match?: {
     excerpt: string;
     excerpt_start?: number;
@@ -409,12 +411,13 @@ export function appendCachedRun(thread: string, run: RunInfo): void {
 
 type ThreadLoad = { rows: ThreadInfo[]; error: string | null; fromCache: boolean };
 
-export function getThreads(): Promise<ThreadInfo[]>;
-export function getThreads(options: { withStatus: true }): Promise<ThreadLoad>;
-export async function getThreads(options?: { withStatus: true }): Promise<ThreadInfo[] | ThreadLoad> {
+export function getThreads(options?: { archived?: ThreadArchiveScope }): Promise<ThreadInfo[]>;
+export function getThreads(options: { withStatus: true; archived?: ThreadArchiveScope }): Promise<ThreadLoad>;
+export async function getThreads(options?: { withStatus?: boolean; archived?: ThreadArchiveScope }): Promise<ThreadInfo[] | ThreadLoad> {
   let result: ThreadLoad;
+  const scope = options?.archived ?? "exclude";
   try {
-    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}`)}`);
+    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&archived=${scope}`)}`);
     if (!res.ok) throw new Error(`Could not load conversations (HTTP ${res.status}).`);
     const server = ((await res.json()).threads || []) as ThreadInfo[];
     result = { rows: mergeThreads(server), error: null, fromCache: false };
@@ -424,11 +427,13 @@ export async function getThreads(options?: { withStatus: true }): Promise<Thread
   return options?.withStatus ? result : result.rows;
 }
 
-export async function searchThreads(query: string): Promise<ThreadInfo[] | null> {
+export type ThreadArchiveScope = "exclude" | "only" | "all";
+
+export async function searchThreads(query: string, archived: ThreadArchiveScope = "exclude"): Promise<ThreadInfo[] | null> {
   const phrase = query.trim().slice(0, 120);
   if (!phrase) return null;
   try {
-    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&query=${encodeURIComponent(phrase)}`)}`);
+    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&query=${encodeURIComponent(phrase)}&archived=${archived}`)}`);
     if (!res.ok) return null;
     return (((await res.json()).threads || []) as ThreadInfo[]);
   } catch {
@@ -466,7 +471,35 @@ export async function renameThread(thread: string, title: string): Promise<Threa
   else saveThreads([server, ...cached]);
   return server;
 }
+export async function listArchivedThreads(): Promise<ThreadInfo[] | null> {
+  try {
+    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&archived=only`)}`);
+    if (!res.ok) return null;
+    return (((await res.json()).threads || []) as ThreadInfo[]);
+  } catch {
+    return null;
+  }
+}
 
+export function forgetCachedThread(id: string): void {
+  saveThreads(loadCachedThreads().filter(item => item.id !== id));
+}
+
+export async function setThreadArchived(thread: string, archived: boolean): Promise<{ ok: boolean; archived?: boolean; archived_at?: string; error?: string }> {
+  try {
+    const res = await fetch(`${BACKEND}${apiPath(`/threads/${encodeURIComponent(thread)}/archive`)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ client: getClientId(), archived }),
+    });
+    const body = await res.json().catch(() => null) as { ok?: boolean; archived?: boolean; archived_at?: string; error?: string } | null;
+    if (!res.ok) return { ok: false, error: body?.error || `Could not update the archive state (HTTP ${res.status}).` };
+    if (archived) forgetCachedThread(thread);
+    return { ok: true, archived: body?.archived ?? archived, archived_at: body?.archived_at };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Could not update the archive state." };
+  }
+}
 export interface RunInfo {
   id?: string;
   question: string;

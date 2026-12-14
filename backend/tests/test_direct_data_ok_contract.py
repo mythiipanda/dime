@@ -21,7 +21,7 @@ def test_stamp_ok_preserves_explicit_failure():
 
 def test_threads_and_runs_stamp_ok(monkeypatch):
     from shared import store
-    monkeypatch.setattr(store, "list_threads", lambda owner="", query="": [{"thread": "t1", "title": "x"}])
+    monkeypatch.setattr(store, "list_threads", lambda owner="", query="", archived="exclude": [{"thread": "t1", "title": "x"}])
     monkeypatch.setattr(store, "list_runs", lambda thread, owner="": [])
     threads = _op("product_threads").invoke({"owner": "o"})
     assert threads["ok"] is True
@@ -75,3 +75,11 @@ def test_product_rename_thread_status_shape(monkeypatch):
     monkeypatch.setattr(store, "rename_thread_detail", lambda thread, title, owner="": {"ok": False, "status": 404, "error": "thread not found"})
     absent = _op("product_rename_thread").invoke({"thread": "missing", "title": "x", "owner": "o"})
     assert absent == {"ok": False, "status": 404, "error": "thread not found"}
+
+
+def test_archive_thread_detail_passthrough(monkeypatch):
+    from shared import store
+    monkeypatch.setattr(store, "set_thread_archived_detail", lambda thread, archived, owner="": {"ok": True, "archived": archived, "thread": {"id": thread}})
+    res = _op("product_archive_thread").invoke({"thread": "t1", "owner": "o", "archived": True})
+    assert res["ok"] is True
+    assert res["archived"] is True

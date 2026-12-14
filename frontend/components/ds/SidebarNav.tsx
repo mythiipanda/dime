@@ -173,10 +173,10 @@ function SidebarExcerpt({ excerpt }: { excerpt: ExcerptWindow }) {
 
 type RenameEdit = { id: string; value: string; error: string; saving: boolean };
 
-function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick, onTogglePin, onStartRename, onRenameDraft, onCancelRename, onSaveRename }: {
+function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick, onTogglePin, onStartRename, onArchive, onRenameDraft, onCancelRename, onSaveRename }: {
   row: MeasuredRecent; active: boolean; streaming: boolean; pinned: boolean; rename: RenameEdit | null;
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
-  onStartRename?: (recent: SidebarRecent) => void; onRenameDraft?: (value: string) => void;
+  onStartRename?: (recent: SidebarRecent) => void; onArchive?: (id: string) => void; onRenameDraft?: (value: string) => void;
   onCancelRename?: () => void; onSaveRename?: () => void;
 }) {
   const { recent, text, date, excerpt } = row;
@@ -232,15 +232,18 @@ function SidebarConversationRow({ row, active, streaming, pinned, rename, onPick
         {date && <span className="shrink-0 text-meta tabular-nums text-ink-3">{date}</span>}
       </button>}
       {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><Pin size={12} strokeWidth={1.75} aria-hidden="true" /></button>}
-      {onStartRename && <div className="sidebar-row-menu"><OverflowMenu label={`Actions for ${recent.label}`} align="end" size="icon" contentClassName="z-[70]"><OverflowMenuItem onSelect={() => onStartRename(recent)}>Rename</OverflowMenuItem></OverflowMenu></div>}
+      {(onStartRename || onArchive) && <div className="sidebar-row-menu"><OverflowMenu label={`Actions for ${recent.label}`} align="end" size="icon" contentClassName="z-[70]">
+        {onStartRename && <OverflowMenuItem onSelect={() => onStartRename(recent)}>Rename</OverflowMenuItem>}
+        {onArchive && <OverflowMenuItem onSelect={() => onArchive(recent.id)}>Archive</OverflowMenuItem>}
+      </OverflowMenu></div>}
     </>}
   </div>;
 }
 
-function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin, onRename }: {
+function SidebarConversations({ recents, activeThread, working, pinned, onPick, onTogglePin, onRename, onArchive }: {
   recents: SidebarRecent[]; activeThread?: string | null; working: string[]; pinned: string[];
   onPick: (id: string, jump?: SearchJump) => void; onTogglePin?: (id: string) => void;
-  onRename?: (id: string, title: string) => Promise<void>;
+  onRename?: (id: string, title: string) => Promise<void>; onArchive?: (id: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [rename, setRename] = useState<RenameEdit | null>(null);
@@ -364,7 +367,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
       setRename(active => active?.id === current.id ? { ...active, error: "The title could not be saved. Try again.", saving: false } : active);
     });
   };
-  const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
+  const renderRow = (row: MeasuredRecent) => <SidebarConversationRow key={row.recent.id} row={row} active={activeThread === row.recent.id} streaming={workingSet.has(row.recent.id)} pinned={pinnedSet.has(row.recent.id)} rename={rename} onPick={onPick} onTogglePin={onTogglePin} onStartRename={onRename ? startRename : undefined} onArchive={onArchive} onRenameDraft={(value) => setRename(active => active?.id === row.recent.id ? { ...active, value, error: "" } : active)} onCancelRename={() => setRename(null)} onSaveRename={saveRename} />;
   return <>
     <label className="sidebar-search">
       <Search width={13} height={13} aria-hidden="true" />
@@ -387,7 +390,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, onPick, 
   </>;
 }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], pinned = [], working = [], onNavigate, onNewChat, onPick, onTogglePin, onRename, onCommand, onCloseMobile }: {
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], pinned = [], working = [], onNavigate, onNewChat, onPick, onTogglePin, onRename, onArchive, onCommand, onCloseMobile }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
   pinned?: string[]; working?: string[];
   mobileOpen?: boolean;
@@ -396,6 +399,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string, jump?: SearchJump) => void;
   onTogglePin?: (id: string) => void;
   onRename?: (id: string, title: string) => Promise<void>;
+  onArchive?: (id: string) => void;
   onCommand?: () => void;
   onCloseMobile?: () => void;
 }) {
@@ -448,7 +452,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
           <button type="button" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
             <Pencil size={17} strokeWidth={1.5} aria-hidden="true" />New chat
           </button>
-          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} />
+          <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
           <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
           {shortcuts.length > 0 && <div className="sidebar-shortcuts">
             <p className="sidebar-recents-heading">Tools</p>

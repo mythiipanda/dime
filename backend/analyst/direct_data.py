@@ -58,9 +58,14 @@ def product_save_run(thread: str, question: str, answer: str, owner: str, run_id
     return {"ok": True}
 
 @tool(description='List existing product state threads for one owner.')
-def product_threads(owner: str, query: str = '') -> dict:
+def product_threads(owner: str, query: str = '', archived: str = 'exclude') -> dict:
     from shared import store
-    return {"ok": True, "threads": store.list_threads(owner=owner, query=query)}
+    return {"ok": True, "threads": store.list_threads(owner=owner, query=query, archived=archived)}
+
+@tool(description='Archive or restore one owner-scoped product state thread without mutating its messages or recency.')
+def product_archive_thread(thread: str, owner: str, archived: bool) -> dict:
+    from shared import store
+    return store.set_thread_archived_detail(thread, archived, owner=owner)
 
 @tool(description='Persist a per-owner display title override for one product state thread.')
 def product_rename_thread(thread: str, title: str, owner: str) -> dict:
@@ -1537,7 +1542,7 @@ def product_draft(team: str, season: str = '') -> dict:
         con.close()
 
 def internal_catalogue():
-    operations = (product_board_metrics, product_board_fill, product_board_seed, product_save_chat, product_save_run, product_threads, product_rename_thread, product_runs,
+    operations = (product_board_metrics, product_board_fill, product_board_seed, product_save_chat, product_save_run, product_threads, product_rename_thread, product_archive_thread, product_runs,
         product_warehouse_identity, product_warehouse_health, product_dataset, product_freshness, product_table_detail, product_warehouse_catalog, product_home, product_comparison_board_evaluate, product_lineup_search,
         product_rerun, product_resolve, product_trade, product_trade_partners, product_trade_assets, product_morning, product_debate, product_today,
         product_watchlist, product_watchlist_add, product_watchlist_remove, product_movers, product_briefing,
