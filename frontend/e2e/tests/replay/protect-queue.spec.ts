@@ -52,6 +52,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("first question while idle", { delay: 5 });
     await composer.press("Enter");
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
@@ -59,6 +60,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const fileInput = page.locator('input[type="file"]');
     await fileInput.setInputFiles({ name: "rotations.csv", mimeType: "text/csv", buffer: Buffer.from("player,minutes,points\nalpha,12,8\nbeta,9,5") });
     await expect(page.locator(".prompt-bar").first(), "csv attachment chip stages").toContainText("rotations.csv");
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("queued comparison follow-up", { delay: 5 });
     await composer.press("Enter");
 
@@ -78,6 +80,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     }), { timeout: 10_000, message: "queued bubble settles to full opacity before capture" }).toBeGreaterThan(0.99);
     await evidenceShot(page, testInfo, "queued-visible");
 
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("a brand new draft", { delay: 5 });
     probe.releaseFirst();
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(2);
@@ -101,9 +104,11 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("first question while idle", { delay: 5 });
     await composer.press("Enter");
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("queued follow-up", { delay: 5 });
     await composer.press("Enter");
     const cancel = page.getByRole("button", { name: "Cancel queued message" });
@@ -128,11 +133,13 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 
     await expect(page.getByRole("button", { name: "Queue message" }), "no queue button while idle").toHaveCount(0);
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("first question while idle", { delay: 5 });
     await composer.press("Enter");
     await expect.poll(() => probe.count(), { timeout: 10_000 }).toBe(1);
     await expect(page.getByRole("button", { name: "Queue message" }), "no queue button with an empty composer").toHaveCount(0);
 
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("tapped queue message", { delay: 5 });
     const queueButton = page.getByRole("button", { name: "Queue message" });
     await expect(queueButton, "queue button appears while streaming with text").toBeVisible();
@@ -143,6 +150,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(composer).toHaveValue("");
     expect(probe.count(), "tapping queue fires no outgoing request").toBe(1);
 
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("second draft while full", { delay: 5 });
     await expect(queueButton, "queue button disables while the queue is full").toBeDisabled();
     await queueButton.click({ force: true });

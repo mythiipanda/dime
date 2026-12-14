@@ -47,6 +47,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await evidenceShot(page, testInfo, "starters-before");
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("half-written question", { delay: 5 });
     await expect(starterRows, "starter rows hide once a draft exists").toHaveCount(0);
 
@@ -80,6 +81,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(pill, "follow-up pills render for the restored run").toBeVisible({ timeout: 15_000 });
 
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially("tell me more", { delay: 5 });
     await pill.click();
     await expect(composer).toHaveValue(`tell me more ${SUGGESTIONS[0]}`);

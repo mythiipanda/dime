@@ -61,6 +61,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(scrollable).toBeGreaterThan(1200);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await composer.click();
+    await expect(composer).toBeEditable({ timeout: 15_000 });
     await composer.pressSequentially(DRAFT, { delay: 5 });
     for (let step = 0; step < 4; step += 1) await page.keyboard.press("Shift+ArrowLeft");
     const selection = await composer.evaluate((el: HTMLTextAreaElement) => ({ start: el.selectionStart, end: el.selectionEnd }));
