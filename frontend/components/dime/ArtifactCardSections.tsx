@@ -22,7 +22,7 @@ type MetricItem = PlayerCardSectionPayload["metrics"] extends (infer T)[] | unde
 function unitRuns(metrics: MetricItem[]): { unit: string | undefined; metrics: MetricItem[] }[] {
   const runs: { unit: string | undefined; metrics: MetricItem[] }[] = [];
   for (const metric of metrics) {
-    const unit = metric.value === null || unitEmbeddedInline(metric.unit) ? undefined : metric.unit;
+    const unit = unitEmbeddedInline(metric.unit) ? undefined : metric.unit;
     const last = runs[runs.length - 1];
     if (last && last.unit === unit && unit !== undefined) last.metrics.push(metric);
     else runs.push({ unit, metrics: [metric] });
@@ -36,12 +36,12 @@ function renderMetric(metric: MetricItem, i: number, hideUnit: boolean, mixed: b
   if (mixed) return <div key={`${metric.column}-${i}`} className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 @sm:justify-start">
     <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
     <dd className="break-words text-right text-ui font-bold tabular-nums text-ink">{value}</dd>
-    {showUnit && <dd className="mt-0.5 basis-full break-words text-right text-meta text-ink-3 @sm:text-left">{displayUnit(metric.unit, metric.value)}</dd>}
+    {showUnit && <dd className="mt-0.5 basis-full break-words text-right text-meta text-ink-3 @sm:text-left">{unitPhrase(displayUnit(metric.unit, metric.value))}</dd>}
   </div>;
   return <div key={`${metric.column}-${i}`} className="min-w-0">
     <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
     <dd className="mt-1 break-words text-body font-bold tabular-nums tracking-tight text-ink">{value}</dd>
-    {showUnit && <dd className="mt-0.5 break-words text-meta text-ink-3">{displayUnit(metric.unit, metric.value)}</dd>}
+    {showUnit && <dd className="mt-0.5 break-words text-meta text-ink-3">{unitPhrase(displayUnit(metric.unit, metric.value))}</dd>}
   </div>;
 }
 
@@ -51,7 +51,7 @@ export function CardSection({ section, sharedCitation }: { section: PlayerCardSe
   const fields = section.fields ?? [];
   const metrics = section.metrics ?? [];
   const mixed = fields.length > 0 && metrics.length > 0;
-  return <div className=" pt-4">
+  return <div className=" pt-4" data-testid="card-section">
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
       <p className="text-body font-bold text-ink">{section.label}</p>
       {showCitation && <p className="text-meta text-ink-3">{citation}</p>}

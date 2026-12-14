@@ -51,14 +51,28 @@ for (const entry of matrix) {
     await evidenceShot(page, testInfo, "final-viewport");
     if (screenshotsEnabled()) await expect(page).toHaveScreenshot(`chat-generative-${entry.name}.png`);
     const card = artifactByTitle(page, "Illustrative player snapshot");
-    await expect(card.getByText("Points per 100 possessions vs. average"), "the shared floorprint unit shows once above the group").toHaveCount(1);
-    await expect(card.getByText("points_per_100_vs_average"), "the raw unit id never renders on the card").toHaveCount(0);
-    await expect(card.getByText("62%"), "lineup reliability renders as a percent").toBeVisible();
-    await expect(card.getByText("fraction_0_1"), "the raw fraction unit never renders on the card").toHaveCount(0);
-    await expect(card.getByText("Possession RAPM"), "the lineup input is humanized").toBeVisible();
-    await expect(card.getByText("possession_rapm"), "the raw machine id never renders on the card").toHaveCount(0);
-    await expect(card.locator("dd", { hasText: /^0$/ }).first(), "zero values render as zero").toBeVisible();
-    await expect(card.locator("dd span[aria-label='Not available']").first(), "missing values render the missing marker").toBeVisible();
+    const section = card.getByTestId("card-section").first();
+    await expect(section.getByText("Points per 100 possessions vs. average"), "the shared floorprint unit shows once above the group despite the missing offense value").toHaveCount(1);
+    await expect(section.getByText("points_per_100_vs_average"), "the raw unit id never renders in the section").toHaveCount(0);
+    await expect(section.locator("dd", { hasText: /^\+4\.2$/ }), "the present floorprint value renders signed").toBeVisible();
+    await expect(section.locator("dd span[aria-label='Not available']").first(), "the missing offense value renders the missing marker inside the group").toBeVisible();
+    await expect(section.locator("dd", { hasText: /^0\.0$/ }), "the zero defense value renders 0.0 inside the group").toBeVisible();
+    await expect(section.getByText("62%"), "lineup reliability renders as a percent").toBeVisible();
+    await expect(section.getByText("fraction_0_1"), "the raw fraction unit never renders in the section").toHaveCount(0);
+    await expect(section.getByText("Possession RAPM"), "the lineup input is humanized").toBeVisible();
+    await expect(section.getByText("possession_rapm"), "the raw machine id never renders in the section").toHaveCount(0);
+
+    if (entry.width === 390) {
+      const fit = await section.evaluate(el => {
+        el.scrollIntoView({ block: "center" });
+        const transcript = document.querySelector(".conversation")?.getBoundingClientRect();
+        const heading = Array.from(el.querySelectorAll("p, dt, dd, div")).find(node => node.textContent === "Points per 100 possessions vs. average")?.getBoundingClientRect();
+        const input = Array.from(el.querySelectorAll("dd")).find(node => node.textContent === "Possession RAPM")?.getBoundingClientRect();
+        return transcript && heading && input ? { headingTop: heading.top, inputBottom: input.bottom, top: transcript.top, bottom: transcript.bottom } : null;
+      });
+      expect(fit, "the floorprint section exists with its heading and lineup input").toBeTruthy();
+      if (fit) expect(fit.headingTop >= fit.top + 22 && fit.inputBottom <= fit.bottom, "the section heading through Possession RAPM fits inside the unfaded transcript before capture").toBeTruthy();
+    }
     await card.scrollIntoViewIfNeeded();
     await settle(page, 120);
     if (screenshotsEnabled()) await expect(card).toHaveScreenshot(`player-card-${entry.name}.png`);
