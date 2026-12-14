@@ -64,7 +64,7 @@ function serializedSize(value: unknown): number {
 
 type RowCompactState = { used: number; truncated: boolean };
 
-function compactContextValue(value: unknown, depth: number, state: RowCompactState): unknown {
+function compactContextValue(value: unknown, depth: number, state: RowCompactState, targetBytes = ROWS_COMPACT_TARGET_BYTES): unknown {
     if (typeof value === "string" && value.length > LONG_STRING_CHARS) {
         state.truncated = true;
         return `${value.slice(0, LONG_STRING_CHARS)}…[+${value.length - LONG_STRING_CHARS} chars]`;
@@ -77,13 +77,13 @@ function compactContextValue(value: unknown, depth: number, state: RowCompactSta
         const out: unknown[] = [];
         let omitted = 0;
         for (let index = 0; index < value.length; index += 1) {
-            if (index >= NESTED_ARRAY_ITEMS || state.used >= ROWS_COMPACT_TARGET_BYTES - 160) {
+            if (index >= NESTED_ARRAY_ITEMS || state.used >= targetBytes - 160) {
                 omitted = value.length - index;
                 break;
             }
-            const compact = compactContextValue(value[index], depth + 1, state);
+            const compact = compactContextValue(value[index], depth + 1, state, targetBytes);
             const size = serializedSize(compact) + 1;
-            if (state.used + size > ROWS_COMPACT_TARGET_BYTES - 160 && out.length > 0) {
+            if (state.used + size > targetBytes - 160 && out.length > 0) {
                 omitted = value.length - index;
                 break;
             }
@@ -111,7 +111,7 @@ function compactContextValue(value: unknown, depth: number, state: RowCompactSta
         const out: JsonObject = {};
         let omitted = 0;
         for (let index = 0; index < orderedEntries.length; index += 1) {
-            if (index >= NESTED_OBJECT_KEYS || state.used >= ROWS_COMPACT_TARGET_BYTES - 160) {
+            if (index >= NESTED_OBJECT_KEYS || state.used >= targetBytes - 160) {
                 omitted = orderedEntries.length - index;
                 break;
             }
@@ -119,9 +119,9 @@ function compactContextValue(value: unknown, depth: number, state: RowCompactSta
             if (!entry)
                 break;
             const [key, item] = entry;
-            const compact = compactContextValue(item, depth + 1, state);
+            const compact = compactContextValue(item, depth + 1, state, targetBytes);
             const size = serializedSize(compact) + key.length + 4;
-            if (state.used + size > ROWS_COMPACT_TARGET_BYTES - 160 && Object.keys(out).length > 0) {
+            if (state.used + size > targetBytes - 160 && Object.keys(out).length > 0) {
                 omitted = entries.length - index;
                 break;
             }
@@ -138,20 +138,20 @@ function compactContextValue(value: unknown, depth: number, state: RowCompactSta
     return value;
 }
 
-function compactContextRows(value: unknown): unknown[] | undefined {
+function compactContextRows(value: unknown, force = false, targetBytes = ROWS_COMPACT_TARGET_BYTES): unknown[] | undefined {
     if (!Array.isArray(value) || value.length === 0 || !value.every(row => asObject(row) !== undefined))
         return undefined;
-    if (!value.some(row => serializedSize(row) > ROWS_COMPACT_TRIGGER_BYTES))
+    if (!force && !value.some(row => serializedSize(row) > ROWS_COMPACT_TRIGGER_BYTES))
         return undefined;
     const state: RowCompactState = { used: value.length * 2, truncated: false };
     const out: unknown[] = [];
     let omittedRows = 0;
     for (let index = 0; index < value.length; index += 1) {
-        if (state.used >= ROWS_COMPACT_TARGET_BYTES - 160) {
+        if (state.used >= targetBytes - 160) {
             omittedRows = value.length - index;
             break;
         }
-        out.push(compactContextValue(value[index], 0, state));
+        out.push(compactContextValue(value[index], 0, state, targetBytes));
     }
     if (omittedRows > 0) {
         state.truncated = true;
@@ -315,6 +315,67 @@ function compactDeclaredSemantics(value: unknown): unknown {
     if (omitted > 0)
         out.omitted = omitted;
     return out;
+}
+
+const RUN_PYTHON_ROWS_TARGET_BYTES = 6144;
+const RUN_PYTHON_STDOUT_HEAD_CHARS = 2560;
+const RUN_PYTHON_STDOUT_TAIL_CHARS = 1024;
+const RUN_PYTHON_WORKSPACE_FILE_LIMIT = 20;
+
+function sameJsonValue(left: unknown, right: unknown): boolean {
+    try {
+        return JSON.stringify(left) === JSON.stringify(right);
+    }
+    catch {
+        return false;
+    }
+}
+
+function compactRunPythonStdout(value: unknown): unknown {
+    if (typeof value !== "string")
+        return value;
+    const cap = RUN_PYTHON_STDOUT_HEAD_CHARS + RUN_PYTHON_STDOUT_TAIL_CHARS;
+    if (value.length <= cap)
+        return value;
+    const omitted = value.length - cap;
+    return `${value.slice(0, RUN_PYTHON_STDOUT_HEAD_CHARS)}\n…[+${omitted} chars]…\n${value.slice(-RUN_PYTHON_STDOUT_TAIL_CHARS)}`;
+}
+
+function compactWorkspaceFileList(value: unknown): { files: unknown; omitted: number } {
+    if (!Array.isArray(value) || value.length <= RUN_PYTHON_WORKSPACE_FILE_LIMIT)
+        return { files: value, omitted: 0 };
+    return { files: value.slice(0, RUN_PYTHON_WORKSPACE_FILE_LIMIT), omitted: value.length - RUN_PYTHON_WORKSPACE_FILE_LIMIT };
+}
+
+export function compactRunPythonDomain(domain: JsonObject): JsonObject {
+    let slim: JsonObject;
+    try {
+        slim = JSON.parse(JSON.stringify(domain)) as JsonObject;
+    }
+    catch {
+        return { ...domain };
+    }
+    const rows = Array.isArray(slim.rows) ? slim.rows : undefined;
+    const firstRow = asObject(rows?.[0]);
+    if (firstRow && typeof slim.stdout === "string" && firstRow.printed === slim.stdout)
+        delete firstRow.printed;
+    if (firstRow && firstRow.workspace_files !== undefined && sameJsonValue(firstRow.workspace_files, slim.workspace_files))
+        delete firstRow.workspace_files;
+    const meta = asObject(slim.meta);
+    if (meta && meta.workspace_files !== undefined && sameJsonValue(meta.workspace_files, slim.workspace_files))
+        delete meta.workspace_files;
+    slim.stdout = compactRunPythonStdout(slim.stdout);
+    const workspace = compactWorkspaceFileList(slim.workspace_files);
+    if (workspace.omitted > 0) {
+        slim.workspace_files = workspace.files;
+        slim.workspace_files_omitted = workspace.omitted;
+    }
+    if (rows && serializedSize(rows) > RUN_PYTHON_ROWS_TARGET_BYTES) {
+        const compactRows = compactContextRows(rows, true, RUN_PYTHON_ROWS_TARGET_BYTES);
+        if (compactRows)
+            slim.rows = compactRows;
+    }
+    return slim;
 }
 
 export function compactSqlExecDomain(domain: JsonObject): JsonObject {
