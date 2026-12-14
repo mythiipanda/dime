@@ -4,7 +4,6 @@ import "@fontsource-variable/ibm-plex-sans";
 import "./globals.css";
 import "./dime.css";
 import "./system.css";
-import DimeToaster from "@/components/dime/DimeToaster";
 
 
 export const viewport: Viewport = {
@@ -34,7 +33,6 @@ export default function RootLayout({
       </head>
       <body className="font-sans">
         {children}
-        <DimeToaster />
       </body>
     </html>
   );
