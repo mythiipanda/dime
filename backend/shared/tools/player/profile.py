@@ -3,7 +3,6 @@ import sys
 from typing import Any
 
 from langchain_core.tools import tool
-from ..league._helpers import _warehouse_tables
 
 
 def _pkg():
@@ -209,90 +208,6 @@ def get_season_averages(player_id: str | int, season: str | None = None) -> dict
             **({"season_to_date": std} if std else {}),
         },
     }
-
-
-@tool(description="Playoff game log for one player. Names or ids. Warehouse first.")
-def get_playoff_intel(player_id: str | int, season: str | None = None) -> dict[str, Any]:
-    pkg = _pkg()
-    season = pkg.resolve_season(season)
-    try:
-        pid = pkg.coerce_player_id(player_id)
-    except ValueError:
-        return {"tool": "get_playoff_intel", "ok": False, "error": f"unknown player: {player_id}"}
-    rows, meta = pkg._warehouse_or_live(
-        "silver_playoff_gamelogs",
-        "_season = ? AND _entity = ?",
-        [season, f"player:{pid}"],
-        lambda: pkg.nba_stats.player_playoff_gamelog(pid, season),
-        season,
-        entity=f"player:{pid}",
-        ttl_s=pkg.TTL_GAMELOG,
-        limit=100,
-    )
-    if not rows:
-        try:
-            con = pkg.store.connect(read_only=True)
-            try:
-                tables = _warehouse_tables(con)
-                if "silver_playoff_gamelogs" in tables:
-                    seasons = sorted(
-                        r[0]
-                        for r in con.execute("SELECT DISTINCT _season FROM silver_playoff_gamelogs").fetchall()
-                        if r[0]
-                    )
-                else:
-                    seasons = []
-            finally:
-                con.close()
-        except Exception:
-            seasons = []
-        from ..gamelog import playoff_inactive_note as _pin
-        from ..splits import _resolve_name as _rname
-
-        _disp = _rname(pid, str(player_id))
-        note = _pin(pid, season, _disp)
-        if note:
-            err = f"No playoff games found for {_disp} in {season}: {note}."
-        elif seasons:
-            coverage = ", ".join(seasons)
-            err = f"No playoff games found for {_disp} in {season} (playoff coverage: {coverage})."
-        else:
-            err = f"No playoff games found for {_disp} in {season} and no playoff seasons are stored yet."
-        return {"tool": "get_playoff_intel", "ok": False, "error": err}
-    cols = ["GAME_DATE", "MATCHUP", "PTS", "REB", "AST", "MIN"]
-    slim = [{k: r.get(k) for k in cols if k in r} for r in rows]
-
-    from ..splits import _resolve_name as _pnm
-
-    _disp = _pnm(pid, str(player_id))
-    for r in slim:
-        r["PLAYER"] = _disp
-
-    def _sum(col: str) -> int:
-        return int(sum(float(r.get(col) or 0) for r in slim))
-
-    meta = dict(meta or {})
-    meta["player"] = _disp
-    meta["totals"] = {
-        "GP": len(slim),
-        "PTS": _sum("PTS"),
-        "REB": _sum("REB"),
-        "AST": _sum("AST"),
-        "MIN": _sum("MIN"),
-    }
-    meta["totals_note"] = (
-        "Canonical series totals - quote these verbatim for any "
-        "aggregate ask instead of summing the rows yourself."
-    )
-    gp = len(slim)
-    if gp:
-        meta["deterministic_answer"] = (
-            f"{_disp} averaged {meta['totals']['PTS'] / gp:.1f} points, "
-            f"{meta['totals']['REB'] / gp:.1f} rebounds, and "
-            f"{meta['totals']['AST'] / gp:.1f} assists over {gp} playoff "
-            f"games in the {season} season."
-        )
-    return {"tool": "get_playoff_intel", "ok": True, "rows": slim, "meta": meta}
 
 
 @tool(description="Last n games for one player id, most recent first.")
