@@ -96,7 +96,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
   });
 }
 
-for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
+for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }, { name: "short-phone", width: 390, height: 667 }]) {
   test(`partial failure surfaces in one line and details open to the failed step ${entry.name}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
