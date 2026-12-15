@@ -76,11 +76,6 @@ def _extract_game_list(res: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
-def _season_series_rows(res: dict[str, Any]) -> list[dict[str, Any]]:
-    cols = ("game_id", "date", "matchup", "phase", "winner")
-    return [{k: r.get(k) for k in cols} for r in _extract_game_list(res)]
-
-
 def _team_game_log_rows(res: dict[str, Any]) -> list[dict[str, Any]]:
     pairs = (
         ("game_id", "Game_ID"), ("date", "GAME_DATE"), ("matchup", "MATCHUP"),
@@ -138,7 +133,6 @@ def register() -> dict[str, Any]:
         from shared.tools.team import (
             get_lineups as _orig_get_lineups,
             get_scouting_report as _orig_get_scouting_report,
-            get_season_series as _orig_get_season_series,
             get_team_game_log as _orig_get_team_game_log,
             get_team_hub as _orig_get_team_hub,
         )
@@ -146,7 +140,6 @@ def register() -> dict[str, Any]:
         from backend.shared.tools.team import (
             get_lineups as _orig_get_lineups,
             get_scouting_report as _orig_get_scouting_report,
-            get_season_series as _orig_get_season_series,
             get_team_game_log as _orig_get_team_game_log,
             get_team_hub as _orig_get_team_hub,
         )
@@ -266,15 +259,6 @@ def register() -> dict[str, Any]:
         return finish_strict_rows(res, "get_team_game_log", cols, "Team game log lookup failed",
                                   _team_game_log_rows, fixed_cols=True)
 
-    @tool("get_season_series", description=_orig_get_season_series.description)
-    def get_season_series(team_a: str, team_b: str, season: str | None = None) -> dict:
-        cols = ["game_id", "date", "matchup", "phase", "winner"]
-        res = call_sync(_orig_get_season_series, "get_season_series", {
-            "team_a": team_a, "team_b": team_b, "season": season,
-        })
-        return finish_strict_rows(res, "get_season_series", cols, "Season series lookup failed",
-                                  _season_series_rows, fixed_cols=True)
-
     @tool("get_possession_log", description=_orig_get_possession_log.description)
     def get_possession_log(game_id: str = "", period: int | None = None, clock_range: str | None = None) -> dict:
         cols = [
@@ -316,7 +300,6 @@ def register() -> dict[str, Any]:
         "get_team_hub": get_team_hub,
         "get_lineups": get_lineups,
         "get_team_game_log": get_team_game_log,
-        "get_season_series": get_season_series,
         "get_possession_log": get_possession_log,
         "get_stint_timeline": get_stint_timeline,
         "get_scouting_report": get_scouting_report,

@@ -86,15 +86,13 @@ from .shared import resolve_entity, run_python, search_nba
 from .sql_exec import sql_exec
 from .query import query_warehouse_tool
 from .headtohead import get_head_to_head
-from .team import get_season_series
 from .gamelog import search_game_logs
-from .splits import get_matchup_splits, get_regression_check
+from .splits import get_regression_check
 from .playtypes import get_playtype_profile
 from .stints import get_stint_timeline
 from .streaks import get_streaks
 from .rest import get_rest_advantage
 from .competitive import get_competitive_ratings
-from .lineup_matrix import get_lineup_matchup_matrix
 from .shots import search_shots
 from .shots.leaders import get_shot_zone_leaders
 from .zone import get_team_shot_zones
@@ -157,7 +155,6 @@ WAREHOUSE_TOOLS: list[BaseTool] = [
     get_injuries,
     get_news_feed,
     get_splits,
-    get_matchup_splits,
     get_regression_check,
     get_playtype_profile,
     get_scouting_report,
@@ -226,14 +223,12 @@ WAREHOUSE_TOOLS: list[BaseTool] = [
     get_streaks,
     get_stint_timeline,
     get_head_to_head,
-    get_season_series,
     search_game_logs,
     get_game_prediction,
     get_team_shot_zones,
     get_matchup_brief,
     get_rest_advantage,
     get_competitive_ratings,
-    get_lineup_matchup_matrix,
     search_shots,
     get_zone_deltas,
     get_shot_zone_leaders,

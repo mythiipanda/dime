@@ -417,7 +417,7 @@ def test_registry_matches_the_typescript_tool_names(monkeypatch):
     manifest = json.loads((BACKEND / "analyst" / "tools" / "manifest.json").read_text(encoding="utf-8"))
     declared = [t["name"] for t in manifest["tools"]]
 
-    assert len(declared) == 117
+    assert len(declared) == 114
     assert len(declared) == len(tools)
     assert list(tools.keys()) == declared
     for name in ("get_lineups", "get_splits", "get_recap", "get_scouting_report"):
@@ -430,7 +430,7 @@ def test_network_inventory_derives_real_warehouse_alternatives(monkeypatch):
     declared = [t["name"] for t in manifest["tools"]]
     tools = _catalogue(monkeypatch, {})
 
-    assert len(python_tools.NETWORK_TOOL_SOURCES) == 34
+    assert len(python_tools.NETWORK_TOOL_SOURCES) == 32
     assert set(python_tools.NETWORK_TOOL_SOURCES) <= set(declared)
     assert python_tools.LIVE_ONLY_TOOLS == {"get_recap": "sql_exec"}
     for name in python_tools.NETWORK_TOOL_SOURCES:
@@ -522,7 +522,7 @@ def test_bridge_clone_keeps_all_names_and_schemas(monkeypatch):
     manifest = json.loads((BACKEND / "analyst" / "tools" / "manifest.json").read_text(encoding="utf-8"))
     declared = [t["name"] for t in manifest["tools"]]
 
-    assert len(declared) == 117
+    assert len(declared) == 114
     assert len(declared) == len(tools)
     assert list(tools.keys()) == declared
     for name, upstream_schema in UPSTREAM_SCHEMAS.items():

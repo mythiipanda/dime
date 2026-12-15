@@ -284,12 +284,10 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_playtype_profile",
       "get_defensive_matchups",
       "get_head_to_head",
-      "get_lineup_matchup_matrix",
       "get_transactions",
       "get_wowy",
       "get_shot_compare",
       "get_raptor_history",
-      "get_season_series",
       "get_team_game_log",
       "get_zone_deltas",
       "get_shot_zone_leaders",
@@ -310,7 +308,6 @@ test("real Python sql_exec and schema cross MCP into Pi with source semantics an
       "get_career_arc",
       "run_python",
       "get_matchup_preview",
-      "get_matchup_splits",
       "get_regression_check",
       "get_scout_pack",
       "get_opponent_scout",
@@ -411,7 +408,7 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
   const pid = bridge.pid;
   try {
     const toolMap = new Map(bridge.tools.map(t => [t.name, t]));
-    assert.equal(bridge.tools.length, 117);
+    assert.equal(bridge.tools.length, 114);
     assert.equal(bridge.tools.length, ANALYST_TOOL_NAMES.length);
     assert.deepEqual(new Set(bridge.tools.map(t => t.name)), new Set(ANALYST_TOOL_NAMES));
 
@@ -833,14 +830,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
     assert(Array.isArray(h2hRes.structuredContent.result.rows));
     assert(Array.isArray(h2hRes.structuredContent.result.columns));
 
-    // 50. get_lineup_matchup_matrix
-    const lineupMatrixTool = toolMap.get("get_lineup_matchup_matrix");
-    assert(lineupMatrixTool);
-    const lineupMatrixRes = await lineupMatrixTool.execute("call-lineup-matrix", { team_a: "BOS", team_b: "MIA" }, undefined);
-    assert(lineupMatrixRes.structuredContent);
-    assert(Array.isArray(lineupMatrixRes.structuredContent.result.rows));
-    assert(Array.isArray(lineupMatrixRes.structuredContent.result.columns));
-
     // 51. get_transactions
     const txnTool = toolMap.get("get_transactions");
     assert(txnTool);
@@ -872,14 +861,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
     assert(raptorRes.structuredContent);
     assert(Array.isArray(raptorRes.structuredContent.result.rows));
     assert(Array.isArray(raptorRes.structuredContent.result.columns));
-
-    // 55. get_season_series
-    const seasonSeriesTool = toolMap.get("get_season_series");
-    assert(seasonSeriesTool);
-    const seasonSeriesRes = await seasonSeriesTool.execute("call-season-series", { team_a: "BOS", team_b: "MIA" }, undefined);
-    assert(seasonSeriesRes.structuredContent);
-    assert(Array.isArray(seasonSeriesRes.structuredContent.result.rows));
-    assert(Array.isArray(seasonSeriesRes.structuredContent.result.columns));
 
     // 56. get_team_game_log
     const teamGameLogTool = toolMap.get("get_team_game_log");
@@ -1029,20 +1010,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
     assert(matchupPreviewRes.structuredContent.result.columns.includes("section"), "matchup preview columns must describe the emitted section key");
     for (const row of matchupPreviewRes.structuredContent.result.rows) {
       assert(row && typeof row === "object" && Object.hasOwn(row, "section"), "matchup preview row must be an object with a section key");
-    }
-
-    // 75. get_matchup_splits
-    const matchupSplitsTool = toolMap.get("get_matchup_splits");
-    assert(matchupSplitsTool);
-    assert.equal(matchupSplitsTool.name, "get_matchup_splits");
-    const matchupSplitsRes = await matchupSplitsTool.execute("call-matchup-splits", { player: "LeBron James" }, undefined);
-    assert(matchupSplitsRes.structuredContent);
-    assert.equal(matchupSplitsRes.structuredContent.tool, "get_matchup_splits");
-    assert(Array.isArray(matchupSplitsRes.structuredContent.result.rows), "matchup splits rows must be an array so the answer can cite it");
-    assert(Array.isArray(matchupSplitsRes.structuredContent.result.columns), "matchup splits columns must be an array");
-    assert(matchupSplitsRes.structuredContent.result.columns.includes("section"), "matchup splits columns must describe the emitted section key");
-    for (const row of matchupSplitsRes.structuredContent.result.rows) {
-      assert(row && typeof row === "object" && Object.hasOwn(row, "section"), "matchup splits row must be an object with a section key");
     }
 
     // 76. get_regression_check
@@ -1286,13 +1253,11 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_playtype_profile: { subject: "LeBron James" },
       get_defensive_matchups: { player: "LeBron James" },
       get_head_to_head: { player: "LeBron James", opponent: "BOS" },
-      get_lineup_matchup_matrix: { team_a: "BOS", team_b: "MIA" },
       get_value_contracts: { team: "OKC", season: "2025-26" },
       get_transactions: { team: "BOS" },
       get_wowy: { player_a: "LeBron James", player_b: "Anthony Davis", season: "2023-24" },
       get_shot_compare: { a: "LeBron James", b: "Stephen Curry", season: "2023-24" },
       get_raptor_history: { player: "LeBron James" },
-      get_season_series: { team_a: "BOS", team_b: "MIA" },
       get_team_game_log: { team: "BOS", limit: 10 },
       get_zone_deltas: { player: "LeBron James", season: 2025 },
       get_shot_zone_leaders: { zone: "rim", season: "2024-25", min_attempts: 150, limit: 3 },
@@ -1314,7 +1279,6 @@ test("real statistical tools cross MCP with anchor compatibility, rows, columns,
       get_career_arc: { player: "LeBron James" },
       run_python: { code: "print('hello from test')" },
       get_matchup_preview: { a: "BOS", b: "MIA" },
-      get_matchup_splits: { player: "LeBron James" },
       get_regression_check: { player: "LeBron James" },
       get_scout_pack: { team: "BOS", opponent: "MIA" },
       get_opponent_scout: { team: "BOS", opponent: "MIA" },

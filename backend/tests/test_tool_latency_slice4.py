@@ -10,7 +10,6 @@ from pathlib import Path
 import shared.tools.lineup as lineup_module
 import shared.tools.team.lineups_rotations as rotations_module
 from shared.tools.lineup import get_lineup_stats
-from shared.tools.lineup_matrix import get_lineup_matchup_matrix
 from shared.tools.team import get_lineups, get_rotation_check
 
 FIX = Path(__file__).resolve().parent / "fixtures"
@@ -22,16 +21,8 @@ STATS_CASES = {
     "stats_gsw_2024_m200": {"team": "GSW", "season": "2024-25", "min_possessions": 200},
 }
 
-MATRIX_CASES = {
-    "matrix_bos_nyk_2024": {"team_a": "BOS", "team_b": "NYK", "season": "2024-25"},
-    "matrix_lal_gsw_2023": {"team_a": "LAL", "team_b": "GSW", "season": "2023-24"},
-    "matrix_bos_nyk_2025_m5": {"team_a": "BOS", "team_b": "NYK", "season": "2025-26", "min_minutes": 5},
-}
-
 ERROR_CASES = {
     "err_stats_bad_team": (get_lineup_stats, {"team": "Not A Real Team XYZ"}),
-    "err_matrix_bad_team": (get_lineup_matchup_matrix, {"team_a": "Not A Real Team XYZ", "team_b": "BOS"}),
-    "err_matrix_same_team": (get_lineup_matchup_matrix, {"team_a": "BOS", "team_b": "BOS"}),
 }
 
 
@@ -83,12 +74,6 @@ def test_lineup_stats_matches_pre_pushdown_output():
         assert _norm(get_lineup_stats.invoke(kwargs)) == _load(name)
 
 
-@pytest.mark.canonical_warehouse
-def test_lineup_matchup_matrix_matches_pre_pushdown_output():
-    for name, kwargs in MATRIX_CASES.items():
-        assert _norm(get_lineup_matchup_matrix.invoke(kwargs)) == _load(name)
-
-
 def test_error_paths_unchanged():
     for name, (fn, kwargs) in ERROR_CASES.items():
         assert _norm(fn.invoke(kwargs)) == _load(name)
@@ -99,13 +84,6 @@ def test_lineup_stats_latency_report():
         ms = _max_of_5(get_lineup_stats, kwargs)
         if ms >= 150:
             warnings.warn(f"{name}: max-of-5 latency {ms:.0f}ms over 150ms budget", stacklevel=1)
-
-
-def test_lineup_matchup_matrix_latency_report():
-    for name, kwargs in MATRIX_CASES.items():
-        ms = _median_of_5(get_lineup_matchup_matrix, kwargs)
-        if ms >= 200:
-            warnings.warn(f"{name}: median-of-5 latency {ms:.0f}ms over 200ms budget", stacklevel=1)
 
 
 COLD_LATENCY_PROBES = {
