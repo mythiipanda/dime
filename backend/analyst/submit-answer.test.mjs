@@ -3692,3 +3692,29 @@ test("validateAnswerSubmission keeps a malformed fenced payload in the prose ins
   const allText = validated.blocks.map(block => block.text).join("\n");
   assert.ok(allText.includes("Broken scatter"), "the malformed payload stays in the prose, preserving the pre-hoist behavior");
 });
+
+test("validateAnswerSubmission maps fenced line/bar kinds onto chart variants", () => {
+  const payload = {
+    kind: "line",
+    title: "DET 2021-22 monthly eFG%",
+    xLabels: ["2021-10", "2021-11", "2021-12"],
+    series: [{ name: "eFG%", values: [46.4, 46.9, 49.2] }],
+  };
+  const submission = {
+    blocks: [{ text: "Detroit's ball security improved monthly.\n\n```json\n" + JSON.stringify(payload) + "\n```" }],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  const chart = validated.artifacts?.find(artifact => artifact.kind === "chart");
+  assert.ok(chart, "line kind hoists as a chart");
+  assert.equal(chart.variant, "line");
+  assert.equal(chart.series.length, 1);
+});
+
+test("validateAnswerSubmission leaves a fenced line payload without series untouched", () => {
+  const submission = {
+    blocks: [{ text: "notes\n\n```json\n{\"kind\": \"line\", \"title\": \"no series here\"}\n```" }],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.artifacts, undefined);
+  assert.ok(validated.blocks[0].text.includes("no series here"));
+});

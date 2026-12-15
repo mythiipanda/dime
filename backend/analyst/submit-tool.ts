@@ -380,9 +380,16 @@ function extractFencedJsonArtifacts(text: string): { text: string; artifacts: Re
             return match;
         }
         const obj = objectValue(parsed);
-        if (!obj || typeof obj.kind !== "string" || !FENCED_HOISTABLE_KINDS.has(obj.kind))
+        if (!obj || typeof obj.kind !== "string")
+            return match;
+        const originalKind = obj.kind;
+        if ((originalKind === "line" || originalKind === "bar") && obj.series !== undefined)
+            obj.kind = "chart";
+        if (!FENCED_HOISTABLE_KINDS.has(obj.kind as string))
             return match;
         const candidate = sanitizeArtifactPayload(obj);
+        if (candidate.kind === "chart" && candidate.variant === undefined && (originalKind === "line" || originalKind === "bar"))
+            candidate.variant = originalKind;
         if (candidate.kind === "table" && Array.isArray(candidate.columns))
             candidate.columns = candidate.columns.map(column => {
                 const entry = objectValue(column);
