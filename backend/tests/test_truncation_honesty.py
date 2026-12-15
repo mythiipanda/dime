@@ -32,7 +32,6 @@ JUSTIFIED_ALLOWLIST = {
     "league/trade_value.py": "fits[:limit] is a ranked shortlist of example legal packages by design, not a cohort census",
     "league/waivers.py": "date-string slicing only",
     "lineup.py": "internal slicing only",
-    "lineup_matrix.py": "internal slicing only",
     "phases.py": "internal slicing only",
     "player/_helpers.py": "internal slicing only",
     "player/availability.py": "already honest: meta carries qualifying_pool with the pre-cap total",
