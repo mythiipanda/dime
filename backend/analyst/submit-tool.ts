@@ -369,8 +369,9 @@ function markdownTableArtifacts(text: string): Record<string, unknown>[] {
 
 const FENCED_HOISTABLE_KINDS = new Set(["table", "compare", "chart", "histogram", "shot_chart", "scatter", "timeline", "memo"]);
 
-function extractFencedJsonArtifacts(text: string): { text: string; artifacts: Record<string, unknown>[] } {
+function extractFencedJsonArtifacts(text: string): { text: string; artifacts: Record<string, unknown>[]; diagnostics: string[] } {
     const artifacts: Record<string, unknown>[] = [];
+    const diagnostics: string[] = [];
     const stripped = text.replace(/```json[ \t]*\r?\n([\s\S]*?)```/g, (match, body: string) => {
         let parsed: unknown;
         try {
@@ -400,15 +401,17 @@ function extractFencedJsonArtifacts(text: string): { text: string; artifacts: Re
         try {
             validateAnswerArtifact(candidate, 0);
         }
-        catch {
+        catch (error) {
+            const detail = error instanceof Error ? error.message.replace(/^Invalid \S+ artifact at artifacts\[\d+\]: /, "").replace(/\. Load the visual-artifacts skill.*$/, "") : "";
+            diagnostics.push(`block text carries a json code fence shaped like a ${candidate.kind} artifact, but it is not valid (${detail.slice(0, 220)}). Artifact payloads belong in the artifacts array of the submission, not in prose — move a corrected version there; the fence in prose is invisible to the answer renderer`);
             return match;
         }
         artifacts.push(candidate);
         return "";
     });
     if (artifacts.length === 0)
-        return { text, artifacts };
-    return { text: stripped.replace(/\n{3,}/g, "\n\n"), artifacts };
+        return { text, artifacts, diagnostics };
+    return { text: stripped.replace(/\n{3,}/g, "\n\n"), artifacts, diagnostics };
 }
 
 export function artifactRejectionReason(artifact: Record<string, unknown>): string | null {
@@ -667,6 +670,9 @@ export function validateAnswerSubmission(
         return { extracted, anchors, cleaned };
     });
     const anyProseLeft = extractedBlocks.some(entry => entry.extracted.text.trim().length > 0);
+    for (const entry of extractedBlocks)
+        for (const diagnostic of entry.extracted.diagnostics)
+            artifactWarnings?.push(diagnostic);
     const blocks = extractedBlocks.flatMap(entry => {
         const useExtracted = anyProseLeft || entry.extracted.artifacts.length === 0;
         if (useExtracted)
