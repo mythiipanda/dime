@@ -78,6 +78,7 @@ export function userGuardError(kind: "repeat" | "repeat_stop" | "ceiling" | "cei
 }
 export const LOOP_STOP_AFTER_INJECTIONS = 3;
 export const SUBMIT_AUDIT_MAX_REJECTIONS = 2;
+export const SUBMIT_AUDIT_HARD_BREAKER_REJECTIONS = 3;
 export const SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION = 0.8;
 
 const AUDIT_PRESENTATION_GAP_KEYS = new Set([
