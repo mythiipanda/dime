@@ -12,7 +12,7 @@ const VOLATILE_SQL_MARKER = "dime-volatile-sql-never-cache";
 
 const EXCLUDED_TOOLS = new Set([
     "run_python", "web_search", "web_fetch", "load_skill", "submit_answer", "verify_answer_numbers", "run_status",
-    "get_today", "get_morning_briefing", "get_team_daily_brief", "get_news_feed", "get_rest", "get_rest_advantage",
+    "get_today", "get_news_feed", "get_rest", "get_rest_advantage",
     "get_warehouse_freshness", "get_dataset_freshness", "get_watchlist", "get_leaderboard_deltas", "get_game_prediction", "get_playoff_sim", "get_win_prob"
 ]);
 

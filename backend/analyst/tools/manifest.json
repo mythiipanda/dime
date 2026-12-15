@@ -326,22 +326,12 @@
       "namespace": "league"
     },
     {
-      "name": "get_team_daily_brief",
-      "namespace": "league"
-    },
-    {
       "name": "get_award_results",
       "namespace": "league",
       "schema_description": "Historical recorded NBA award voting results.",
       "params": {
         "view": "'winner' (winners only) or 'voting' (full ballot). Default: {d}."
       }
-    },
-    {
-      "name": "get_briefing",
-      "namespace": "league",
-      "schema_description": "Morning briefing: scoreboard plus top scorers. Date MM/DD/YYYY, blank means latest.",
-      "network_source": "stats.nba.com"
     },
     {
       "name": "get_standings",
@@ -749,11 +739,6 @@
       "name": "get_today",
       "namespace": "league",
       "schema_description": "Today home view: last night's results, tonight's games, leaderboard movers, streaks."
-    },
-    {
-      "name": "get_morning_briefing",
-      "namespace": "league",
-      "schema_description": "Morning briefing: today's games, watchlist updates, leaderboard movers."
     },
     {
       "name": "get_tracking_profile",

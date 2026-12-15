@@ -182,62 +182,46 @@ def get_today(season: str | None = None) -> dict[str, Any]:
             "meta": {"date": today, "source": "nba_api+warehouse",
                      "scoreboard_ok": scoreboard_ok}}
 
-@tool(description="Morning briefing: today's games, watchlist updates, leaderboard movers.\n\nDeterministic pipeline for app open. Combines get_today, get_watchlist,\nand get_leaderboard_deltas into one response.")
-def get_morning_briefing(season: str | None = None) -> dict[str, Any]:
+
+def compose_morning_briefing(season: str | None = None) -> dict[str, Any]:
     season = resolve_season(season)
     import concurrent.futures as _cf
 
     from .league import get_leaderboard_deltas
     from .watchlist import get_watchlist
 
-    briefing: dict[str, Any] = {
-        "tool": "get_morning_briefing", "ok": True, "rows": {}, "meta": {"season": season}
-    }
-    with _cf.ThreadPoolExecutor(max_workers=3) as ex:
-        f_sb = ex.submit(_scoreboards, season)
-        f_wl = ex.submit(get_watchlist.invoke, {"season": season})
-        f_delta = ex.submit(
-            get_leaderboard_deltas.invoke, {"season": season, "days": 7})
+    def _wait(future):
+        import json as _json
         try:
-            delta_res = f_delta.result(timeout=40)
-        except Exception as e:
-            delta_res = {"error": str(e)[:100]}
-        if isinstance(delta_res, str):
+            result = future.result(timeout=40)
+        except Exception as error:
+            return {"error": str(error)[:100]}
+        if isinstance(result, str):
             try:
-                import json as _json
+                return _json.loads(result)
+            except Exception:
+                return {"error": "undecodable result"}
+        return result
 
-                delta_res = _json.loads(delta_res)
-            except Exception as e:
-                delta_res = {"error": str(e)[:100]}
-        try:
-            last_night, tonight, scoreboard_ok = f_sb.result(timeout=40)
-            briefing["rows"]["today"] = {
-                "last_night": last_night, "tonight": tonight,
-                "movers": _movers_from_delta(delta_res, season),
-                "streaks": _streaks(season),
-            }
-            briefing["meta"]["scoreboard_ok"] = scoreboard_ok
-        except Exception as e:
-            briefing["rows"]["today"] = {"error": str(e)[:100]}
-            briefing["meta"]["scoreboard_ok"] = False
-        try:
-            wl_res = f_wl.result(timeout=40)
-            if isinstance(wl_res, str):
-                import json as _json
-                wl_res = _json.loads(wl_res)
-            if wl_res.get("ok"):
-                briefing["rows"]["watchlist"] = wl_res["rows"]
-                briefing["meta"]["watchlist_count"] = wl_res["meta"].get("count", 0)
-        except Exception as e:
-            briefing["rows"]["watchlist"] = {"error": str(e)[:100]}
-        try:
-            if isinstance(delta_res, str):
-                import json as _json
-                delta_res = _json.loads(delta_res)
-            if delta_res.get("ok"):
-                briefing["rows"]["movers"] = delta_res["rows"]
-            else:
-                briefing["rows"]["movers"] = {"note": delta_res.get("error", "no deltas")}
-        except Exception as e:
-            briefing["rows"]["movers"] = {"error": str(e)[:100]}
-    return briefing
+    with _cf.ThreadPoolExecutor(max_workers=3) as ex:
+        f_today = ex.submit(get_today.invoke, {"season": season})
+        f_watchlist = ex.submit(get_watchlist.invoke, {"season": season})
+        f_delta = ex.submit(get_leaderboard_deltas.invoke, {"season": season, "days": 7})
+        today_res = _wait(f_today)
+        watchlist_res = _wait(f_watchlist)
+        delta_res = _wait(f_delta)
+    rows = {"today": today_res.get("rows", {}) if isinstance(today_res, dict) else {}}
+    if isinstance(watchlist_res, dict) and watchlist_res.get("ok"):
+        rows["watchlist"] = watchlist_res.get("rows", [])
+    elif isinstance(watchlist_res, dict):
+        rows["watchlist"] = {"error": str(watchlist_res.get("error", "watchlist unavailable"))[:100]}
+    if isinstance(delta_res, dict) and delta_res.get("ok"):
+        rows["movers"] = delta_res.get("rows", {})
+    elif isinstance(delta_res, dict):
+        rows["movers"] = {"note": str(delta_res.get("error", "no deltas"))[:100]}
+    meta = {"season": season}
+    if isinstance(today_res, dict):
+        meta["scoreboard_ok"] = (today_res.get("meta") or {}).get("scoreboard_ok", False)
+    if isinstance(watchlist_res, dict):
+        meta["watchlist_count"] = (watchlist_res.get("meta") or {}).get("count", 0)
+    return {"ok": True, "rows": rows, "meta": meta}
