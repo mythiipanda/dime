@@ -58,6 +58,8 @@ def run_ruff():
         capture_output=True,
         text=True,
     )
+    if "No module named ruff" in result.stderr:
+        raise SystemExit("ruff is not installed for this python; refusing to vacuously pass")
     return result.stdout + result.stderr
 
 
