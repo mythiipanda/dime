@@ -3718,3 +3718,25 @@ test("validateAnswerSubmission leaves a fenced line payload without series untou
   assert.equal(validated.artifacts, undefined);
   assert.ok(validated.blocks[0].text.includes("no series here"));
 });
+
+test("validateAnswerSubmission warns the model when a fenced payload fails validation", () => {
+  const warnings = [];
+  const payload = { kind: "scatter", title: "Missing everything", xLabel: "USG%" };
+  const submission = {
+    blocks: [{ text: "Analysis prose survives the round trip.\n\n```json\n" + JSON.stringify(payload) + "\n```" }],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined, undefined, warnings);
+  assert.equal(validated.artifacts, undefined);
+  assert.ok(warnings.some(w => w.includes("scatter") && w.includes("artifacts array")), `expected a corrective diagnostic, got: ${warnings.join(" | ")}`);
+  assert.ok(validated.blocks[0].text.includes("Missing everything"), "the invalid fence stays in prose");
+});
+
+test("validateAnswerSubmission emits no diagnostic for valid hoisted payloads or non-artifact json", () => {
+  const warnings = [];
+  const valid = { kind: "scatter", title: "Good", xLabel: "USG%", yLabel: "TS%", points: [{ label: "A", x: 1, y: 2 }] };
+  const submission = {
+    blocks: [{ text: "Prose.\n\n```json\n" + JSON.stringify(valid) + "\n```\n\n```json\n{\"config\": true}\n```" }],
+  };
+  validateAnswerSubmission(submission, () => undefined, undefined, warnings);
+  assert.equal(warnings.length, 0);
+});
