@@ -3576,6 +3576,41 @@ test("createPiExecution never exhausts the repair budget into unsupported-figure
   }
 });
 
+test("audit circuit breaker accepts with disclosure after three fatal rejections", () => {
+  const source = makeSourceRecord("breaker-evidence", { rows: [{ rating: 30.5 }] });
+  const events = [];
+  const preAudit = createSubmissionPreAudit({
+    state: createSubmissionAuditState(),
+    recordSubmitAttempt: () => {},
+    emit: event => events.push(event),
+    start: { q: "What happened in the second half?", history: [], model: "fixture:fixture", sources: [], runTimeoutMs: 100000 },
+    contextSources: () => [source],
+    toolArgsText: [],
+    consultedTables: new Set(),
+    hasCompileContext: false,
+    deliverableCoveredByCompile: () => false,
+    dataToolCalls: () => 1,
+    connectedResultCount: () => 1,
+    startedAt: Date.now() - 900,
+    setLastRejected: () => {},
+    fastPathFacts: () => undefined,
+  });
+  const figures = ["45.3%", "46.3%", "47.3%", "48.3%"];
+  const submissions = figures.map(figure => ({ blocks: [{ text: `Efficiency fell ${figure} after halftime.` }], artifacts: [] }));
+  const first = preAudit(submissions[0]);
+  const second = preAudit(submissions[1]);
+  const third = preAudit(submissions[2]);
+  assert.ok(first && second && third, "the first three fatal submissions still reject");
+  const fourth = preAudit(submissions[3]);
+  assert.equal(fourth, null, "the fourth submission is accepted by the circuit breaker");
+  const accepted = events.filter(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "ok");
+  assert.equal(accepted.length, 1, "exactly one breaker acceptance event");
+  assert.ok(String(accepted[0].result || "").includes("circuit breaker"), "breaker acceptance is disclosed in the audit event");
+  const failed = events.filter(event => event.type === "tool_result" && event.name === "submit_answer_audit" && event.status === "fail");
+  assert.equal(failed.length, 3, "three rejection events precede the breaker");
+  assert.ok((submissions[3].omitted ?? []).some(item => item.includes("circuit breaker")), "the breaker disclosure lands in omitted");
+});
+
 test("leaderframe conflicts reject as fatal correctness gaps even under late-budget leniency", () => {
   const rows = [
     { PLAYER: "Luka Doncic", TEAM: "LAL", GP: 17, PPG: 36.3 },

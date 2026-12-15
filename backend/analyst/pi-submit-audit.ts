@@ -1,5 +1,6 @@
 import {
     SUBMIT_AUDIT_MAX_REJECTIONS,
+    SUBMIT_AUDIT_HARD_BREAKER_REJECTIONS,
     SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION,
     appendAuditGapDisclosure,
     auditGapSignature,
@@ -260,6 +261,12 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
                     params.emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: "audit repair budget exhausted on an unchanged resubmission — accepting with disclosure rather than burning another regeneration" });
                     return null;
                 }
+                if (state.submitAuditRejections >= SUBMIT_AUDIT_HARD_BREAKER_REJECTIONS) {
+                    appendAuditGapDisclosure(submission, gaps, "circuit breaker after repeated audit rejections on an unchanged resubmission");
+                    params.emit({ type: "tool_call", name: "submit_answer_audit" });
+                    params.emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: `audit circuit breaker — ${state.submitAuditRejections} rejections including fatal or uncovered-ask gaps that never clear through leniency; accepting the unchanged resubmission with every remaining gap disclosed rather than burning the rest of the run budget on a repair loop` });
+                    return null;
+                }
                 params.emit({ type: "tool_call", name: "submit_answer_audit" });
                 params.emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
                 const blockingClass = fatalAuditGapKeys(gaps).length > 0
@@ -327,6 +334,8 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
             params.emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: detail });
             return null;
         };
+        if (!zeroEvidenceOnSubmit && state.submitAuditRejections >= SUBMIT_AUDIT_HARD_BREAKER_REJECTIONS)
+            return acceptDespiteGaps("circuit breaker after repeated audit rejections", `audit circuit breaker — ${state.submitAuditRejections} rejections including fatal or uncovered-ask gaps that never clear through leniency; accepting with every remaining gap disclosed rather than burning the rest of the run budget on a repair loop`);
         if (capReached && !leniencyBlockingGap)
             return acceptDespiteGaps("audit repair budget exhausted", "audit repair budget exhausted — accepting with disclosure rather than burning another regeneration");
         if (!zeroEvidenceOnSubmit && !leniencyBlockingGap && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION)
