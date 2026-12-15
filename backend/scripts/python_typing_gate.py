@@ -58,6 +58,8 @@ def run_mypy(files=MONEY_PATH_FILES):
         capture_output=True,
         text=True,
     )
+    if "No module named mypy" in result.stderr:
+        raise SystemExit("mypy is not installed for this python; refusing to vacuously pass")
     return result.stdout + result.stderr
 
 
@@ -107,7 +109,9 @@ def self_test():
             [sys.executable, "-m", "mypy", "--strict", str(bad)],
             capture_output=True, text=True, cwd=tmp,
         )
-        if not parse_error_counts(probe.stdout + probe.stderr):
+        if "No module named mypy" in probe.stderr:
+            failures.append("mypy is not installed for this python — install requirements-test before trusting the typing gate")
+        elif not parse_error_counts(probe.stdout + probe.stderr):
             failures.append("mypy probe failed to flag a deliberately broken file")
     if failures:
         for failure in failures:
