@@ -3608,3 +3608,113 @@ test("leaderframe conflicts reject as fatal correctness gaps even under late-bud
   assert.match(rejection, /Luka Doncic/);
   assert.match(rejection, /fatal correctness gaps/);
 });
+
+test("validateAnswerSubmission hoists a fenced json artifact payload out of block text", () => {
+  const scatterPayload = {
+    kind: "scatter",
+    title: "2025-26 USG% vs TS%",
+    xLabel: "USG%",
+    yLabel: "TS%",
+    points: [
+      { label: "Jalen Brunson", x: 28.4, y: 60.1 },
+      { label: "Tyrese Maxey", x: 27.1, y: 59.2 },
+    ],
+  };
+  const submission = {
+    blocks: [
+      { text: "The high-volume rotation breaks into clear efficiency quadrants.\n\n```json\n" + JSON.stringify(scatterPayload, null, 2) + "\n```\n\nBrunson leads the high-usage efficient group." },
+    ],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.artifacts?.length, 1);
+  assert.equal(validated.artifacts?.[0]?.kind, "scatter");
+  assert.equal(validated.artifacts?.[0]?.points?.length, 2);
+  const allText = validated.blocks.map(block => block.text).join("\n");
+  assert.ok(!allText.includes("```json"), "the fence is stripped from the answer text");
+  assert.ok(!allText.includes('"points"'), "the payload json does not survive in prose");
+  assert.ok(allText.includes("Brunson leads"), "surrounding prose survives");
+});
+
+test("validateAnswerSubmission leaves non-artifact and invalid json fences in place", () => {
+  const submission = {
+    blocks: [
+      { text: "Config example:\n\n```json\n{\"gp_min\": 50, \"mpg_min\": 24}\n```\n\nBroken example:\n\n```json\n{\"kind\": \"scatter\", broken\n```" },
+    ],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  const allText = validated.blocks.map(block => block.text).join("\n");
+  assert.ok(allText.includes("gp_min"), "non-artifact json stays in prose");
+  assert.ok(allText.includes("broken"), "invalid json stays in prose");
+  assert.equal(validated.artifacts, undefined);
+});
+
+test("validateAnswerSubmission does not double a fenced artifact already in the artifacts array", () => {
+  const chartPayload = {
+    kind: "chart",
+    title: "Boston net rating by month",
+    series: [{ name: "net rating", values: [5.1, 7.2] }],
+    xLabels: ["Nov", "Dec"],
+  };
+  const submission = {
+    blocks: [{ text: "Boston improved month over month.\n\n```json\n" + JSON.stringify(chartPayload) + "\n```" }],
+    artifacts: [chartPayload],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.artifacts?.filter(artifact => artifact.kind === "chart").length, 1);
+});
+
+test("validateAnswerSubmission hoists a fenced shot_chart and validates it through the normal pipeline", () => {
+  const payload = {
+    kind: "shot_chart",
+    title: "Boston 2024-25 shot zones",
+    zones: [
+      { x: 0, y: 0, att: 120, pct: 64.2 },
+      { x: 12, y: 5, att: 80, pct: 41.5 },
+    ],
+  };
+  const submission = {
+    blocks: [{ text: "Boston finished at the rim and struggled from the right wing.\n\n```json\n" + JSON.stringify(payload) + "\n```" }],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  const shotChart = validated.artifacts?.find(artifact => artifact.kind === "shot_chart");
+  assert.ok(shotChart, "shot_chart artifact hoisted");
+  assert.equal(shotChart.zones.length, 2);
+});
+
+test("validateAnswerSubmission keeps a malformed fenced payload in the prose instead of hoisting", () => {
+  const payload = { kind: "scatter", title: "Broken scatter" };
+  const submission = {
+    blocks: [{ text: "Some analysis prose survives.\n\n```json\n" + JSON.stringify(payload) + "\n```" }],
+    artifacts: [{ kind: "table", title: "Data", columns: [{ key: "a", label: "A" }], rows: [{ a: 1 }] }],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.artifacts?.some(artifact => artifact.kind === "scatter"), false);
+  const allText = validated.blocks.map(block => block.text).join("\n");
+  assert.ok(allText.includes("Broken scatter"), "the malformed payload stays in the prose, preserving the pre-hoist behavior");
+});
+
+test("validateAnswerSubmission maps fenced line/bar kinds onto chart variants", () => {
+  const payload = {
+    kind: "line",
+    title: "DET 2021-22 monthly eFG%",
+    xLabels: ["2021-10", "2021-11", "2021-12"],
+    series: [{ name: "eFG%", values: [46.4, 46.9, 49.2] }],
+  };
+  const submission = {
+    blocks: [{ text: "Detroit's ball security improved monthly.\n\n```json\n" + JSON.stringify(payload) + "\n```" }],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  const chart = validated.artifacts?.find(artifact => artifact.kind === "chart");
+  assert.ok(chart, "line kind hoists as a chart");
+  assert.equal(chart.variant, "line");
+  assert.equal(chart.series.length, 1);
+});
+
+test("validateAnswerSubmission leaves a fenced line payload without series untouched", () => {
+  const submission = {
+    blocks: [{ text: "notes\n\n```json\n{\"kind\": \"line\", \"title\": \"no series here\"}\n```" }],
+  };
+  const validated = validateAnswerSubmission(submission, () => undefined);
+  assert.equal(validated.artifacts, undefined);
+  assert.ok(validated.blocks[0].text.includes("no series here"));
+});
