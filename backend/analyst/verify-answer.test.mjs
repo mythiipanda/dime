@@ -472,8 +472,8 @@ test("wrong-value candidate fires only under the three-condition guard", () => {
   const flag = audit.unsupported_claims[0];
   assert.ok(flag.includes("deficit:wrong-value-candidate"), flag);
   assert.ok(flag.includes("fix:recompute-in-sql"), flag);
-  assert.ok(flag.includes("100"), flag);
-  assert.ok(flag.includes("unverified candidate"), flag);
+  assert.ok(!flag.includes("100"), "no specific candidate value is suggested — the gaslighting vector measured at a >=21% false-positive floor in nightly33/34");
+  assert.ok(flag.includes("a different figure in this metric family"), flag);
 });
 
 test("wrong-value degrades to drop-claim when two candidates share the band", () => {
