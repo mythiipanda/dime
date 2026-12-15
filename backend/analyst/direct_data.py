@@ -910,8 +910,8 @@ def product_movers(season: str = '2025-26', days: int = 7) -> dict:
 
 @tool(description='Read the existing morning briefing.')
 def product_briefing(season: str = '2025-26') -> dict:
-    from shared.tools.today import get_morning_briefing
-    return _decoded(get_morning_briefing.invoke({'season':season}))
+    from shared.tools.today import compose_morning_briefing
+    return compose_morning_briefing(season)
 
 def _compare_tables(con) -> set:
     return {row[0] for row in con.execute("SHOW TABLES").fetchall()}

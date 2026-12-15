@@ -144,7 +144,6 @@
     "backend/tests/test_stint_clock_properties.py": 2,
     "backend/tests/test_stints_chain_source.py": 1,
     "backend/tests/test_store_player_key_write.py": 1,
-    "backend/tests/test_team_daily_brief.py": 1,
     "backend/tests/test_tool_schema_golden.py": 1,
     "backend/tests/test_tool_schema_parity.py": 2,
     "backend/tests/test_tool_sql_differential.py": 3,

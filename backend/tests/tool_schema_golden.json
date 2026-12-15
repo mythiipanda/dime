@@ -958,30 +958,6 @@
         "type": "object"
       }
     },
-    "get_team_daily_brief": {
-      "name": "get_team_daily_brief",
-      "description": "GM morning brief for one team: injuries, news, transactions, last result, standing, and upcoming schedule since a date. Each item is dated and cited to its warehouse table. Reads the warehouse only; never calls live endpoints.",
-      "args_schema": {
-        "properties": {
-          "team": {
-            "description": "Team as 3-letter abbreviation or full name, e.g. 'BOS' or 'Boston Celtics'.",
-            "title": "Team",
-            "type": "string"
-          },
-          "since": {
-            "default": "",
-            "description": "ISO date filter YYYY-MM-DD; blank = recent default. Default: ''.",
-            "title": "Since",
-            "type": "string"
-          }
-        },
-        "required": [
-          "team"
-        ],
-        "title": "get_team_daily_brief",
-        "type": "object"
-      }
-    },
     "get_award_results": {
       "name": "get_award_results",
       "description": "Recorded NBA award results read from published ballots.\n\nview=winner returns every subject sharing the leading rank for one award in\none season. view=winner_history returns the leading-rank subject(s) for that\naward in every covered season through the requested season. view=field returns\nthe whole ranked ballot with vote shares and vote counts. view=player_awards\nreturns one player's award record through the named season. Use get_award_race\nfor a model score, never for a result.",
@@ -1021,36 +997,6 @@
           }
         },
         "title": "get_award_results",
-        "type": "object"
-      }
-    },
-    "get_briefing": {
-      "name": "get_briefing",
-      "description": "Morning briefing: scoreboard plus top scorers. Date MM/DD/YYYY, blank means latest. Warehouse-backed with live fallback.",
-      "args_schema": {
-        "description": "Morning briefing: scoreboard plus top scorers. Date MM/DD/YYYY, blank means latest.",
-        "properties": {
-          "game_date": {
-            "default": "",
-            "description": "Date as MM/DD/YYYY; blank = latest available. Default: ''.",
-            "title": "Game Date",
-            "type": "string"
-          },
-          "season": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
-            "title": "Season"
-          }
-        },
-        "title": "get_briefing",
         "type": "object"
       }
     },
@@ -3571,30 +3517,6 @@
           }
         },
         "title": "get_today",
-        "type": "object"
-      }
-    },
-    "get_morning_briefing": {
-      "name": "get_morning_briefing",
-      "description": "Morning briefing: today's games, watchlist updates, leaderboard movers.\n\nDeterministic pipeline for app open. Combines get_today, get_watchlist,\nand get_leaderboard_deltas into one response.",
-      "args_schema": {
-        "description": "Morning briefing: today's games, watchlist updates, leaderboard movers.",
-        "properties": {
-          "season": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Season id 'YYYY-YY' (e.g. '2026-27'); omit for the latest season.",
-            "title": "Season"
-          }
-        },
-        "title": "get_morning_briefing",
         "type": "object"
       }
     },

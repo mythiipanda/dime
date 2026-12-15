@@ -434,7 +434,6 @@
     "backend/tests/test_team_abbreviation_contracts.py": 1446,
     "backend/tests/test_team_alias_static.py": 20,
     "backend/tests/test_team_compare_contract.py": 38,
-    "backend/tests/test_team_daily_brief.py": 280,
     "backend/tests/test_team_error_messages.py": 71,
     "backend/tests/test_team_game_log.py": 46,
     "backend/tests/test_team_game_log_window.py": 569,

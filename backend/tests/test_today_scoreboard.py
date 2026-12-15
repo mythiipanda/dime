@@ -3,7 +3,6 @@ from shared.tools.today import (
     _scoreboards,
     _warehouse_games,
     _warehouse_has_games,
-    get_morning_briefing,
     get_today,
 )
 
@@ -27,15 +26,6 @@ def _stub_deltas(monkeypatch, payload=None):
 
     payload = payload if payload is not None else {"ok": False, "error": "boom"}
     monkeypatch.setattr(league, "get_leaderboard_deltas", _Invoke(payload))
-
-def _stub_watchlist(monkeypatch):
-    import shared.tools.watchlist as watchlist
-
-    monkeypatch.setattr(
-        watchlist,
-        "get_watchlist",
-        _Invoke({"ok": True, "rows": [], "meta": {"count": 0}}),
-    )
 
 def test_warehouse_games_empty_is_read_ok(monkeypatch):
     import shared.store as store
@@ -121,25 +111,6 @@ def test_get_today_marks_warehouse_ok(monkeypatch):
     assert out["rows"]["last_night"] == [{"GAME_ID": "1"}]
     assert out["meta"]["scoreboard_ok"] is True
 
-def test_briefing_marks_warehouse_failure(monkeypatch):
-    _stub_deltas(monkeypatch)
-    _stub_watchlist(monkeypatch)
-    monkeypatch.setattr(today_mod, "_scoreboards", lambda s: ([], [], False))
-    monkeypatch.setattr(today_mod, "_streaks", lambda s: [])
-    out = get_morning_briefing.invoke({"season": "2024-25"})
-    assert out["rows"]["today"]["last_night"] == []
-    assert out["meta"]["scoreboard_ok"] is False
-
-def test_briefing_marks_warehouse_ok(monkeypatch):
-    _stub_deltas(monkeypatch)
-    _stub_watchlist(monkeypatch)
-    monkeypatch.setattr(
-        today_mod, "_scoreboards", lambda s: ([{"GAME_ID": "1"}], [], True)
-    )
-    monkeypatch.setattr(today_mod, "_streaks", lambda s: [])
-    out = get_morning_briefing.invoke({"season": "2024-25"})
-    assert out["rows"]["today"]["last_night"] == [{"GAME_ID": "1"}]
-    assert out["meta"]["scoreboard_ok"] is True
 
 def test_warehouse_has_games_fails_open(monkeypatch):
     import shared.store as store

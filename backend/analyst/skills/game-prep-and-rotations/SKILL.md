@@ -16,7 +16,6 @@ and say when it exposes none.
 | Tool | Answers | Reach for it when |
 |---|---|---|
 | `get_matchup_preview` / `get_matchup_brief` / `get_opponent_scout` | Assembled head-to-head prep for a game, or a warehouse dossier on the opponent (form, four factors, shot profile, top lineups, injuries, season head-to-head). | Starting point for any "scouting report for X vs Y" ask — then drill into whatever claims it makes. |
-| `get_team_daily_brief` | One team's dated brief: injuries, news, transactions, last result, standing, upcoming schedule. | The "what changed lately" pass on a team — cheaper than assembling injuries + news + results separately. |
 | `get_lineups` / `get_lineup_stats` | Which five-man units play, how many minutes, and their results. | Five-man unit quality and rotation-structure questions. `get_lineups` filters by `season_type` for playoff prep. |
 | `get_lineup_leaders` | League-wide best/worst units, sortable by minutes or net rating. | "Their best five" and unit-quality claims. Respect `min_minutes` — the default floor already prunes noise. |
 | `get_on_off` / `get_wowy` | `get_on_off` gives possession-level impact of one player; `get_wowy` compares a pair together vs apart. | "How much does X actually matter", "does the A+B pairing work". On/off is the sharpest signal for rotation value. |
@@ -31,7 +30,7 @@ and say when it exposes none.
 | `get_game_prediction` / `get_win_prob` | Pre-game Monte Carlo win probability and projected score; Elo win probability. | "Who wins tonight" — model estimates with stated methodology, not vibes. |
 | `get_rest_advantage` / `get_streaks` | Schedule rest differentials and active/longest streaks league-wide. | Spot flags — a team on a b2b or riding a 9-game streak changes the read. |
 | `get_elo_standings` / `get_standings_deep` / `get_competitive_ratings` / `get_team_trajectory` | Elo-implied standings, deep standings cuts, power ratings, and a team's direction over time. | "How good are they really" context and trajectory claims — beyond raw W-L. |
-| `get_playoff_sim` / `get_briefing` / `get_morning_briefing` / `get_recap` | Playoff odds simulation, league briefings, and game recaps. | Postseason-probability asks and dated narrative context. |
+| `get_playoff_sim` / `get_recap` | Playoff odds simulation and game recaps. | Postseason-probability asks and dated narrative context. |
 | `get_possession_log` / `get_games_on_date` / `get_watchlist` / `get_finder` | Possession-level play-by-play, schedule lookups, watchlists, and historical finder queries. | Possession-grain checks and schedule/history lookups the aggregate tools don't cover. |
 
 ## 2. Building a prep answer
