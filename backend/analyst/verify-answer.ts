@@ -1309,7 +1309,7 @@ function unsupportedClaimFlag(
     const suffix = hint ? `; ${hint}` : "";
     const candidate = wrongValueCandidate(claim);
     if (candidate !== null)
-        return `${claim.raw} | deficit:wrong-value-candidate | fix:recompute-in-sql — evidence rows contain ${candidate} in this metric family (unverified candidate, not confirmed); verify with sql_exec and correct or drop this figure${suffix} (near "${near}")`;
+        return `${claim.raw} | deficit:wrong-value-candidate | fix:recompute-in-sql — evidence rows contain a different figure in this metric family; verify with sql_exec and correct or drop this figure${suffix} (near "${near}")`;
     return `${claim.raw} | deficit:not-in-tool-results | fix:drop-claim — no tool output contains this figure; recompute it in sql_exec or delete it from the text${suffix} (near "${near}")`;
 }
 
