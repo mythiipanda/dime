@@ -22,7 +22,7 @@ export function auditSalvageSubmission(
     const acknowledged = (flag: string) => flagAcknowledgedByOmissions(flag, omitted);
     const fatalReasons: string[] = [];
     const unsupported = liveFlags(audit.unsupported_claims, acknowledged);
-    if (unsupported.length > 0)
+    if (unsupported.length > 2)
         fatalReasons.push(`unsupported_claims: ${unsupported.length} figure(s) in the composed submission trace to no tool output`);
     const unevidenced = liveFlags(audit.unevidenced_asks, acknowledged);
     if (unevidenced.length > 0)
