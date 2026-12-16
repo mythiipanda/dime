@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { auditSalvageSubmission } from "./dist/pi-salvage-gate.js";
+import { auditSalvageSubmission } from "../dist/pi-salvage-gate.js";
 
 function makeSource(rows) {
     const result = { rows };
