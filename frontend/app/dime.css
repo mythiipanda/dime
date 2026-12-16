@@ -249,6 +249,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .citation-chip::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 22px; height: 19px; translate: -50% -50%; border-radius: var(--radius-chip); background: color-mix(in srgb, var(--ink) 7%, transparent); }
   .citation-chip:hover, .citation-chip[aria-expanded=true] { background: transparent; }
   .citation-chip:hover::before, .citation-chip[aria-expanded=true]::before { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+  .citation-source-details summary { box-sizing: border-box; min-height: 44px; padding-block: 12px; }
 }
 .citation-card { max-width: calc(100vw - 32px); }
 .turn-issue { border-color: var(--line); background: var(--surface); }

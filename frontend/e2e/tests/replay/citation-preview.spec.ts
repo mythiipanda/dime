@@ -25,6 +25,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const popover = page.locator(".citation-card");
     await expect(popover).toBeVisible({ timeout: 8_000 });
     await expect(popover.getByTestId("citation-headline")).toHaveText("Rowan Example · Impact · 6.4 points/100");
+    expect(await popover.getByTestId("citation-headline").textContent(), "the ambiguous points/100 unit keeps its column label").toContain("Impact");
     await expect(popover.getByText("Illustrative impact").first()).toBeVisible();
     await expect(popover.getByText("Illustrative season")).toBeVisible();
 
@@ -35,6 +36,10 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(await popover.getByText(/ORDER BY impact DESC/).isVisible(), "the query stays collapsed inside source details").toBe(false);
 
     const detailsSummary = popover.locator(".citation-source-details summary");
+    if (entry.name === "phone") {
+      const summaryBox = await detailsSummary.evaluate(el => { const box = el.getBoundingClientRect(); return { width: box.width, height: box.height }; });
+      expect(summaryBox.height, "the source details toggle is a 44px touch target").toBeGreaterThanOrEqual(44);
+    }
     if (entry.name === "phone") await detailsSummary.tap();
     else await detailsSummary.click();
     await expect(popover.getByText("illustrative_impact", { exact: true })).toBeVisible();
@@ -78,7 +83,9 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
         `the full input scrolls to the last player in view (top=${player65Rect.top} bottom=${player65Rect.bottom})`
       ).toBeTruthy();
     }
-    const argsLabel = popover.getByText("Tool arguments");
+    const argsLabel = popover.getByText("Query inputs");
+    await expect(argsLabel, "the arguments section uses the evidence drawer's Query inputs name").toHaveCount(1);
+    expect(await popover.getByText("Tool arguments").count(), "the old Tool arguments label is gone").toBe(0);
     await argsLabel.evaluate(el => el.scrollIntoView({ block: "nearest" }));
     await expect(argsLabel, "the argument label is reachable on its own").toBeInViewport();
     await expect(viewEvidence, "view evidence stays visible scrolled to the arguments").toBeInViewport();
@@ -134,7 +141,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.keyboard.press("Enter");
     const popover = page.locator(".citation-card");
     await expect(popover).toBeVisible({ timeout: 8_000 });
-    await expect(popover.getByTestId("citation-headline"), "chip 1 opens the points evidence").toHaveText("Alex Example · Pts · 24.6 points/game");
+    await expect(popover.getByTestId("citation-headline"), "chip 1 opens the points evidence with the redundant Pts label omitted").toHaveText("Alex Example · 24.6 points/game");
     await page.keyboard.press("Escape");
     await expect(popover).toBeHidden({ timeout: 8_000 });
     await expect(ptsChip, "focus returns to the points number").toBeFocused();
@@ -142,7 +149,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     if (entry.name === "phone") await astChip.tap();
     else await astChip.click();
     await expect(popover).toBeVisible({ timeout: 8_000 });
-    await expect(popover.getByTestId("citation-headline"), "chip 2 opens the assists evidence").toHaveText("Alex Example · Ast · 7.2 assists/game");
+    await expect(popover.getByTestId("citation-headline"), "chip 2 opens the assists evidence with the redundant Ast label omitted").toHaveText("Alex Example · 7.2 assists/game");
     await page.keyboard.press("Escape");
     await expect(popover).toBeHidden({ timeout: 8_000 });
     await expect(astChip, "focus returns to the assists number").toBeFocused();
@@ -162,3 +169,29 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(popover).toBeHidden({ timeout: 8_000 });
   });
 }
+
+test("desktop without touch keeps the source details toggle compact", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
+  const page = await context.newPage();
+  try {
+    await installBackendStub(page);
+    await installTheme(page, "light");
+    await page.goto("/?tab=chat&replay=generative");
+    await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".citation-chip").first()).toBeVisible({ timeout: 10_000 });
+    expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches), "the mouse desktop is not a coarse pointer").toBe(false);
+    const chip = page.getByRole("button", { name: "Source 1: Rowan Example, impact 6.4 points per 100." }).first();
+    await chip.scrollIntoViewIfNeeded();
+    await settle(page, 300);
+    await chip.focus();
+    await page.keyboard.press("Enter");
+    const popover = page.locator(".citation-card");
+    await expect(popover).toBeVisible({ timeout: 8_000 });
+    const summaryHeight = await popover.locator(".citation-source-details summary").evaluate(el => el.getBoundingClientRect().height);
+    expect(summaryHeight, "desktop density stays compact below the touch target").toBeLessThan(44);
+    await page.keyboard.press("Escape");
+    await expect(popover).toBeHidden({ timeout: 8_000 });
+  } finally {
+    await context.close();
+  }
+});
