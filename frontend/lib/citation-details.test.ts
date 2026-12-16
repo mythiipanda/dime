@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { citationDetails } from "./citation-details";
+import { citationDetails, unitNamesStat } from "./citation-details";
 import type { PiSource } from "./evidence";
 
 function source(rows: Record<string, unknown>[]): PiSource {
@@ -54,4 +54,21 @@ test("extraRows drops the headline metric and keeps additional columns", () => {
   assert.deepEqual(Object.keys(detail.extraRows[0] ?? {}), ["ast"]);
   const single = citationDetails(source([{ player: "Rowan Example", impact: 6.4 }]), { ref: "s1", row: 0, columns: ["impact"] });
   assert.equal(single.extraRows.length, 0);
+});
+
+test("unitNamesStat flags units that already name the stat", () => {
+  assert.equal(unitNamesStat("Pts", "points/game"), true);
+  assert.equal(unitNamesStat("Ast", "assists/game"), true);
+  assert.equal(unitNamesStat("Reb", "rebounds/game"), true);
+});
+
+test("unitNamesStat keeps labels for ambiguous units", () => {
+  assert.equal(unitNamesStat("Impact", "points/100"), false);
+  assert.equal(unitNamesStat("Pts", "%"), false);
+  assert.equal(unitNamesStat("Tpm", "threes/100"), false);
+});
+
+test("unitNamesStat never flags an empty unit", () => {
+  assert.equal(unitNamesStat("Stl", ""), false);
+  assert.equal(unitNamesStat("Stl", "  "), false);
 });
