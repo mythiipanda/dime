@@ -14,7 +14,7 @@ LAW="${LAW:-dime-logs}"
 
 cd "$(dirname "$0")/../backend"
 set -a; . ./.env; set +a
-: "${MISTRAL_API_KEY:?missing}" "${OPENROUTER_API_KEY:?missing}"
+: "${GEMINI_API_KEY:?missing}"
 
 az group create -n "$RG" -l "$LOC" -o none
 az acr create -g "$RG" -n "$ACR" --sku Basic -o none 2>/dev/null || true
@@ -66,11 +66,9 @@ if [ -z "$APP_EXISTS" ]; then
     --min-replicas 0 --max-replicas 2 \
     --cpu 0.5 --memory 1.0Gi \
     --workload-profile-name Consumption \
-    --secrets mistral-key="$MISTRAL_API_KEY" openrouter-key="$OPENROUTER_API_KEY" \
-    --env-vars MISTRAL_API_KEY=secretref:mistral-key \
-      OPENROUTER_API_KEY=secretref:openrouter-key \
-      MISTRAL_MODEL=ministral-8b-2512 \
-      OPENROUTER_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free \
+    --secrets gemini-key="$GEMINI_API_KEY" nvidia-key="${NVIDIA_NIM_API_KEY:-none}" \
+    --env-vars GEMINI_API_KEY=secretref:gemini-key \
+      NVIDIA_NIM_API_KEY=secretref:nvidia-key \
       CORS_ALLOWED_ORIGINS="http://localhost:3000,http://127.0.0.1:3000" \
     -o none
 else
