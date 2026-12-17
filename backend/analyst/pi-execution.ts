@@ -1789,7 +1789,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         (submission) => {
                             compositionGate.recordSubmitAttempt();
                             tracker.submitted = true;
-                            if (isRejectedAuditContent(submission) || (auditLeniencyAcceptance && rejectedAuditContentKeys.size > 0)) {
+                            if (!auditState.hardBreakerFired && (isRejectedAuditContent(submission) || (auditLeniencyAcceptance && rejectedAuditContentKeys.size > 0))) {
                                 hostLog("rejected_leniency_blocked", { path: "submit", mutated: !isRejectedAuditContent(submission) });
                                 emit({ type: "trace", trace: "rejected_leniency_blocked", input: { path: "submit" } });
                                 return;
