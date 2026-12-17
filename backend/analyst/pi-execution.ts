@@ -4,7 +4,6 @@ import { dirname, extname, join } from "node:path";
 import { Value } from "typebox/value";
 import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
-import { acquirePythonTools, prefetchPythonTools } from "./bridge-pool.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { validateSuccessfulTranscriptSubmission } from "./submit-transcript.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, unwrapJsonEncodedBlockText, validateAnswerSubmission, substantiveSubmissionBlocks } from "./submit-tool.js";
@@ -1391,7 +1390,7 @@ async function tryLeaderFastPathSubmission(ctx: LeaderFastPathContext): Promise<
 
 export function createPiExecution(deps: AnalystDeps = {}) {
     const resolveRuntime = deps.resolveRuntime ?? resolvedRuntime;
-    const connectTools = deps.connectTools ?? acquirePythonTools;
+    const connectTools = deps.connectTools ?? connectPythonTools;
     const abortGraceMs = deps.abortGraceMs ?? ABORT_GRACE_MS;
     const budgetNudgeDelayMs = deps.budgetNudgeDelayMs;
     const createSession = deps.createSession ?? createAnalystSession;
@@ -1678,8 +1677,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     kind = "startup";
                     bridge = await connectTools(start.bridge);
                     bridgePid = bridge.pid;
-                    if (!deps.connectTools)
-                        prefetchPythonTools(start.bridge);
                     controller.signal.addEventListener("abort", () => { void closeBridge(); }, { once: true });
                     controller.signal.throwIfAborted();
                     const connected = bridge;
