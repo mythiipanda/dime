@@ -10,7 +10,6 @@
 </p>
 
 <p>
-  <a href="https://dime-fawn.vercel.app">Live demo</a> ·
   <a href="ARCHITECTURE.md">Architecture</a> ·
   <a href="AGENTS.md">Contributing</a>
 </p>
