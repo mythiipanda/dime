@@ -131,18 +131,18 @@ export async function closeBridgeProcess(input: {
         return;
     if (!expired)
         await new Promise<void>(resolve => {
-            const grace = setTimeout(resolve, input.reapMs ?? 300);
-            grace.unref();
+            setTimeout(resolve, input.reapMs ?? 300);
         });
     if (!aliveNow())
         return;
-    try {
-        const cmdline = readFileSync(`/proc/${input.pid}/cmdline`, "utf8");
-        if (!cmdline.includes("python_tools"))
-            return;
-    }
-    catch {
-    }
+    if (!expired)
+        try {
+            const cmdline = readFileSync(`/proc/${input.pid}/cmdline`, "utf8");
+            if (!cmdline.includes("python_tools"))
+                return;
+        }
+        catch {
+        }
     try {
         process.kill(input.pid, "SIGKILL");
     }
