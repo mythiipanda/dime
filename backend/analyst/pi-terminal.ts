@@ -114,14 +114,28 @@ export async function closeBridgeProcess(input: {
     await Promise.race([closing, deadline]);
     if (timeout)
         clearTimeout(timeout);
-    if (!expired)
+    if (input.pid === undefined)
         return;
-    if (input.pid !== undefined)
-        try {
-            process.kill(input.pid, "SIGKILL");
-        }
-        catch {
-        }
+    const graceMs = input.reapMs ?? 300;
+    if (!expired)
+        await new Promise<void>(resolve => {
+            const grace = setTimeout(resolve, graceMs);
+            grace.unref();
+        });
+    let alive = true;
+    try {
+        process.kill(input.pid, 0);
+    }
+    catch {
+        alive = false;
+    }
+    if (!alive)
+        return;
+    try {
+        process.kill(input.pid, "SIGKILL");
+    }
+    catch {
+    }
     let reapTimer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
         closing,
