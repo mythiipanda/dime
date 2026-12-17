@@ -46,7 +46,7 @@ const ASK_STOPWORDS = new Set([
     "however", "therefore", "thus", "hence", "moreover", "furthermore", "otherwise", "instead", "rather", "whether", "whose",
     "really", "actually", "precisely", "specifically", "full", "fully", "clear", "clearly", "concise", "concisely",
     "simple", "simply", "just", "merely", "only", "even", "still", "very", "more", "less",
-    "large", "larger", "largest", "small", "smaller", "smallest", "short", "shorter", "shortest", "brief", "long", "longer", "longest",
+    "large", "larger", "largest", "small", "smaller", "smallest", "short", "shorter", "shortest", "brief", "briefly", "long", "longer", "longest",
     "broad", "narrow", "comprehensive", "complex", "complicated",
     "here", "than", "some", "same", "such", "own", "else", "once", "ever", "never", "often", "always", "maybe", "already", "sometimes", "usually",
     "half", "halftime", "quarter", "quarters",

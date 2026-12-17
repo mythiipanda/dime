@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { askClauses } from "../dist/verify-ask-coverage.js";
+import { askClauses, auditAskCoverage } from "../dist/verify-ask-coverage.js";
 
 test("manner-only verification directives are not asks — production rc5 case", () => {
     const clauses = askClauses("Is it true that the Nets are over the second apron this season? Confirm with exact figures.");
@@ -21,4 +21,9 @@ test("verify-the-numbers style bare manner clauses drop", () => {
 test("manner clause with numeric or entity content survives", () => {
     const clauses = askClauses("Confirm the 2024-25 Celtics payroll against the second apron.");
     assert.ok(clauses.length >= 1 && clauses.some(c => c.includes("Celtics")), JSON.stringify(clauses));
+});
+
+test("brevity style instructions are not coverage requirements — 'answer briefly' never fatals", () => {
+    const submission = { blocks: [{ type: "text", text: "The Celtics payroll is 204.5 million for 2026-27." }], artifacts: [] };
+    assert.deepEqual(auditAskCoverage("What is the Celtics payroll? Answer briefly.", submission), []);
 });
