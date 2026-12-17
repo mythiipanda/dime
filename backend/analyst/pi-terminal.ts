@@ -153,7 +153,6 @@ export async function closeBridgeProcess(input: {
         closing,
         new Promise<void>(resolve => {
             reapTimer = setTimeout(resolve, input.reapMs ?? 150);
-            reapTimer.unref();
         })
     ]);
     if (reapTimer)
