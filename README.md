@@ -15,7 +15,7 @@
   <a href="AGENTS.md">Contributing</a>
 </p>
 
-<img src="assets/readme/hero.webp" alt="Dime answering an NBA scoring question with a source-backed table" width="100%">
+<img src="assets/readme/clips/ask-cap-space.webp" alt="Dime streaming a cited answer to a cap-space question" width="100%">
 
 </div>
 
@@ -33,25 +33,25 @@ Ask questions in plain English and get streamed answers grounded in warehouse ro
 
 Build trades directly from team rosters and check salary matching, apron status, hard-cap consequences, payroll changes, and outgoing salary limits; the verdict names the rules outside the evaluation.
 
-<img src="assets/readme/trade-machine.webp" alt="Dime trade machine evaluating a legal Mavericks and Knicks trade" width="100%">
+<img src="assets/readme/clips/trade.webp" alt="Dime trade machine evaluating a Mavericks-Knicks trade" width="100%">
 
 ### Cap
 
 Inspect multi-year cap sheets by team, including payroll, cap room, apron room, tax status, contract options, dead money, and signing scenarios.
 
-<img src="assets/readme/cap-sheet.webp" alt="Dime cap sheet showing Boston payroll and cap room by season" width="100%">
+<img src="assets/readme/clips/cap.webp" alt="Dime cap sheet switching from Boston to Dallas" width="100%">
 
 ### Draft
 
 Work through a prospect big board with college or international statistics, physical measurements, missing-data flags, fit-team context, comparisons, and ranked-board creation.
 
-<img src="assets/readme/draft-board.webp" alt="Dime draft board ranking 2027 prospects with statistics and missing-data flags" width="100%">
+<img src="assets/readme/clips/draft.webp" alt="Dime draft board and free-agency fit view" width="100%">
 
 ### Matchup prep
 
 Review game cards with team ratings, pace, shooting splits, recent form, injury context, and a direct handoff into chat for deeper preparation.
 
-<img src="assets/readme/matchup-prep.webp" alt="Dime matchup preparation card comparing Boston and Detroit" width="100%">
+<img src="assets/readme/clips/matchups.webp" alt="Dime matchup prep card with four-factors evidence" width="100%">
 
 ### Plan
 
