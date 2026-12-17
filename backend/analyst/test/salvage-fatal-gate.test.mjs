@@ -140,15 +140,27 @@ test("unit: narration that genuinely answers the ask with evidence-backed figure
     assert.equal(verdict.fatalReasons.length, 0, JSON.stringify(verdict.fatalReasons));
 });
 
-test("unit: fatal classes per the submit-audit severity model are fatal for salvage composition", async () => {
+test("unit: fabrication-volume unsupported claims stay fatal for salvage composition", async () => {
     const bridge = sqlEvidenceBridge();
     await bridge.tools[0].execute("evidence-1", { sql: "select 1" });
     const hallucinated = auditSalvageSubmission(
-        { blocks: [{ text: "GSW held opponents to 87.5 points per fixture window in the pick-and-roll this season with the switching scheme anchored by the rotation players, a figure invented wholesale for this fixture.", anchors: [] }] },
+        { blocks: [{ text: "GSW held opponents to 87.5 points per fixture window with 19.3 deflections and 134.2 defensive rating, figures invented wholesale for this fixture.", anchors: [] }] },
         bridgeSourceRecords(bridge),
         QUESTION
     );
     assert.ok(hallucinated.fatalReasons.some(reason => reason.startsWith("unsupported_claims")), JSON.stringify(hallucinated.fatalReasons));
+});
+
+test("unit: one or two unsupported figures in salvage composition disclose rather than block", async () => {
+    const bridge = sqlEvidenceBridge();
+    await bridge.tools[0].execute("evidence-1", { sql: "select 1" });
+    const verdict = auditSalvageSubmission(
+        { blocks: [{ text: "GSW held opponents to 42 points per fixture window in the pick-and-roll this season with the switching scheme anchored by the rotation players, holding a 7.5 net margin in those minutes.", anchors: [] }] },
+        bridgeSourceRecords(bridge),
+        QUESTION
+    );
+    assert.equal(verdict.fatalReasons.filter(reason => reason.startsWith("unsupported_claims")).length, 0, JSON.stringify(verdict.fatalReasons));
+    assert.ok(verdict.disclosures.length > 0, "small-count gaps must surface as disclosures");
 });
 
 test("unit: gaps the submission itself acknowledges in omitted stay a disclosed partial, not a fatal block", async () => {
