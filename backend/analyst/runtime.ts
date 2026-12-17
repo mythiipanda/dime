@@ -302,7 +302,27 @@ export async function createAnalystSession({
             const transformed = priorTransform ? await priorTransform(messages, signal) : messages;
             return compactAgedToolResults(transformed, compaction ?? {});
         };
-        const compat = (model as { compat?: Record<string, unknown> }).compat;
+        const modelRecord = model as { provider?: string; baseUrl?: string; compat?: Record<string, unknown> };
+        const stripsReasoningReplay = modelRecord.provider === "amd" || (typeof modelRecord.baseUrl === "string" && modelRecord.baseUrl.includes("amd.com"));
+        if (stripsReasoningReplay) {
+            const agent = agentForCompaction;
+            const previous = agent.transformContext;
+            agent.transformContext = async (messages, signal) => {
+                const transformed = previous ? await previous(messages, signal) : messages;
+                return transformed.map((message) => {
+                    if (message.role !== "assistant")
+                        return message;
+                    const assistant = message as AssistantMessage;
+                    if (!assistant.content.some((block) => block.type === "thinking"))
+                        return message;
+                    return {
+                        ...assistant,
+                        content: assistant.content.filter((block) => block.type !== "thinking"),
+                    };
+                });
+            };
+        }
+        const compat = modelRecord.compat;
         if (compat?.["requiresReasoningContentOnAssistantMessages"]) {
             const agent = agentForCompaction;
             const previous = agent.transformContext;

@@ -53,14 +53,14 @@ function messageText(value) {
   return "";
 }
 
-function makeFixtureRuntime(agentDir, streamHandler, compat) {
+function makeFixtureRuntime(agentDir, streamHandler, compat, providerName = "fixture") {
   return ModelRuntime.create({
     authPath: join(agentDir, "auth.json"),
     modelsPath: null,
     allowModelNetwork: false,
     refreshOnCreate: false,
   }).then((runtime) => {
-    runtime.registerProvider("fixture", {
+    runtime.registerProvider(providerName, {
       api: "openai-completions",
       apiKey: "synthetic",
       baseUrl: "http://invalid.test",
@@ -1530,6 +1530,43 @@ test("history supplies non-empty reasoning when a prior turn has none", async ()
   assert.ok(thinking);
   assert.ok(thinking.thinking.trim().length > 0);
   assert.equal(thinking.thinkingSignature, "reasoning_content");
+});
+
+test("amd replay strips reasoning from assistant turns — the gateway 400s on reasoning_content", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "dime-amd-strip-"));
+  const agentDir = join(cwd, "agent");
+  const bridgeCwd = join(cwd, "bridge-ws");
+  await mkdir(agentDir, { recursive: true });
+  await mkdir(bridgeCwd, { recursive: true });
+  const seenContexts = [];
+  const runtime = await makeFixtureRuntime(agentDir, (model, context) => {
+    seenContexts.push(structuredClone(context));
+    const stream = createAssistantMessageEventStream();
+    stream.push({ type: "done", reason: "stop", message: { role: "assistant", api: model.api, provider: model.provider, model: model.id, content: [{ type: "text", text: "Done." }], stopReason: "stop", timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } });
+    stream.end();
+    return stream;
+  }, undefined, "amd");
+  const pi = createPiExecution({
+    resolveRuntime: async () => ({ runtime, model: runtime.getModel("amd", "fixture") }),
+    connectTools: async () => ({ tools: [], results: new Map(), pid: 1001, close: async () => {} }),
+  });
+  try {
+    for await (const event of pi.stream({
+      q: "And their defensive rating?",
+      history: defaultHistory,
+      model: "amd:fixture",
+      cwd,
+      agentDir,
+      bridge: { python: "fake", cwd: bridgeCwd, env: {} },
+    })) void event;
+    const messages = seenContexts[0].messages;
+    const assistant = messages.find((m) => m.role === "assistant");
+    assert.ok(assistant);
+    assert.equal(assistant.content.some((block) => block.type === "thinking"), false);
+    assert.ok(assistant.content.some((block) => block.type === "text" && block.text === "Luka Doncic at 33.5 PPG."));
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
 });
 
 test("answer events carry assistant reasoning", async () => {
