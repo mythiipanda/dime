@@ -38,3 +38,18 @@ test("salvage gate keeps three or more unsupported figures fatal", () => {
     const verdict = auditSalvageSubmission(submission, [source], undefined);
     assert.ok(verdict.fatalReasons.some(reason => reason.startsWith("unsupported_claims")), `fabrication-volume gaps must stay fatal: ${verdict.fatalReasons.join("; ")}`);
 });
+
+test("breaker-honoring terminal audit: non-fabrication fatal classes disclose, never block", () => {
+    const blocks = [{ text: "I do not have enough information in the data to answer this question.", anchors: [] }];
+    const plain = auditSalvageSubmission({ blocks }, [makeSource([{ player: "X", pts: 33.9 }])], "Who leads in scoring?");
+    const verdict = auditSalvageSubmission({ blocks }, [makeSource([{ player: "X", pts: 33.9 }])], "Who leads in scoring?", true);
+    assert.ok(plain.fatalReasons.length > 0, `fixture must be fatal without honoring: ${JSON.stringify(plain.fatalReasons)}`);
+    assert.equal(verdict.fatalReasons.length, 0, JSON.stringify(verdict.fatalReasons));
+    assert.ok(verdict.disclosures.length > 0, "breaker-honored gaps must surface as disclosures");
+});
+
+test("breaker-honoring terminal audit: fabrication volume stays fatal regardless", () => {
+    const blocks = [{ text: "Averaging 11.1 points and 22.2 rebounds plus 33.3 assists.", anchors: [] }];
+    const verdict = auditSalvageSubmission({ blocks }, [makeSource([{ player: "X", pts: 33.9 }])], undefined, true);
+    assert.ok(verdict.fatalReasons.some(r => r.startsWith("unsupported_claims")), JSON.stringify(verdict.fatalReasons));
+});

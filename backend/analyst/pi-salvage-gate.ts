@@ -15,7 +15,8 @@ function liveFlags(flags: readonly string[], acknowledged: (flag: string) => boo
 export function auditSalvageSubmission(
     submission: AnswerSubmission,
     sources: readonly SourceRecord[],
-    question: string | undefined
+    question: string | undefined,
+    honorInteractiveBreaker = false
 ): SalvageAuditVerdict {
     const audit = auditAnswerNumbers(submission, [...sources], question);
     const omitted = [...(submission.omitted ?? [])];
@@ -39,8 +40,15 @@ export function auditSalvageSubmission(
     const surrenderFlags = auditSurrenderClaims(submission, sources, question);
     if (surrenderFlags.length > 0)
         fatalReasons.push(`surrender_with_evidence: ${surrenderFlags[0]}`);
-    if (fatalReasons.length > 0)
-        return { disclosures: [], fatalReasons };
+    if (fatalReasons.length > 0) {
+        if (!honorInteractiveBreaker)
+            return { disclosures: [], fatalReasons };
+        const fabricationVolume = fatalReasons.filter(reason => reason.startsWith("unsupported_claims"));
+        if (fabricationVolume.length > 0)
+            return { disclosures: [], fatalReasons: fabricationVolume };
+        const honored = fatalReasons.map(reason => `terminal audit honoring the interactive circuit breaker — ${reason}; disclosed rather than blocked because this run already exhausted the audit repair budget`);
+        return { disclosures: [...honored, ...unauditedGapDisclosures(audit, acknowledged)], fatalReasons: [] };
+    }
     const disclosures = unauditedGapDisclosures(audit, acknowledged);
     return { disclosures, fatalReasons };
 }

@@ -33,6 +33,7 @@ export type SubmissionAuditState = {
     lastAuditRejectionKey: string;
     lastAuditGaps: Record<string, unknown> | undefined;
     lastAuditSignature: string;
+    hardBreakerFired: boolean;
 };
 
 export function createSubmissionAuditState(): SubmissionAuditState {
@@ -41,6 +42,7 @@ export function createSubmissionAuditState(): SubmissionAuditState {
         lastAuditRejectionKey: "",
         lastAuditGaps: undefined,
         lastAuditSignature: "",
+        hardBreakerFired: false,
     };
 }
 
@@ -262,6 +264,7 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
                     return null;
                 }
                 if (state.submitAuditRejections >= SUBMIT_AUDIT_HARD_BREAKER_REJECTIONS) {
+                    state.hardBreakerFired = true;
                     appendAuditGapDisclosure(submission, gaps, "circuit breaker after repeated audit rejections on an unchanged resubmission");
                     params.emit({ type: "tool_call", name: "submit_answer_audit" });
                     params.emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: `audit circuit breaker — ${state.submitAuditRejections} rejections including fatal or uncovered-ask gaps that never clear through leniency; accepting the unchanged resubmission with every remaining gap disclosed rather than burning the rest of the run budget on a repair loop` });

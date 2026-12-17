@@ -1560,8 +1560,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     }
                     return bridgeClosePromise;
                 };
+                const auditState = createSubmissionAuditState();
                 const adoptSalvageSubmission = (submission: AnswerSubmission, path: string, terminalAuthority = false): boolean => {
-                    if (isRejectedAuditContent(submission)) {
+                    if (isRejectedAuditContent(submission) && !auditState.hardBreakerFired) {
                         hostLog("rejected_salvage_blocked", { path });
                         emit({ type: "trace", trace: "rejected_salvage_blocked", input: { path } });
                         return false;
@@ -1574,7 +1575,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     try {
                         const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
                         const salvageSources = [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])];
-                        const verdict = auditSalvageSubmission(submission, salvageSources, runInput.q);
+                        const verdict = auditSalvageSubmission(submission, salvageSources, runInput.q, auditState.hardBreakerFired);
                         if (verdict.fatalReasons.length > 0) {
                             markRejectedAuditContent(submission, true);
                             hostLog("fatal_salvage_blocked", { path, gaps: verdict.fatalReasons.length });
@@ -1780,7 +1781,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     };
                     const compositionGate = createCompositionGate();
                     let zeroEvidenceRepromptUsed = false;
-                    const auditState = createSubmissionAuditState();
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
                     let dataToolCalls = 0;
