@@ -1543,10 +1543,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     }
                 };
                 let bridge: Awaited<ReturnType<typeof connectPythonTools>> | undefined;
+                const auditState = createSubmissionAuditState();
                 auditTerminalSubmission = submission => {
                     const runInput = input as { sources?: readonly SourceRecord[]; q?: string };
                     const sources = [...(runInput.sources ?? []), ...(bridge ? [...bridge.results.values()] : [])];
-                    return auditSalvageSubmission(submission, sources, runInput.q).fatalReasons.filter(reason => reason.startsWith("uncovered_asks"));
+                    return auditSalvageSubmission(submission, sources, runInput.q, auditState.hardBreakerFired).fatalReasons.filter(reason => reason.startsWith("uncovered_asks"));
                 };
                 let bridgeClosePromise: Promise<unknown> | undefined;
                 const closeBridge = () => {
@@ -1560,7 +1561,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     }
                     return bridgeClosePromise;
                 };
-                const auditState = createSubmissionAuditState();
                 const adoptSalvageSubmission = (submission: AnswerSubmission, path: string, terminalAuthority = false): boolean => {
                     if (isRejectedAuditContent(submission) && !auditState.hardBreakerFired) {
                         hostLog("rejected_salvage_blocked", { path });
