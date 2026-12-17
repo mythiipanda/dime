@@ -337,8 +337,10 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
             params.emit({ type: "tool_result", name: "submit_answer_audit", status: "ok", result: detail });
             return null;
         };
-        if (!zeroEvidenceOnSubmit && state.submitAuditRejections >= SUBMIT_AUDIT_HARD_BREAKER_REJECTIONS)
+        if (!zeroEvidenceOnSubmit && state.submitAuditRejections >= SUBMIT_AUDIT_HARD_BREAKER_REJECTIONS) {
+            state.hardBreakerFired = true;
             return acceptDespiteGaps("circuit breaker after repeated audit rejections", `audit circuit breaker — ${state.submitAuditRejections} rejections including fatal or uncovered-ask gaps that never clear through leniency; accepting with every remaining gap disclosed rather than burning the rest of the run budget on a repair loop`);
+        }
         if (capReached && !leniencyBlockingGap)
             return acceptDespiteGaps("audit repair budget exhausted", "audit repair budget exhausted — accepting with disclosure rather than burning another regeneration");
         if (!zeroEvidenceOnSubmit && !leniencyBlockingGap && budgetFraction >= SUBMIT_AUDIT_LENIENCY_BUDGET_FRACTION)
