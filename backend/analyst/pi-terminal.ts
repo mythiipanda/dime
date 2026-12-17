@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 export type TerminalOutcome = "answer" | "failure" | "client_abort";
 
 export type TerminalOutcomeCounts = Record<TerminalOutcome, number> & {
@@ -116,21 +118,31 @@ export async function closeBridgeProcess(input: {
         clearTimeout(timeout);
     if (input.pid === undefined)
         return;
-    const graceMs = input.reapMs ?? 300;
+    const aliveNow = () => {
+        try {
+            process.kill(input.pid as number, 0);
+            return true;
+        }
+        catch {
+            return false;
+        }
+    };
+    if (!aliveNow())
+        return;
     if (!expired)
         await new Promise<void>(resolve => {
-            const grace = setTimeout(resolve, graceMs);
+            const grace = setTimeout(resolve, input.reapMs ?? 300);
             grace.unref();
         });
-    let alive = true;
+    if (!aliveNow())
+        return;
     try {
-        process.kill(input.pid, 0);
+        const cmdline = readFileSync(`/proc/${input.pid}/cmdline`, "utf8");
+        if (!cmdline.includes("python_tools"))
+            return;
     }
     catch {
-        alive = false;
     }
-    if (!alive)
-        return;
     try {
         process.kill(input.pid, "SIGKILL");
     }

@@ -3,6 +3,13 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { closeBridgeProcess } from "../dist/pi-terminal.js";
 
+const spawnIdleBridgeLike = () => {
+    const child = spawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)", "python_tools.py"], { stdio: "ignore" });
+    return child;
+};
+
+const spawnIdleNonBridge = () => spawn("sleep", ["60"], { stdio: "ignore" });
+
 const exitedWithin = (child, ms) => new Promise(resolve => {
     let done = false;
     const finish = value => {
@@ -17,20 +24,36 @@ const exitedWithin = (child, ms) => new Promise(resolve => {
     child.once("exit", () => finish(true));
 });
 
-test("closeBridgeProcess kills the process even when close resolves without terminating it", async () => {
-    const child = spawn("sleep", ["60"], { stdio: "ignore" });
+const stillAliveAfter = async (child, ms) => {
+    const exited = await Promise.race([
+        new Promise(resolve => child.once("exit", () => resolve(true))),
+        new Promise(resolve => setTimeout(() => resolve(false), ms)),
+    ]);
+    return !exited;
+};
+
+test("closeBridgeProcess kills a bridge process even when close resolves without terminating it", async () => {
+    const child = spawnIdleBridgeLike();
     await new Promise(resolve => child.once("spawn", resolve));
     const exitWatch = exitedWithin(child, 3000);
     await closeBridgeProcess({ close: () => undefined, pid: child.pid, timeoutMs: 2000 });
     assert.equal(await exitWatch, true);
 });
 
-test("closeBridgeProcess kills the process when close hangs past the timeout", async () => {
-    const child = spawn("sleep", ["60"], { stdio: "ignore" });
+test("closeBridgeProcess kills a bridge process when close hangs past the timeout", async () => {
+    const child = spawnIdleBridgeLike();
     await new Promise(resolve => child.once("spawn", resolve));
     const exitWatch = exitedWithin(child, 3000);
     await closeBridgeProcess({ close: () => new Promise(() => undefined), pid: child.pid, timeoutMs: 120 });
     assert.equal(await exitWatch, true);
+});
+
+test("closeBridgeProcess does not kill a process whose cmdline is not the python bridge", async () => {
+    const child = spawnIdleNonBridge();
+    await new Promise(resolve => child.once("spawn", resolve));
+    await closeBridgeProcess({ close: () => undefined, pid: child.pid, timeoutMs: 120 });
+    assert.equal(await stillAliveAfter(child, 500), true);
+    child.kill("SIGKILL");
 });
 
 test("closeBridgeProcess returns quietly when the process already exited on its own", async () => {
