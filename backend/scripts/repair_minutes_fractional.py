@@ -41,7 +41,7 @@ def repair(db_path: Path, dry_run: bool = False) -> dict:
             con.execute(
                 f'ALTER TABLE "{table}" ALTER COLUMN "MIN" SET DATA TYPE DOUBLE'
             )
-            updated = con.execute(
+            con.execute(
                 f"""UPDATE "{table}" g
                 SET "MIN" = sub.exact_min
                 FROM (
