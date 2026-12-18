@@ -10,7 +10,7 @@ test("skills are sorted by name for byte-stable prompt assembly", () => {
 });
 
 test("system prompt interpolation carries no per-turn dynamic content", () => {
-    assert.match(src, /return renderSystemPrompt\(currentSeason\(\)\);/);
+    assert.match(src, /renderSystemPrompt\(currentSeason\(\)\)/);
     const interps = [...generatedPrompt.matchAll(/\$\{(\w+)\}/g)].map((m) => m[1]);
     assert.deepEqual(interps, [], "generated prompt source composes the stable season value without per-turn interpolation");
     const seasonUses = generatedPrompt.match(/^ +\+ season$/gm) ?? [];
@@ -19,6 +19,7 @@ test("system prompt interpolation carries no per-turn dynamic content", () => {
 
 test("system prompt contains no timestamps or run identifiers", () => {
     const body = src.slice(src.indexOf("function systemPrompt()"), src.indexOf("function discoverSkillDirs"));
+    assert.ok(!/generated_at|fetched_at|version/i.test(body.replace(/inventory\?\.tables|inventory\.tables|in inventory\.tables/g, "")), "inventory-derived correction may only depend on table presence, never on timestamps or versions");
     assert.ok(!/new Date|Date\.now|toISOString|Math\.random|crypto/.test(body),
         "system prompt assembly must stay byte-stable across turns and runs for provider prefix caching");
     assert.ok(!/new Date|Date\.now|toISOString|Math\.random|crypto/.test(generatedPrompt),
