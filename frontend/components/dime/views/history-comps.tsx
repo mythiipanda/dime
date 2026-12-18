@@ -56,7 +56,7 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
         <button
           type="button"
           data-testid="compare-pair"
-          className="shrink-0 rounded-sm text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="shrink-0 rounded-sm text-accent-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           onClick={() => {
             const targetId = (comps?.player as { id?: number } | undefined)?.id;
             if (targetId == null || pinId == null || !pin) return;
@@ -173,12 +173,12 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
   Pick<CompsSurfaceProps, "selectedComp" | "onSelectComp" | "walkTo"> & { comp: CompRow; index: number }) {
   return (
     <div
-      className={`py-2.5 ${i > 0 ? "border-t border-line/60" : ""} ${i === selectedComp ? "bg-field" : ""} rounded-md px-2 -mx-2`}
+      className={`py-2.5 ${i > 0 ? "border-t border-line/60" : ""} ${i === selectedComp ? "bg-field" : ""} rounded-control px-2 -mx-2`}
     >
       <div className="flex items-center justify-between gap-2 text-ui">
         <button
           type="button"
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control text-left text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           onClick={() => onSelectComp(i)}
           aria-pressed={i === selectedComp}
         >
@@ -188,7 +188,7 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
             <span className="flex min-w-0 items-center gap-1.5 text-meta text-ink-3 sm:ml-1.5">
               <span className="shrink-0">{comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}</span>
               {comp.shared_archetype && comp.archetype && (
-                <span className="min-w-0 truncate rounded-full border border-line px-1.5">{comp.archetype}</span>
+                <span className="min-w-0 truncate"><span aria-hidden="true">· </span>{comp.archetype}</span>
               )}
             </span>
           </span>
@@ -272,7 +272,7 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
 
 export function EraCompsSection({ player, season, comps, compsLoading, compsError, pin, pinDiffers, pinZ, pinId, selectedComp, onSelectComp, onPinChange, walkTo, onSelectSeason, winStart, winEnd, onWinStartChange, onWinEndChange, seasonOptions, onAsk }: CompsSurfaceProps) {
   return (
-    <section id="era-comps" className="mt-5 scroll-mt-4 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+    <section id="era-comps" className="mt-5 scroll-mt-4 rounded-2xl bg-surface p-4 shadow-hairline sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 break-words text-ui font-bold text-ink">
           Era-relative neighbors · {player}
@@ -288,7 +288,7 @@ export function EraCompsSection({ player, season, comps, compsLoading, compsErro
       </div>
       {compsLoading && (
         <div className="mt-2 space-y-2" role="status" aria-label="Loading era comps">
-          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[52px] rounded-lg" />)}
+          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[52px] rounded-control" />)}
         </div>
       )}
       {compsError && !compsLoading && (

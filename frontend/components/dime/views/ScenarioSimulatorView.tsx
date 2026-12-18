@@ -641,7 +641,7 @@ export default function ScenarioSimulatorView() {
   const outcomeDelta = outcomePayroll != null && basePayroll != null && outcomeSeason?.season === BASE_SEASON ? outcomePayroll - basePayroll : null;
   const outcomeTaxMargin = marginFact(outcomePayroll, outcomeSeason?.lines?.tax, "Room to tax", "Over the tax", "tax line");
   const outcomeApronMargin = marginFact(outcomePayroll, outcomeSeason?.lines?.apron1, "Room to apron 1", "Over apron 1", "apron 1");
-  const outcomeSummaryPanel = moves.length && outcomeSeason ? <Panel title="Sequence outcome" description="Cumulative cap position after the ordered moves" className="border-line-strong shadow-card">
+  const outcomeSummaryPanel = moves.length && outcomeSeason ? <Panel title="Sequence outcome" description="Cumulative cap position after the ordered moves" className="border-line-strong">
     <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
       <ScenarioFact label="Payroll" value={outcomePayroll != null ? formatMoneyCompact(outcomePayroll) : "–"} detail={outcomeSeason.season} tone={outcomePayroll != null ? "text-ink" : "text-ink-3"} />
       <ScenarioFact label="Change" value={outcomeDelta != null ? signedMoneyFixed(outcomeDelta) : "–"} detail={outcomeDelta != null ? outcomeDelta >= 0 ? "added payroll" : "reduced payroll" : undefined} tone={outcomeDelta != null ? "text-ink" : "text-ink-3"} />
@@ -649,7 +649,7 @@ export default function ScenarioSimulatorView() {
       <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
     </dl>
   </Panel> : null;
-  const payrollPanel = payrollBreakdown && moves.length > 0 ? <details className="group rounded-xl border border-line-soft bg-surface shadow-hairline">
+  const payrollPanel = payrollBreakdown && moves.length > 0 ? <details className="group rounded-2xl border border-line-soft bg-surface">
     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
       <ChevronDown width={13} height={13} strokeWidth={2.2} aria-hidden="true" className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" />
       <span className="text-ui font-semibold text-ink-2">Baseline payroll</span>
@@ -712,7 +712,7 @@ export default function ScenarioSimulatorView() {
       <section aria-labelledby="scenario-resting-title" className="mx-auto w-full max-w-[72rem] min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-raised">
         <div className="px-5 py-5 sm:px-8 xl:px-10">
           <div className="mb-5">
-            <h1 id="scenario-resting-title" className="ds-page-title">New scenario</h1>
+            <h1 id="scenario-resting-title" className="ds-page-title font-head">New scenario</h1>
             <p className="mt-1.5 text-ui leading-relaxed text-ink-2">Up to three moves in order. Legality, roster, and payroll update after each.</p>
           </div>
           {builderFields}
@@ -734,7 +734,7 @@ export default function ScenarioSimulatorView() {
         {moves.length ? <Panel title="Ordered moves">
           <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
         </Panel> : null}
-        {formCollapsed ? <div className="flex items-center gap-2.5 rounded-xl border border-line-soft bg-surface px-4 py-2.5">
+        {formCollapsed ? <div className="flex items-center gap-2.5 rounded-2xl border border-line-soft bg-surface px-4 py-2.5">
           <TeamDot team={team} />
           <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
           <span className="shrink-0 text-meta text-ink-3">{BASE_SEASON}</span>

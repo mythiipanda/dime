@@ -210,7 +210,7 @@ function PickGroupChip({
       }
       title={label}
     >
-      <span className="font-head text-ui font-bold tabular-nums text-ink">{first.year}</span>
+      <span className="text-ui font-bold tabular-nums text-ink">{first.year}</span>
       {suffix ? (
         <span className="shrink-0 text-meta text-ink-3">
           {suffix}

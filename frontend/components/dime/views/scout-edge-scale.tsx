@@ -109,7 +109,7 @@ export function EdgeScale({ a, b }: { a: PackTeam; b: PackTeam }) {
         {halfTicks.map((position) => (
           <span key={position} aria-hidden="true" className="absolute top-7 h-2 w-px -translate-x-1/2 bg-line-strong" style={{ left: `${position}%` }} />
         ))}
-        {width > 0 ? <span aria-hidden="true" className="absolute top-8 h-[3px] -translate-y-1/2 rounded-full bg-ink-2" style={{ left: `${low}%`, width: `${width}%` }} /> : null}
+        {width > 0 ? <span aria-hidden="true" className="absolute top-8 h-[3px] -translate-y-1/2 bg-ink-2" style={{ left: `${low}%`, width: `${width}%` }} /> : null}
         <span aria-hidden="true" className="absolute top-6 h-3.5 w-[2px] -translate-x-1/2 bg-ink-2" style={{ left: `${zeroPosition}%` }} />
         {points.map((point) => <EdgeMarker key={`marker-${point.side.abbrev ?? point.placement}`} point={point} />)}
         <span aria-hidden="true" className="absolute left-0 top-10 text-meta tabular-nums leading-4 text-ink-3">{formatSignedNumber(domain[0], 0)}</span>

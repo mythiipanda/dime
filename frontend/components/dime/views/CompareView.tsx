@@ -238,9 +238,9 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
       {loading && picks.length >= 2 && !data && (
         <div role="status" aria-label="Loading the comparison" className="space-y-4">
           <div className={`grid items-stretch gap-4 ${playerColumnClass(picks.length)}`}>
-            {picks.map(pick => <Skeleton key={pick.id} className="h-[128px] rounded-xl" />)}
+            {picks.map(pick => <Skeleton key={pick.id} className="h-[128px] rounded-2xl" />)}
           </div>
-          <Skeleton className="h-[300px] rounded-xl" />
+          <Skeleton className="h-[300px] rounded-2xl" />
         </div>
       )}
       <div aria-live="polite" className="min-h-[18px] text-meta">

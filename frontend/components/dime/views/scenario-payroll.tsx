@@ -80,7 +80,6 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
     left: `${payrollPos}%`,
     "--payroll-needle": fill ?? "var(--ink)",
     "--payroll-needle-dark": fill ? liftTeamColor(fill) : "var(--ink)",
-    boxShadow: "0 0 0 1px var(--surface), 0 0 0 2px color-mix(in srgb, var(--ink) 22%, transparent)",
   } as CSSProperties;
   const segments = zoneSegments(ordered, lo, hi, pos);
   return <div className="mt-1.5 max-w-[36rem]">
@@ -89,11 +88,11 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
       {nearestText ? <span className="text-ui font-medium tabular-nums text-ink-2">{nearestText}</span> : null}
     </div>
     <div className="relative mt-2 h-[22px] select-none" role="img" aria-label={ariaLabel}>
-      <div className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 overflow-hidden rounded-full bg-line-soft shadow-hairline">
+      <div className="absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2 overflow-hidden bg-line-soft shadow-hairline">
         {segments.map(segment => <span key={segment.key} aria-hidden="true" className="absolute inset-y-0" style={{ left: `${segment.left}%`, width: `${segment.width}%`, backgroundColor: segment.color }} />)}
       </div>
-      {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[13px] w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color, boxShadow: "0 0 0 1px var(--surface)" }} />)}
-      <span aria-hidden="true" data-payroll-needle className="absolute inset-y-0 w-[5px] -translate-x-1/2 rounded-full bg-[var(--payroll-needle)] dark:bg-[var(--payroll-needle-dark)]" style={needleStyle} />
+      {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[13px] w-[3px] -translate-x-1/2 -translate-y-1/2 outline outline-1 outline-surface" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />)}
+      <span aria-hidden="true" data-payroll-needle className="absolute inset-y-0 w-[5px] -translate-x-1/2 bg-[var(--payroll-needle)] outline outline-1 outline-surface dark:bg-[var(--payroll-needle-dark)]" style={needleStyle} />
     </div>
     <ThresholdPositionedLabels className="mt-1.5" ticks={ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }))} positionOf={pos} format={formatMoneyCompact} spacious />
   </div>;

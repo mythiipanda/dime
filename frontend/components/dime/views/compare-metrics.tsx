@@ -188,7 +188,7 @@ export function MetricCompareRows({
           <Fragment key={metric.key}>
             {groupStart && (
               <div className={`sm:col-span-2 ${metricIndex === 0 ? "pt-0" : "pt-4"} pb-1`}>
-                <span className={`block pt-2 text-meta font-bold uppercase tracking-[0.08em] leading-none text-ink-2 ${metricIndex === 0 ? "" : "border-t border-line-strong"}`}>{metric.group}</span>
+                <span className={`block pt-2 text-meta font-bold leading-none text-ink-2 ${metricIndex === 0 ? "" : "border-t border-line-strong"}`}>{metric.group}</span>
               </div>
             )}
             <div className="min-w-0 px-1 py-2 transition-colors duration-150 hover:bg-hover/60">

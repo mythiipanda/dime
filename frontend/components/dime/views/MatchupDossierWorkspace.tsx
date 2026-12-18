@@ -367,7 +367,7 @@ function WorkspaceNotices({ validPair, saveState, shareState, shareUrl, copied, 
         <QuietDetails label="Saved matchups" className="mt-3">
           <div className="flex flex-wrap items-center gap-2 text-meta text-ink-3">
             {savedObjects.map(object => (
-              <button key={object.object_id} type="button" onClick={() => openSaved(object.object_id)} className={`max-w-full [overflow-wrap:anywhere] text-left underline underline-offset-4 transition-colors ${object.object_id === objectId ? "font-semibold text-accent" : "text-ink-3 hover:text-ink"}`}>
+              <button key={object.object_id} type="button" onClick={() => openSaved(object.object_id)} className={`max-w-full [overflow-wrap:anywhere] text-left underline underline-offset-4 transition-colors ${object.object_id === objectId ? "font-semibold text-accent-ink" : "text-ink-3 hover:text-ink"}`}>
                 {object.title}
               </button>
             ))}

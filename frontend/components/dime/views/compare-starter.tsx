@@ -228,9 +228,9 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
       initial={reduce ? false : { opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.18, ease: EASE_OUT }}
-      className="relative flex h-14 items-center rounded-control border border-line-soft bg-surface px-2.5 shadow-btn"
+      className="relative flex h-14 items-center rounded-control border border-line-soft bg-surface px-2.5"
     >
-      <span className="shrink-0 rounded-full" style={{ boxShadow: `0 0 0 2px color-mix(in srgb, ${playerSlotColor(index)} 65%, transparent)` }}>
+      <span className="shrink-0 rounded-full" style={{ outline: `2px solid color-mix(in srgb, ${playerSlotColor(index)} 65%, transparent)` }}>
         <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-9 rounded-full" />
       </span>
       <span className="ml-2.5 min-w-0 pr-6">

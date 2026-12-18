@@ -462,7 +462,7 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
   return (
     <section>
       {arc.length === 0 && !careerLoading && (
-        <div className="rounded-control bg-surface p-4 shadow-hairline sm:px-5">
+        <div className="rounded-2xl bg-surface p-4 shadow-hairline sm:px-5">
           <PlayerSearch
             id="history-player-empty"
             inputLabel="Search players"
@@ -476,7 +476,7 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
 
       {careerLoading && (
         <div role="status" aria-label="Loading the arc">
-          <Skeleton className="h-[200px] rounded-lg" />
+          <Skeleton className="h-[200px] rounded-2xl" />
           <div className="mt-3 space-y-2">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[18px]" />)}
           </div>
@@ -493,10 +493,10 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
             onAsk={onAsk}
             onPlayer={onPlayer}
           />
-          <div className="mt-5 rounded-control bg-surface px-4 py-4 shadow-hairline sm:px-5">
+          <div className="mt-5 rounded-2xl bg-surface px-4 py-4 shadow-hairline sm:px-5">
             <TrajectoryCharts arc={arc} player={player} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
           </div>
-          <div className="mt-5 rounded-control bg-surface px-4 py-4 shadow-hairline sm:px-5">
+          <div className="mt-5 rounded-2xl bg-surface px-4 py-4 shadow-hairline sm:px-5">
             <SeasonLog arc={arc} player={player} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
           </div>
         </>

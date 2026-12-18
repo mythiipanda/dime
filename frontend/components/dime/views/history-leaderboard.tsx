@@ -38,7 +38,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
     "Leaderboard unavailable",
   );
   return (
-    <section className="mt-5 rounded-control bg-surface p-4 shadow-hairline sm:p-5">
+    <section className="mt-5 rounded-2xl bg-surface p-4 shadow-hairline sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-ui font-bold text-ink">Era leaderboard</h3>
         <div className="ml-auto flex items-center gap-1.5">

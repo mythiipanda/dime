@@ -861,7 +861,7 @@ export function CapGrid({
     <>
       <div
         id="cap-grid-scroll-hint"
-        className="mt-3 flex min-h-8 items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-1.5 text-meta text-ink-2 sm:hidden"
+        className="mt-3 flex min-h-8 items-center justify-between gap-3 rounded-control border border-line bg-surface px-3 py-1.5 text-meta text-ink-2 sm:hidden"
       >
         <span>Swipe sideways for all seasons</span>
         <ArrowRight aria-hidden="true" className="size-4 text-ink" />

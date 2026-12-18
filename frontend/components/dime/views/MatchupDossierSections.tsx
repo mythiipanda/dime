@@ -199,7 +199,7 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
             <>
               {bar.width > 0 ? (
                 <span
-                  className="absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-ink"
+                  className="absolute top-1/2 h-[3px] -translate-y-1/2 bg-ink"
                   style={{ left: `${bar.left}%`, width: `${bar.width}%` }}
                 />
               ) : null}
@@ -214,7 +214,7 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
       <span className="min-w-0 self-start text-right">
         <span className="flex items-baseline justify-end gap-x-1.5">
           {outcome.side ? <span className={`min-w-0 truncate text-meta leading-tight ${outcome.neutral ? "text-ink-3" : "text-ink-2"}`}>{outcome.side}</span> : null}
-          <span className={`whitespace-nowrap font-head text-body font-bold leading-tight tabular-nums ${outcome.neutral ? "text-ink-3" : "text-ink"}`}>{outcome.value}</span>
+          <span className={`whitespace-nowrap text-body font-bold leading-tight tabular-nums ${outcome.neutral ? "text-ink-3" : "text-ink"}`}>{outcome.value}</span>
         </span>
         <span className="mt-1 whitespace-nowrap text-meta leading-tight tabular-nums text-ink-3">
           <span className="font-medium text-ink-2">{lane.attack}</span><span aria-hidden> · </span><span>{lane.defense}</span>

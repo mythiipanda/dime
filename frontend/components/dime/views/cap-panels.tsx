@@ -79,11 +79,10 @@ function PayrollNeedle({ leftPercent }: { leftPercent: number }) {
   return (
     <span
       aria-hidden="true"
-      className="absolute inset-y-0 z-10 w-[7px] -translate-x-1/2 rounded-full"
+      className="absolute inset-y-0 z-10 w-[7px] -translate-x-1/2 outline outline-1 outline-surface"
       style={{
         left: `${leftPercent}%`,
         backgroundColor: "var(--accent)",
-        boxShadow: "0 0 0 1px var(--surface)",
       }}
     />
   );
@@ -331,7 +330,7 @@ function ThresholdScale({
           />
         </span>
         <span aria-hidden="true" className="relative z-0 mt-1 block h-8">
-          <span className="absolute inset-x-0 top-1/2 h-[14px] -translate-y-1/2 overflow-hidden rounded-full bg-field">
+          <span className="absolute inset-x-0 top-1/2 h-[14px] -translate-y-1/2 overflow-hidden bg-field">
             <ZoneBands ticks={ticks} positionOf={positionOf} />
           </span>
           {bindingPosition != null && (
