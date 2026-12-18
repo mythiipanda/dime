@@ -40,3 +40,24 @@ def test_league_cap_explorer_discloses_missing_ledgers_and_expiring_rows(con):
     assert row["money_unit"] == "usd_dollars"
     assert row["component_status"]["status"] in {"complete", "partial"}
     assert row["exceptions"]["mechanisms"]["ntmle"]["amount"] > 0
+
+
+def test_league_cap_explorer_out_of_coverage_is_absence_not_error(con):
+    from shared.tools.league.league_cap_explorer import league_cap_explorer
+
+    for season in ("2099-10", "1946-47", "garbage"):
+        out = league_cap_explorer(con, season)
+        assert out["ok"] is True, f"{season}: predictable absence must not surface as failure"
+        assert out["rows"] == []
+        coverage = out.get("coverage") or {}
+        assert coverage.get("status") == "no_data"
+        assert season in (coverage.get("note") or "")
+        assert coverage.get("seasons"), "coverage must name the covered window"
+
+
+def test_league_cap_explorer_covered_seasons_still_resolve(con):
+    from shared.tools.league.league_cap_explorer import league_cap_explorer
+
+    out = league_cap_explorer(con, "2026-27")
+    assert out["ok"] is True
+    assert len(out["rows"]) == 30
