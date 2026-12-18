@@ -128,3 +128,25 @@ a run started with different arguments.
   publishing — the right mode for validating a seeder change locally.
 - Freshness warnings name tables whose upstream sources are blocked; the
   publish still completes because stale-but-honest data beats no data.
+
+## Known upstream boundary: silver_contracts is a frozen snapshot
+
+`silver_contracts` comes from a HuggingFace mirror of the HoopsHype salaries
+endpoint captured 2026-07-07 — the first week of free agency. HoopsHype is
+now paywalled end to end (HTTP 402 on both the HTML pages and the GraphQL
+endpoint, verified 2026-12-18), so the mirror can never refresh. Players who
+signed or re-signed after the snapshot have no rows: as of December 2026 that
+is 87 of 517 active players (17%), including max-contract names. The dataset
+catalog honestly reports `data_through: 2026-07-07` for the table.
+
+What this does NOT affect: the cap sheet, payroll, and trade-matching paths
+read `silver_salaries` (scraped live from basketball-reference by
+`seed_salaries.py`), which is current. What it does affect: agent SQL queries
+against `silver_contracts` directly, two-way metadata, cap-hold inference
+(already disclosed as incomplete), the trade replay oracle, and the payroll
+invariant. Corrections for individual players go through
+`scripts/contract_overrides.py` with a citation and proof.
+
+The real root fix is migrating `silver_contracts` to derive from the same
+live basketball-reference ingestion that powers `silver_salaries` — a schema
+migration (options, two-way flags, per-season rows), not a re-pull.
