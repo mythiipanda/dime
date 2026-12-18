@@ -175,7 +175,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
           <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-muted-foreground"><Wrench className="size-4" /></span>
           <span className="flex min-w-0 flex-1 items-baseline gap-2">
             <span className="min-w-0 truncate font-medium text-foreground/90">{summary}</span>
-            {meta ? <span className="shrink-0 text-xs text-muted-foreground/60">{meta}</span> : null}
+            {meta ? <span className="shrink-0 text-xs text-ink-3">{meta}</span> : null}
           </span>
         </div>
         {busy && <span className="sr-only" role="status">Data lookup activity is in progress</span>}

@@ -245,13 +245,13 @@ function ToolResultTrigger({
           </span>
         )}
         {meta ? (
-          <span className="shrink-0 text-xs text-muted-foreground/60">
+          <span className="shrink-0 text-xs text-ink-3">
             <ActionSwapRollText value={metaKey}>
               {meta}
             </ActionSwapRollText>
           </span>
         ) : null}
-        <span className="min-w-0 truncate font-mono text-meta text-muted-foreground/55">
+        <span className="min-w-0 truncate font-mono text-meta text-ink-3">
           <ActionSwapRollText value={toolKey}>
             {tool}
           </ActionSwapRollText>
@@ -274,7 +274,7 @@ function ToolResultTrigger({
         aria-hidden="true"
         animate={{ rotate: currentOpen ? 180 : 0 }}
         transition={reduce ? { duration: 0 } : SPRING_SWAP}
-        className="shrink-0 text-muted-foreground/50 transition-colors group-hover:text-muted-foreground"
+        className="shrink-0 text-ink-3 transition-colors group-hover:text-muted-foreground"
       >
         <ChevronDown className="size-3.5" />
       </motion.span>
