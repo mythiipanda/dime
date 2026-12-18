@@ -224,7 +224,7 @@ function TrajectoryMarginCell({ payroll, line }: { payroll: number; line: number
 }
 
 function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
-  return <div className="mt-3 overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Baseline payroll trajectory" tabIndex={0}>
+  return <div className="mt-3 overflow-x-auto overscroll-x-contain [contain:paint] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Baseline payroll trajectory" tabIndex={0}>
     <table className="w-full min-w-[19rem] table-fixed border-collapse">
       <thead>
         <tr>
@@ -753,7 +753,7 @@ export default function ScenarioSimulatorView() {
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
-        {disclosures.length ? <QuietDetails className="rounded-control bg-surface px-3 pb-1 text-meta text-ink-3 shadow-hairline" label="Evaluation basis and disclosures"><ul className="list-disc space-y-1 pl-4">{disclosures.map(disclosure => <li key={disclosure}>{disclosure}</li>)}</ul></QuietDetails> : null}
+        {disclosures.length ? <QuietDetails className="rounded-control bg-surface px-3 pb-1 text-meta text-ink-3 shadow-hairline" label="Evaluation basis and disclosures"><ul className="list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index}>{disclosure}</li>)}</ul></QuietDetails> : null}
         </> : null}
       </div>
       {payrollPanel ? <div className="min-w-0 xl:col-span-2">{payrollPanel}</div> : null}
