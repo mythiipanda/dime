@@ -89,7 +89,7 @@ export function WinnerHistory({ winners }: { winners: WinnerReference[] }) {
                               domain={[0, 1]}
                               tone="ink"
                               className="min-w-0 flex-1 max-sm:hidden"
-                              trackClassName="h-1.5 min-w-0 overflow-hidden rounded-full bg-line-strong"
+                              trackClassName="h-1.5 min-w-0 overflow-hidden bg-line-strong"
                               trackless
                               barClassName="bg-ink-3/70"
                             />

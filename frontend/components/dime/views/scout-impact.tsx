@@ -73,7 +73,7 @@ function ImpactSplitMeter({ name, total, offense, defense, limit }: { name: stri
   const label = `${name} impact decomposition: offense ${valueText(offense)}, defense ${valueText(defense)}, total ${valueText(total)} points per 100 possessions versus average`;
   return (
     <div className="min-w-0">
-      <div className="relative h-2.5 overflow-hidden rounded-full bg-inset" role="img" aria-label={label}>
+      <div className="relative h-2.5 overflow-hidden bg-inset" role="img" aria-label={label}>
         {segments.map((segment) => (
           <span
             key={segment.key}

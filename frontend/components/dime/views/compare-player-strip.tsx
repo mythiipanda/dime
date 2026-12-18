@@ -19,8 +19,8 @@ export function ComparePlayerStrip({ players, picksFull, onSetSeason, onRemovePi
       {players.map((player, index) => {
         const seasons = [...new Set((player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse())];
         return (
-          <div key={player.player_id} className="relative flex min-w-0 items-center gap-2.5 rounded-xl border border-line bg-surface px-2 py-1.5">
-            <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} slotIndex={index} className="h-10 w-12 rounded-lg" />
+          <div key={player.player_id} className="relative flex min-w-0 items-center gap-2.5 rounded-2xl border border-line bg-surface px-2 py-1.5">
+            <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} slotIndex={index} className="h-10 w-12 rounded-control" />
             <div className="min-w-0 flex-1 pr-12 sm:pr-9">
               <p className="flex min-w-0 items-center gap-1.5 text-ui font-bold leading-tight text-ink"><PlayerSlotDot index={index} /><span className="min-w-0 truncate">{player.name}</span></p>
               <p className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-meta leading-none text-ink-3">
@@ -46,7 +46,7 @@ export function ComparePlayerStrip({ players, picksFull, onSetSeason, onRemovePi
             wide
             onPick={onAddPick}
             placeholder="Add player…"
-            triggerClassName="h-14 rounded-xl border-line bg-surface px-3 shadow-none"
+            triggerClassName="h-14 rounded-control border-line bg-surface px-3 shadow-none"
             inputClassName="h-14"
           />
         </div>

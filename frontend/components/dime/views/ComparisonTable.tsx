@@ -40,7 +40,7 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr>
-            <th scope="col" className="sticky top-0 left-0 z-20 min-w-40 border-b border-r border-line-strong bg-page px-3 py-3 font-head text-meta font-normal text-ink sm:px-4">Metric</th>
+            <th scope="col" className="sticky top-0 left-0 z-20 min-w-40 border-b border-r border-line-strong bg-page px-3 py-3 text-meta font-normal text-ink sm:px-4">Metric</th>
             {entities.map((entity, index) => <th key={entity.id} scope="col" className="sticky top-0 z-10 min-w-48 border-b border-line-strong bg-page px-3 py-3 align-top sm:px-4">
               <div className="max-w-40 break-words font-head text-ui font-bold tracking-[-0.01em] text-ink sm:max-w-64">{entity.label}</div>
               <div className="mt-1 max-w-40 break-words text-meta font-normal tabular-nums text-ink-3 sm:max-w-64">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · ")}</div>

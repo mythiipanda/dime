@@ -237,7 +237,7 @@ function scorePresentation(candidates: Candidate[]): {
 
 function RankNumber({ rank, tied, leader }: { rank: number; tied?: boolean; leader?: boolean }) {
   return (
-    <span className={leader ? "whitespace-nowrap text-[1.05rem] font-bold leading-none tabular-nums text-accent-ink" : "whitespace-nowrap text-ui font-semibold leading-none tabular-nums text-ink"}>
+    <span className={leader ? "whitespace-nowrap text-data-lg font-bold leading-none tabular-nums text-accent-ink" : "whitespace-nowrap text-ui font-semibold leading-none tabular-nums text-ink"}>
       {tied ? `T-${rank}` : rank}
     </span>
   );
@@ -257,7 +257,7 @@ function DriverMagnitude({ z, label }: { z: number; label: string }) {
       trackless
       ariaLabel={`${label}: ${Math.abs(z).toFixed(1)} standard deviations ${direction} the field average`}
       className="w-full"
-      trackClassName="h-3 min-w-0 overflow-hidden rounded-sm bg-line-strong"
+      trackClassName="h-3 min-w-0 overflow-hidden bg-line-strong"
       baselineClassName="bg-ink"
       barClassName={z >= 0 ? "bg-accent" : "bg-orange"}
     />
@@ -873,7 +873,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
       ) : null}
       {!loading && !error && boards.length === 0 ? (
         <div className="flex flex-1 items-center justify-center px-4 pb-16">
-          <div className="w-full max-w-[34rem] rounded-card border border-line bg-surface px-4 py-2 shadow-hairline">
+          <div className="w-full max-w-[34rem] rounded-card border border-line bg-surface px-4 py-2">
             <DataState tone="absent" label="No award projections are available" />
           </div>
         </div>

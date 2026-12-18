@@ -296,7 +296,7 @@ function RotationRow({ player, diffDomain }: { player: RotationPlayer; diffDomai
               domain={diffDomain}
               signed
               tone="ink"
-              trackClassName="h-2.5 rounded-full bg-inset"
+              trackClassName="h-2.5 bg-inset"
               baselineClassName="w-[2px] -translate-x-1/2 bg-ink-2"
               labelPosition="hidden"
               className="w-full"
