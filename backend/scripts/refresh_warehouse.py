@@ -54,6 +54,7 @@ SEEDERS = [
     ("scoreboard", "seed_scoreboard_2025_26.py", [], False),
     ("boxscores_incremental", "backfill.py", ["--seasons", "{PRIOR_AND_CURRENT}", "--incremental", "--max-games", "600", "--workers", "4"], True),
     ("repair_boxscores_ext", "repair_boxscores_ext.py", [], True),
+    ("repair_minutes_fractional", "repair_minutes_fractional.py", [], True),
     ("wowy_derived", "seed_wowy_derived.py", [], False),
     ("rookie_extensions", "seed_rookie_extensions.py", ["--season"], False),
     ("four_factors", "seed_four_factors.py", ["--season"], True),
@@ -395,6 +396,7 @@ SEEDER_DEPENDS = {
     "four_factors_team": ["current_season"],
     "repair_shot_names": ["shots", "current_season"],
     "repair_boxscores_ext": ["boxscores_incremental"],
+    "repair_minutes_fractional": ["boxscores_incremental"],
     "draft_capital": ["draft"],
 }
 SLICE_PARALLEL_SEEDERS = {"stints": 4}
