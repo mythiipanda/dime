@@ -466,11 +466,7 @@ def product_morning(team: str, season: str = '') -> dict:
     try:
         tables = {r[0] for r in con.execute('SHOW TABLES').fetchall()}
         if not season:
-            season = '2025-26'
-            if 'silver_scoreboard' in tables:
-                latest = con.execute("SELECT MAX(_season) FROM silver_scoreboard").fetchone()
-                if latest and latest[0]:
-                    season = str(latest[0])
+            season = _default_product_season()
         last = None
         last_as_of = None
         if 'silver_scoreboard' in tables:
