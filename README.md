@@ -11,7 +11,9 @@
 
 <p>
   <a href="ARCHITECTURE.md">Architecture</a> ·
-  <a href="AGENTS.md">Contributing</a>
+  <a href="CONTRIBUTING.md">Contributing</a> ·
+  <a href="DESIGN.md">Design</a> ·
+  <a href="GLOSSARY.md">Glossary</a>
 </p>
 
 <img src="assets/readme/clips/ask-cap-space.webp" alt="Dime streaming a cited answer to a cap-space question" width="100%">
@@ -115,7 +117,7 @@ Answer-quality evaluation uses the DAB harness in the private `dime-internal` re
 
 ## Contributing
 
-Read [AGENTS.md](AGENTS.md) before changing the repository. UI work starts with [DESIGN.md](DESIGN.md) and the running app's `/design-system` reference. Pull requests target `dev`.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup, test commands, and pull-request process. UI work starts with [DESIGN.md](DESIGN.md) and the running app's `/design-system` reference. Pull requests target `dev`.
 
 ## License
 
