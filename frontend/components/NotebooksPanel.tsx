@@ -329,6 +329,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   const [pendingSave, setPendingSave] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [panelError, setPanelError] = useState("");
+  const [listFailed, setListFailed] = useState(false);
   const [schema, setSchema] = useState<WarehouseCatalogTable[]>([]);
   const [running, setRunning] = useState<Record<string, boolean>>({});
   const saveTimer = useRef<number | null>(null);
@@ -340,8 +341,10 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     try {
       setList(await listStoredNotebooks());
       setPanelError("");
+      setListFailed(false);
     } catch (error) {
       setPanelError(error instanceof Error ? error.message : "Saved notebooks could not be loaded.");
+      setListFailed(true);
     } finally {
       setLoadingList(false);
     }
@@ -576,7 +579,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     setPanelError("");
     void createStoredNotebook(newNotebook().title)
       .then(created => { onOpen(created.id); void refreshList(); })
-      .catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be created."));
+      .catch(() => setPanelError("The notebook could not be created. Check the connection, then try again."));
   }, [onOpen, refreshList]);
 
   const flushPendingSave = useCallback(async () => {
@@ -608,11 +611,11 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           </div>
           {list.length > 0 && <Button variant="accent" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>}
         </header>
-        {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
+        {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}{listFailed ? <> <button type="button" className="font-bold underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => { setLoadingList(true); void refreshList(); }}>Try again</button></> : null}</p>}
         <section aria-labelledby="saved-notebooks-heading">
           {(loadingList || list.length > 0) && <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-meta font-medium text-ink-3">Saved notebooks</h2>{list.length > 0 && <span className="text-meta tabular-nums text-ink-3">{list.length}</span>}</div>}
           {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : list.length === 0 ? (
-            <div className="mt-4 border-y border-line px-2 py-14 text-center">
+            listFailed ? null : <div className="mt-4 border-y border-line px-2 py-14 text-center">
               <p className="text-ui font-bold text-ink">No notebooks yet</p>
               <Button className="mt-4" variant="accent" size="sm" onClick={createNotebook}>Create notebook</Button>
             </div>
