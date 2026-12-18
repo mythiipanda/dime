@@ -278,13 +278,15 @@ export function useTradeConstruction() {
 
   const setTeamAt = useCallback(
     (index: number, abbr: string) => {
+      if (teams[index] === abbr) return;
+      if (teams.some((team, i) => i !== index && team === abbr)) return;
       setTeams((previous) =>
         previous.map((team, i) => (i === index ? abbr : team)),
       );
-    setPkgAt(index, () => emptyPackage());
-    setFillers({ state: "idle" });
+      setPkgAt(index, () => emptyPackage());
+      setFillers({ state: "idle" });
     },
-    [setPkgAt],
+    [teams, setPkgAt],
   );
 
   const addTeam = useCallback(() => {

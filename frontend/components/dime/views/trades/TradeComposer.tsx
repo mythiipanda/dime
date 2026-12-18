@@ -116,8 +116,8 @@ function PlayerLedgerRegion({
   pkgs: Package[];
   assets: Record<string, Assets | undefined>;
   playerIds: Record<string, number>;
-  rosterViews: Record<number, RosterViewState>;
-  updateRosterView: (side: number, patch: Partial<RosterViewState>) => void;
+  rosterViews: Record<string, RosterViewState>;
+  updateRosterView: (key: string, patch: Partial<RosterViewState>) => void;
   dropHandlers: (side: number) => {
     onDragOver: (event: DragEvent) => void;
     onDragLeave: (event: DragEvent) => void;
@@ -139,7 +139,7 @@ function PlayerLedgerRegion({
       >
         <div className="flex min-w-full items-stretch">
           {teams.map((abbr, index) => {
-            const view = rosterViews[index] ?? defaultRosterView;
+            const view = rosterViews[abbr] ?? defaultRosterView;
             return (
               <Fragment key={`${index}-${abbr}`}>
                 {index > 0 && (
@@ -158,8 +158,8 @@ function PlayerLedgerRegion({
                     onAssetDrag={onAssetDrag}
                     removeItem={removeItem}
                     addPlayer={addPlayer}
-                    setQuery={(query) => updateRosterView(index, { query })}
-                    setSort={(sort) => updateRosterView(index, { sort })}
+                    setQuery={(query) => updateRosterView(abbr, { query })}
+                    setSort={(sort) => updateRosterView(abbr, { sort })}
                   />
                 </div>
               </Fragment>
@@ -168,7 +168,7 @@ function PlayerLedgerRegion({
         </div>
         <div data-payroll-footer className="sticky bottom-0 z-10 flex min-w-full items-stretch bg-material-canvas">
           {teams.map((abbr, index) => {
-            const view = rosterViews[index] ?? defaultRosterView;
+            const view = rosterViews[abbr] ?? defaultRosterView;
             return (
               <Fragment key={`payroll-${index}-${abbr}`}>
                 {index > 0 && (
@@ -354,15 +354,15 @@ export function TradeComposer({
   sendToCapSheet,
 }: TradeComposerProps) {
   const dropHandlers = makeDropHandlers(dragOver, setDragOver, onPackageDrop);
-  const [rosterViews, setRosterViews] = useState<Record<number, RosterViewState>>({});
+  const [rosterViews, setRosterViews] = useState<Record<string, RosterViewState>>({});
   const [draftCapitalPreference, setDraftCapitalPreference] = useState<boolean | null>(null);
   const packagesHavePicks = pkgs.some((pkg) => pkg.picks.length > 0);
   const draftCapitalOpen = draftCapitalPreference ?? packagesHavePicks;
   const toggleDraftCapital = () => setDraftCapitalPreference(!draftCapitalOpen);
-  const updateRosterView = (side: number, patch: Partial<RosterViewState>) => {
+  const updateRosterView = (key: string, patch: Partial<RosterViewState>) => {
     setRosterViews((current) => ({
       ...current,
-      [side]: { ...(current[side] ?? defaultRosterView), ...patch },
+      [key]: { ...(current[key] ?? defaultRosterView), ...patch },
     }));
   };
   const validationCells = teams.map((abbr, index) =>
@@ -382,6 +382,7 @@ export function TradeComposer({
                 abbr={teams[index]!}
                 side={index}
                 teamsCount={teams.length}
+                taken={teams}
                 setTeamAt={setTeamAt}
                 removeTeam={removeTeam}
               />
