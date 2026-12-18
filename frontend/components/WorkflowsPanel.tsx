@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Plus } from "lucide-react";
 import { TEAM_ABBR_BY_FULL_NAME } from "../lib/teams";
 import { currentSeasonLabel, workflows, validateWorkflow, type Workflow, type WorkflowValues } from "../lib/workflows";
@@ -68,6 +68,12 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
   const [customStatus, setCustomStatus] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState("");
   const [customAttempt, setCustomAttempt] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (view.kind === "index") return;
+    rootRef.current?.scrollIntoView?.({ block: "start", inline: "nearest" });
+  }, [view.kind]);
 
   const selected = view.kind === "run" ? view.workflow : null;
   const issues = selected ? validateWorkflow(selected, values) : [];
@@ -187,18 +193,18 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
   }
 
   if (view.kind === "create") {
-    return <div className="workflow-page">
+    return <div className="workflow-page" ref={rootRef}>
       <WorkflowEditor busy={customBusy} error={customError} onSave={(title, payload) => void createWorkflow(title, payload)} onCancel={() => { setView({ kind: "index" }); setCustomError(""); }} />
     </div>;
   }
 
   if (view.kind === "edit") {
-    return <div className="workflow-page">
+    return <div className="workflow-page" ref={rootRef}>
       <WorkflowEditor busy={customBusy} error={customError} initialTitle={view.record.title} initialPayload={view.record.payload} onSave={(title, payload) => void editWorkflow(view.record, title, payload)} onCancel={() => { setView({ kind: "index" }); setCustomError(""); }} />
     </div>;
   }
 
-  return <div className="workflow-page">
+  return <div className="workflow-page" ref={rootRef}>
     {!selected ? <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-head text-title font-semibold tracking-tight text-ink">Choose the analysis you need</h1>
