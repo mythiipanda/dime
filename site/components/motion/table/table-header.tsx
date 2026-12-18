@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  ArrowLeftToLine,
-  ArrowRightToLine,
-  ChevronUp,
-  GripVertical,
-  MoreHorizontal,
-  Trash2,
-} from "lucide-react";
+import { ArrowLineLeftIcon, ArrowLineRightIcon, CaretUpIcon, DotsSixVerticalIcon, DotsThreeIcon, TrashIcon } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import { type PointerEvent as ReactPointerEvent, useEffect } from "react";
 import { createPortal } from "react-dom";
@@ -68,12 +61,12 @@ function columnMenuItems<T>(
       ? [
         {
           label: t("insertBefore"),
-          icon: <ArrowLeftToLine />,
+          icon: <ArrowLineLeftIcon />,
           onSelect: () => onInsertColumn(index, "before"),
         },
         {
           label: t("insertAfter"),
-          icon: <ArrowRightToLine />,
+          icon: <ArrowLineRightIcon />,
           onSelect: () => onInsertColumn(index, "after"),
         },
       ]
@@ -82,7 +75,7 @@ function columnMenuItems<T>(
       ? [
         {
           label: t("deleteColumn"),
-          icon: <Trash2 />,
+          icon: <TrashIcon />,
           destructive: true,
           onSelect: () => onDeleteColumn(column.key, index),
         },
@@ -136,7 +129,7 @@ function ColumnHandle<T>({
       <TableMenu
         ariaLabel={t("columnOptions", { column: column.key })}
         triggerClassName="flex h-2 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-        trigger={<MoreHorizontal className="h-3 w-3" />}
+        trigger={<DotsThreeIcon className="h-3 w-3" />}
         items={columnMenuItems(column, index, onInsertColumn, onDeleteColumn, t)}
       />
     </div>,
@@ -322,7 +315,7 @@ function TableHeaderColumnContent<T>(state: TableHeaderColumnContentProps<T>) {
                 TOUCH_GESTURE_CLASS,
               )}
             >
-              <GripVertical className="h-3.5 w-3.5" />
+              <DotsSixVerticalIcon className="h-3.5 w-3.5" />
             </button>
           ) : null}
           {column.sortable ? (
@@ -349,7 +342,7 @@ function TableHeaderColumnContent<T>(state: TableHeaderColumnContentProps<T>) {
                     : { duration: 0.18, ease: EASE_OUT }
                 }
               >
-                <ChevronUp className="h-3.5 w-3.5" />
+                <CaretUpIcon className="h-3.5 w-3.5" />
               </motion.span>
             </button>
           ) : onColumnRename ? (

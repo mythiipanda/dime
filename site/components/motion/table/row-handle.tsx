@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpToLine, MoreVertical, Trash2 } from "lucide-react";
+import { ArrowLineDownIcon, ArrowLineUpIcon, DotsThreeVerticalIcon, TrashIcon } from "@phosphor-icons/react";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import type { TableTranslate } from "./messages";
@@ -50,18 +50,18 @@ export function RowHandle({
       <TableMenu
         ariaLabel={t("rowOptions", { row: index + 1 })}
         triggerClassName="flex h-6 w-2 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-        trigger={<MoreVertical className="h-3 w-3" />}
+        trigger={<DotsThreeVerticalIcon className="h-3 w-3" />}
         items={[
           ...(onInsertRow
             ? [
                 {
                   label: t("insertBefore"),
-                  icon: <ArrowUpToLine />,
+                  icon: <ArrowLineUpIcon />,
                   onSelect: () => onInsertRow(index, "before"),
                 },
                 {
                   label: t("insertAfter"),
-                  icon: <ArrowDownToLine />,
+                  icon: <ArrowLineDownIcon />,
                   onSelect: () => onInsertRow(index, "after"),
                 },
               ]
@@ -70,7 +70,7 @@ export function RowHandle({
             ? [
                 {
                   label: t("deleteRow"),
-                  icon: <Trash2 />,
+                  icon: <TrashIcon />,
                   destructive: true,
                   onSelect: () => onDeleteRow(id, index),
                 },

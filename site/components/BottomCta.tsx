@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy } from "lucide-react";
+import { CopyIcon } from "@phosphor-icons/react";
 import { MotionConfig } from "motion/react";
 import { ButtonLink } from "@/components/motion/button/base";
 import { StatefulButton } from "@/components/motion/button/stateful";
@@ -35,7 +35,7 @@ export function BottomCta() {
                   aria-label="Copy repository clone command"
                   variant="secondary"
                   size="md"
-                  icon={<Copy className="h-3.5 w-3.5" />}
+                  icon={<CopyIcon className="h-3.5 w-3.5" />}
                   successText="Copied"
                   errorText="Copy failed. Retry"
                   className="h-11 rounded-full border border-line-strong bg-canvas px-4 text-sm text-ink"

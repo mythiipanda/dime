@@ -270,6 +270,11 @@ do not precede it with a ceremonial static version of the same answer.
 
 ## Icons
 
+One icon set across the product and the landing: Phosphor
+(`@phosphor-icons/react`, default weight, `Icon`-suffixed imports). Never mix
+in a second set or hand-drawn one-off glyphs — if a needed glyph is missing,
+choose the closest Phosphor equivalent rather than inventing one.
+
 - `size-4` in md controls, `size-3.5` in sm controls.
 - Icon-only buttons are `rounded-full` and get a tooltip.
 - Selection marks sit at the end of the row, never before the label.

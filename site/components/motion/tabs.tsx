@@ -2,7 +2,7 @@
 // beui.dev/components/motion/tabs
 
 import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { cancelFrame, frame, motion, MotionConfig, useSpring, type MotionValue, type Transition } from "motion/react";
 import {
   createContext,
@@ -487,7 +487,7 @@ function TabsListView(state: ReturnType<typeof useTabsSelectionLayout>) {
     <div ref={rootRef} className={cn("relative isolate flex w-full max-w-full min-w-0 items-center", edges.overflow && surfaceClass, wrapperClassName)}>
       {edges.overflow && (
         <button type="button" aria-label={t("scrollLeft")} aria-controls={viewportId} disabled={!edges.left} onClick={() => scroll(-1)} className={cn(controlClass, "left-0 rounded-l-full")}>
-          <ChevronLeft size={20} aria-hidden="true" />
+          <CaretLeftIcon size={20} aria-hidden="true" />
         </button>
       )}
       <motion.div
@@ -514,7 +514,7 @@ function TabsListView(state: ReturnType<typeof useTabsSelectionLayout>) {
       )}
       {edges.overflow && (
         <button type="button" aria-label={t("scrollRight")} aria-controls={viewportId} disabled={!edges.right} onClick={() => scroll(1)} className={cn(controlClass, "right-0 rounded-r-full")}>
-          <ChevronRight size={20} aria-hidden="true" />
+          <CaretRightIcon size={20} aria-hidden="true" />
         </button>
       )}
     </div>
