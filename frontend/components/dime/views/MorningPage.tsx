@@ -1,6 +1,7 @@
 "use client";
 
 import { SourceLine } from "@/components/ds/SourceLine";
+import { Select } from "@/components/ds/Select";
 import { useEffect, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { humanDate } from "@/lib/provenance";
@@ -80,6 +81,16 @@ function injuryStatus(row: Record<string, unknown>): string {
 
 function injuryDetail(row: Record<string, unknown>): string {
   return String(row.shortComment ?? row.longComment ?? row.detail ?? "");
+}
+
+function nextGameDateLabel(dateText: string): string {
+  const raw = String(dateText);
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  if (!/T\d{2}:\d{2}/.test(raw)) return humanDate(raw);
+  const date = parsed.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" });
+  const time = parsed.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+  return `${date} · ${time} ET`;
 }
 
 function staleness(dateText: string | undefined): string | null {
@@ -213,14 +224,13 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
             }}
           />
         )}
-        <select
+        <Select
           aria-label="Morning page team"
           value={team}
-          onChange={event => setTeam(event.target.value)}
-          className="h-8 max-w-full rounded-lg border border-line bg-surface px-2.5 text-meta text-ink"
-        >
-          {nbaTeams.map(item => <option key={item.abbr} value={item.abbr}>{item.abbr} · {item.name}</option>)}
-        </select>
+          onValueChange={setTeam}
+          options={nbaTeams.map(item => ({ value: item.abbr, label: `${item.abbr} · ${item.name}` }))}
+          className="h-8 min-h-11 w-auto min-w-40 max-w-full gap-2 rounded-lg px-2.5 text-meta sm:min-h-8"
+        />
         </div>
       </div>
       {loading && <p role="status" className="py-8 text-ui text-ink-3">Loading the morning page…</p>}
@@ -237,12 +247,12 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
         <div className="grid items-stretch gap-x-8 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
           <Card title="Last result" cite={blocks.last_result.provenance} artifact={table(`${team} last result`, lastRows(), blocks.last_result.provenance)}>
             {blocks.last_result.game
-              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink"><span className={blocks.last_result.game.result === "W" ? "font-bold text-ink" : "text-ink-3"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{blocks.last_result.game.date}</p></>
+              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink"><span className={blocks.last_result.game.result === "W" ? "font-bold text-ink" : "text-ink-3"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{humanDate(String(blocks.last_result.game.date))}</p></>
               : <BlockError block={blocks.last_result} empty="No completed game found for this team." />}
           </Card>
           <Card title="Next opponent" cite={blocks.next_game.provenance} artifact={table(`${team} next opponent`, nextRows(), blocks.next_game.provenance)}>
             {blocks.next_game.game
-              ? <><p className="font-head text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">{blocks.next_game.game.name}</p><p className="mt-1 text-meta text-ink-3">{String(blocks.next_game.game.date).slice(0, 16).replace("T", " ")} · {blocks.next_game.game.season_type}</p>
+              ? <><p className="font-head text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">{blocks.next_game.game.name}</p><p className="mt-1 text-meta text-ink-3">{nextGameDateLabel(String(blocks.next_game.game.date))} · {blocks.next_game.game.season_type}</p>
                   {blocks.opponent.row && <p className="mt-2 text-meta text-ink-2">{blocks.opponent.name || blocks.next_game.game.opponent}: {blocks.opponent.row.wins}-{blocks.opponent.row.losses}, {blocks.opponent.row.conference} #{blocks.opponent.row.playoff_rank}, last 10 {blocks.opponent.row.l10}</p>}
                   {blocks.opponent.error && <p className="mt-2 text-meta text-ink-3">Opponent form unavailable: {blocks.opponent.error}</p>}</>
               : <BlockError block={blocks.next_game} empty="No scheduled game found after the last result." />}
@@ -258,7 +268,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
             {blocks.news.error
               ? <BlockError block={blocks.news} empty="" />
               : blocks.news.rows.length
-                ? <ul className="space-y-2">{blocks.news.rows.slice(0, 5).map((row, index) => <li key={index} className="text-meta leading-snug"><span className="text-ink-2">{String(row.title ?? row.headline ?? "item")}</span>{Boolean(row.source || row.date) && <span className="ml-2 text-meta text-ink-2">{String(row.source ?? row.date)}</span>}</li>)}</ul>
+                ? <ul className="space-y-2">{blocks.news.rows.slice(0, 5).map((row, index) => <li key={index} className="text-meta leading-snug"><span className="text-ink-2">{String(row.title ?? row.headline ?? "item")}</span>{Boolean(row.source || row.date) && <span className="mt-0.5 block text-meta text-ink-3">{String(row.source ?? row.date)}</span>}</li>)}</ul>
                 : <p className="py-2 text-meta text-ink-3">No news items matched this team.</p>}
           </Card>
           <Card title="Standings vs expectation" cite={blocks.standings.provenance} artifact={table(`${team} standings`, standingsRows(), blocks.standings.provenance)}>

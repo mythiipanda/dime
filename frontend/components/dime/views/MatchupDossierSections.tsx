@@ -303,7 +303,7 @@ function KeyPlayer({ player }: { player: RotationPlayer }) {
   return (
     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line py-2 last:border-b-0">
       <span className="min-w-0 text-body font-medium text-ink">{playerName(player)}</span>
-      <span className="flex shrink-0 flex-wrap items-baseline justify-end gap-x-3 text-body tabular-nums">
+      <span className="ml-auto flex shrink-0 flex-wrap items-baseline justify-end gap-x-3 text-body tabular-nums">
         <PlayerStat value={num(ppg)} unit="pts" />
         <PlayerStat value={num(mpg)} unit="mpg" />
         <PlayerStat value={gp == null ? "-" : num(gp, 0)} unit="gp" />
@@ -379,7 +379,7 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
             <li key={`${lineup.group ?? "lineup"}-${index}`} className="text-ui leading-[1.45]">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <span className="min-w-0 font-medium text-ink">{lineup.group ?? "Unnamed lineup"}</span>
-                <span className="shrink-0 tabular-nums text-ink-2">{num(lineup.min, 0)} min</span>
+                <span className="ml-auto shrink-0 tabular-nums text-ink-2">{num(lineup.min, 0)} min</span>
               </div>
               <div className="mt-0.5 flex justify-between gap-3 tabular-nums text-ink-3">
                 <span>{lineupSampleLabel(lineup.sample)}</span>
@@ -460,7 +460,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
               <tbody>
                 {rows.map(row => (
                   <tr key={row.zone} className="border-b border-line last:border-b-0">
-                    <th scope="row" className="max-w-[84px] whitespace-normal py-2.5 pl-2 pr-2 text-left text-body font-medium leading-tight text-ink-2 sm:max-w-none sm:whitespace-nowrap sm:pr-3">{h2hZoneLabel(row.zone.replaceAll("-", "_").replaceAll(" ", "_"))}</th>
+                    <th scope="row" className="max-w-[112px] whitespace-normal py-2.5 pl-2 pr-2 text-left text-body font-medium leading-tight text-ink-2 sm:max-w-none sm:whitespace-nowrap sm:pr-3">{h2hZoneLabel(row.zone.replaceAll("-", "_").replaceAll(" ", "_"))}</th>
                     <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body font-semibold tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.a?.share)}</td>
                     <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.a?.fg_pct)}</td>
                     <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body font-semibold tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.b?.share)}</td>
