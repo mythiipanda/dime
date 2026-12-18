@@ -95,11 +95,21 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="Backfill LeagueDashPlayerStats Advanced into "
                     f"{TABLE}. Seasons already in the table are skipped.")
+    ap.add_argument("--season", default=None,
+                    help="force-reseed exactly one season even if already loaded")
     ap.add_argument("--first", default=FIRST_SEASON)
     ap.add_argument("--last", default=None)
     ap.add_argument("--delay", type=float, default=DELAY_S,
                     help="seconds between upstream calls")
     ns = ap.parse_args(argv)
+    if ns.season:
+        try:
+            n = seed_season(ns.season, fetch_season(ns.season))
+        except SeasonFetchError as exc:
+            print(f"FAIL {exc}", flush=True)
+            return 1
+        print(f"{TABLE} {ns.season}: {n} rows")
+        return 0
     if not ns.last:
         from datetime import date
         from shared.tools._core import completed_season_for_date

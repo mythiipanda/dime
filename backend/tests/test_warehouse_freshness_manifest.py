@@ -11,8 +11,6 @@ KNOWN_VIOLATIONS = {
     "silver_advanced": {"stale"},
     "silver_contracts": {"stale"},
     "silver_transactions": {"stale"},
-    "silver_games_missed": {"missing_in_progress_season"},
-    "silver_wowy_derived": {"missing_in_progress_season"},
 }
 
 CORE_TABLES = (
