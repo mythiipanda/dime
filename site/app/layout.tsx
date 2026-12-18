@@ -15,7 +15,9 @@ export const metadata: Metadata = {
   title: "dime | The agent for NBA front offices",
   description:
     "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
+  alternates: { canonical: "https://mythiipanda.github.io/dime/" },
   openGraph: {
+    url: "https://mythiipanda.github.io/dime/",
     title: "dime | The agent for NBA front offices",
     description:
       "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
