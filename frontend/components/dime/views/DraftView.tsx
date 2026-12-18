@@ -47,7 +47,7 @@ const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.t
 const oneDecimal = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);
 const TEAM_KEY = "dime_draft_team_v1";
 const teamOptions = nbaTeams.map(item => ({ value: item.abbr, label: `${item.abbr} · ${item.name}` }));
-const fitTeamSelectClass = "h-7 w-fit min-w-0 gap-1.5 rounded-full border-transparent bg-transparent px-2 py-0 text-meta font-semibold text-ink shadow-none hover:bg-inset any-pointer-coarse:h-11";
+const fitTeamSelectClass = "h-7 w-fit min-w-0 gap-1.5 rounded-control border-transparent bg-transparent px-2 py-0 text-meta font-semibold text-ink shadow-none hover:bg-inset any-pointer-coarse:h-11";
 
 function ordinal(value: number) {
   const teens = value % 100;
@@ -476,7 +476,7 @@ function FitTargets({ teamName, targets, grouping, room }: { teamName: string; t
       </div>
       {expandable ? (
         <div className="mt-1 flex justify-end px-1">
-          <button type="button" onClick={() => setShowAllTargets(current => !current)} className="min-h-11 px-2 text-meta font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent md:min-h-8">
+          <button type="button" onClick={() => setShowAllTargets(current => !current)} className="min-h-11 px-2 text-meta font-semibold text-accent-ink underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent md:min-h-8">
             {showAllTargets ? "Show fewer targets" : `Show all ${totalRows} targets`}
           </button>
         </div>
@@ -831,7 +831,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     <div className="workspace-page workspace-page-compact draft-workspace">
       <style>{draftWorkspaceCss}</style>
       <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        <h1 className="ds-page-title">Draft & free agency</h1>
+        <h1 className="ds-page-title font-head">Draft & free agency</h1>
         <span className="flex items-center gap-1.5">
           <TeamDot team={team} />
           <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
@@ -840,7 +840,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         {classChoices.length > 1 && (
           <span className="flex items-center gap-1.5">
             <label htmlFor="draft-class" className="text-meta text-ink-3">Class</label>
-            <Select id="draft-class" aria-label="Draft class" value={blocks?.board?.season ?? draftClass} onValueChange={setDraftClass} options={classChoices.map(option => ({ value: option, label: option }))} className="h-7 w-fit min-w-0 gap-1 rounded-md border-transparent bg-transparent px-1.5 py-0 text-meta font-semibold text-ink tabular-nums shadow-none hover:bg-inset any-pointer-coarse:h-11" contentClassName="w-28 min-w-0" />
+            <Select id="draft-class" aria-label="Draft class" value={blocks?.board?.season ?? draftClass} onValueChange={setDraftClass} options={classChoices.map(option => ({ value: option, label: option }))} className="h-7 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1.5 py-0 text-meta font-semibold text-ink tabular-nums shadow-none hover:bg-inset any-pointer-coarse:h-11" contentClassName="w-28 min-w-0" />
           </span>
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">

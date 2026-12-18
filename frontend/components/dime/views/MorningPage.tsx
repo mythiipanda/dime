@@ -229,7 +229,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           value={team}
           onValueChange={setTeam}
           options={nbaTeams.map(item => ({ value: item.abbr, label: `${item.abbr} · ${item.name}` }))}
-          className="h-8 min-h-11 w-auto min-w-40 max-w-full gap-2 rounded-lg px-2.5 text-meta sm:min-h-8"
+          className="h-8 min-h-11 w-auto min-w-40 max-w-full gap-2 rounded-control px-2.5 text-meta sm:min-h-8"
         />
         </div>
       </div>
@@ -247,12 +247,12 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
         <div className="grid items-stretch gap-x-8 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
           <Card title="Last result" cite={blocks.last_result.provenance} artifact={table(`${team} last result`, lastRows(), blocks.last_result.provenance)}>
             {blocks.last_result.game
-              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink"><span className={blocks.last_result.game.result === "W" ? "font-bold text-ink" : "text-ink-3"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{humanDate(String(blocks.last_result.game.date))}</p></>
+              ? <><p className="font-head text-body font-semibold tracking-[-0.01em] text-ink"><span className={blocks.last_result.game.result === "W" ? "font-bold text-ink" : "text-ink-3"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{humanDate(String(blocks.last_result.game.date))}</p></>
               : <BlockError block={blocks.last_result} empty="No completed game found for this team." />}
           </Card>
           <Card title="Next opponent" cite={blocks.next_game.provenance} artifact={table(`${team} next opponent`, nextRows(), blocks.next_game.provenance)}>
             {blocks.next_game.game
-              ? <><p className="font-head text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">{blocks.next_game.game.name}</p><p className="mt-1 text-meta text-ink-3">{nextGameDateLabel(String(blocks.next_game.game.date))}{blocks.next_game.game.season_type ? ` · ${blocks.next_game.game.season_type}` : ""}</p>
+              ? <><p className="font-head text-body font-semibold leading-snug tracking-[-0.01em] text-ink">{blocks.next_game.game.name}</p><p className="mt-1 text-meta text-ink-3">{nextGameDateLabel(String(blocks.next_game.game.date))}{blocks.next_game.game.season_type ? ` · ${blocks.next_game.game.season_type}` : ""}</p>
                   {blocks.opponent.row && <p className="mt-2 text-meta text-ink-2">{blocks.opponent.name || blocks.next_game.game.opponent}: {blocks.opponent.row.wins}-{blocks.opponent.row.losses}, {blocks.opponent.row.conference} #{blocks.opponent.row.playoff_rank}, last 10 {blocks.opponent.row.l10}</p>}
                   {blocks.opponent.error && <p className="mt-2 text-meta text-ink-3">Opponent form unavailable: {blocks.opponent.error}</p>}</>
               : <BlockError block={blocks.next_game} empty="No scheduled game found after the last result." />}
@@ -275,7 +275,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           </Card>
           <Card title="Standings vs expectation" cite={blocks.standings.provenance} artifact={table(`${team} standings`, standingsRows(), blocks.standings.provenance)}>
             {blocks.standings.row
-              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{blocks.standings.row.wins}-{blocks.standings.row.losses} <span className="text-meta font-normal text-ink-3">{blocks.standings.row.conference} #{blocks.standings.row.playoff_rank} · L10 {blocks.standings.row.l10}</span></p>
+              ? <><p className="font-head text-body font-semibold tracking-[-0.01em] text-ink">{blocks.standings.row.wins}-{blocks.standings.row.losses} <span className="text-meta font-normal text-ink-3">{blocks.standings.row.conference} #{blocks.standings.row.playoff_rank} · L10 {blocks.standings.row.l10}</span></p>
                   {blocks.standings.pace_wins != null && blocks.standings.projection
                     ? <p className="mt-1.5 text-meta text-ink-2">{blocks.standings.pace_wins} wins pace vs {blocks.standings.projection.projected_wins} projected{blocks.standings.projection.make_playoffs_pct != null ? ` · ${pct(blocks.standings.projection.make_playoffs_pct)} playoff odds` : ""}</p>
                     : <p className="mt-1.5 text-meta text-ink-3">No preseason projection seeded for a pace-vs-expectation read.</p>}</>
@@ -283,7 +283,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           </Card>
           <Card title="Cap sheet" cite={blocks.cap.provenance} artifact={table(`${team} cap sheet`, capRows(), blocks.cap.provenance)}>
             {blocks.cap.row
-              ? <><p className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{money(blocks.cap.row.payroll)} <span className="text-meta font-normal text-ink-3">payroll</span></p>
+              ? <><p className="font-head text-body font-semibold tracking-[-0.01em] text-ink">{money(blocks.cap.row.payroll)} <span className="text-meta font-normal text-ink-3">payroll</span></p>
                   <p className="mt-1.5 text-meta text-ink-2">{money(blocks.cap.row.room_under_apron2)} under apron 2{blocks.cap.row.over_tax ? " · over the tax line" : ""}</p></>
               : <BlockError block={blocks.cap} empty="Cap ledger unavailable." />}
           </Card>

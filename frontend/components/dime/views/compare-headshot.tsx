@@ -10,7 +10,7 @@ export function CompareHeadshot({ id, name, team, className, slotIndex }: { id: 
   const slotColor = slotIndex != null ? playerSlotColor(slotIndex) : null;
   const wash = slotColor ?? color;
   const washStyle = wash ? { backgroundColor: `color-mix(in srgb, ${wash} 16%, var(--inset))` } : undefined;
-  const frameStyle = slotColor ? { ...washStyle, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${slotColor} 68%, transparent)` } : washStyle;
+  const frameStyle = slotColor ? { ...washStyle, outline: `1px solid color-mix(in srgb, ${slotColor} 68%, transparent)`, outlineOffset: "-1px" } : washStyle;
   const frameClass = `shrink-0 overflow-hidden bg-inset ${className}`;
   if (!url || failed) {
     return (

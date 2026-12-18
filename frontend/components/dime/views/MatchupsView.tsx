@@ -113,7 +113,7 @@ function StatEdgeValue({ edge }: { edge: StatEdge }) {
   if (!edge.leaderAbbr) return <span className="text-ink-3">{edge.text}</span>;
   return (
     <span className="whitespace-nowrap">
-      <span className="text-meta font-bold text-ink-3">{edge.leaderAbbr}</span> <span className="font-head font-bold text-ink">+{edge.deltaValue}{edge.suffix}</span>
+      <span className="text-meta font-bold text-ink-3">{edge.leaderAbbr}</span> <span className="font-bold text-ink">+{edge.deltaValue}{edge.suffix}</span>
     </span>
   );
 }
@@ -405,7 +405,7 @@ function SlateLoading() {
       <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-[54px] rounded-control" />)}
       </div>
-      <Skeleton className="mt-3 h-[420px] min-w-0 rounded-control" />
+      <Skeleton className="mt-3 h-[420px] min-w-0 rounded-3xl" />
     </div>
   );
 }

@@ -285,7 +285,7 @@ export function VerdictBanner({
       )}
       {verdictDrift && snapshot && (
         <div
-          className="mt-1 rounded-lg border border-line px-2 py-1 text-meta text-ink-2"
+          className="mt-1 rounded-control border border-line px-2 py-1 text-meta text-ink-2"
           role="status"
         >
           Verdict changed since this scenario was pinned: was{" "}

@@ -325,7 +325,7 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
               <tr key={row.label} className="border-b border-line last:border-b-0">
                 <th scope="row" className="py-2.5 pr-2 text-left text-body font-medium leading-snug text-ink-2 sm:pr-4">{row.label}</th>
                 <td className="whitespace-nowrap px-2 py-2.5 text-right text-body font-medium tabular-nums leading-snug text-ink-2">{row.season}</td>
-                <td className="whitespace-nowrap px-2 py-2.5 text-right text-body font-head font-bold tabular-nums leading-snug text-ink">{row.final}</td>
+                <td className="whitespace-nowrap px-2 py-2.5 text-right text-body font-bold tabular-nums leading-snug text-ink">{row.final}</td>
               </tr>
             ))}
           </tbody>

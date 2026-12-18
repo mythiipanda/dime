@@ -137,20 +137,24 @@ export function Headshot({ id, name, size = 30, crop = "landscape", team, eager 
     setFailed(false);
   }, [url]);
   const height = crop === "square" ? size : Math.round(size * 0.73);
-  const rounded = crop === "square" ? "rounded-lg shadow-hairline" : "rounded";
+  const color = teamColor(team);
+  const rounded = "rounded-control";
   const box = { width: size, height };
+  const frameStyle = {
+    ...box,
+    boxSizing: "border-box",
+    border: color ? `1px solid color-mix(in srgb, ${color} 42%, var(--line))` : "1px solid var(--line)",
+  } as const;
   if (!url || failed) {
     const initials = name ? playerInitials(name) : "";
-    const color = teamColor(team);
     return (
       <span
         aria-hidden="true"
         className={`flex shrink-0 items-center justify-center font-head font-extrabold leading-none tracking-[0.03em] text-ink ${rounded}`}
         style={{
-          ...box,
+          ...frameStyle,
           fontSize: Math.max(8, Math.round(size * 0.36)),
           backgroundColor: color ? `color-mix(in srgb, ${color} 16%, var(--inset))` : "var(--inset)",
-          border: color ? `1px solid color-mix(in srgb, ${color} 42%, var(--line))` : "1px solid var(--line)",
         }}
       >
         {initials}
@@ -165,7 +169,7 @@ export function Headshot({ id, name, size = 30, crop = "landscape", team, eager 
       width={size}
       height={height}
       className={`relative shrink-0 bg-inset object-cover object-top ${rounded}`}
-      style={box}
+      style={frameStyle}
       onError={() => setFailed(true)}
     />
   );

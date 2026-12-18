@@ -23,7 +23,7 @@ export function ExceptionCreation({
         {copy}{" "}
         <button
           type="button"
-          className="rounded-sm text-accent underline underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          className="rounded-sm text-accent-ink underline underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
           onClick={onAdd}
         >
           Add exception

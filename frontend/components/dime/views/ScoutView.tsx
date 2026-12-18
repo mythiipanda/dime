@@ -41,7 +41,7 @@ function focusOpponentSelect() {
 
 function DossierFailure({ team, opponent, error, onRetry }: { team: string; opponent: string; error: ScoutFailure; onRetry: () => void }) {
   return (
-    <section role="alert" aria-label={`The ${team} vs ${opponent} report is unavailable`} className="mt-6 max-w-2xl rounded-lg border border-red bg-red-tint px-4 py-4 sm:px-5">
+    <section role="alert" aria-label={`The ${team} vs ${opponent} report is unavailable`} className="mt-6 max-w-2xl rounded-2xl border border-red bg-red-tint px-4 py-4 sm:px-5">
       <h2 className="text-ui font-bold text-ink">The {team} vs {opponent} report isn't available</h2>
       <p className="mt-1.5 text-ui leading-6 text-ink-2">{failureCause(error)}</p>
       <p className="mt-1 text-meta tabular-nums text-ink-3">Failed at {failureTime(error.at)}</p>
@@ -127,13 +127,13 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       {loading && !data && team !== opponent && (
         <div className="mt-8 space-y-8" role="status" aria-label="Assembling the dossier">
           <div className="space-y-3">
-            <Skeleton className="h-8 w-52 rounded-lg" />
-            <Skeleton className="h-5 w-72 rounded-lg" />
+            <Skeleton className="h-8 w-52" />
+            <Skeleton className="h-5 w-72" />
           </div>
-          <Skeleton className="h-24 rounded-lg" />
+          <Skeleton className="h-24 rounded-2xl" />
           <div className="grid gap-8 xl:grid-cols-2">
-            <Skeleton className="h-64 rounded-lg" />
-            <Skeleton className="h-64 rounded-lg" />
+            <Skeleton className="h-64 rounded-2xl" />
+            <Skeleton className="h-64 rounded-2xl" />
           </div>
         </div>
       )}

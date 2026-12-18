@@ -121,7 +121,7 @@ export function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeaso
                 <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
                 <span className="mt-0.5 block whitespace-nowrap text-meta text-ink-3">{seasonLinesLabel(season)}</span>
               </th>
-              <td className="whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle font-head text-ui font-semibold tabular-nums tracking-[-0.01em] text-ink"><QualifiedAmount text={moneyText(season.pay_after)} /></td>
+              <td className="whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle text-ui font-semibold tabular-nums tracking-[-0.01em] text-ink"><QualifiedAmount text={moneyText(season.pay_after)} /></td>
               {hasLines ? metrics.map(metric => {
                 const tone = metric.tone?.(season) ?? "text-ink-2";
                 return <td key={metric.label} className={`whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle tabular-nums ${tone}`}><QualifiedAmount text={metric.value(season)} /></td>;

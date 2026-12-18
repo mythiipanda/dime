@@ -64,7 +64,7 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
   </li>;
   const headline = headlineText(stepLabel, stepKind);
   const sides = stepKind === "trade" ? tradeSides(headline) : null;
-  return <article className="rounded-xl border border-line-soft bg-surface p-4">
+  return <article className="rounded-2xl border border-line-soft bg-surface p-4">
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
       <h3 className="flex min-w-0 w-full flex-wrap items-center gap-x-2.5 gap-y-1.5 leading-tight text-ink">
         {sides ? <>
@@ -83,7 +83,7 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
         </div>
         {counts.length ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1">
           {counts.map(entry => <span key={entry.label} className="flex items-baseline gap-1.5 whitespace-nowrap">
-            <span className={`font-head text-ui font-bold tabular-nums leading-none ${entry.numeralTone}`}>{entry.count}</span>
+            <span className={`text-ui font-bold tabular-nums leading-none ${entry.numeralTone}`}>{entry.count}</span>
             <span className="text-meta font-semibold text-ink-2">{entry.label}</span>
           </span>)}
         </div> : null}

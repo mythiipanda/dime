@@ -38,7 +38,7 @@ export function CompareContractRows({ players, hasAnyImpact }: { players: Compar
               {player.contract.ok && contract ? (
                 <>
                   <span className="min-w-0 text-ink-2">
-                    <span className="font-head text-ui font-bold leading-none tabular-nums text-ink">{money(contract.salary)}</span>
+                    <span className="text-ui font-bold leading-none tabular-nums text-ink">{money(contract.salary)}</span>
                     {" "}
                     <span className="whitespace-nowrap">
                       <span aria-hidden="true" className="text-ink-3">{"· "}</span>

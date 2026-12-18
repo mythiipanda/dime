@@ -12,7 +12,7 @@ function PlayerZoneChart({ player, playerIndex }: { player: ComparePlayer; playe
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 items-center gap-2 border-b border-line/70 px-3 pb-2">
-        <CompareHeadshot id={player.player_id} name={player.name} team={team} slotIndex={playerIndex} className="h-8 w-11 rounded-md" />
+        <CompareHeadshot id={player.player_id} name={player.name} team={team} slotIndex={playerIndex} className="h-8 w-11 rounded-control" />
         <p className="flex min-w-0 items-center gap-1.5 text-meta font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="min-w-0 truncate">{player.name}</span></p>
         {team && (
           <p className="shrink-0 text-meta leading-none text-ink-3">{team}</p>

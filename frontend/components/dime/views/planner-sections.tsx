@@ -104,7 +104,7 @@ export function ExtensionPanel({ target, onAdd, onCancel }: { target: string; on
     onCancel();
   };
   return (
-    <div className="mt-4 rounded-control bg-surface p-4 shadow-hairline">
+    <div className="mt-4 rounded-2xl bg-surface p-4 shadow-hairline">
       <p className="font-head text-base font-semibold tracking-tight text-ink">Extend {target}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-[9rem_5.5rem_auto_auto] sm:items-end sm:justify-start">
         <label>

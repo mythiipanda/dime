@@ -73,7 +73,7 @@ function PayrollMagnitudeTrack({ leftPercent }: { leftPercent: number }) {
   return (
     <span
       aria-hidden="true"
-      className="absolute left-0 top-1/2 h-[7px] -translate-y-1/2 rounded-full bg-ink/75"
+      className="absolute left-0 top-1/2 h-[7px] -translate-y-1/2 bg-ink/75"
       style={{ width: `${leftPercent}%` }}
     />
   );
@@ -83,7 +83,7 @@ function NumberLineBaseline() {
   return (
     <span
       aria-hidden="true"
-      className="absolute inset-x-0 top-1/2 h-[7px] -translate-y-1/2 rounded-full bg-ink/10"
+      className="absolute inset-x-0 top-1/2 h-[7px] -translate-y-1/2 bg-ink/10"
     />
   );
 }
@@ -92,8 +92,8 @@ function PayrollThresholdTick({ color, leftPercent }: { color: string; leftPerce
   return (
     <span
       aria-hidden="true"
-      className="absolute top-1/2 h-[13px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-full"
-      style={{ left: `${leftPercent}%`, backgroundColor: color, boxShadow: "0 0 0 1px var(--surface)" }}
+      className="absolute top-1/2 h-[13px] w-[2px] -translate-x-1/2 -translate-y-1/2 outline outline-1 outline-surface"
+      style={{ left: `${leftPercent}%`, backgroundColor: color }}
     />
   );
 }
@@ -268,7 +268,7 @@ function ThresholdLineKey() {
     <div aria-label="Threshold key" className="flex flex-wrap gap-x-3 gap-y-1 text-meta leading-4 text-ink-2">
       {THRESHOLD_LINES.map((line) => (
         <span key={line.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-          <span aria-hidden="true" className="h-[11px] w-[3px] rounded-full" style={{ backgroundColor: line.color }} />
+          <span aria-hidden="true" className="h-[11px] w-[3px]" style={{ backgroundColor: line.color }} />
           <span>{line.name}</span>
         </span>
       ))}

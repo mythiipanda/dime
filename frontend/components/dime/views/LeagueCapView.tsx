@@ -71,24 +71,24 @@ function LeagueCapLoading() {
 function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
   const expiringContinuation = useScrollContinuation();
   if (!team) {
-    return <aside className="border border-line bg-surface p-4">
-      <h2 className="text-lg font-medium text-ink">Team detail</h2>
+    return <aside className="rounded-2xl border border-line bg-surface p-4">
+      <h2 className="font-head text-lg font-semibold tracking-tight text-ink">Team detail</h2>
       <DataState tone="absent" label="Select a team" />
     </aside>;
   }
   if (!team.ok) {
-    return <aside className="border border-line bg-surface p-4">
-      <h2 className="text-lg font-medium text-ink">{team.team_name}</h2>
+    return <aside className="rounded-2xl border border-line bg-surface p-4">
+      <h2 className="font-head text-lg font-semibold tracking-tight text-ink">{team.team_name}</h2>
       <DataState tone="error" label="Cap detail unavailable" detail={team.error} />
     </aside>;
   }
   const exceptions = team.exceptions?.mechanisms ?? {};
   const expiring = team.expiring_contracts;
   const incomplete = team.component_status?.incomplete_components ?? [];
-  return <aside className="min-w-0 overflow-hidden break-words border border-line bg-surface p-4">
+  return <aside className="min-w-0 overflow-hidden break-words rounded-2xl border border-line bg-surface p-4">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
-        <h2 className="text-xl font-medium text-ink">{team.team_name}</h2>
+        <h2 className="font-head text-xl font-semibold leading-[26px] tracking-tight text-ink">{team.team_name}</h2>
         <div className={`mt-1 text-ui font-bold ${statusTone(team)}`}>{capStatusLabel(team.cap_status)} · payroll rank {team.payroll_rank ?? "—"}</div>
       </div>
       <Button variant="accent" onClick={() => navigateToView({ tab: "trades", team: team.team })}>
@@ -102,7 +102,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
       {metric("Second apron room", moneySignedCompact(team.room_under_apron2), roomTone(team.room_under_apron2))}
     </div>
     <div className="mt-6 grid grid-cols-1 gap-6">
-      {incomplete.length ? <section className="bg-inset p-3">
+      {incomplete.length ? <section className="rounded-control bg-inset p-3">
         <h3 className="text-ui font-bold text-ink">Partial payroll composition</h3>
         <div className="mt-2 grid gap-1">
           {incomplete.map(key => <div key={key} className="text-meta text-ink-2">
@@ -139,7 +139,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
           <span className="text-meta text-ink-3">{expiring.fa_year ?? "—"} class · {expiring.count} players</span>
         </div>
         {expiring.rows.length ? <div className="relative mt-3">
-          <div ref={expiringContinuation.ref} className="overflow-x-auto border border-line" tabIndex={0} aria-label={`Expiring contracts for ${team.team_name}`}>
+          <div ref={expiringContinuation.ref} className="overflow-x-auto rounded-control border border-line" tabIndex={0} aria-label={`Expiring contracts for ${team.team_name}`}>
           <table className="w-full min-w-[420px] border-collapse text-left">
             <thead className="bg-inset text-meta text-ink-3">
               <tr><th className="px-3 py-2 font-medium">Player</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 text-right font-medium">Prior salary</th><th className="px-3 py-2 text-right font-medium">Cap hold est.</th></tr>
@@ -208,7 +208,7 @@ export default function LeagueCapView() {
   return <div className="grid grid-cols-1 gap-5">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="max-w-3xl">
-        <h1 className="text-[28px] font-medium leading-tight tracking-tight text-ink">Cap, apron and exceptions</h1>
+        <h1 className="font-head text-title font-bold tracking-tight text-ink">Cap, apron and exceptions</h1>
         <p className="mt-2 text-meta leading-relaxed text-ink-2">{data.season} league-wide screening. {basisText(data.meta.basis)}. TPE inventory and exception usage ledgers are missing, so those states are disclosed rather than inferred.</p>
       </div>
       <div className="text-right text-meta leading-relaxed text-ink-3">
@@ -223,10 +223,10 @@ export default function LeagueCapView() {
       {metric("Second apron", moneyCompact(data.lines.apron2))}
     </div> : null}
     <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(390px,0.85fr)]">
-      <section className="min-w-0 border border-line bg-surface">
+      <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-3">
           <div>
-            <h2 className="text-ui font-bold text-ink">League payroll order</h2>
+            <h2 className="font-head text-ui font-bold text-ink">League payroll order</h2>
             <p className="mt-1 text-meta text-ink-3">Select a team for detail. Negative room means the team is over that line.</p>
           </div>
           <span className="text-meta text-ink-3">{rows.length} teams</span>
