@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CopyPlus, Download, Pin, Play, Plus, RefreshCw, Share2, Square, Trash2, Check, X } from "lucide-react";
 import { getWarehouseCatalog , postChatStream, rerunSql, SqlExecutionError, type WarehouseCatalogTable } from "@/lib/api";
-import { addCell, askCellPrompt, cellArtifact, cellLabel, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookErrorKind } from "@/lib/notebooks";
+import { addCell, askCellPrompt, cellArtifact, cellLabel, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind, type NotebookErrorKind } from "@/lib/notebooks";
 import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, listStoredNotebooks, loadStoredNotebook, rotateStoredNotebookShare, saveStoredNotebook, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import ArtifactTable from "./dime/ArtifactTable";
@@ -306,6 +306,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     if (!notebookId && remembered) onOpen(remembered);
   }, [notebookId, onOpen, refreshList]);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!notebookId) {
       setNotebook(null);
@@ -332,6 +334,10 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       .finally(() => { if (!cancelled) setLoadingNotebook(false); });
     return () => { cancelled = true; };
   }, [notebookId]);
+
+  useEffect(() => {
+    if (notebookId && notebook) rootRef.current?.scrollIntoView?.({ block: "start", inline: "nearest" });
+  }, [notebookId, notebook?.id]);
 
   const persist = useCallback((next: Notebook, immediate = false) => {
     pendingNotebook.current = next;
@@ -419,6 +425,19 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     };
     window.setTimeout(attempt, 50);
   }, []);
+
+  const addCellAndFocus = useCallback((kind: NotebookCellKind) => {
+    const current = notebook;
+    if (!current) return;
+    const added = addCell(current, kind);
+    if (added.notebook !== current) mutate(() => added.notebook);
+    focusCellEditor(added.cell.id);
+  }, [notebook, mutate, focusCellEditor]);
+
+  const deleteCell = useCallback((cellId: string) => {
+    abortControllers.current.get(cellId)?.abort();
+    mutate(current => removeCell(current, cellId));
+  }, [mutate]);
 
   const advanceAfterRun = useCallback((cellId: string) => {
     const current = notebook;
@@ -576,7 +595,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   );
 
   return (
-    <div className="notebook-page mx-auto px-6 py-8 max-md:px-4">
+    <div ref={rootRef} className="notebook-page mx-auto px-6 py-8 max-md:px-4">
       <header className="ds-page-header">
         <div className="min-w-0 flex-1 sm:basis-[26rem]">
           <div className="mb-1"><Button variant="quiet" size="sm" className="-ml-3 text-ink-2" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}><ChevronLeft size={14} aria-hidden="true" />Back to notebooks</Button></div>
@@ -620,9 +639,9 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           <div className="flex min-h-[52vh] flex-col items-center justify-center border-y border-line py-10 text-center">
             <h2 className="font-head text-body font-bold text-ink">Start with SQL or a question</h2>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
-              <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "ask").notebook)}><Plus size={14} aria-hidden="true" />Ask cell</Button>
-              <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "markdown").notebook)}><Plus size={14} aria-hidden="true" />Note cell</Button>
+              <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("sql")}><Plus size={14} aria-hidden="true" />SQL cell</Button>
+              <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("ask")}><Plus size={14} aria-hidden="true" />Ask cell</Button>
+              <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("markdown")}><Plus size={14} aria-hidden="true" />Note cell</Button>
             </div>
           </div>
         )}
@@ -664,7 +683,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                     <OverflowMenuItem disabled={index === 0} onSelect={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" />Move up</OverflowMenuItem>
                     <OverflowMenuItem disabled={index === notebook.cells.length - 1} onSelect={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" />Move down</OverflowMenuItem>
                     <OverflowMenuSeparator />
-                    <OverflowMenuItem destructive onSelect={() => { if (window.confirm("Delete this cell? This cannot be undone.")) mutate(current => removeCell(current, cell.id)); }}><Trash2 size={14} aria-hidden="true" />Delete cell</OverflowMenuItem>
+                    <OverflowMenuItem destructive onSelect={() => { if (window.confirm("Delete this cell? This cannot be undone.")) deleteCell(cell.id); }}><Trash2 size={14} aria-hidden="true" />Delete cell</OverflowMenuItem>
                   </OverflowMenu>
                 </div>
               </div>
@@ -690,13 +709,19 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                         rows={3}
                         disabled={isRunning}
                         onKeyDown={event => {
-                          if (cell.kind === "ask" && event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
+                          if (cell.kind !== "ask") return;
+                          if (event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
                             event.preventDefault();
                             void runAsk(cell.id);
                             advanceAfterRun(cell.id);
+                          } else if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                            event.preventDefault();
+                            void runAsk(cell.id);
                           }
                         }}
-                        onChange={event => patchCell(cell.id, { source: event.target.value })}
+                        onChange={event => patchCell(cell.id, cell.kind === "ask"
+                          ? { source: event.target.value, result: undefined, error: undefined, error_kind: undefined, ran_at: undefined }
+                          : { source: event.target.value })}
                         className="w-full resize-y border-0 bg-transparent px-0 py-1.5 text-ui leading-6 text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait"
                       />
                     </div>
@@ -727,9 +752,9 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       </div>
 
       {notebook.cells.length > 0 && <div className="mt-6 flex flex-wrap gap-2 border-t border-line pt-5">
-        <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "sql").notebook)}><Plus size={14} aria-hidden="true" />SQL cell</Button>
-        <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "ask").notebook)}><Plus size={14} aria-hidden="true" />Ask cell</Button>
-        <Button variant="secondary" size="sm" onClick={() => mutate(current => addCell(current, "markdown").notebook)}><Plus size={14} aria-hidden="true" />Note cell</Button>
+        <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("sql")}><Plus size={14} aria-hidden="true" />SQL cell</Button>
+        <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("ask")}><Plus size={14} aria-hidden="true" />Ask cell</Button>
+        <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("markdown")}><Plus size={14} aria-hidden="true" />Note cell</Button>
       </div>}
     </div>
   );
