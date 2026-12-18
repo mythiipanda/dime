@@ -80,7 +80,7 @@ Prerequisites: Node 22.19+, Python 3.11+, and [uv](https://docs.astral.sh/uv/).
 The warehouse is distributed as the private Hugging Face dataset `mythiix/dime-warehouse`. Beta access is invite-only; export the read token supplied with the invite as `HF_TOKEN` before running the fetch script.
 
 ```bash
-git clone --branch dev https://github.com/mythiipanda/dime.git
+git clone https://github.com/mythiipanda/dime.git
 cd dime
 export HF_TOKEN=hf_your_read_token
 ./scripts/fetch-data.sh
