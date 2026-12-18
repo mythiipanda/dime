@@ -124,7 +124,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
       .then(response => response.json())
       .then(value => {
         if (!active) return;
-        if (!value.ok) {
+        if (!value.ok || !value.blocks) {
           setError(value.error ?? "Could not load the morning page");
           setData(null);
         } else {
