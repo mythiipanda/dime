@@ -440,13 +440,13 @@ def _team_full_name(abbr: str) -> str:
     except Exception:
         return ''
 
-def _standings_row(con, abbr: str) -> dict | None:
+def _standings_row(con, abbr: str, season: str = '') -> dict | None:
     full = _team_full_name(abbr)
     if not full:
         return None
     row = con.execute(
         "SELECT TeamCity, TeamName, WINS, LOSSES, WinPCT, PlayoffRank, L10, Conference, _fetched_at "
-        "FROM silver_standings WHERE (TeamCity || ' ' || TeamName) = ? LIMIT 1", [full]).fetchone()
+        "FROM silver_standings WHERE (TeamCity || ' ' || TeamName) = ? AND _season = ? LIMIT 1", [full, season]).fetchone()
     if not row:
         return None
     return {'team': full, 'wins': row[2], 'losses': row[3], 'win_pct': row[4],
@@ -517,14 +517,14 @@ def product_morning(team: str, season: str = '') -> dict:
         opp_abbr = next_game['opponent'] if next_game else ''
         opponent = None
         if opp_abbr and 'silver_standings' in tables:
-            opponent = _standings_row(con, opp_abbr)
+            opponent = _standings_row(con, opp_abbr, season)
             if opponent:
                 opponent['abbr'] = opp_abbr
         blocks['opponent'] = {'ok': bool(opponent), 'row': opponent, 'name': next_opp_full,
                               'provenance': {'table': 'silver_standings', 'as_of': opponent and opponent.get('as_of')}}
         if opp_abbr and not opponent:
             blocks['opponent']['error'] = 'silver_standings not in warehouse' if 'silver_standings' not in tables else 'no standings row for opponent'
-        standings = _standings_row(con, abbr) if 'silver_standings' in tables else None
+        standings = _standings_row(con, abbr, season) if 'silver_standings' in tables else None
         projection = None
         proj_as_of = None
         if 'silver_preseason_projections' in tables:
