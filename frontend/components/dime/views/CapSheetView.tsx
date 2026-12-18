@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, Plus } from "lucide-react";
+import { Check, LoaderCircle, Plus } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
@@ -309,18 +309,20 @@ function computeYearTotals(
 
 function UpdateStatus({
   team,
+  shownTeam,
   loading,
   error,
   retry,
 }: {
   team: string;
+  shownTeam: string | null;
   loading: boolean;
   error: string | null;
   retry: () => void;
 }) {
   return (
     <div aria-live="polite" className="mt-3 text-meta">
-      {loading && <span role="status" className="text-ink-3">Updating to {teamDisplayName(team)}…</span>}
+      {loading && <span role="status" className="inline-flex items-center gap-1.5 text-ink-3"><LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />Updating to {teamDisplayName(team)}… The {shownTeam && shownTeam !== team ? `${teamDisplayName(shownTeam)} sheet` : "current sheet"} stays visible, dimmed, until the new one is ready.</span>}
       {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only. <button type="button" className="ml-2 rounded-control font-bold underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={retry}>Try again</button></span>}
     </div>
   );
@@ -407,7 +409,7 @@ function CapSheetWorkspace({
   return (
     <div
       key={sheet.team ?? team}
-      className="mt-2"
+      className={`mt-2 transition-opacity duration-200${loading ? " opacity-45" : ""}`}
       inert={loading || error ? true : undefined}
       aria-busy={loading}
     >
@@ -577,7 +579,7 @@ export default function CapSheetView({
       )}
 
       {sheet && (loading || error) && (
-        <UpdateStatus team={team} loading={loading} error={error} retry={retry} />
+        <UpdateStatus team={team} shownTeam={sheet.team ?? null} loading={loading} error={error} retry={retry} />
       )}
 
       {loading && !sheet && <LoadingSkeleton />}
