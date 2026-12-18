@@ -193,7 +193,12 @@ def product_history_leaders(season: str, category: str = 'pts') -> dict:
     except Exception as exc:
         return {'ok': False, 'error': str(exc)[:200]}
     if not rows:
-        return {'ok': False, 'error': f'no rows for {season}', 'season': season, 'rows': []}
+        latest = con.execute(f'SELECT max("{season_col}") FROM {table}').fetchone()[0]
+        note = f'no rows for {season}'
+        if latest:
+            note += f' — the historical leaders table covers completed seasons through {latest}'
+        return {'ok': True, 'season': season, 'category': category, 'rows': [],
+                'coverage': {'status': 'no_data', 'note': note, 'latest_season': latest}}
     import statistics
     values = [float(r[2]) for r in rows]
     mean = statistics.fmean(values)
