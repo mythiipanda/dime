@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Plus, RefreshCw, Share2, Users, X } from "lucide-react";
 import { resolvePlayers, type PlayerHit } from "../lib/api";
-import { fetchOwnedObject, listObjects, shareLink, type ObjectMetadata } from "../lib/objects-client";
+import { fetchOwnedObject, shareLink, type ObjectMetadata } from "../lib/objects-client";
 import { comparisonBoardUrlSegment, evaluateComparisonBoard, isComparisonBoardPayload, listComparisonBoards, newEntityId, pinComparisonBoardShare, saveComparisonBoard, searchLineups, type ComparisonBoardPayload, type ComparisonEntity, type ComparisonEntityType, type ComparisonEvaluation, type LineupSearchRow } from "../lib/comparison-boards";
 import type { SharedTradeLeg } from "../lib/shared";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
@@ -15,6 +15,7 @@ import { TextField } from "./ds/TextField";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { formatSignedNumber } from "../lib/numeric-semantics";
+import { listValidatedObjects } from "./object-listing";
 
 const seasonOptions = ["2025-26", "2024-25", "2023-24"];
 
@@ -68,7 +69,7 @@ function AddTradeEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (object
   const [error, setError] = useState(false);
   const load = () => {
     setError(false);
-    listObjects("trade_scenario").then(rows => setObjects(rows.filter(row => !row.archived))).catch(() => setError(true));
+    listValidatedObjects("trade_scenario", "Saved trades could not be loaded.").then(rows => setObjects(rows.filter(row => !row.archived))).catch(() => setError(true));
   };
   const choose = async (object: ObjectMetadata) => {
     const detail = await fetchOwnedObject(object.object_id);
@@ -87,12 +88,14 @@ function AddTradeEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (object
   </Dialog>;
 }
 
+const listValidatedComparisonBoards: typeof listComparisonBoards = async () => (await listValidatedObjects("comparison_board", "Comparison boards could not be loaded.")).filter(object => !object.archived).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+
 export function ComparisonBoardsIndex({ onOpen }: { onOpen: (id: string) => void }) {
   const [boards, setBoards] = useState<ObjectMetadata[] | null>(null);
   const [error, setError] = useState("");
   const load = useCallback(() => {
     setError("");
-    listComparisonBoards().then(setBoards).catch(() => setError("Comparison boards could not be loaded."));
+    listValidatedComparisonBoards().then(setBoards).catch(() => setError("Comparison boards could not be loaded."));
   }, []);
   useEffect(load, [load]);
   return <section className="mt-6 border-t border-line-soft pt-4" aria-labelledby="comparison-boards-heading">

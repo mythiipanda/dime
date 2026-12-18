@@ -103,7 +103,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
       .then(response => response.json())
       .then((value: CompareData) => {
         if (!active) return;
-        if (!value.ok) setError(value.error ?? "Could not load the comparison");
+        if (!value || value.ok !== true || !Array.isArray(value.players)) setError(value?.error ?? "Could not load the comparison");
         else {
           setData(value);
           if (!initialPicks) {
@@ -248,6 +248,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
   const hasAnyImpact = players.some(player => impactMetric(player.impact) != null);
 
   const showingEmptyState = hydrated && !activeData && (picks.length < 2 || !started);
+  const interruptedComparison = !!error && !loading && !activeData && started && picks.length >= 2;
 
   return (
     <div className={showingEmptyState ? "relative flex min-h-full flex-col" : "workspace-page relative"}>
@@ -255,23 +256,23 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
         <div>
           <h1 data-compare-heading tabIndex={-1} className="ds-page-title font-head focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-ink" style={{ wordSpacing: "0.1em" }}>{matchupTitle}</h1>
         </div>
-        {activeData && (
+        {(activeData || interruptedComparison) && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <Button size="sm" variant="quiet" onClick={startOver}>Start over</Button>
             <Button size="sm" variant="secondary" data-testid="send-to-ask" title="Stage this comparison as an editable question in your Ask chat" onClick={() => sendToAsk({ text: askText(), source: "compare", context: { kind: "compare", summary: `compare ${picks.map(pick => pick.name).join(" vs ")}`, entities: { players: picks.map(pick => ({ name: pick.name, season: pick.season })) } } })}>Send to Ask</Button>
-            <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>
-            <Popover open={exportOpen} onOpenChange={setExportOpen}>
+            {activeData && <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>}
+            {activeData && <Popover open={exportOpen} onOpenChange={setExportOpen}>
               <PopoverTrigger asChild><Button size="sm" variant="quiet" disabled={exporting}>Export<ChevronDown size={13} aria-hidden="true" /></Button></PopoverTrigger>
               <PopoverContent align="end" aria-label="Export comparison" className="w-44 rounded-2xl border-line-strong bg-surface p-1">
                 <Button variant="quiet" className="w-full justify-start rounded-lg" disabled={exporting} onClick={() => { setExportOpen(false); exportReport(false); }}>Markdown</Button>
                 <Button variant="quiet" className="w-full justify-start rounded-lg" disabled={exporting} onClick={() => { setExportOpen(false); exportReport(true); }}>PDF</Button>
               </PopoverContent>
-            </Popover>
+            </Popover>}
           </div>
         )}
       </div>}
 
-      {!activeData && started && picks.length >= 2 && (
+      {!activeData && started && picks.length >= 2 && !interruptedComparison && (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3">
           {picks.map(pick => (
             <span key={pick.id} className="flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
@@ -314,6 +315,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
         {loading && activeData && <span role="status" className="text-ink-3">Updating the comparison. The current results stay visible until the new comparison is ready.</span>}
         {error && activeData && !loading && <span role="alert" className="text-red">Could not update the comparison. Showing the last completed comparison. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
       </div>
+      {interruptedComparison && <ComparePlayerStrip players={[]} slots={stripSlots} picksFull={picks.length >= 4} onSetSeason={setSeason} onRemovePick={removePick} onAddPick={addPick} />}
       {error && !loading && !activeData && (
         <ErrorSurface
           compact

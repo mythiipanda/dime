@@ -215,7 +215,7 @@ for (const mode of ["http", "network", "cached"]) test(`Library exposes ${mode} 
       assert.ok([...host.querySelectorAll("button")].some(button => button.textContent === "Try again"));
       assert.doesNotMatch(host.textContent!, /Nothing saved yet/);
     }
-    globalThis.fetch = async input => Response.json(String(input).includes("/projects") ? { projects: [] } : { threads });
+    globalThis.fetch = async input => Response.json(String(input).includes("/projects") ? { projects: [] } : String(input).includes("/api/objects") ? { objects: [] } : { threads });
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === (mode === "cached" ? "Retry conversations" : "Try again"))!.click());
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith("Conversations"))!.click());
     assert.match(host.textContent!, /Cached conversation/); assert.doesNotMatch(host.textContent!, /could not be loaded|Could not load your library/);

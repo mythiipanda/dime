@@ -18,7 +18,8 @@ import { SourceLine } from "../ds/SourceLine";
 import { QuietDetails } from "../ds/QuietDetails";
 import { excerptWidthForViewports, getClientId, getThreads, listArchivedThreads, searchThreads, setThreadArchived, type ThreadInfo } from "../../lib/api";
 import { getHomeSnapshot, type HomeSnapshot } from "../../lib/warehouse";
-import { listObjects, readTokenFor, type ObjectMetadata } from "../../lib/objects-client";
+import { readTokenFor, type ObjectMetadata } from "../../lib/objects-client";
+import { listValidatedObjects } from "../object-listing";
 import { ArtifactBody, ProvenancePanel } from "../site/harness/ArtifactsView";
 import { asResolvedArtifacts } from "../../lib/stream/artifacts";
 import { undeclaredProvenance, type DimeArtifact } from "../../lib/dime-stream";
@@ -79,6 +80,18 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
   </div>;
 }
 
+function validHomeSnapshot(value: unknown): value is HomeSnapshot {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Partial<HomeSnapshot>;
+  return typeof candidate.date === "string"
+    && !!candidate.schedule && typeof candidate.schedule === "object"
+    && typeof candidate.schedule.available === "boolean"
+    && Array.isArray(candidate.schedule.games)
+    && Array.isArray(candidate.schedule.seasons)
+    && !!candidate.snapshot && typeof candidate.snapshot === "object"
+    && Array.isArray(candidate.snapshot.rows);
+}
+
 export function HomeView({ onAsk, onMorningAsk }: { onAsk: () => void; onMorningAsk?: (text: string, context?: import("../../lib/view-context").ViewContext) => void }) {
   const [data, setData] = useState<HomeSnapshot | null>(null);
   const [error, setError] = useState(false);
@@ -86,7 +99,10 @@ export function HomeView({ onAsk, onMorningAsk }: { onAsk: () => void; onMorning
   useEffect(() => {
     let active = true;
     setError(false);
-    getHomeSnapshot().then(value => { if (active) setData(value); }).catch(() => { if (active) setError(true); });
+    getHomeSnapshot().then(value => {
+      if (!validHomeSnapshot(value)) throw new Error("malformed home snapshot");
+      if (active) setData(value);
+    }).catch(() => { if (active) setError(true); });
     return () => { active = false; };
   }, [attempt]);
   return <div className="workspace-page">
@@ -254,6 +270,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
   }, []);
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [artifactObjects, setArtifactObjects] = useState<ObjectMetadata[]>([]);
+  const [artifactStatus, setArtifactStatus] = useState<"loading" | "ready" | "error">("loading");
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
@@ -273,7 +290,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
     let cancelled = false;
     setLoading(true); setError(false); setProjectsError(false); setThreadsError(false);
     const projectsUrl = `${BACKEND}/api/projects?client=${encodeURIComponent(getClientId())}`;
-    Promise.allSettled([getThreads({ withStatus: true }), fetch(projectsUrl).then(response => { if (!response.ok) throw new Error("Could not load projects"); return response.json() as Promise<{ projects: Project[] }>; })])
+    Promise.allSettled([getThreads({ withStatus: true }), fetch(projectsUrl).then(async response => { if (!response.ok) throw new Error("Could not load projects"); const body = await response.json() as { projects?: unknown } | null; if (!body || !Array.isArray(body.projects)) throw new Error("Could not load projects"); return body as { projects: Project[] }; })])
       .then(([threadResult, projectResult]) => {
         if (cancelled) return;
         setProjectsError(projectResult.status === "rejected");
@@ -292,8 +309,15 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
   }, [attempt]);
   useEffect(() => {
     let cancelled = false;
-    listObjects("artifact_ref").then(objects => {
-      if (!cancelled) setArtifactObjects(objects.filter(object => !object.archived));
+    setArtifactStatus("loading");
+    listValidatedObjects("artifact_ref", "Artifacts could not be loaded.").then(objects => {
+      if (cancelled) return;
+      setArtifactObjects(objects.filter(object => !object.archived));
+      setArtifactStatus("ready");
+    }).catch(() => {
+      if (cancelled) return;
+      setArtifactObjects([]);
+      setArtifactStatus("error");
     });
     return () => { cancelled = true; };
   }, [attempt]);
@@ -314,10 +338,13 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
     window.history.replaceState(null, "", url);
   };
   const failed = error && !boards.length && !artifactItems.length;
+  const countsSettled = !loading && artifactStatus !== "loading";
+  const researchCountKnown = countsSettled && !threadsError && !projectsError && artifactStatus !== "error";
+  const countLabel = (label: string, count: number, known: boolean) => countsSettled && known ? `${label} (${count})` : label;
   return <div className="workspace-page">
     <PageHeader title="Library" />
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact", "archived"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: `All research (${allItems.length})`, thread: `Conversations (${allItems.filter(item => item.kind === "thread").length})`, project: `Projects (${allItems.filter(item => item.kind === "project").length})`, board: `Boards (${allItems.filter(item => item.kind === "board").length})`, artifact: `Artifacts (${allItems.filter(item => item.kind === "artifact").length})`, archived: "Archived" }} /></div>
+      <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact", "archived"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: countLabel("All research", allItems.length, !failed && researchCountKnown), thread: countLabel("Conversations", allItems.filter(item => item.kind === "thread").length, !failed && !threadsError), project: countLabel("Projects", allItems.filter(item => item.kind === "project").length, !failed && !projectsError), board: countLabel("Boards", allItems.filter(item => item.kind === "board").length, !failed), artifact: countLabel("Artifacts", allItems.filter(item => item.kind === "artifact").length, !failed && artifactStatus === "ready"), archived: "Archived" }} /></div>
       <div className="flex items-center gap-1"><div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
       {filter !== "archived" && <div role="group" aria-label="Library view" className="flex">
         <Button variant="quiet" size="icon" aria-label="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "text-ink" : "text-ink-3"} onClick={() => changeView("grid")}><LayoutGrid width={14} height={14} aria-hidden="true" /></Button>
@@ -326,6 +353,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
     </div>
     {openArtifact && <WorkspaceArtifactDetail object={openArtifact} onClose={closeArtifact} />}
     {filter === "archived" ? <ArchivedLibraryView query={query} onThread={onThread} onChanged={() => { setAttempt(value => value + 1); window.dispatchEvent(new Event("dime:threads-changed")); }} /> : <>
+    {!loading && !failed && artifactStatus === "error" && <p role="status" className="mb-4 text-meta text-ink-3">Artifacts could not be loaded and may be missing from this list. <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry artifacts</button></p>}
     {!loading && !failed && projectsError && <p role="status" className="mb-4 text-meta text-ink-3">Projects could not be loaded. Conversations are still available. <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry projects</button></p>}
     {!loading && !failed && threadsError && <p role="status" className="mb-4 text-meta text-ink-3">Conversations could not be loaded.{cachedThreads ? " Showing conversations saved in this browser." : ""} <button className="underline" onClick={() => setAttempt(value => value + 1)}>Retry conversations</button></p>}
     {loading && !boards.length ? <p role="status" className="py-16 text-center text-ui text-ink-3">Loading your library…</p> : failed ? <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Could not load your library.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : !visible.length ? <div className="py-16 text-center">{allItems.length ? <>
