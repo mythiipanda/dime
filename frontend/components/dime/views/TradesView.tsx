@@ -108,10 +108,25 @@ export default function TradesView({
     (side: number, event: React.DragEvent) => {
     event.preventDefault();
     const name = event.dataTransfer.getData("text/plain");
+    if (!name) return;
+    const abbr = teams[side];
+    const roster = abbr ? assets[abbr] : undefined;
+    if (roster?.state === "ready") {
+      if (name.startsWith("pick:")) {
+        const id = name.slice(5);
+        if (!roster.picks.some((pick) => pickKey(pick) === id)) {
+          setLoadNote(`That pick isn't in the ${abbr} inventory — assets can only leave from their own team`);
+          return;
+        }
+      } else if (!roster.players.some((player) => player.name === name)) {
+        setLoadNote(`${name} isn't on the ${abbr} roster — players can only be added to their own team's package`);
+        return;
+      }
+    }
     if (name.startsWith("pick:")) addPick(side, name.slice(5));
-    else if (name) addPlayer(side, name);
+    else addPlayer(side, name);
     },
-    [addPlayer, addPick],
+    [addPlayer, addPick, assets, teams],
   );
 
   function loadScenario() {
