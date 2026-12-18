@@ -97,8 +97,6 @@ def compare_impact(con, pid: int, season: str, name: str = "") -> dict:
     of = con.execute("SELECT COUNT(*) FROM silver_raptor_player WHERE SEASON = ?", [end_year]).fetchone()[0]
     return {"ok": True, "metric": "raptor", "raptor_total": total, "war_total": float(row[1]), "mp": float(row[2]), "rank": int(rank), "of": int(of), "provenance": cite}
 
-def _compare_tables(con) -> set:
-    return {row[0] for row in con.execute("SHOW TABLES").fetchall()}
 
 def _compare_as_of(con, table: str):
     try:
@@ -108,7 +106,7 @@ def _compare_as_of(con, table: str):
         return None
 
 def _compare_name(con, pid: int) -> str:
-    tables = _compare_tables(con)
+    tables = _tables(con)
     row = None
     if "silver_hist_player_seasons" in tables:
         row = con.execute("SELECT player_name FROM silver_hist_player_seasons WHERE player_id = ? ORDER BY season DESC LIMIT 1", [pid]).fetchone()
@@ -132,7 +130,7 @@ def _hist_year(season: str) -> int:
         return 0
 
 def _compare_season_line(con, pid: int, season: str) -> dict:
-    tables = _compare_tables(con)
+    tables = _tables(con)
     if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     year = _hist_year(season) + 1
@@ -162,7 +160,7 @@ def _compare_season_line(con, pid: int, season: str) -> dict:
     return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
 
 def _compare_zones(con, pid: int, season: str) -> dict:
-    if "silver_shots" not in _compare_tables(con):
+    if "silver_shots" not in _tables(con):
         return {"ok": False, "error": "silver_shots not in warehouse"}
     cite = {"table": "silver_shots", "as_of": _compare_as_of(con, "silver_shots")}
     region = "SHOT_ZONE_BASIC || '|' || (CASE WHEN SHOT_ZONE_AREA LIKE 'Left%' THEN 'L' WHEN SHOT_ZONE_AREA LIKE 'Right%' THEN 'R' ELSE 'C' END)"
@@ -197,7 +195,7 @@ def _compare_zones(con, pid: int, season: str) -> dict:
     return {"ok": True, "zones": zones, "provenance": cite}
 
 def _compare_contract(con, pid: int, name: str) -> dict:
-    if "silver_cap_players" not in _compare_tables(con):
+    if "silver_cap_players" not in _tables(con):
         return {"ok": False, "error": "silver_cap_players not in warehouse"}
     from shared.contracts import player_name_key_sql
     cite = {"table": "silver_cap_players", "as_of": _compare_as_of(con, "silver_cap_players")}
@@ -213,7 +211,7 @@ def _compare_contract(con, pid: int, name: str) -> dict:
             "provenance": cite}
 
 def _compare_arc(con, pid: int) -> dict:
-    tables = _compare_tables(con)
+    tables = _tables(con)
     if "silver_hist_player_seasons" not in tables:
         return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
     rows = con.execute(
