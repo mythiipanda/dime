@@ -31,6 +31,8 @@ export function downloadArtifactChartPng(container: HTMLElement | null, title: s
   clone.style.fontFeatureSettings = computed.fontFeatureSettings;
   clone.style.letterSpacing = computed.letterSpacing;
   clone.style.wordSpacing = computed.wordSpacing;
+  const surface = computed.getPropertyValue("--surface").trim();
+  if (!surface) return;
   const xml = new XMLSerializer().serializeToString(clone);
   const img = new Image();
   img.onload = () => {
@@ -38,7 +40,7 @@ export function downloadArtifactChartPng(container: HTMLElement | null, title: s
     canvas.width = exportWidth * 2;
     canvas.height = exportHeight * 2;
     const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = computed.getPropertyValue("--surface").trim() || "#000";
+    ctx.fillStyle = surface;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     const link = document.createElement("a");
