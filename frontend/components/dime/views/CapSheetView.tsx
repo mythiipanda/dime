@@ -134,6 +134,19 @@ function useFixture(): boolean {
   );
 }
 
+function validCapSheetResponse(value: unknown): value is CapSheetResponse {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Partial<CapSheetResponse>;
+  return candidate.ok === true
+    && typeof candidate.team === "string"
+    && typeof candidate.season === "string"
+    && !!candidate.lines && typeof candidate.lines === "object" && !Array.isArray(candidate.lines)
+    && Array.isArray(candidate.players)
+    && !!candidate.totals && typeof candidate.totals === "object" && !Array.isArray(candidate.totals)
+    && !!candidate.state && typeof candidate.state === "object" && !Array.isArray(candidate.state)
+    && !!candidate.meta && typeof candidate.meta === "object" && !Array.isArray(candidate.meta);
+}
+
 function useCapSheetData(team: string, fixture: boolean) {
   const [sheet, setSheet] = useState<CapSheetResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -162,10 +175,10 @@ function useCapSheetData(team: string, fixture: boolean) {
         }
         return body as CapSheetResponse;
       })
-      .then((value) => {
+      .then((value: unknown) => {
         if (cancelled) return;
-        if (!value || value.ok === false) {
-          setError(value?.error || "Could not load the cap sheet.");
+        if (!validCapSheetResponse(value)) {
+          setError(value && typeof value === "object" && "error" in value && typeof value.error === "string" ? value.error : "Could not load the cap sheet.");
         } else {
           setSheet(value);
         }

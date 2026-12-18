@@ -232,6 +232,20 @@ function useDraftSync({
   return draftSyncState;
 }
 
+function validScenarioResponse(value: unknown): value is ScenarioResponse {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Partial<ScenarioResponse>;
+  return candidate.ok === true
+    && typeof candidate.season === "string"
+    && Array.isArray(candidate.steps)
+    && typeof candidate.pay_after === "number"
+    && Number.isFinite(candidate.pay_after)
+    && !!candidate.state && typeof candidate.state === "object" && !Array.isArray(candidate.state)
+    && Array.isArray(candidate.restrictions)
+    && Array.isArray(candidate.roster_issues)
+    && Array.isArray(candidate.errors);
+}
+
 function useScenarioEvaluation({
   moves,
   team,
@@ -284,8 +298,13 @@ function useScenarioEvaluation({
       })
       .then((value) => {
         if (cancelled) return;
-        setScenario(value);
-        setScenarioError(null);
+        if (!validScenarioResponse(value)) {
+          setScenario(null);
+          setScenarioError("The scenario service returned an unexpected result.");
+        } else {
+          setScenario(value);
+          setScenarioError(null);
+        }
         setEvaluating(false);
       })
       .catch((err) => {

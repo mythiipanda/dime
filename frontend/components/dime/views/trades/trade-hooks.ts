@@ -114,12 +114,12 @@ export function useTeamAssets(teams: string[]) {
     fetch(`${BACKEND}${apiPath(`/trade/assets?${seasonQuery}`)}`)
       .then((response) => response.json())
       .then((data) => {
-        if (!data.ok) {
+        if (!data || data.ok !== true || !Array.isArray(data.players) || !Array.isArray(data.picks)) {
           setAssets((previous) => ({
             ...previous,
             [abbr]: {
               state: "error",
-              error: data.error ?? "Could not load trade assets",
+              error: data && typeof data === "object" && typeof data.error === "string" ? data.error : "Trade assets returned an unexpected result.",
             },
           }));
           return;
@@ -192,21 +192,29 @@ function useSuggestFillers(
           response.json().then((data) => ({ status: response.status, data })),
         )
       .then(({ status, data }) => {
-        if (status === 422 || data.ok === false) {
-            setFillers({
-              state: "error",
-              side,
-              error: data.error ?? "Could not search partner packages",
-            });
+        if (status === 422 || data?.ok === false) {
+          setFillers({
+            state: "error",
+            side,
+            error: data.error ?? "Could not search partner packages",
+          });
           return;
         }
+        if (!data || data.ok !== true || !Array.isArray(data.rows)) {
           setFillers({
-            state: "ok",
+            state: "error",
             side,
-            rows: (data.rows ?? []).filter(
-              (row: PartnerRow) => row.team === target,
-            ),
+            error: "Partner search returned an unexpected result.",
           });
+          return;
+        }
+        setFillers({
+          state: "ok",
+          side,
+          rows: data.rows.filter(
+            (row: PartnerRow) => row.team === target,
+          ),
+        });
       })
         .catch(() =>
           setFillers({
@@ -525,7 +533,11 @@ export function useTradeCheck(
           });
           return;
         }
-        const rows = data.rows ?? [];
+        if (!Array.isArray(data.rows)) {
+          setCheck({ state: "error", error: "The salary check returned an unexpected result.", ...evaluationFrame(data.meta) });
+          return;
+        }
+        const rows = data.rows;
         const legal =
           rows.length === 0 || rows.some((row) => row.matching_ok == null)
             ? null

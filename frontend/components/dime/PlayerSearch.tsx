@@ -67,7 +67,8 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
         })
         .then(payload => {
           if (request !== requestRef.current) return;
-          const rows = (payload?.rows?.players ?? []).slice(0, 8) as ResolvedPlayer[];
+          if (!payload || !Array.isArray(payload.rows?.players)) throw new Error("player search returned an unexpected result");
+          const rows = payload.rows.players.slice(0, 8) as ResolvedPlayer[];
           resultsRef.current = rows;
           setResults(rows);
           setStatus("idle");
