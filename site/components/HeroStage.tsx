@@ -43,7 +43,7 @@ const HERO_MODES = [
 function BostonPayroll() {
   return (
     <div className="w-full px-2 py-3 sm:px-4">
-      <p className="text-sm text-ink-2">{example.season} · {example.date}</p>
+      <p className="text-sm text-ink-2">{example.season}, {example.date}</p>
       <div aria-hidden="true" className="mt-5 h-2 overflow-hidden rounded-full bg-white/20">
         <div className="h-full bg-ink" style={{ width: `${example.share * 100}%` }} />
       </div>
