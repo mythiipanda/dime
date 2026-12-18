@@ -197,6 +197,15 @@ def _team_row(con, item: dict[str, Any], season: str, inventory: dict[str, Any])
 
 def league_cap_explorer(con, season: str = "2026-27") -> dict[str, Any]:
     season = str(season or "2026-27")
+    from ...sources.cba_article_vii import CBA_ARTICLE_VII_SEASONS
+    if season not in CBA_ARTICLE_VII_SEASONS:
+        window = f"{CBA_ARTICLE_VII_SEASONS[0]} through {CBA_ARTICLE_VII_SEASONS[-1]}"
+        return {"ok": True, "season": season, "rows": [], "team_count": 0,
+                "money_unit": "usd_dollars", "lines": None,
+                "coverage": {"status": "no_data",
+                             "note": f"no cap explorer data for {season} — CBA Article VII constants cover {window}",
+                             "seasons": list(CBA_ARTICLE_VII_SEASONS)},
+                "meta": {"basis": "cap_sheet_rows per team"}}
     freshness = _warehouse_freshness_key(con)
     key = (freshness, season)
     if freshness is not None:
