@@ -113,3 +113,50 @@ def test_complete_movers_and_deterministic_order(monkeypatch):
     assert len(today_top) == 6
     assert today_top[0]["PLAYER"] == "Victor Wembanyama"
     assert today_top[3]["PLAYER"] == "Trae Young"
+
+
+def test_gamelog_reconstruction_when_snapshots_missing(monkeypatch):
+    con = duckdb.connect(":memory:")
+    con.execute(
+        "CREATE TABLE silver_player_gamelogs(Player_ID BIGINT, GAME_DATE VARCHAR,"
+        " MATCHUP VARCHAR, PTS INTEGER, _season VARCHAR)"
+    )
+    con.execute(
+        "CREATE TABLE silver_player_season(PLAYER_ID BIGINT, PLAYER VARCHAR,"
+        " TEAM VARCHAR, _season VARCHAR)"
+    )
+    games = []
+    for d in ("Dec 01, 2026", "Dec 03, 2026", "Dec 05, 2026", "Dec 08, 2026",
+              "Dec 10, 2026", "Dec 12, 2026", "Dec 15, 2026"):
+        games.append((1, d, "AAA vs. BBB", 10, SEASON))
+    for d in ("Dec 01, 2026", "Dec 03, 2026"):
+        games.append((2, d, "BBB @ AAA", 30, SEASON))
+    for d in ("Dec 10, 2026", "Dec 12, 2026", "Dec 15, 2026"):
+        games.append((3, d, "CCC vs. AAA", 20, SEASON))
+    con.executemany("INSERT INTO silver_player_gamelogs VALUES (?,?,?,?,?)", games)
+    con.executemany("INSERT INTO silver_player_season VALUES (?,?,?,?)", [
+        (1, "Alpha", "AAA", SEASON),
+        (2, "Beta", "BBB", SEASON),
+        (3, "Gamma", "CCC", SEASON),
+    ])
+    monkeypatch.setattr(store, "connect", lambda read_only=None: con)
+    result = league.get_leaderboard_deltas.invoke({"season": SEASON, "days": 7})
+    try:
+        con.close()
+    except Exception:
+        pass
+    assert result["ok"] is True
+    assert result["meta"]["source"] == "player_gamelogs"
+    assert result["meta"]["reconstructed"] is True
+    rows = result["rows"]
+    assert len(rows["climbers"]) == 1
+    assert rows["climbers"][0]["player"] == "Alpha"
+    assert rows["climbers"][0]["rank_base"] == 2
+    assert rows["climbers"][0]["rank_now"] == 1
+    assert rows["climbers"][0]["pts_change"] == 30
+    assert len(rows["fallers"]) == 1
+    assert rows["fallers"][0]["player"] == "Beta"
+    assert rows["fallers"][0]["rank_change"] == -1
+    assert len(rows["new_entries"]) == 1
+    assert rows["new_entries"][0]["player"] == "Gamma"
+    assert rows["new_entries"][0]["rank"] == 3

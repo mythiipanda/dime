@@ -326,7 +326,91 @@ def snapshot_leaderboard(season: str | None = None) -> dict[str, Any]:
             "meta": {"source": "leaderboard_snapshots", "season": season}}
 
 
+def _gamelog_reconstructed_deltas(con: Any, season: str, days: int) -> dict[str, Any] | None:
+    tables = _warehouse_tables(con)
+    if "silver_player_gamelogs" not in tables:
+        return None
+    try:
+        latest_row = con.execute(
+            """SELECT MAX(strptime(GAME_DATE, '%b %d, %Y')::DATE) FROM silver_player_gamelogs
+            WHERE _season = ?""",
+            [season]).fetchone()
+    except Exception:
+        return None
+    if not latest_row or not latest_row[0]:
+        return None
+    latest = latest_row[0]
+    if not isinstance(latest, _date):
+        try:
+            latest = _date.fromisoformat(str(latest)[:10])
+        except ValueError:
+            return None
+    base = latest - _td(days=days)
+
+    def totals(cutoff: _date) -> dict[int, int]:
+        rows = con.execute(
+            """SELECT Player_ID, SUM(PTS) FROM silver_player_gamelogs
+            WHERE _season = ? AND strptime(GAME_DATE, '%b %d, %Y')::DATE <= ?
+            GROUP BY Player_ID""",
+            [season, cutoff.isoformat()]).fetchall()
+        return {int(pid): int(pts or 0) for pid, pts in rows if pid is not None}
+
+    now_totals = totals(latest)
+    base_totals = totals(base)
+    if not now_totals or not base_totals:
+        return None
+    names: dict[int, tuple[str, str]] = {}
+    if "silver_player_season" in tables:
+        for pid, player, team in con.execute(
+                "SELECT PLAYER_ID, PLAYER, TEAM FROM silver_player_season WHERE _season = ?",
+                [season]).fetchall():
+            if pid is not None:
+                names[int(pid)] = (str(player or ""), str(team or ""))
+
+    def ranked(totals_map: dict[int, int]) -> list[tuple[int, int]]:
+        ordered = sorted(totals_map.items(),
+                         key=lambda kv: (-kv[1], str(names.get(kv[0], ("", ""))[0]).casefold(), kv[0]))
+        return [(pid, index + 1) for index, (pid, _pts) in enumerate(ordered)]
+
+    now_ranks = dict(ranked(now_totals))
+    base_ranks = dict(ranked(base_totals))
+    top = sorted(now_ranks.items(), key=lambda kv: kv[1])[:50]
+    climbers, fallers, new_entries = [], [], []
+    for pid, rank in top:
+        player, team = names.get(pid, (str(pid), ""))
+        pts = now_totals.get(pid, 0)
+        old_rank = base_ranks.get(pid)
+        if old_rank is None or old_rank > 50:
+            new_entries.append({"player": player, "player_id": pid,
+                                "team": team, "pts": pts, "rank": rank})
+            continue
+        change = old_rank - rank
+        if change > 0:
+            climbers.append({"player": player, "player_id": pid, "team": team,
+                             "rank_base": old_rank, "rank_now": rank,
+                             "rank_change": change,
+                             "pts_base": base_totals.get(pid, 0), "pts_now": pts,
+                             "pts_change": pts - base_totals.get(pid, 0)})
+        elif change < 0:
+            fallers.append({"player": player, "player_id": pid, "team": team,
+                            "rank_base": old_rank, "rank_now": rank,
+                            "rank_change": change,
+                            "pts_base": base_totals.get(pid, 0), "pts_now": pts,
+                            "pts_change": pts - base_totals.get(pid, 0)})
+    climbers.sort(key=lambda d: (-d["rank_change"], str(d["player"]).casefold()))
+    fallers.sort(key=lambda d: (d["rank_change"], str(d["player"]).casefold()))
+    new_entries.sort(key=lambda d: (d["rank"], str(d["player"]).casefold()))
+    return {"tool": "get_leaderboard_deltas", "ok": True,
+            "rows": {"climbers": climbers, "fallers": fallers,
+                     "new_entries": new_entries},
+            "meta": {"source": "player_gamelogs", "season": season,
+                     "current_date": latest.isoformat(), "base_date": base.isoformat(),
+                     "days_requested": days, "days_actual": days,
+                     "reconstructed": True}}
+
+
 @tool(description='Scoring leaderboard movers: latest snapshot vs the one from days ago.')
+
 def get_leaderboard_deltas(season: str | None = None, days: int = 7) -> dict[str, Any]:
     pkg = _pkg()
     season = str(pkg.resolve_season(season) or "").strip() or pkg.resolve_season(None)
@@ -338,6 +422,9 @@ def get_leaderboard_deltas(season: str | None = None, days: int = 7) -> dict[str
     try:
         tables = _warehouse_tables(con)
         if "leaderboard_snapshots" not in tables:
+            reconstructed = _gamelog_reconstructed_deltas(con, season, days)
+            if reconstructed is not None:
+                return reconstructed
             return {"tool": "get_leaderboard_deltas", "ok": False,
                     "error": "not enough snapshots \u2014 run snapshot_leaderboard daily"}
         dates = [r[0] for r in con.execute(
@@ -345,6 +432,9 @@ def get_leaderboard_deltas(season: str | None = None, days: int = 7) -> dict[str
             WHERE season = ? ORDER BY snapshot_date DESC""",
             [season]).fetchall()]
         if len(dates) < 2:
+            reconstructed = _gamelog_reconstructed_deltas(con, season, days)
+            if reconstructed is not None:
+                return reconstructed
             return {"tool": "get_leaderboard_deltas", "ok": False,
                     "error": "not enough snapshots \u2014 run snapshot_leaderboard daily"}
         latest = dates[0]
