@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from warehouse_invariants import *
+from refresh_prune import prune_best_effort
 from warehouse_invariant_runner import *
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -684,35 +685,6 @@ def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
         con.close()
 
 
-def prune_stale_refresh_dirs(max_age_s: float = 48 * 3600,
-                             exclude: Path | None = None) -> list[Path]:
-    import tempfile as _tf
-    root = Path(_tf.gettempdir())
-    now = time.time()
-    pruned: list[Path] = []
-    for child in sorted(root.glob("dime-refresh-*")):
-        if not child.is_dir():
-            continue
-        if exclude is not None and child.resolve() == exclude.resolve():
-            continue
-        try:
-            age = now - child.stat().st_mtime
-        except OSError:
-            continue
-        if age < max_age_s:
-            continue
-        try:
-            shutil.rmtree(child)
-            pruned.append(child)
-        except OSError:
-            continue
-    if pruned:
-        print(f"pruned {len(pruned)} stale refresh workdir(s) older than "
-              f"{max_age_s / 3600:.0f}h: {', '.join(c.name for c in pruned)}")
-    return pruned
-
-
-
 def repair_ledger_path(warehouse: Path) -> Path:
     return warehouse.parent / (warehouse.name + ".repairs.json")
 
@@ -904,7 +876,7 @@ def main(argv: list[str] | None = None) -> int:
     work_dir = (Path(args.work_dir).expanduser().resolve() if args.work_dir
                 else Path(tempfile.mkdtemp(prefix="dime-refresh-")))
     work_dir.mkdir(parents=True, exist_ok=True)
-    prune_stale_refresh_dirs(exclude=work_dir)
+    prune_best_effort(exclude=work_dir)
     token = os.environ.get("HF_TOKEN")
     only = {s.strip() for s in args.seeders.split(",") if s.strip()} or None
     fingerprint = checkpoint_fingerprint(args.dataset, args.season, only,

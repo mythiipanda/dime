@@ -8,6 +8,7 @@ import pytest
 
 
 import refresh_warehouse as rw
+from refresh_prune import prune_stale_refresh_dirs
 
 
 def _make_db(path: Path, tables: dict[str, int]) -> Path:
@@ -2017,3 +2018,37 @@ def test_playoff_minutes_hist_in_chain_after_repairs():
     assert entry[1] == "seed_playoff_minutes_hist.py"
     assert entry[3] is True
     assert "repair_minutes_fractional" in rw.SEEDER_DEPENDS["playoff_minutes_hist"]
+
+
+def test_prune_stale_refresh_dirs_low_disk_override(tmp_path, monkeypatch):
+    import shutil as _sh
+    young = tmp_path / "dime-refresh-young"
+    young.mkdir()
+    (young / "warehouse.duckdb").write_bytes(b"x")
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    real_usage = _sh.disk_usage
+    monkeypatch.setattr(_sh, "disk_usage", lambda p: real_usage(p).__class__(0, 0, 1))
+    out = prune_stale_refresh_dirs()
+    assert young in out
+    assert not young.exists()
+
+
+def test_prune_stale_refresh_dirs_keeps_young_when_disk_ample(tmp_path, monkeypatch):
+    young = tmp_path / "dime-refresh-young"
+    young.mkdir()
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    import shutil as _sh
+    real_usage = _sh.disk_usage
+    monkeypatch.setattr(_sh, "disk_usage",
+                        lambda p: real_usage(p).__class__(0, 0, 10 * 1024 ** 4))
+    out = prune_stale_refresh_dirs()
+    assert young not in out
+    assert young.exists()
+
+
+def test_prune_stale_refresh_dirs_survives_gettempdir_failure(monkeypatch):
+    def boom():
+        raise FileNotFoundError("no usable temp dir")
+    monkeypatch.setattr("tempfile.gettempdir", boom)
+    out = prune_stale_refresh_dirs()
+    assert isinstance(out, list)
