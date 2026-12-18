@@ -11,8 +11,8 @@ await writeFile(inventoryPath, JSON.stringify({
 }));
 process.env.DIME_WAREHOUSE_INVENTORY = inventoryPath;
 
-const { renderSystemPrompt } = await import("./dist/routing-prompt.generated.js");
-const { loadWarehouseInventory } = await import("./dist/verify-answer.js");
+const { renderSystemPrompt } = await import("../dist/routing-prompt.generated.js");
+const { loadWarehouseInventory } = await import("../dist/verify-answer.js");
 
 test("documented tables absent from the warehouse inventory are detectable for prompt correction", () => {
   const inv = loadWarehouseInventory();
@@ -25,7 +25,7 @@ test("documented tables absent from the warehouse inventory are detectable for p
 });
 
 test("runtime systemPrompt appends the availability correction when tables are missing", async () => {
-  const { systemPrompt } = await import("./dist/runtime.js");
+  const { systemPrompt } = await import("../dist/runtime.js");
   const prompt = systemPrompt();
   assert.ok(prompt.includes("Warehouse availability correction"), "correction note present");
   assert.ok(prompt.includes("silver_player_impact"), "names the missing table");
