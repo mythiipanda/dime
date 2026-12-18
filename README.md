@@ -71,7 +71,7 @@ Head-to-head player **Compare** with shooting profiles and impact metrics, oppon
 
 ## Data coverage
 
-The warehouse covers the 2026-27 season, player and team seasons back to 1946-47, draft history back to 1947, salaries back to 1984-85, game logs, shots, possessions, lineups and standings for 2009-10 through 2025-26, and play-by-play for 2020-21 through 2024-25. Answers state coverage gaps instead of filling them from model memory.
+The warehouse covers the 2026-27 season, player and team seasons back to 1946-47, draft history back to 1947, salaries back to 1984-85, game logs, shots, possessions, lineups and standings back to 2009-10, and play-by-play back to 2020-21. Answers state coverage gaps instead of filling them from model memory.
 
 ## Quickstart
 
