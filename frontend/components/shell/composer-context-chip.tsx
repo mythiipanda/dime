@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 
 export function ComposerContextChip({ summary, onRemove }: { summary: string; onRemove?: () => void }) {
   return (
@@ -14,7 +14,7 @@ export function ComposerContextChip({ summary, onRemove }: { summary: string; on
             title="Remove the staged handoff text and context from the draft"
             className="composer-context-remove"
             onClick={onRemove}
-          ><X size={14} aria-hidden="true" /></button>
+          ><XIcon size={14} aria-hidden="true" /></button>
         )}
       </span>
     </div>

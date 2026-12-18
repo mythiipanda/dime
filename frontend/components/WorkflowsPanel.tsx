@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Plus } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, CaretDownIcon, PlusIcon } from "@phosphor-icons/react";
 import { TEAM_ABBR_BY_FULL_NAME } from "../lib/teams";
 import { currentSeasonLabel, workflows, validateWorkflow, type Workflow, type WorkflowValues } from "../lib/workflows";
 import { mintWorkflowTemplate } from "../lib/workflow-templates";
@@ -27,7 +27,7 @@ function WorkflowCard({ workflow, custom, onChoose }: { workflow: Workflow; cust
   return <button className="workflow-card group w-full text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" style={{ borderRadius: "var(--radius-card)", padding: "var(--space-panel)" }} onClick={() => onChoose(workflow)}>
     <span className="flex items-center justify-between gap-4">
       <span className="text-meta text-ink-3">{workflow.category}{custom ? " · Yours" : ""}</span>
-      <ArrowRight aria-hidden="true" width={15} height={15} className="shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:text-ink group-hover:opacity-100 group-focus-visible:text-ink group-focus-visible:opacity-100" />
+      <ArrowRightIcon aria-hidden="true" width={16} height={16} className="shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:text-ink group-hover:opacity-100 group-focus-visible:text-ink group-focus-visible:opacity-100" />
     </span>
     <h3 className="mt-4 font-head text-body font-semibold tracking-tight text-ink">{workflow.title}</h3>
     <p className="mt-2 max-w-[32ch] text-meta leading-5 text-ink-2">{workflow.summary}</p>
@@ -210,7 +210,7 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
         <h1 className="font-head text-title font-semibold tracking-tight text-ink">Choose the analysis you need</h1>
         <div className="flex items-center gap-3 pb-1">
           <span className="hidden text-meta tabular-nums text-ink-3 sm:block">{category === "All tasks" ? countLabel(allWorkflows.length, "workflow") : `${visibleWorkflows.length} of ${countLabel(allWorkflows.length, "workflow")}`}</span>
-          <Button size="sm" variant="secondary" onClick={() => { setView({ kind: "create" }); setCustomError(""); setCustomStatus(""); }}><Plus width={14} height={14} />New workflow</Button>
+          <Button size="sm" variant="secondary" onClick={() => { setView({ kind: "create" }); setCustomError(""); setCustomStatus(""); }}><PlusIcon width={14} height={14} />New workflow</Button>
         </div>
       </div>
       <div className="mb-5 overflow-x-auto pb-1"><SegmentedControl options={categories} value={category} onChange={setCategory} /></div>
@@ -239,7 +239,7 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
       {customStatus ? <p role="status" className="mt-4 text-ui text-ink-2">{customStatus}</p> : null}
       <div className="mt-10"><SavedWorkflowTemplates refreshToken={refreshToken} onInstantiate={instantiate} /></div>
     </> : <>
-      <Button size="xs" variant="quiet" onClick={() => setView({ kind: "index" })}><ArrowLeft width={13} height={13} />All workflows</Button>
+      <Button size="xs" variant="quiet" onClick={() => setView({ kind: "index" })}><ArrowLeftIcon width={14} height={14} />All workflows</Button>
       <div className="mt-7 mb-8 max-w-2xl">
         <h1 className="font-head text-title font-semibold tracking-tight text-ink">{selected.title}</h1>
         <p className="mt-2 text-body text-ink-2">{selected.summary}</p>
@@ -268,12 +268,12 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
                 <span className="text-meta text-ink-3">{missing.length ? `${missing.length} required ${missing.length === 1 ? "field" : "fields"} left` : issues.length ? "Choose different teams" : "Ready to start"}</span>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="secondary" size="sm" disabled={issues.length > 0} onClick={() => { setSaveOpen(value => !value); setSaveError(""); setSaveStatus(""); }}>Save as template</Button>
-                  <Button type="submit" variant="accent" size="sm" disabled={issues.length > 0}>Start analysis<ArrowRight width={14} height={14} /></Button>
+                  <Button type="submit" variant="accent" size="sm" disabled={issues.length > 0}>Start analysis<ArrowRightIcon width={14} height={14} /></Button>
                 </div>
               </div>
             </div>
             <details className="mt-4 rounded-2xl border border-line-soft bg-surface">
-              <summary className="flex min-h-11 list-none items-center justify-between px-5 text-ui text-ink-2">Preview request<ChevronDown width={13} height={13} /></summary>
+              <summary className="flex min-h-11 list-none items-center justify-between px-5 text-ui text-ink-2">Preview request<CaretDownIcon width={14} height={14} /></summary>
               <pre className="workflow-request-preview whitespace-pre-wrap border-t border-line p-5 font-sans text-meta leading-[1.8] text-ink-2">{selected.buildRequest(values)}</pre>
             </details>
           </div>
@@ -282,7 +282,7 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
             <ol className="mt-4 grid gap-3">
               {selected.deliverable.map(section => <li key={section} className="text-ui text-ink-2">{section}</li>)}
             </ol>
-            <p className="mt-6 flex items-center gap-2 text-meta text-ink-2"><Check width={13} height={13} />Warehouse sources and citations</p>
+            <p className="mt-6 flex items-center gap-2 text-meta text-ink-2"><CheckIcon width={14} height={14} />Warehouse sources and citations</p>
           </aside>
         </div>
       </form>

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight } from "lucide-react";
+import { WarningIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { StatusPill } from "@/components/ds/StatusPill";
 import type {
   TradeVerdictArtifactPayload,
@@ -175,7 +175,7 @@ function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {
               {money(team.payrollBefore)}
               {team.payrollAfter !== undefined && team.payrollAfter !== team.payrollBefore && (
                 <>
-                  <ArrowRight size={12} aria-hidden="true" className="text-ink-3" />
+                  <ArrowRightIcon size={14} aria-hidden="true" className="text-ink-3" />
                   {money(team.payrollAfter)}
                 </>
               )}
@@ -227,7 +227,7 @@ export default function ArtifactTradeVerdict({ artifact }: { artifact: TradeVerd
         <ul className="mb-4 space-y-1.5 pt-3">
           {artifact.issues.map((issue, index) => (
             <li key={index} className="flex items-start gap-2 text-ui leading-relaxed text-ink">
-              <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
+              <WarningIcon size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
               <span className="min-w-0 break-words">{issue}</span>
             </li>
           ))}

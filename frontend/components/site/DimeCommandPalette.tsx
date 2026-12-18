@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandStatus } from "@ui-sdk/react/command";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { resolveEntities } from "../../lib/api";
@@ -291,10 +292,7 @@ export default function DimeCommandPalette({
           status={entitiesLoading || notebooksLoading ? "loading" : entitiesError || notebooksError ? "error" : "idle"}
         >
           <div className="flex h-12 items-center gap-2 px-3.5">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ink-3)" strokeWidth="2" strokeLinecap="round" className="shrink-0">
-              <circle cx="11" cy="11" r="7" />
-              <path d="M21 21l-4.3-4.3" />
-            </svg>
+            <MagnifyingGlassIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-ink-3" />
             <CommandInput
               ref={inputRef}
               placeholder="Jayson Tatum, Celtics, cap"

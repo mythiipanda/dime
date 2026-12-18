@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, ListPlus, Check, ChevronsUpDown, Paperclip, Plus, Square } from "lucide-react";
+import { ArrowUpIcon, ListPlusIcon, CheckIcon, CaretUpDownIcon, PaperclipIcon, PlusIcon, SquareIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
@@ -284,7 +284,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
             <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
               <PopoverTrigger asChild>
                 <button type="button" className="composer-icon" aria-label="Composer actions" title="Composer actions">
-                  <Plus aria-hidden="true" className="size-4" />
+                  <PlusIcon aria-hidden="true" className="size-4" />
                 </button>
               </PopoverTrigger>
               <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-72 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay" onCloseAutoFocus={event => {
@@ -302,7 +302,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                       setActionsOpen(false);
                       fileInputRef.current?.click();
                     }}>
-                      <Paperclip aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
+                      <PaperclipIcon aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
                       <span className="min-w-0 flex-1 text-left">
                         <span className="block font-medium text-ink">Attach CSV or text</span>
                         {attachments.length >= MAX_ATTACHMENTS ? <span className="mt-0.5 block text-meta text-ink-2">Attachment limit reached</span> : null}
@@ -337,7 +337,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
             <PopoverTrigger asChild>
               <button type="button" className="composer-model" aria-label={`${selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")} — choose model`} disabled={models.length === 0} title={selected?.label ?? "Choose model"}>
                 <span className="composer-model-label">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
-                <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
+                <CaretUpDownIcon aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
               </button>
             </PopoverTrigger>
             <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
@@ -361,7 +361,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                           </span>
                           <span className="mt-0.5 block text-meta text-ink-2">Uses the default connected provider</span>
                         </span>
-                        <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !autoSelected && "invisible")} />
+                        <CheckIcon aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !autoSelected && "invisible")} />
                       </button>
                     );
                   }
@@ -388,7 +388,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                         <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : `${provider} · ${capability!.descriptor}`}</span>
                       </span>
                       {capability ? <TierMeter tier={capability.tier} /> : null}
-                      <Check aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
+                      <CheckIcon aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
                     </button>
                   );
                 })}
@@ -397,7 +397,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                 <div className="mt-1 pt-1">
                   <button type="button" className="composer-model-option w-full" aria-expanded={showUnavailable} onClick={() => setShowUnavailable(value => !value)}>
                     <span className="min-w-0 flex-1 text-left text-meta text-ink-3">{showUnavailable ? "Hide" : "Show"} {unavailableModels.length} unavailable {unavailableModels.length === 1 ? "provider" : "providers"}</span>
-                    <ChevronsUpDown aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
+                    <CaretUpDownIcon aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
                   </button>
                   {showUnavailable ? (
                     <div className="grid gap-0.5">
@@ -432,7 +432,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
               title={queueFull ? "A message is already queued" : "Queue message — sends when the current answer finishes"}
               onClick={() => onSend(value)}
             >
-              <ListPlus aria-hidden="true" className="size-4" />
+              <ListPlusIcon aria-hidden="true" className="size-4" />
             </button>
           ) : null}
           <div className="composer-send-cluster" title={busy ? undefined : disabledReason}>
@@ -455,7 +455,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                     transition={reduceMotion ? { duration: 0 } : SPRING_SWAP}
                     className="grid place-items-center"
                   >
-                    {liveResponse ? <Square aria-hidden="true" className="size-3.5 fill-current" /> : <ArrowUp aria-hidden="true" className="size-4" />}
+                    {liveResponse ? <SquareIcon aria-hidden="true" weight="fill" className="size-3.5" /> : <ArrowUpIcon aria-hidden="true" className="size-4" />}
                   </motion.span>
                 </AnimatePresence>
               </button>

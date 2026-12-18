@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { EvidenceTd, EvidenceTh } from "@/components/ds/EvidenceTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
@@ -372,8 +372,8 @@ export default function ArtifactTable<T extends (string | number | null | number
     {(scroll.left || scroll.right) && <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2">
       <p id={hintId} className="sr-only">Scroll for all columns</p>
       <div className="flex gap-1">
-        <Button size="icon" variant="quiet" aria-label="Scroll table left" disabled={!scroll.left} onClick={() => scrollColumns(-1)}><ArrowLeft size={14} aria-hidden="true" /></Button>
-        <Button size="icon" variant="quiet" aria-label="Scroll table right" disabled={!scroll.right} onClick={() => scrollColumns(1)}><ArrowRight size={14} aria-hidden="true" /></Button>
+        <Button size="icon" variant="quiet" aria-label="Scroll table left" disabled={!scroll.left} onClick={() => scrollColumns(-1)}><ArrowLeftIcon size={14} aria-hidden="true" /></Button>
+        <Button size="icon" variant="quiet" aria-label="Scroll table right" disabled={!scroll.right} onClick={() => scrollColumns(1)}><ArrowRightIcon size={14} aria-hidden="true" /></Button>
       </div>
     </div>}
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -413,9 +413,9 @@ export default function ArtifactTable<T extends (string | number | null | number
                   c.numeric ? "justify-end tabular-nums" : "justify-start"
                 } ${i === emphasisCol ? "text-ink" : "text-ink-2"}`}
               >
-                {sort?.col === i && c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
+                {sort?.col === i && c.numeric ? sort.dir === 1 ? <ArrowUpIcon size={14} aria-hidden="true" /> : <ArrowDownIcon size={14} aria-hidden="true" /> : null}
                 <span className="min-w-0 break-words">{columnLabels[i]}</span>
-                {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" /> : null}
+                {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUpIcon size={14} aria-hidden="true" /> : <ArrowDownIcon size={14} aria-hidden="true" /> : null}
               </Button>}
               {i === emphasisCol && emphasisBarScale ? (() => {
                 const span = emphasisBarScale.hi - emphasisBarScale.lo;
@@ -490,8 +490,8 @@ export default function ArtifactTable<T extends (string | number | null | number
       <div className="flex min-w-0 items-center justify-end gap-2">
         <p className="min-w-0 font-medium leading-relaxed text-ink-2">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
         {scroll.y ? <div className="flex shrink-0 gap-1" role="group" aria-label="Scroll records">
-          <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUp size={14} aria-hidden="true" /></Button>
-          <Button size="icon" variant="quiet" aria-label="Scroll records down" title="Scroll records down" disabled={!scroll.down} onClick={() => scrollRows(1)}><ArrowDown size={14} aria-hidden="true" /></Button>
+          <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUpIcon size={14} aria-hidden="true" /></Button>
+          <Button size="icon" variant="quiet" aria-label="Scroll records down" title="Scroll records down" disabled={!scroll.down} onClick={() => scrollRows(1)}><ArrowDownIcon size={14} aria-hidden="true" /></Button>
         </div> : null}
         {registerExport ? null : <Button size="xs" variant="secondary" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}>CSV</Button>}
       </div>

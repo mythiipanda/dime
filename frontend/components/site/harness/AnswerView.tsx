@@ -1,7 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { RotateCcw } from "lucide-react";
+import { ArrowCounterClockwiseIcon, WarningIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { failureCopy } from "@/lib/stream/labels";
@@ -15,24 +14,6 @@ import {
   type VerificationCarry,
 } from "@/lib/dime-stream";
 
-
-export function Ico({ d, size = 15 }: { d: ReactNode; size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      {d}
-    </svg>
-  );
-}
 
 function humanJoin(parts: string[]): string {
   if (parts.length <= 1) return parts[0] ?? "";
@@ -136,7 +117,7 @@ function IssueFrame({ tone, role, sentence, detail, diagnostics, onRetry, onEdit
         </div>
         {(onRetry || onEditQuestion) ? <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
           {onEditQuestion ? <button type="button" className="min-h-8 text-meta font-semibold text-accent-ink underline-offset-3 transition-colors hover:underline" onClick={onEditQuestion}>Edit the question</button> : null}
-          {onRetry ? <Button variant="accent" size="sm" className="w-full sm:w-fit" onClick={onRetry}><RotateCcw width={12} height={12} aria-hidden="true" />Try again</Button> : null}
+          {onRetry ? <Button variant="accent" size="sm" className="w-full sm:w-fit" onClick={onRetry}><ArrowCounterClockwiseIcon width={14} height={14} aria-hidden="true" />Try again</Button> : null}
         </div> : null}
       </div>
       {diagnostics.length > 0 && (
@@ -298,16 +279,7 @@ export function AnswerVerification({
       {disclosure.gaps.length > 0 && (
         <div className="mt-2 flex gap-2 pt-2">
           <span className="mt-px shrink-0 text-orange">
-            <Ico
-              size={13}
-              d={
-                <>
-                  <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
-                  <line x1="12" y1="9" x2="12" y2="13" />
-                  <line x1="12" y1="17" x2="12.01" y2="17" />
-                </>
-              }
-            />
+            <WarningIcon size={14} aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <div className="text-meta font-bold text-ink">
@@ -338,7 +310,7 @@ export function StoppedFrame({ onRetry, onEditQuestion }: { emptyContent?: boole
         Response stopped.
       </p>
       {onEditQuestion ? <button type="button" className="min-h-8 font-semibold text-accent-ink underline-offset-3 transition-colors hover:underline" onClick={onEditQuestion}>Edit the question</button> : null}
-      {onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}><RotateCcw width={12} height={12} aria-hidden="true" />Try again</Button> : null}
+      {onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}><ArrowCounterClockwiseIcon width={14} height={14} aria-hidden="true" />Try again</Button> : null}
     </div>
   );
 }

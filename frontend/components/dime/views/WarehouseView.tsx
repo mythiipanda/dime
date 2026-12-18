@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { getWarehouseCatalog, type WarehouseCatalog } from "@/lib/warehouse";
 import { consumeWarehouseShotHandoff } from "@/lib/warehouse-handoff";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
@@ -119,7 +119,7 @@ export default function WarehouseView() {
   const controls = catalog ? (selected ? null : <>
     <span className="text-meta tabular-nums text-ink-3">{catalog.tables.length} tables</span>
     <div className="relative w-full min-w-40 sm:w-60">
-      <Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+      <MagnifyingGlassIcon aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
       <TextField type="search" aria-label="Search tables and columns" placeholder="Filter tables" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" />
     </div>
     <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All", silver: "Core", gold: "Derived" }} className="shrink-0" />

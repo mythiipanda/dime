@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArchiveRestore, ArrowRight, LayoutGrid, List, Search, Trash2, X } from "lucide-react";
+import { BoxArrowUpIcon, ArrowRightIcon, SquaresFourIcon, RowsIcon, MagnifyingGlassIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import WarehouseView from "../dime/views/WarehouseView";
 import MorningPage from "../dime/views/MorningPage";
@@ -106,7 +106,7 @@ export function HomeView({ onAsk, onMorningAsk }: { onAsk: () => void; onMorning
     return () => { active = false; };
   }, [attempt]);
   return <div className="workspace-page">
-    <PageHeader title="Around the league" description="Today’s schedule and league ratings." actions={<Button size="sm" variant="quiet" onClick={onAsk}>Explore workflows <ArrowRight width={13} height={13} /></Button>} />
+    <PageHeader title="Around the league" description="Today’s schedule and league ratings." actions={<Button size="sm" variant="quiet" onClick={onAsk}>Explore workflows <ArrowRightIcon width={14} height={14} /></Button>} />
     <MorningPage onAsk={onMorningAsk} />
     {error ? <div role="alert" className="rounded-xl border border-line p-6"><p className="mb-4 text-ui text-red">League data could not be loaded. No sample data is shown.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div> : data ? <HomeContent data={data} /> : <p role="status" className="py-12 text-ui text-ink-3">Loading league data…</p>}
   </div>;
@@ -170,7 +170,7 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
         <h2 className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{object.title}</h2>
         <p className="mt-1 text-meta text-ink-3">Saved in this workspace{state.status === "ready" && state.capturedAt ? ` · captured ${new Date(state.capturedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</p>
       </div>
-      <Button variant="quiet" size="sm" onClick={onClose} aria-label="Close artifact"><X width={14} height={14} /></Button>
+      <Button variant="quiet" size="sm" onClick={onClose} aria-label="Close artifact"><XIcon width={14} height={14} /></Button>
     </div>
     {state.status === "loading" ? <p role="status" className="py-10 text-center text-ui text-ink-3">Loading the saved artifact…</p> : state.status === "error" ? <div role="alert" className="rounded-lg bg-inset p-4"><p className="text-ui font-bold text-ink">This artifact can&apos;t be opened</p><p className="mt-1 text-meta leading-relaxed text-ink-3">{state.message}</p></div> : <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="overflow-hidden rounded-xl border border-line bg-surface"><ArtifactBody artifact={state.artifact} /></div>
@@ -254,7 +254,7 @@ function ArchivedLibraryView({ query, onThread, onChanged }: { query: string; on
           <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">Archived{item.archived_at ? ` ${new Date(item.archived_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
           <span className="hidden shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3 sm:inline">{item.turns} {item.turns === 1 ? "turn" : "turns"} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
         </button>
-        <Button variant="quiet" size="sm" className="mr-2 shrink-0" loading={busyId === item.id} onClick={() => restore(item)}><ArchiveRestore width={13} height={13} aria-hidden="true" />Restore</Button>
+        <Button variant="quiet" size="sm" className="mr-2 shrink-0" loading={busyId === item.id} onClick={() => restore(item)}><BoxArrowUpIcon width={14} height={14} aria-hidden="true" />Restore</Button>
       </div>
       {(excerpt || fallback) && <button type="button" onClick={() => onThread(item.id)} className="block w-full truncate px-4 pb-2.5 text-left text-meta text-ink-2 sm:hidden">{excerpt ? <ArchivedExcerpt excerpt={excerpt} start={item.match?.excerpt_start} end={item.match?.excerpt_end} /> : fallback}</button>}
     </div>;
@@ -345,10 +345,10 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
     <PageHeader title="Library" />
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3"><SegmentedControl options={["all", "thread", "project", "board", "artifact", "archived"]} value={filter} onChange={setFilter} label="Library filters" labels={{ all: countLabel("All research", allItems.length, !failed && researchCountKnown), thread: countLabel("Conversations", allItems.filter(item => item.kind === "thread").length, !failed && !threadsError), project: countLabel("Projects", allItems.filter(item => item.kind === "project").length, !failed && !projectsError), board: countLabel("Boards", allItems.filter(item => item.kind === "board").length, !failed), artifact: countLabel("Artifacts", allItems.filter(item => item.kind === "artifact").length, !failed && artifactStatus === "ready"), archived: "Archived" }} /></div>
-      <div className="flex items-center gap-1"><div className="relative w-full sm:w-64"><Search aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
+      <div className="flex items-center gap-1"><div className="relative w-full sm:w-64"><MagnifyingGlassIcon aria-hidden="true" width={14} height={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" /><TextField type="search" aria-label="Search library" placeholder="Search your research…" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" /></div>
       {filter !== "archived" && <div role="group" aria-label="Library view" className="flex">
-        <Button variant="quiet" size="icon" aria-label="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "text-ink" : "text-ink-3"} onClick={() => changeView("grid")}><LayoutGrid width={14} height={14} aria-hidden="true" /></Button>
-        <Button variant="quiet" size="icon" aria-label="List view" aria-pressed={view === "list"} className={view === "list" ? "text-ink" : "text-ink-3"} onClick={() => changeView("list")}><List width={14} height={14} aria-hidden="true" /></Button>
+        <Button variant="quiet" size="icon" aria-label="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "text-ink" : "text-ink-3"} onClick={() => changeView("grid")}><SquaresFourIcon width={14} height={14} aria-hidden="true" /></Button>
+        <Button variant="quiet" size="icon" aria-label="List view" aria-pressed={view === "list"} className={view === "list" ? "text-ink" : "text-ink-3"} onClick={() => changeView("list")}><RowsIcon width={14} height={14} aria-hidden="true" /></Button>
       </div>}</div>
     </div>
     {openArtifact && <WorkspaceArtifactDetail object={openArtifact} onClose={closeArtifact} />}
@@ -374,7 +374,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
         <span className="shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
       </div>;
       return <div key={`${item.kind}-${item.id}`} className="flex items-center overflow-hidden bg-surface transition-colors duration-150 hover:bg-hover">{open ? <button type="button" onClick={open} className="flex min-w-0 flex-1 basis-0 items-center overflow-hidden rounded-none text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink">{row}</button> : row}
-        {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="mr-2" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>}
+        {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="mr-2" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><TrashIcon width={14} height={14} aria-hidden="true" /></Button>}
       </div>;
     })}</div>
     : <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">{visible.map(item => {
@@ -384,7 +384,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
       {item.preview ? <p className="mb-2 line-clamp-2 text-meta leading-5 text-ink-2">{item.preview}</p> : null}
       <div className="flex items-center justify-between gap-2 pt-3">
         <p className="text-meta text-ink-3">{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"} · {item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
-        {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="relative z-10 shrink-0" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><Trash2 width={13} height={13} aria-hidden="true" /></Button>}
+        {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="relative z-10 shrink-0" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><TrashIcon width={14} height={14} aria-hidden="true" /></Button>}
       </div>
     </Surface>;
     })}</div>}

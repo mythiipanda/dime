@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Info, Search } from "lucide-react";
+import { CheckIcon, CaretDownIcon, InfoIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Button } from "@/components/ds/Button";
@@ -18,7 +18,7 @@ import { detailComplete, rowsTarget } from "./use-detail-rows";
 
 function ColumnToggle({ checked, label, onToggle, ref }: { checked: boolean; label: string; onToggle: () => void; ref?: React.Ref<HTMLButtonElement> }) {
   return <button ref={ref} type="button" aria-pressed={checked} onClick={onToggle} className="flex h-8 touch-manipulation items-center gap-2 rounded-control px-2.5 text-left text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-    <span className={`flex size-4 shrink-0 items-center justify-center rounded-sm border ${checked ? "border-ink-2" : "border-line-strong"}`}>{checked ? <Check aria-hidden="true" width={13} height={13} className="text-ink" /> : null}</span>
+    <span className={`flex size-4 shrink-0 items-center justify-center rounded-sm border ${checked ? "border-ink-2" : "border-line-strong"}`}>{checked ? <CheckIcon aria-hidden="true" width={14} height={14} className="text-ink" /> : null}</span>
     <span>{label}</span>
   </button>;
 }
@@ -88,7 +88,7 @@ function ProvenanceControl({ detail, settled, visibleCount }: { detail: TableDet
       </span>
       <Popover>
         <PopoverTrigger asChild><Button variant="quiet" size="xs" aria-label={`${accessibleSummary}. Show source and freshness details`} className="size-8 rounded-control max-[760px]:size-11 border border-transparent px-0 text-ink-3 hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink">
-          <Info aria-hidden="true" width={13} height={13} />
+          <InfoIcon aria-hidden="true" width={14} height={14} />
         </Button></PopoverTrigger>
       <PopoverContent align="end" sideOffset={6} collisionPadding={12} className="w-80 max-w-[calc(100vw-2rem)] gap-2 p-3" aria-label="Table data provenance details">
         <dl className="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
@@ -166,17 +166,17 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
     <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-2">
       {detail.seasons.length > 1 ? <Select aria-label="Season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} prefix="Season" className="h-8 w-auto min-w-0 gap-1.5 max-[760px]:h-11 rounded-control border-transparent bg-transparent px-2.5 text-ui font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink focus-visible:bg-transparent [&>svg]:size-3.5" contentClassName="min-w-36" /> : null}
       <div className="relative min-w-40 flex-1 sm:max-w-56">
-        <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
+        <MagnifyingGlassIcon aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
         <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full border-transparent max-[760px]:h-11 bg-transparent px-2.5 pl-8 text-ui shadow-none transition-colors hover:border-line-strong hover:bg-hover/60 focus:border-accent-ink focus:bg-transparent" />
       </div>
       <Popover>
         <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 border max-[760px]:h-11 border-transparent bg-transparent px-2.5 font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink aria-expanded:border-line-strong">
           <span>Columns</span>
-          <ChevronDown aria-hidden="true" width={13} height={13} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+          <CaretDownIcon aria-hidden="true" width={14} height={14} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
         </Button></PopoverTrigger>
         <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
           <div className="relative">
-            <Search aria-hidden="true" width={13} height={13} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
+            <MagnifyingGlassIcon aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
             <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-8 font-medium" />
           </div>
           {!filtering ? <p className="px-1 pb-1 text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns{hiddenColumnCount ? ` · ${hiddenColumnCount} lower priority` : ""}{defaultHiddenCount ? ` · ${defaultHiddenCount} hidden by default` : ""}</p> : null}

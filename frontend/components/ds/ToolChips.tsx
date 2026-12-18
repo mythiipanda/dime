@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, CircleAlert, CircleMinus, Wrench } from "lucide-react";
+import { CheckCircleIcon, WarningCircleIcon, MinusCircleIcon, WrenchIcon } from "@phosphor-icons/react";
 import type { ToolState } from "@/lib/dime-stream";
 import { humanizeMachineIdentifier } from "@/lib/provenance";
 import { ToolResult } from "@/components/motion/agents/tool-result";
@@ -89,9 +89,9 @@ function failureLead(name: string): string {
 
 function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: string }) {
   if (status === "running") return <span aria-hidden="true" className="tool-chip-pulse" />;
-  if (status === "ok") return <CheckCircle2 aria-hidden="true" className="size-3.5" />;
-  if (guard) return <CircleMinus aria-hidden="true" className="size-3.5" />;
-  return <CircleAlert aria-hidden="true" className="size-3.5" />;
+  if (status === "ok") return <CheckCircleIcon aria-hidden="true" className="size-3.5" />;
+  if (guard) return <MinusCircleIcon aria-hidden="true" className="size-3.5" />;
+  return <WarningCircleIcon aria-hidden="true" className="size-3.5" />;
 }
 
 function revealFirstFailure(list: HTMLOListElement | null) {
@@ -172,7 +172,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
     return (
       <section className="tool-chips" aria-label="Data lookup activity">
         <div className="flex min-h-9 w-full items-center gap-2 rounded-full py-1">
-          <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-muted-foreground"><Wrench className="size-4" /></span>
+          <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-muted-foreground"><WrenchIcon className="size-4" /></span>
           <span className="flex min-w-0 flex-1 items-baseline gap-2">
             <span className="min-w-0 truncate font-medium text-foreground/90">{summary}</span>
             {meta ? <span className="shrink-0 text-xs text-ink-3">{meta}</span> : null}

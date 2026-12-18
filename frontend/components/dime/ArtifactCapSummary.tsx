@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowRight } from "lucide-react";
+import { WarningIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { StatusPill } from "@/components/ds/StatusPill";
 import { formatHeadlineMetric } from "@/lib/metric-format";
 import type { CapSummaryArtifactPayload } from "@/lib/dime-stream";
@@ -23,7 +23,7 @@ function RoomRow({ label, before, after }: { label: string; before?: number; aft
         {before !== undefined && before !== after ? (
           <>
             <span className="text-ink-3">{money(before)}</span>
-            <ArrowRight size={12} aria-hidden="true" className="text-ink-3" />
+            <ArrowRightIcon size={14} aria-hidden="true" className="text-ink-3" />
           </>
         ) : null}
         {money(after)}
@@ -59,7 +59,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
           <span className="text-body font-bold text-ink">{money(artifact.payrollBefore)}</span>
           {artifact.payrollAfter !== artifact.payrollBefore && (
             <>
-              <ArrowRight size={13} aria-hidden="true" className="self-center text-ink-3" />
+              <ArrowRightIcon size={14} aria-hidden="true" className="self-center text-ink-3" />
               <span className="text-body font-bold text-ink">{money(artifact.payrollAfter)}</span>
               <span className={`text-ui ${delta !== 0 ? "font-medium text-ink" : "text-ink-3"}`}>{signedMoney(delta)}</span>
             </>
@@ -76,7 +76,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
         <ul className="mt-4 space-y-1.5 pt-3">
           {artifact.issues.map((issue, index) => (
             <li key={index} className="flex items-start gap-2 text-ui leading-relaxed text-ink">
-              <AlertTriangle size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
+              <WarningIcon size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
               <span className="min-w-0 break-words">{issue}</span>
             </li>
           ))}

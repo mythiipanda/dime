@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon } from "@phosphor-icons/react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { draftSortColumns, formatDraftValue, formatHeightInches, sortDraftRows, type DraftBoardRow, type DraftSort, type DraftSortKey } from "@/lib/draft-board";
@@ -409,9 +409,9 @@ function ProspectBoardTable({
                 return (
                   <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 border-b border-line bg-page py-1 font-normal ${column.numeric ? "px-2" : "px-3"} ${boardColumnWidths[column.key] ?? ""} ${hidden}`}>
                     <button type="button" aria-label={`Sort by ${label}`} onClick={() => onChooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-control pl-1 pr-0 transition-colors hover:text-ink md:min-h-7 any-pointer-coarse:min-h-11 ${active ? "text-ink" : "text-ink-3"} ${column.numeric ? "justify-end" : "justify-start"}`}>
-                      {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
+                      {active && column.numeric ? sort.direction === "asc" ? <ArrowUpIcon className="size-3.5" aria-hidden /> : <ArrowDownIcon className="size-3.5" aria-hidden /> : null}
                       {label}
-                      {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
+                      {active && !column.numeric ? sort.direction === "asc" ? <ArrowUpIcon className="size-3.5" aria-hidden /> : <ArrowDownIcon className="size-3.5" aria-hidden /> : null}
                     </button>
                   </EvidenceTh>
                 );

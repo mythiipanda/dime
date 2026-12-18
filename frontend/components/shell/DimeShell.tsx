@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Award, BookOpen, ClipboardList, Columns3, Database, Home, Menu, MessageCircle, Moon, NotebookText, Search, Sun, Swords, Target, Landmark, History, ArrowLeftRight, Workflow, Table2, CalendarRange, Scale, ListOrdered } from "lucide-react";
+import { TrophyIcon, BookOpenIcon, ClipboardTextIcon, ColumnsIcon, DatabaseIcon, HouseIcon, ListIcon, ChatCircleIcon, MoonIcon, NotebookIcon, MagnifyingGlassIcon, SunIcon, SwordIcon, TargetIcon, BankIcon, ClockCounterClockwiseIcon, ArrowsLeftRightIcon, FlowArrowIcon, TableIcon, CalendarDotsIcon, ScalesIcon, ListNumbersIcon } from "@phosphor-icons/react";
 import { SidebarNav } from "../ds/SidebarNav";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
 import DimeToaster from "../dime/DimeToaster";
@@ -21,11 +21,11 @@ import { loadPinnedThreads, togglePinnedThread } from "../../lib/thread-pins";
 import { encodeSearchJump, type SearchJump } from "../../lib/search-jump";
 import { useMobileNavigation } from "./useMobileNavigation";
 
-const icons = { today: Home, chat: MessageCircle, workflows: Workflow, boards: Table2, notebooks: NotebookText, briefs: BookOpen, data: Database, trades: ArrowLeftRight, compare: Columns3, draft: ClipboardList, matchups: Swords, scout: Target, cap: Landmark, league: Scale, planner: CalendarRange, scenarios: ListOrdered, history: History, awards: Award };
+const icons = { today: HouseIcon, chat: ChatCircleIcon, workflows: FlowArrowIcon, boards: TableIcon, notebooks: NotebookIcon, briefs: BookOpenIcon, data: DatabaseIcon, trades: ArrowsLeftRightIcon, compare: ColumnsIcon, draft: ClipboardTextIcon, matchups: SwordIcon, scout: TargetIcon, cap: BankIcon, league: ScalesIcon, planner: CalendarDotsIcon, scenarios: ListNumbersIcon, history: ClockCounterClockwiseIcon, awards: TrophyIcon };
 
 const dataSurfaceTabs = new Set<ShellTab>(["data", "boards", "trades", "compare", "draft", "cap", "league", "planner", "scenarios", "history", "matchups", "scout", "awards"]);
 
-const navigation = shellNavigation.map(item => { const Icon = icons[item.id]; return { ...item, icon: <Icon size={17} strokeWidth={1.5} /> }; });
+const navigation = shellNavigation.map(item => { const Icon = icons[item.id]; return { ...item, icon: <Icon size={16} /> }; });
 
 function openEntityDestination(kind: "player" | "team", hit: { id: number; name: string; abbreviation?: string }, thread: string) {
   const url = shellUrl(window.location.href, kind === "player" ? "history" : "cap", thread);
@@ -240,7 +240,7 @@ export function DimeShell() {
     try { window.localStorage.setItem("bui-theme", next ? "dark" : "light"); } catch {  }
   };
   const sidebarUtilities = [
-    { id: "theme", label: dark ? "Switch to light theme" : "Switch to dark theme", icon: dark ? <Sun size={15} strokeWidth={1.5} /> : <Moon size={15} strokeWidth={1.5} />, onSelect: toggleTheme },
+    { id: "theme", label: dark ? "Switch to light theme" : "Switch to dark theme", icon: dark ? <SunIcon size={16} /> : <MoonIcon size={16} />, onSelect: toggleTheme },
   ];
   const onRunDone = useCallback((question: string) => {
     freshThreads.current.delete(thread);
@@ -271,7 +271,7 @@ export function DimeShell() {
       ? <DialogContent className="nav-drawer" onCloseAutoFocus={drawerCloseAutoFocus}><DialogTitle className="sr-only">Navigation</DialogTitle><DialogDescription className="sr-only">Navigate between workspaces and recent conversations.</DialogDescription>{sidebar}<DimeToaster /></DialogContent>
       : sidebar}
     <main ref={mainRef} className="dime-main" id="dime-main-content" tabIndex={-1} data-surface={dataSurfaceTabs.has(tab) ? "wide" : "standard"}>
-      <header className={`dime-header${surfaceOwnsTitle ? " dime-header-actions" : ""}`}><div className="flex min-w-0 items-center gap-2"><DialogTrigger asChild><button className="icon-button mobile-menu-button" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Menu size={15} /></button></DialogTrigger>{surfaceOwnsTitle ? <span className="sr-only">{label}</span> : <div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="min-w-0 max-w-24 truncate text-ink-3 sm:max-w-64 xl:max-w-96">{activeThread?.title || "New conversation"}</span>}</div>}</div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button mobile-utility-button" aria-label="Open command palette" onClick={() => setPalette(true)}><Search size={15} /></button><span className="artifact-header-slot" /><button className="icon-button mobile-utility-button theme-utility-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <Sun size={15} /> : <Moon size={15} />}</button></div></header>
+      <header className={`dime-header${surfaceOwnsTitle ? " dime-header-actions" : ""}`}><div className="flex min-w-0 items-center gap-2"><DialogTrigger asChild><button className="icon-button mobile-menu-button" aria-label="Open navigation" onClick={() => setMobileNav(true)}><ListIcon size={16} /></button></DialogTrigger>{surfaceOwnsTitle ? <span className="sr-only">{label}</span> : <div className="dime-top-tab"><span>{label}</span>{tab === "chat" && <span className="min-w-0 max-w-24 truncate text-ink-3 sm:max-w-64 xl:max-w-96">{activeThread?.title || "New conversation"}</span>}</div>}</div><div className="flex items-center gap-1">{canShareThread && <ThreadShareControl key={thread} thread={thread} title={activeThread.title || "Shared analysis thread"} turns={activeThread.turns} />}<button className="icon-button mobile-utility-button" aria-label="Open command palette" onClick={() => setPalette(true)}><MagnifyingGlassIcon size={16} /></button><span className="artifact-header-slot" /><button className="icon-button mobile-utility-button theme-utility-button" aria-label="Toggle theme" onClick={toggleTheme}>{dark ? <SunIcon size={16} /> : <MoonIcon size={16} />}</button></div></header>
       <ShellContent tab={tab} thread={thread} locationKey={locationKey} viewKey={viewKey} newChat={newChat} replay={replay} isFreshThread={(value) => freshThreads.current.has(value)} onRunDone={onRunDone} onRunStart={onRunStart} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} runWorkflow={runWorkflow} boardId={boardId} openBoard={openBoard} askBoard={askBoard} notebookId={notebookId} openNotebook={(id) => openNotebookRef.current(id)} navigate={(nextTab) => navigate(nextTab)} pick={pick} tradeSeed={tradeSeed} capSeed={capSeed} />
     </main>
     {!(narrowShell && mobileNav) && <DimeToaster />}

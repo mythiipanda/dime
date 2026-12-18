@@ -1,5 +1,6 @@
 import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
-import { ChevronDown, Clock } from "lucide-react";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
+import { ClockIcon } from "@phosphor-icons/react/dist/ssr/Clock";
 import { DataBar, DataBarScale, type DataBarDomain, type DataBarScaleFormat } from "@/components/ds/DataBar";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
@@ -79,7 +80,7 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
   if (!date) return null;
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-meta font-normal leading-5 tabular-nums text-ink-3">
-      {stale ? <Clock className="size-3 shrink-0" aria-hidden="true" /> : null}
+      {stale ? <ClockIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
       {stale ? `Older data · ${date}` : `Data as of ${date}`}
     </span>
   );
@@ -397,7 +398,7 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
           onClick={() => setExpanded((current) => !current)}
           className="mt-2 flex items-center gap-1.5 rounded-control py-1.5 pr-3 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
         >
-          <ChevronDown className={cx("size-3.5 transition-transform duration-150", expanded && "rotate-180")} aria-hidden="true" />
+          <CaretDownIcon className={cx("size-3.5 transition-transform duration-150", expanded && "rotate-180")} aria-hidden="true" />
           {expanded ? "Show fewer" : tiered ? `Show bench and fringe (${hiddenCount})` : `${hiddenCount} more`}
         </button>
       ) : null}
@@ -869,7 +870,7 @@ export function TeamSelect({ id, label, value, onChange }: { id: string; label?:
       <select id={id} aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={matchupSelectClass}>
         {NBA_TEAM_ABBRS.map((team) => <option key={team} value={team}>{team}</option>)}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+      <CaretDownIcon className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />
     </span>
   );
 }

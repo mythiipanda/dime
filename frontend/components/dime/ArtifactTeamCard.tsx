@@ -1,6 +1,6 @@
 "use client";
 
-import { Database } from "lucide-react";
+import { DatabaseIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { CardSection, CardSectionSources, SourceValueRow, cardMetricUnitLabel, cardSectionCitation, useInspectPopover } from "@/components/dime/ArtifactCardSections";
@@ -31,7 +31,7 @@ export default function ArtifactTeamCard({ artifact }: { artifact: TeamCardArtif
     })()}
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
       <p className="text-meta text-ink-3">Selected from source rows. Not a verification.</p>
-      <Popover open={inspect.open} onOpenChange={inspect.onOpenChange}><PopoverTrigger asChild><Button size="sm" variant="quiet"><Database size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
+      <Popover open={inspect.open} onOpenChange={inspect.onOpenChange}><PopoverTrigger asChild><Button size="sm" variant="quiet"><DatabaseIcon size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Source values for ${artifact.teamName}`} className="w-80 overscroll-contain bg-surface text-ink" tabIndex={0} data-testid="inspect-scroll">
           <PopoverTitle>Source values</PopoverTitle><PopoverDescription>Raw values and declared units, without conversion. Labels and conclusions are not verified.</PopoverDescription>
           <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-2 text-meta"><dt className="text-ink-3">Reference</dt><dd className="break-all">{artifact.sourceRef}</dd><dt className="text-ink-3">Source row</dt><dd>{artifact.sourceRow + 1}</dd><dt className="text-ink-3">Identity</dt><dd className="break-all">{artifact.nameColumn}</dd></dl>

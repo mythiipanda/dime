@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  Check,
-  ChevronDown,
-  Copy,
-  RotateCcw,
-  ThumbsDown,
-  ThumbsUp,
-} from "lucide-react";
+  CheckIcon,
+  CaretDownIcon,
+  CopyIcon,
+  ArrowCounterClockwiseIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
+} from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, useCallback, useId, useState } from "react";
 import { AgentDisclosure } from "@/components/motion/agents/agent-disclosure";
@@ -144,9 +144,9 @@ function CopyAction({
     >
       <ActionIcon id={copied ? "copied" : "copy"}>
         {copied ? (
-          <Check className="size-3.5" />
+          <CheckIcon className="size-3.5" />
         ) : (
-          <Copy className="size-3.5" />
+          <CopyIcon className="size-3.5" />
         )}
       </ActionIcon>
     </ResponseAction>
@@ -166,8 +166,9 @@ function FeedbackActions({
         onClick={() => setFeedback("up")}
       >
         <ActionIcon id={currentFeedback === "up" ? "up-on" : "up"}>
-          <ThumbsUp
-            className={cn("size-3.5", currentFeedback === "up" && "fill-current")}
+          <ThumbsUpIcon
+            weight={currentFeedback === "up" ? "fill" : "regular"}
+            className="size-3.5"
           />
         </ActionIcon>
       </ResponseAction>
@@ -177,8 +178,9 @@ function FeedbackActions({
         onClick={() => setFeedback("down")}
       >
         <ActionIcon id={currentFeedback === "down" ? "down-on" : "down"}>
-          <ThumbsDown
-            className={cn("size-3.5", currentFeedback === "down" && "fill-current")}
+          <ThumbsDownIcon
+            weight={currentFeedback === "down" ? "fill" : "regular"}
+            className="size-3.5"
           />
         </ActionIcon>
       </ResponseAction>
@@ -217,7 +219,7 @@ function SourcesToggle({
         transition={reduce ? { duration: 0 } : SPRING_SWAP}
         className="text-ink-3 group-hover:text-muted-foreground"
       >
-        <ChevronDown className="size-3" />
+        <CaretDownIcon className="size-3.5" />
       </motion.span>
     </button>
   );
@@ -256,7 +258,7 @@ function ActionsBar(props: ActionsBarProps) {
         ) : null}
         {onRetry ? (
           <ResponseAction label={t("retry")} onClick={onRetry}>
-            <RotateCcw className="size-3.5" />
+            <ArrowCounterClockwiseIcon className="size-3.5" />
           </ResponseAction>
         ) : null}
         {complete ? (

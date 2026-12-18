@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { Database } from "lucide-react";
+import { DatabaseIcon } from "@phosphor-icons/react/dist/ssr/Database";
 import { playerHeadshotUrl, teamColor } from "../../lib/team-colors";
 import { EvidenceTd, EvidenceTh } from "./EvidenceTable";
 import { formatMeasure, measureColumnProfile, measureHeaderLabel, parseMeasure } from "../../lib/numeric-semantics";
@@ -71,7 +71,7 @@ export function RecordsTable({ rows, title, source }: { rows: Record<string, unk
   const numeric = new Set(columns.filter((column) => profiles.get(column)?.numeric));
   return (
     <div className="ds-records">
-      <div className="ds-records-heading"><Database size={14} aria-hidden="true" /><span className="min-w-0 break-words">{title}</span><span className="ds-records-count">{rows.length} {rows.length === 1 ? "record" : "records"}</span></div>
+      <div className="ds-records-heading"><DatabaseIcon size={14} aria-hidden="true" /><span className="min-w-0 break-words">{title}</span><span className="ds-records-count">{rows.length} {rows.length === 1 ? "record" : "records"}</span></div>
       {rows.length > 0 && columns.length > 0 ? (
         <div className="ds-records-scroll" role="region" aria-label={`${title} records`} tabIndex={0}>
           <table className="ds-records-table">

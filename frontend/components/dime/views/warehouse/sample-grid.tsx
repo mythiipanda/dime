@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowLeftRight, MoreHorizontal, Pin } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, ArrowsLeftRightIcon, DotsThreeIcon, PushPinIcon } from "@phosphor-icons/react";
 import { columnSizingFeature, createColumnHelper, metaHelper, rowSortingFeature, tableFeatures, useTable, type SortingState } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
 import { Tooltip } from "@/components/motion/tooltip";
@@ -530,28 +530,28 @@ function headerTooltip(column: WarehouseColumn): string | null {
 }
 
 function SortCaret({ direction }: { direction: "asc" | "desc" }) {
-  if (direction === "asc") return <ArrowUp aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-accent-ink" />;
-  return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-accent-ink" />;
+  if (direction === "asc") return <ArrowUpIcon aria-hidden="true" width={14} height={14} className="shrink-0 text-accent-ink" />;
+  return <ArrowDownIcon aria-hidden="true" width={14} height={14} className="shrink-0 text-accent-ink" />;
 }
 
 function PlayerRowActions({ player, pinned, pending, touch, onPin, onCompare }: { player: PlayerReference; pinned: boolean; pending: boolean; touch: boolean; onPin: () => void; onCompare: () => void }) {
   const [open, setOpen] = useState(false);
   if (touch) return <div className="absolute inset-0 flex items-center justify-center">
     <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button type="button" variant="quiet" size="xs" aria-label={`Actions for ${player.name}`} title={`Actions for ${player.name}`} className={`h-full min-h-11 w-full min-w-11 justify-center px-0 ${pinned ? "text-accent-ink" : "text-ink-3 hover:text-ink"}`} onClick={event => event.stopPropagation()}>
-      {pinned ? <Pin aria-hidden="true" width={15} height={15} /> : <MoreHorizontal aria-hidden="true" width={15} height={15} />}
+      {pinned ? <PushPinIcon aria-hidden="true" weight="fill" width={16} height={16} /> : <DotsThreeIcon aria-hidden="true" width={16} height={16} />}
     </Button></PopoverTrigger>
       <PopoverContent align="start" side="right" aria-label={`Actions for ${player.name}`} className="w-48 gap-0.5 p-1.5">
-        <Button type="button" variant="quiet" size="sm" loading={pending} aria-label={`Compare ${player.name}`} className="min-h-11 w-full justify-start" onClick={() => { setOpen(false); onCompare(); }}><ArrowLeftRight aria-hidden="true" width={13} height={13} />Compare</Button>
-        <Button type="button" variant="quiet" size="sm" aria-pressed={pinned} aria-label={pinned ? `Unpin ${player.name}` : `Pin ${player.name}`} className="min-h-11 w-full justify-start" onClick={() => { setOpen(false); onPin(); }}><Pin aria-hidden="true" width={13} height={13} />{pinned ? "Unpin" : "Pin"}</Button>
+        <Button type="button" variant="quiet" size="sm" loading={pending} aria-label={`Compare ${player.name}`} className="min-h-11 w-full justify-start" onClick={() => { setOpen(false); onCompare(); }}><ArrowsLeftRightIcon aria-hidden="true" width={14} height={14} />Compare</Button>
+        <Button type="button" variant="quiet" size="sm" aria-pressed={pinned} aria-label={pinned ? `Unpin ${player.name}` : `Pin ${player.name}`} className="min-h-11 w-full justify-start" onClick={() => { setOpen(false); onPin(); }}><PushPinIcon aria-hidden="true" weight={pinned ? "fill" : "regular"} width={14} height={14} />{pinned ? "Unpin" : "Pin"}</Button>
       </PopoverContent>
     </Popover>
   </div>;
   return <div className="pointer-events-none invisible absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:visible group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-reduce:transition-none">
     <Button type="button" variant="quiet" size="xs" loading={pending} aria-label={`Compare ${player.name}`} title={`Compare ${player.name}`} className="h-8 w-6 justify-center px-0 text-ink-3 hover:text-ink" style={{ minWidth: 24, minHeight: 32 }} onClick={event => { event.stopPropagation(); onCompare(); }}>
-      <ArrowLeftRight aria-hidden="true" width={12} height={12} />
+      <ArrowsLeftRightIcon aria-hidden="true" width={14} height={14} />
     </Button>
     <Button type="button" variant="quiet" size="xs" aria-pressed={pinned} aria-label={pinned ? `Unpin ${player.name}` : `Pin ${player.name}`} title={pinned ? `Unpin ${player.name}` : `Pin ${player.name}`} className={`h-8 w-6 justify-center px-0 ${pinned ? "text-accent-ink" : "text-ink-3 hover:text-ink"}`} style={{ minWidth: 24, minHeight: 32 }} onClick={event => { event.stopPropagation(); onPin(); }}>
-      <Pin aria-hidden="true" width={12} height={12} />
+      <PushPinIcon aria-hidden="true" weight={pinned ? "fill" : "regular"} width={14} height={14} />
     </Button>
   </div>;
 }
@@ -721,7 +721,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
           }
         } : undefined} className={`group transition-colors motion-reduce:transition-none hover:bg-hover ${player ? "cursor-pointer focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" : ""}`}>
           <td style={widthStyle(ORDINAL_WIDTH)} className="relative border-b border-line px-1 py-2 any-pointer-coarse:py-3.5 text-center text-meta tabular-nums text-ink-3 transition-colors motion-reduce:transition-none">
-            <span className="transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0 any-pointer-coarse:opacity-0 motion-reduce:transition-none">{playerPinned ? <Pin aria-label={`${player?.name ?? "Player"} pinned`} width={10} height={10} className="mx-auto text-accent-ink" /> : rowIndex + 1}</span>
+            <span className="transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0 any-pointer-coarse:opacity-0 motion-reduce:transition-none">{playerPinned ? <PushPinIcon aria-label={`${player?.name ?? "Player"} pinned`} weight="fill" width={14} height={14} className="mx-auto text-accent-ink" /> : rowIndex + 1}</span>
             {player ? <PlayerRowActions player={player} pinned={playerPinned} pending={comparePending === playerKey} touch={touchCapable} onPin={() => setPinnedPlayer(current => current && playerReferenceKey(current) === playerKey ? null : player)} onCompare={() => comparePlayer(player)} /> : null}
           </td>
           {row.getAllCells().map((cell, columnIndex) => {

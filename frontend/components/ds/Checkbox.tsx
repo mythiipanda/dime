@@ -1,7 +1,7 @@
 "use client";
 
 import type { ComponentPropsWithoutRef } from "react";
-import { Check } from "lucide-react";
+import { CheckIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 
 export function Checkbox({ className, ...props }: ComponentPropsWithoutRef<"input">) {
@@ -15,7 +15,7 @@ export function Checkbox({ className, ...props }: ComponentPropsWithoutRef<"inpu
           className,
         )}
       />
-      <Check aria-hidden="true" className="pointer-events-none absolute size-3 text-page opacity-0 transition-opacity duration-[var(--motion-fast)] motion-reduce:transition-none peer-checked:opacity-100" strokeWidth={3.25} />
+      <CheckIcon aria-hidden="true" className="pointer-events-none absolute size-3.5 text-page opacity-0 transition-opacity duration-[var(--motion-fast)] motion-reduce:transition-none peer-checked:opacity-100" />
     </span>
   );
 }

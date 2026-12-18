@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
 import { QuietDetails } from "@/components/ds/QuietDetails";
@@ -79,7 +79,7 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
         className="shrink-0 rounded-sm text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         onClick={() => onPinChange(null)}
       >
-        <X size={12} aria-hidden="true" />
+        <XIcon size={14} aria-hidden="true" />
       </button>
     </span>
   );

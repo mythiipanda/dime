@@ -3,7 +3,7 @@
 import type { ReportPayload, ReportSection } from "@/lib/report-client";
 import { moveSection, removeSection, insertTextSection, updateTextSection, updatePinNote } from "@/lib/report-compose";
 import { Button } from "@/components/ds/Button";
-import { ArrowUp, ArrowDown, Trash2, Plus } from "lucide-react";
+import { ArrowUpIcon, ArrowDownIcon, TrashIcon, PlusIcon } from "@phosphor-icons/react";
 
 type Props = {
   sections: ReportSection[];
@@ -24,9 +24,9 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
               {section.kind === "text" && section.authored === "agent" ? " · drafted by the analyst" : ""}
             </span>
             <span className="flex items-center gap-1">
-              <Button variant="quiet" size="icon" aria-label="Move section up" disabled={index === 0} onClick={() => commit({ ...payload, sections: moveSection(sections, index, -1) })}><ArrowUp size={14} aria-hidden="true" /></Button>
-              <Button variant="quiet" size="icon" aria-label="Move section down" disabled={index === sections.length - 1} onClick={() => commit({ ...payload, sections: moveSection(sections, index, 1) })}><ArrowDown size={14} aria-hidden="true" /></Button>
-              <Button variant="quiet" size="icon" aria-label="Remove section" onClick={() => commit({ ...payload, sections: removeSection(sections, index) })}><Trash2 size={14} aria-hidden="true" /></Button>
+              <Button variant="quiet" size="icon" aria-label="Move section up" disabled={index === 0} onClick={() => commit({ ...payload, sections: moveSection(sections, index, -1) })}><ArrowUpIcon size={14} aria-hidden="true" /></Button>
+              <Button variant="quiet" size="icon" aria-label="Move section down" disabled={index === sections.length - 1} onClick={() => commit({ ...payload, sections: moveSection(sections, index, 1) })}><ArrowDownIcon size={14} aria-hidden="true" /></Button>
+              <Button variant="quiet" size="icon" aria-label="Remove section" onClick={() => commit({ ...payload, sections: removeSection(sections, index) })}><TrashIcon size={14} aria-hidden="true" /></Button>
             </span>
           </div>
           {section.kind === "pin" ? (
@@ -67,7 +67,7 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
           )}
           <div className="mt-2">
             <Button variant="quiet" size="sm" onClick={() => commit({ ...payload, sections: insertTextSection(sections, index + 1) })}>
-              <Plus size={13} aria-hidden="true" />Add text below
+              <PlusIcon size={14} aria-hidden="true" />Add text below
             </Button>
           </div>
         </section>

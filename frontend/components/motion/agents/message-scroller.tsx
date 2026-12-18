@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown } from "lucide-react";
+import { ArrowDownIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   type ComponentPropsWithRef,
@@ -192,7 +192,7 @@ function JumpToLatestButton({
 
           className="pointer-events-auto inline-flex size-8 items-center justify-center rounded-full border border-(--color-border-strong) bg-card text-muted-foreground shadow-overlay outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
         >
-          <ArrowDown aria-hidden="true" className="size-4" />
+          <ArrowDownIcon aria-hidden="true" className="size-4" />
         </button>
       </Tooltip>
     </motion.div>

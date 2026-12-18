@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Pin, RefreshCw, X } from "lucide-react";
+import { PushPinIcon, ArrowsClockwiseIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "./ds/Button";
 import { Surface } from "./ds/Panel";
 import { ArtifactBody } from "./site/harness/ArtifactsView";
@@ -46,8 +46,8 @@ function PinCard({ pin, onChange, onRemove }: { pin: BoardPin; onChange: (pin: B
         </p>
       </div>
       <div className="flex items-center gap-1">
-        {queries.length > 0 && <Button size="sm" variant="quiet" loading={busy} onClick={refresh}><RefreshCw size={13} />Re-run</Button>}
-        <Button size="icon" variant="quiet" aria-label={`Remove pin ${pin.artifact.title}`} title="Remove pin" onClick={onRemove}><X size={14} aria-hidden="true" /></Button>
+        {queries.length > 0 && <Button size="sm" variant="quiet" loading={busy} onClick={refresh}><ArrowsClockwiseIcon size={14} />Re-run</Button>}
+        <Button size="icon" variant="quiet" aria-label={`Remove pin ${pin.artifact.title}`} title="Remove pin" onClick={onRemove}><XIcon size={14} aria-hidden="true" /></Button>
       </div>
     </div>
     <ArtifactBody artifact={pin.artifact} />
@@ -60,7 +60,7 @@ export default function BoardPins({ board, onCommit }: { board: Board; onCommit:
   if (!pins.length) return null;
   return <section className="mt-8">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2 text-body font-bold"><Pin size={14} className="text-ink-3" aria-hidden="true" />Pinned artifacts</h2>
+      <h2 className="flex items-center gap-2 text-body font-bold"><PushPinIcon size={14} className="text-ink-3" aria-hidden="true" />Pinned artifacts</h2>
       <span className="text-meta text-ink-3">{pins.length} pinned</span>
     </div>
     <div className="grid items-start gap-4 xl:grid-cols-2">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { ArrowLeft, Plus, X } from "lucide-react";
+import { ArrowLeftIcon, PlusIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "./ds/Button";
 import { TextField } from "./ds/TextField";
 import type { CustomWorkflowPayload } from "../lib/custom-workflows";
@@ -125,7 +125,7 @@ export function WorkflowEditor({ initialTitle, initialPayload, busy, error, onSa
   }
 
   return <form onSubmit={submit}>
-    <Button size="xs" variant="quiet" onClick={onCancel} type="button"><ArrowLeft width={13} height={13} />All workflows</Button>
+    <Button size="xs" variant="quiet" onClick={onCancel} type="button"><ArrowLeftIcon width={14} height={14} />All workflows</Button>
     <div className="mt-7 mb-8 max-w-2xl">
       <h1 className="font-head text-title font-semibold tracking-tight text-ink">{initialPayload ? "Edit workflow" : "New workflow"}</h1>
       <p className="mt-2 text-body text-ink-2">Define the analysis once. Every run asks for the inputs you choose and delivers the sections you list, with warehouse sources and citations.</p>
@@ -152,7 +152,7 @@ export function WorkflowEditor({ initialTitle, initialPayload, busy, error, onSa
       <div className="rounded-2xl border border-line-soft bg-surface p-5">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-ui font-semibold text-ink">Inputs</h2>
-          <Button size="xs" variant="secondary" type="button" onClick={addDraft} disabled={drafts.length >= 10}><Plus width={13} height={13} />Add input</Button>
+          <Button size="xs" variant="secondary" type="button" onClick={addDraft} disabled={drafts.length >= 10}><PlusIcon width={14} height={14} />Add input</Button>
         </div>
         {drafts.length === 0 ? <p className="text-meta text-ink-3">No inputs — the workflow runs the same analysis every time. Add inputs for anything that changes run to run, like the team or the player.</p> : null}
         <div className="grid gap-3">
@@ -180,7 +180,7 @@ export function WorkflowEditor({ initialTitle, initialPayload, busy, error, onSa
               <TextField placeholder="50 minutes, 100 minutes, 200 minutes" value={draft.options} onChange={event => updateDraft(index, { options: event.target.value })} />
             </label> : null}
             <div className="mt-3 flex justify-end">
-              <Button size="xs" variant="quiet" type="button" onClick={() => removeDraft(index)}><X width={13} height={13} />Remove</Button>
+              <Button size="xs" variant="quiet" type="button" onClick={() => removeDraft(index)}><XIcon width={14} height={14} />Remove</Button>
             </div>
           </div>)}
         </div>

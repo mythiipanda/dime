@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2, X } from "lucide-react";
+import { CheckIcon, SpinnerGapIcon, XIcon } from "@phosphor-icons/react";
 import {
   AnimatePresence,
   motion,
@@ -227,17 +227,17 @@ export const StatefulButton = forwardRef<HTMLButtonElement, StatefulButtonProps>
         <AnimatePresence initial={false}>
           {state === "loading" ? (
             <IconSlot keyId="loading-icon">
-              <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+              <SpinnerGapIcon className="h-4 w-4 animate-spin motion-reduce:animate-none" />
             </IconSlot>
           ) : null}
           {state === "success" ? (
             <IconSlot keyId="success-icon">
-              <Check className="h-4 w-4" />
+              <CheckIcon className="h-4 w-4" />
             </IconSlot>
           ) : null}
           {state === "error" ? (
             <IconSlot keyId="error-icon">
-              <X className="h-4 w-4" />
+              <XIcon className="h-4 w-4" />
             </IconSlot>
           ) : null}
         </AnimatePresence>

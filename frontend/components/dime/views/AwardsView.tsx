@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import * as RadioGroup from "@radix-ui/react-radio-group";
-import { Info } from "lucide-react";
+import { InfoIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataBar } from "@/components/ds/DataBar";
@@ -535,7 +535,7 @@ function LadderInfoPopover() {
         aria-label="About the evidence bars and index"
         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent any-pointer-coarse:size-11"
       >
-        <Info size={13} strokeWidth={2} aria-hidden="true" />
+        <InfoIcon size={14} aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="end" className="text-meta leading-5">
         <p className="text-ink-2">

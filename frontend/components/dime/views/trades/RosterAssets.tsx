@@ -4,7 +4,9 @@ import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { teamColor } from "@/lib/team-colors";
-import { Check, ChevronDown, ListFilter } from "lucide-react";
+import { CheckIcon } from "@phosphor-icons/react/dist/ssr/Check";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
+import { FunnelIcon } from "@phosphor-icons/react/dist/ssr/Funnel";
 import { Headshot } from "./Headshot";
 import type { Assets, Package, Pick as DraftPick, RosterPlayer } from "./trade-types";
 import {
@@ -219,7 +221,7 @@ function PickGroupChip({
       {members.length > 1 ? (
         <span className="shrink-0 text-meta font-semibold tabular-nums text-ink-2">×{members.length}</span>
       ) : null}
-      {picked ? <Check aria-hidden="true" className="size-3 shrink-0 text-ink" strokeWidth={3} /> : null}
+      {picked ? <CheckIcon aria-hidden="true" className="size-3.5 shrink-0 text-ink" /> : null}
     </button>
   );
 }
@@ -254,7 +256,7 @@ function PickRoundLane({
           className="inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1 text-meta leading-none text-ink-3 transition-colors hover:bg-hover hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
           onClick={() => onToggle(round)}
         >
-          <ChevronDown aria-hidden="true" className="size-3" strokeWidth={2.5} />
+          <CaretDownIcon aria-hidden="true" className="size-3.5" />
           <span className="tabular-nums">{yearSpanLabel(groups)} · {pickCount} picks</span>
         </button>
       ) : (
@@ -341,10 +343,9 @@ export function TeamDraftCapitalControl({
       onClick={onToggle}
     >
       <span className="min-w-0 truncate tabular-nums">{summary.compact}</span>
-      <ChevronDown
+      <CaretDownIcon
         aria-hidden="true"
         className={`size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
-        strokeWidth={2.5}
       />
     </button>
   );
@@ -441,7 +442,7 @@ function TeamPlayerControls({
             active ? "bg-accent-tint text-accent-ink" : "text-ink-3 hover:bg-material-panel hover:text-ink"
           }`}
         >
-          <ListFilter aria-hidden="true" className="size-4" strokeWidth={2.2} />
+          <FunnelIcon aria-hidden="true" className="size-4" />
         </button>
       </PopoverTrigger>
       <PopoverContent align={mirrored ? "end" : "start"} className="w-64 gap-3 p-3">
@@ -607,7 +608,7 @@ function RosterPlayerRow({
           className="grid size-4 shrink-0 place-items-center rounded-sm"
           style={color ? { backgroundColor: `color-mix(in srgb, ${color} 22%, transparent)` } : undefined}
         >
-          <Check aria-hidden="true" className={`size-3 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} strokeWidth={3} />
+          <CheckIcon aria-hidden="true" className={`size-3.5 ${color ? "" : "text-accent-ink"}`} style={pickedIconStyle} />
         </span>
       ) : (
         <span

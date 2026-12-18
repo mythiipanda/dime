@@ -1,6 +1,6 @@
 "use client";
 
-import { FileText, Table2, X } from "lucide-react";
+import { FileTextIcon, TableIcon, XIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { looksTabular, type ComposerAttachment } from "@/lib/attachments";
 
@@ -21,14 +21,14 @@ function isTabularAttachment(file: ComposerAttachment): boolean {
 
 export function AttachmentChip({ file, onRemove }: { file: ComposerAttachment; onRemove?: () => void }) {
   const tabular = isTabularAttachment(file);
-  const Icon = tabular ? Table2 : FileText;
+  const Icon = tabular ? TableIcon : FileTextIcon;
   const preview = file.content.slice(0, PREVIEW_CHARS);
   return (
     <span className="composer-chip" data-kind={tabular ? "table" : "text"}>
       <Popover>
         <PopoverTrigger asChild>
           <button type="button" className="composer-chip-body" aria-label={`Preview ${file.name}`} title={`${file.name}, pasted as context, not warehouse evidence`}>
-            <Icon aria-hidden="true" className="size-3 shrink-0" />
+            <Icon aria-hidden="true" className="size-3.5 shrink-0" />
             <span className="composer-chip-name">{file.name}</span>
             {file.truncated ? <span className="composer-chip-flag">truncated</span> : null}
           </button>
@@ -43,7 +43,7 @@ export function AttachmentChip({ file, onRemove }: { file: ComposerAttachment; o
       </Popover>
       {onRemove ? (
         <button type="button" className="composer-chip-remove" aria-label={`Remove ${file.name}`} onClick={onRemove}>
-          <X aria-hidden="true" className="size-3" />
+          <XIcon aria-hidden="true" className="size-3.5" />
         </button>
       ) : null}
     </span>

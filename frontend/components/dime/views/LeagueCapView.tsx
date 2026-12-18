@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowsLeftRightIcon } from "@phosphor-icons/react";
 import { Button } from "../../ds/Button";
 import { ErrorSurface } from "../../shell/ErrorSurface";
 import { DataState } from "../../ds/DataState";
@@ -92,7 +92,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
         <div className={`mt-1 text-ui font-bold ${statusTone(team)}`}>{capStatusLabel(team.cap_status)} · payroll rank {team.payroll_rank ?? "—"}</div>
       </div>
       <Button variant="accent" onClick={() => navigateToView({ tab: "trades", team: team.team })}>
-        <ArrowLeftRight size={14} /> Open in Trade machine
+        <ArrowsLeftRightIcon size={14} /> Open in Trade machine
       </Button>
     </div>
     <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 xl:grid-cols-2">

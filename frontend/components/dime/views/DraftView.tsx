@@ -1,7 +1,7 @@
 "use client";
 
 import { SourceLine } from "@/components/ds/SourceLine";
-import { ChevronDown } from "lucide-react";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { useEffect, useMemo, useState } from "react";
 import { apiPath } from "@/lib/api";
@@ -846,7 +846,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           {data && (
             <span className="flex items-center gap-1">
-              <OverflowMenu label="Export report actions" triggerClassName="min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8" trigger={<>Report<ChevronDown size={13} aria-hidden="true" className="text-ink-3" /></>}>
+              <OverflowMenu label="Export report actions" triggerClassName="min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8" trigger={<>Report<CaretDownIcon size={14} aria-hidden="true" className="text-ink-3" /></>}>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
               </OverflowMenu>

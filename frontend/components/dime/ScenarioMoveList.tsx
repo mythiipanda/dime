@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
 import { humanDate } from "@/lib/provenance";
 
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
@@ -81,7 +81,7 @@ export default function ScenarioMoveList({
               className={reorderButton}
               onClick={() => queueReorderFocus(unitIndex, "earlier")}
             >
-              <ChevronUp size={13} aria-hidden="true" />
+              <CaretUpIcon size={14} aria-hidden="true" />
             </button>
             <button
               aria-label="Move later"
@@ -90,7 +90,7 @@ export default function ScenarioMoveList({
               className={reorderButton}
               onClick={() => queueReorderFocus(unitIndex, "later")}
             >
-              <ChevronDown size={13} aria-hidden="true" />
+              <CaretDownIcon size={14} aria-hidden="true" />
             </button>
           </span>
         );

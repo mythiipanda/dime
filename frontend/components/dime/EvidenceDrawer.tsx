@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react";
 import type { PiSource } from "@/lib/evidence";
 import { columnSnapDelta } from "@/lib/citation-return";
 import { capabilityLabel } from "@/lib/evidence";
@@ -144,7 +144,7 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
           )}
         </div>
         <DialogPrimitive.Close className="evidence-drawer-close" aria-label="Close evidence panel">
-          <X width={15} height={15} aria-hidden="true" />
+          <XIcon width={16} height={16} aria-hidden="true" />
         </DialogPrimitive.Close>
       </div>
       <div className="evidence-drawer-scroll">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { DownloadIcon } from "@phosphor-icons/react";
 import { useId, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale, type DotItemDotProps, type DotProps } from "recharts";
@@ -885,7 +885,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
       {series.map((s, i) => rollingValues[i] && s.rollingAverageWindow ? <span key={`rolling-legend-${i}`} className={`${denseLegend ? "col-span-2 " : ""}inline-flex min-w-0 items-center gap-2 break-words text-ink-2`}><span aria-hidden="true" className="w-4 shrink-0 border-t-[3px]" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")] }} />{s.name} rolling average ({s.rollingAverageWindow})</span> : null)}
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
       {!marksLabeledInChart && (marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className={`${denseLegend ? "col-span-2 " : ""}inline-flex min-w-0 items-center gap-2 break-words text-ink-3`}><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: "var(--ink-3)", borderTopStyle: "dashed" }} />{m.label}</span>)}
-      {exportable && <Button size="icon" variant="quiet" className={denseLegend ? "col-span-2 -my-1.5 justify-self-end" : "-my-1.5 ml-auto"} aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={() => downloadArtifactChartPng(containerRef.current, title)}><Download size={14} aria-hidden="true" /></Button>}
+      {exportable && <Button size="icon" variant="quiet" className={denseLegend ? "col-span-2 -my-1.5 justify-self-end" : "-my-1.5 ml-auto"} aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={() => downloadArtifactChartPng(containerRef.current, title)}><DownloadIcon size={14} aria-hidden="true" /></Button>}
     </figcaption>}
     {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
     {!hasNumericValues ? <div className="flex min-h-36 items-center justify-center px-3 py-8 text-center text-meta text-ink-3" role="status">

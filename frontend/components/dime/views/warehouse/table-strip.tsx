@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { CheckIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WarehouseTableSummary } from "@/lib/warehouse";
 import { freshnessLabel } from "./format";
@@ -74,10 +74,10 @@ export function WarehouseTableStrip({ tables, selected, onSelect, onBrowseAll, v
     <PopoverTrigger asChild>
       {variant === "title" ? <button type="button" aria-label={`Warehouse table: ${title}`} title="Switch table" className="-ml-1.5 inline-flex max-w-[min(44rem,calc(100vw-7rem))] touch-manipulation items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left text-inherit transition-colors duration-150 hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <span className="min-w-0 truncate">{title}</span>
-        <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
+        <CaretDownIcon aria-hidden="true" className={`size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
       </button> : <button type="button" aria-label={`Warehouse table: ${title}`} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control bg-field px-2.5 text-left text-ui text-ink shadow-hairline transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <span className="min-w-0 truncate text-ui font-medium">{title}</span>
-        <ChevronDown aria-hidden="true" className={`ml-auto size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
+        <CaretDownIcon aria-hidden="true" className={`ml-auto size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
       </button>}
     </PopoverTrigger>
     <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[42rem] max-w-[calc(100vw-2rem)] gap-3 p-3" aria-label="Warehouse table list">
@@ -99,7 +99,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect, onBrowseAll, v
             <button type="button" onClick={() => chooseTable(table.name)} aria-current={active ? "true" : undefined} title={`${layerLabel(table.layer)} · ${table.column_count} columns · ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center gap-1.5 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink ring-1 ring-line-strong" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
               <span className="min-w-0 truncate text-meta font-semibold leading-snug">{displayName}</span>
               {ambiguous ? <span className="ml-auto shrink-0 text-meta font-normal text-ink-3">{layerLabel(table.layer)}</span> : null}
-              {active ? <Check aria-hidden="true" className={`size-3.5 shrink-0 text-accent-ink${ambiguous ? "" : " ml-auto"}`} /> : null}
+              {active ? <CheckIcon aria-hidden="true" className={`size-3.5 shrink-0 text-accent-ink${ambiguous ? "" : " ml-auto"}`} /> : null}
             </button>
           </li>;
         }) : <li className="px-2 py-6 text-meta text-ink-2 sm:col-span-2 lg:col-span-3">No tables match this search</li>}

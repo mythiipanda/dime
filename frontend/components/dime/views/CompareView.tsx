@@ -11,7 +11,7 @@ import { Button } from "../../ds/Button";
 import { sendToAsk } from "@/lib/ask-handoff";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { ChevronDown, X } from "lucide-react";
+import { CaretDownIcon, XIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SourceLine } from "@/components/ds/SourceLine";
 import { comparisonPicks, DEFAULT_SEASON, PICKS_KEY, type Cite, type CompareData, type Pick, type ResolvePlayer } from "./compare-types";
@@ -262,7 +262,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
             <Button size="sm" variant="secondary" data-testid="send-to-ask" title="Stage this comparison as an editable question in your Ask chat" onClick={() => sendToAsk({ text: askText(), source: "compare", context: { kind: "compare", summary: `compare ${picks.map(pick => pick.name).join(" vs ")}`, entities: { players: picks.map(pick => ({ name: pick.name, season: pick.season })) } } })}>Send to Ask</Button>
             {activeData && <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>}
             {activeData && <Popover open={exportOpen} onOpenChange={setExportOpen}>
-              <PopoverTrigger asChild><Button size="sm" variant="quiet" disabled={exporting}>Export<ChevronDown size={13} aria-hidden="true" /></Button></PopoverTrigger>
+              <PopoverTrigger asChild><Button size="sm" variant="quiet" disabled={exporting}>Export<CaretDownIcon size={14} aria-hidden="true" /></Button></PopoverTrigger>
               <PopoverContent align="end" aria-label="Export comparison" className="w-44 rounded-2xl border-line-strong bg-surface p-1">
                 <Button variant="quiet" className="w-full justify-start rounded-lg" disabled={exporting} onClick={() => { setExportOpen(false); exportReport(false); }}>Markdown</Button>
                 <Button variant="quiet" className="w-full justify-start rounded-lg" disabled={exporting} onClick={() => { setExportOpen(false); exportReport(true); }}>PDF</Button>
@@ -277,7 +277,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
           {picks.map(pick => (
             <span key={pick.id} className="flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
               <span className="min-w-0 truncate">{pick.name}</span>
-              <button type="button" aria-label={`Remove ${pick.name}`} data-compare-remove={pick.id} className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink any-pointer-coarse:size-11" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
+              <button type="button" aria-label={`Remove ${pick.name}`} data-compare-remove={pick.id} className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink any-pointer-coarse:size-11" onClick={() => removePick(pick.id)}><XIcon size={14} aria-hidden="true" /></button>
             </span>
           ))}
           {picks.length < 4 && (

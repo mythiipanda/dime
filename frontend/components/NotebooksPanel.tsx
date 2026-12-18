@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CopyPlus, Download, Pin, Play, Plus, RefreshCw, Share2, Square, Trash2, Check, X } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, CopyIcon, DownloadIcon, PushPinIcon, PlayIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, SquareIcon, TrashIcon, CheckIcon, XIcon } from "@phosphor-icons/react";
 import { getWarehouseCatalog , postChatStream, rerunSql, SqlExecutionError, type WarehouseCatalogTable } from "@/lib/api";
 import { addCell, askCellPrompt, cellArtifact, cellLabel, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind, type NotebookErrorKind } from "@/lib/notebooks";
 import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, loadStoredNotebook, rotateStoredNotebookShare, saveStoredNotebook, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
@@ -308,9 +308,9 @@ function SqlResultBlock({ result, isRunning, onPage }: {
           {result.bytes_capped ? " · response reduced by the size limit" : result.capped ? " · truncated" : ""}
         </span>
         <div className="flex gap-1">
-          <Button variant="quiet" size="icon" aria-label="Previous result page" disabled={!canBack || isRunning} onClick={() => onPage(Math.max(0, offset - PAGE_SIZE))}><ChevronLeft size={14} aria-hidden="true" /></Button>
-          <Button variant="quiet" size="icon" aria-label="Next result page" disabled={!canForward || isRunning} onClick={() => onPage(offset + PAGE_SIZE)}><ChevronRight size={14} aria-hidden="true" /></Button>
-          <Button variant="quiet" size="icon" aria-label="Download SQL result as CSV" title="Download CSV" onClick={() => exportRef.current?.()}><Download size={14} aria-hidden="true" /></Button>
+          <Button variant="quiet" size="icon" aria-label="Previous result page" disabled={!canBack || isRunning} onClick={() => onPage(Math.max(0, offset - PAGE_SIZE))}><CaretLeftIcon size={14} aria-hidden="true" /></Button>
+          <Button variant="quiet" size="icon" aria-label="Next result page" disabled={!canForward || isRunning} onClick={() => onPage(offset + PAGE_SIZE)}><CaretRightIcon size={14} aria-hidden="true" /></Button>
+          <Button variant="quiet" size="icon" aria-label="Download SQL result as CSV" title="Download CSV" onClick={() => exportRef.current?.()}><DownloadIcon size={14} aria-hidden="true" /></Button>
         </div>
       </div>
       {returned > 0 ? <ArtifactTable registerExport={fn => { exportRef.current = fn; }} columns={result.columns!.map(name => ({ key: name, label: name, numeric: result.rows?.some(row => typeof row[result.columns!.indexOf(name)] === "number") || undefined }))} rows={(result.rows ?? []).map(row => row.map(value => value === null ? null : typeof value === "boolean" ? String(value) : value)) as (string | number | null)[][]} title="SQL result" /> : <p className="px-3 py-4 text-ui text-ink-2">The query ran successfully and returned no rows.</p>}
@@ -608,7 +608,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           <div>
             <h1 className="ds-page-title font-head">Notebooks</h1>
           </div>
-          {list.length > 0 && <Button variant="accent" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>}
+          {list.length > 0 && <Button variant="accent" size="md" onClick={createNotebook}><PlusIcon size={16} aria-hidden="true" />New notebook</Button>}
         </header>
         {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
         <section aria-labelledby="saved-notebooks-heading">
@@ -654,7 +654,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
     <div ref={rootRef} className="notebook-page mx-auto px-6 py-8 max-md:px-4">
       <header className="ds-page-header">
         <div className="min-w-0 flex-1 sm:basis-[26rem]">
-          <div className="mb-1"><Button variant="quiet" size="sm" className="-ml-3 text-ink-2" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}><ChevronLeft size={14} aria-hidden="true" />Back to notebooks</Button></div>
+          <div className="mb-1"><Button variant="quiet" size="sm" className="-ml-3 text-ink-2" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}><CaretLeftIcon size={14} aria-hidden="true" />Back to notebooks</Button></div>
           <textarea
             aria-label="Notebook title"
             value={notebook.title}
@@ -678,13 +678,13 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <OverflowMenu label="Notebook actions">
-            {onPinArtifact && <OverflowMenuItem onSelect={() => onPinArtifact(notebookArtifact(notebook))}><Pin size={14} aria-hidden="true" />Pin notebook artifact</OverflowMenuItem>}
-            <OverflowMenuItem onSelect={exportMarkdown}><Download size={14} aria-hidden="true" />Export Markdown</OverflowMenuItem>
-            <OverflowMenuItem disabled={shareBusy} onSelect={() => { setShareBusy(true); void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><Share2 size={14} aria-hidden="true" />Share</OverflowMenuItem>
-            <OverflowMenuItem disabled={shareBusy} onSelect={() => { if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><RefreshCw size={14} aria-hidden="true" />Rotate link</OverflowMenuItem>
-            <OverflowMenuItem onSelect={() => { void flushPendingSave().then(() => forkStoredNotebook(notebook.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyPlus size={14} aria-hidden="true" />Duplicate</OverflowMenuItem>
+            {onPinArtifact && <OverflowMenuItem onSelect={() => onPinArtifact(notebookArtifact(notebook))}><PushPinIcon size={14} aria-hidden="true" />Pin notebook artifact</OverflowMenuItem>}
+            <OverflowMenuItem onSelect={exportMarkdown}><DownloadIcon size={14} aria-hidden="true" />Export Markdown</OverflowMenuItem>
+            <OverflowMenuItem disabled={shareBusy} onSelect={() => { setShareBusy(true); void flushPendingSave().then(() => shareStoredNotebook(notebook)).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><ShareNetworkIcon size={14} aria-hidden="true" />Share</OverflowMenuItem>
+            <OverflowMenuItem disabled={shareBusy} onSelect={() => { if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(() => rotateStoredNotebookShare(notebook)).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><ArrowsClockwiseIcon size={14} aria-hidden="true" />Rotate link</OverflowMenuItem>
+            <OverflowMenuItem onSelect={() => { void flushPendingSave().then(() => forkStoredNotebook(notebook.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyIcon size={14} aria-hidden="true" />Duplicate</OverflowMenuItem>
             <OverflowMenuSeparator />
-            <OverflowMenuItem destructive onSelect={() => { if (window.confirm("Delete this notebook? This cannot be undone.")) void deleteStoredNotebook(notebook.id).then(() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); void refreshList(); }).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be deleted.")); }}><Trash2 size={14} aria-hidden="true" />Delete notebook</OverflowMenuItem>
+            <OverflowMenuItem destructive onSelect={() => { if (window.confirm("Delete this notebook? This cannot be undone.")) void deleteStoredNotebook(notebook.id).then(() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); void refreshList(); }).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be deleted.")); }}><TrashIcon size={14} aria-hidden="true" />Delete notebook</OverflowMenuItem>
           </OverflowMenu>
         </div>
       </header>
@@ -695,9 +695,9 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           <div className="flex min-h-[52vh] flex-col items-center justify-center border-y border-line py-10 text-center">
             <h2 className="font-head text-body font-bold text-ink">Start with SQL or a question</h2>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("sql")}><Plus size={14} aria-hidden="true" />SQL cell</Button>
-              <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("ask")}><Plus size={14} aria-hidden="true" />Ask cell</Button>
-              <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("markdown")}><Plus size={14} aria-hidden="true" />Note cell</Button>
+              <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("sql")}><PlusIcon size={14} aria-hidden="true" />SQL cell</Button>
+              <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("ask")}><PlusIcon size={14} aria-hidden="true" />Ask cell</Button>
+              <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("markdown")}><PlusIcon size={14} aria-hidden="true" />Note cell</Button>
             </div>
           </div>
         )}
@@ -715,15 +715,15 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
             <section key={cell.id} id={`nbcell-${cell.id}`} aria-label={cellLabel(index, cell.kind)} className={`group grid grid-cols-[2.5rem_minmax(0,1fr)] border-l-2 py-3 ${isRunning ? "border-l-accent" : cell.error ? "border-l-red" : "border-l-line-soft"}`}>
               <div className="flex flex-col items-center gap-1 pt-0.5">
                 <span aria-hidden="true" className="font-mono text-meta tabular-nums text-ink-3">{index + 1}</span>
-                {cell.error ? <X size={11} aria-hidden="true" className="text-red" /> : cell.ran_at ? <Check size={11} aria-hidden="true" className="text-ink-3" /> : null}
+                {cell.error ? <XIcon size={14} aria-hidden="true" className="text-red" /> : cell.ran_at ? <CheckIcon size={14} aria-hidden="true" className="text-ink-3" /> : null}
                 {cell.kind === "sql" && (
                   <Button variant="quiet" size="icon" aria-label={isRunning ? "Cancel query" : "Run SQL cell"} onClick={() => { if (isRunning) cancelSql(cell.id); else void runSql(cell.id, 0); }}>
-                    {isRunning ? <Square size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+                    {isRunning ? <SquareIcon size={14} aria-hidden="true" /> : <PlayIcon size={14} aria-hidden="true" />}
                   </Button>
                 )}
                 {cell.kind === "ask" && (
                   <Button variant="quiet" size="icon" aria-label={isRunning ? "Ask cell running" : "Run ask cell"} loading={isRunning} onClick={() => void runAsk(cell.id)}>
-                    <Play size={14} aria-hidden="true" />
+                    <PlayIcon size={14} aria-hidden="true" />
                   </Button>
                 )}
               </div>
@@ -736,10 +736,10 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 </div>
                 <div className="shrink-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
                   <OverflowMenu label={`${cellLabel(index, cell.kind)} actions`} align="start">
-                    <OverflowMenuItem disabled={index === 0} onSelect={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUp size={14} aria-hidden="true" />Move up</OverflowMenuItem>
-                    <OverflowMenuItem disabled={index === notebook.cells.length - 1} onSelect={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDown size={14} aria-hidden="true" />Move down</OverflowMenuItem>
+                    <OverflowMenuItem disabled={index === 0} onSelect={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUpIcon size={14} aria-hidden="true" />Move up</OverflowMenuItem>
+                    <OverflowMenuItem disabled={index === notebook.cells.length - 1} onSelect={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDownIcon size={14} aria-hidden="true" />Move down</OverflowMenuItem>
                     <OverflowMenuSeparator />
-                    <OverflowMenuItem destructive onSelect={() => { if (window.confirm("Delete this cell? This cannot be undone.")) deleteCell(cell.id); }}><Trash2 size={14} aria-hidden="true" />Delete cell</OverflowMenuItem>
+                    <OverflowMenuItem destructive onSelect={() => { if (window.confirm("Delete this cell? This cannot be undone.")) deleteCell(cell.id); }}><TrashIcon size={14} aria-hidden="true" />Delete cell</OverflowMenuItem>
                   </OverflowMenu>
                 </div>
               </div>
@@ -761,7 +761,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 {chart && <ArtifactChart series={chart.series} xLabels={chart.xLabels} title="Result chart" />}
 
 
-                {artifact && onPinArtifact && <div className="flex flex-wrap items-center gap-2 pt-1"><Button variant="quiet" size="sm" onClick={() => onPinArtifact(artifact)}><Pin size={13} aria-hidden="true" />Pin artifact</Button></div>}
+                {artifact && onPinArtifact && <div className="flex flex-wrap items-center gap-2 pt-1"><Button variant="quiet" size="sm" onClick={() => onPinArtifact(artifact)}><PushPinIcon size={14} aria-hidden="true" />Pin artifact</Button></div>}
               </div>
               </div>
             </section>
@@ -770,9 +770,9 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
       </div>
 
       {notebook.cells.length > 0 && <div className="mt-6 flex flex-wrap gap-2 border-t border-line pt-5">
-        <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("sql")}><Plus size={14} aria-hidden="true" />SQL cell</Button>
-        <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("ask")}><Plus size={14} aria-hidden="true" />Ask cell</Button>
-        <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("markdown")}><Plus size={14} aria-hidden="true" />Note cell</Button>
+        <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("sql")}><PlusIcon size={14} aria-hidden="true" />SQL cell</Button>
+        <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("ask")}><PlusIcon size={14} aria-hidden="true" />Ask cell</Button>
+        <Button variant="secondary" size="sm" onClick={() => addCellAndFocus("markdown")}><PlusIcon size={14} aria-hidden="true" />Note cell</Button>
       </div>}
     </div>
   );
