@@ -10,10 +10,27 @@ export interface FreshRow {
   data_through?: string | null;
 }
 
-export async function getModels(): Promise<ModelsResponse> {
-  const res = await fetch(`${BACKEND}${apiPath("/models")}`);
-  if (!res.ok) throw new Error(`models failed: ${res.status}`);
-  return res.json();
+const MODELS_CACHE_TTL_MS = 5 * 60 * 1000;
+let modelsCache: { at: number; value: ModelsResponse; transport: typeof fetch } | null = null;
+let modelsInFlight: Promise<ModelsResponse> | null = null;
+let modelsInFlightTransport: typeof fetch | null = null;
+
+export function getModels(): Promise<ModelsResponse> {
+  if (modelsCache && modelsCache.transport === fetch && Date.now() - modelsCache.at < MODELS_CACHE_TTL_MS) return Promise.resolve(modelsCache.value);
+  if (modelsInFlight && modelsInFlightTransport === fetch) return modelsInFlight;
+  const transport = fetch;
+  const request = (async (): Promise<ModelsResponse> => {
+    const res = await transport(`${BACKEND}${apiPath("/models")}`);
+    if (!res.ok) throw new Error(`models failed: ${res.status}`);
+    const value = (await res.json()) as ModelsResponse;
+    modelsCache = { at: Date.now(), value, transport };
+    return value;
+  })();
+  modelsInFlight = request;
+  modelsInFlightTransport = transport;
+  const release = () => { if (modelsInFlight === request) { modelsInFlight = null; modelsInFlightTransport = null; } };
+  request.then(release, release);
+  return request;
 }
 
 export interface SqlRerunRows {
@@ -448,19 +465,32 @@ export function appendCachedRun(thread: string, run: RunInfo): void {
 
 type ThreadLoad = { rows: ThreadInfo[]; error: string | null; fromCache: boolean };
 
+const threadsInFlight = new Map<ThreadArchiveScope, Promise<ThreadLoad>>();
+
+function fetchThreads(scope: ThreadArchiveScope): Promise<ThreadLoad> {
+  const pending = threadsInFlight.get(scope);
+  if (pending) return pending;
+  const request = (async (): Promise<ThreadLoad> => {
+    try {
+      const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&archived=${scope}`)}`);
+      if (!res.ok) throw new Error(`Could not load conversations (HTTP ${res.status}).`);
+      const server = ((await res.json()).threads || []) as ThreadInfo[];
+      return { rows: mergeThreads(server, scope), error: null, fromCache: false };
+    } catch (error) {
+      return { rows: loadCachedThreads(scope), error: error instanceof Error ? error.message : "Could not load conversations.", fromCache: true };
+    }
+  })();
+  threadsInFlight.set(scope, request);
+  const release = () => { threadsInFlight.delete(scope); };
+  request.then(release, release);
+  return request;
+}
+
 export function getThreads(options?: { archived?: ThreadArchiveScope }): Promise<ThreadInfo[]>;
 export function getThreads(options: { withStatus: true; archived?: ThreadArchiveScope }): Promise<ThreadLoad>;
 export async function getThreads(options?: { withStatus?: boolean; archived?: ThreadArchiveScope }): Promise<ThreadInfo[] | ThreadLoad> {
-  let result: ThreadLoad;
   const scope = options?.archived ?? "exclude";
-  try {
-    const res = await fetch(`${BACKEND}${apiPath(`/threads?client=${encodeURIComponent(getClientId())}&archived=${scope}`)}`);
-    if (!res.ok) throw new Error(`Could not load conversations (HTTP ${res.status}).`);
-    const server = ((await res.json()).threads || []) as ThreadInfo[];
-    result = { rows: mergeThreads(server, scope), error: null, fromCache: false };
-  } catch (error) {
-    result = { rows: loadCachedThreads(scope), error: error instanceof Error ? error.message : "Could not load conversations.", fromCache: true };
-  }
+  const result = await fetchThreads(scope);
   return options?.withStatus ? result : result.rows;
 }
 
