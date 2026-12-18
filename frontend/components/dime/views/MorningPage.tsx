@@ -48,12 +48,12 @@ const table = (title: string, rows: (string | number)[][], provenance?: Provenan
 
 function Card({ title, cite, artifact, children }: { title: string; cite?: Provenance; artifact: DimeArtifact; children: React.ReactNode }) {
   return (
-    <section className="flex flex-col border-t border-line-soft pt-4">
+    <section className="flex min-w-0 flex-col border-t border-line-soft pt-4">
       <div className="mb-4 flex items-center justify-between gap-2">
         <h3 className="text-meta font-medium text-ink-3">{title}</h3>
         <PinButton artifact={artifact} />
       </div>
-      <div className="min-h-12 flex-1">{children}</div>
+      <div className="min-h-12 min-w-0 flex-1 [overflow-wrap:anywhere]">{children}</div>
       <SourceLine table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} />
     </section>
   );
@@ -252,7 +252,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           </Card>
           <Card title="Next opponent" cite={blocks.next_game.provenance} artifact={table(`${team} next opponent`, nextRows(), blocks.next_game.provenance)}>
             {blocks.next_game.game
-              ? <><p className="font-head text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">{blocks.next_game.game.name}</p><p className="mt-1 text-meta text-ink-3">{nextGameDateLabel(String(blocks.next_game.game.date))} · {blocks.next_game.game.season_type}</p>
+              ? <><p className="font-head text-[15px] font-semibold leading-snug tracking-[-0.01em] text-ink">{blocks.next_game.game.name}</p><p className="mt-1 text-meta text-ink-3">{nextGameDateLabel(String(blocks.next_game.game.date))}{blocks.next_game.game.season_type ? ` · ${blocks.next_game.game.season_type}` : ""}</p>
                   {blocks.opponent.row && <p className="mt-2 text-meta text-ink-2">{blocks.opponent.name || blocks.next_game.game.opponent}: {blocks.opponent.row.wins}-{blocks.opponent.row.losses}, {blocks.opponent.row.conference} #{blocks.opponent.row.playoff_rank}, last 10 {blocks.opponent.row.l10}</p>}
                   {blocks.opponent.error && <p className="mt-2 text-meta text-ink-3">Opponent form unavailable: {blocks.opponent.error}</p>}</>
               : <BlockError block={blocks.next_game} empty="No scheduled game found after the last result." />}
@@ -261,14 +261,16 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
             {blocks.injuries.error
               ? <BlockError block={blocks.injuries} empty="" />
               : injuries.length
-                ? <ul className="space-y-1.5">{injuries.slice(0, 6).map((row, index) => <li key={index} className="text-meta" title={injuryDetail(row)}><span className="text-ink">{injuryPlayer(row)}</span><span className="ml-2 text-ink-3">{injuryStatus(row)}</span></li>)}</ul>
+                ? <><ul className="space-y-1.5">{injuries.slice(0, 6).map((row, index) => <li key={index} className="text-meta" title={injuryDetail(row)}><span className="text-ink">{injuryPlayer(row)}</span><span className="ml-2 text-ink-3">{injuryStatus(row)}</span></li>)}</ul>
+                    {injuries.length > 6 && <p className="mt-2 text-meta text-ink-3">+{injuries.length - 6} more listed at source</p>}</>
                 : <p className="py-2 text-meta text-ink-3">No listed injury rows at source vintage; availability unknown.</p>}
           </Card>
           <Card title="News" cite={blocks.news.provenance} artifact={table(`${team} news`, newsRows(), blocks.news.provenance)}>
             {blocks.news.error
               ? <BlockError block={blocks.news} empty="" />
               : blocks.news.rows.length
-                ? <ul className="space-y-2">{blocks.news.rows.slice(0, 5).map((row, index) => <li key={index} className="text-meta leading-snug"><span className="text-ink-2">{String(row.title ?? row.headline ?? "item")}</span>{Boolean(row.source || row.date) && <span className="mt-0.5 block text-meta text-ink-3">{String(row.source ?? row.date)}</span>}</li>)}</ul>
+                ? <><ul className="space-y-2">{blocks.news.rows.slice(0, 5).map((row, index) => <li key={index} className="text-meta leading-snug"><span className="text-ink-2">{String(row.title ?? row.headline ?? "item")}</span>{Boolean(row.source || row.date) && <span className="mt-0.5 block text-meta text-ink-3">{String(row.source ?? row.date)}</span>}</li>)}</ul>
+                    {blocks.news.rows.length > 5 && <p className="mt-2 text-meta text-ink-3">+{blocks.news.rows.length - 5} more at source</p>}</>
                 : <p className="py-2 text-meta text-ink-3">No news items matched this team.</p>}
           </Card>
           <Card title="Standings vs expectation" cite={blocks.standings.provenance} artifact={table(`${team} standings`, standingsRows(), blocks.standings.provenance)}>
