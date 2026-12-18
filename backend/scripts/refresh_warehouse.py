@@ -685,10 +685,19 @@ def check_freshness(warehouse: Path, season: str) -> tuple[bool, list[str]]:
 
 
 def prune_stale_refresh_dirs(max_age_s: float = 48 * 3600,
-                             exclude: Path | None = None) -> list[Path]:
+                             exclude: Path | None = None,
+                             min_free_bytes: int = 4 * 1024 ** 3) -> list[Path]:
     import tempfile as _tf
-    root = Path(_tf.gettempdir())
+    try:
+        root = Path(_tf.gettempdir())
+    except (FileNotFoundError, OSError):
+        root = Path("/tmp")
     now = time.time()
+    try:
+        free = shutil.disk_usage(root).free
+    except OSError:
+        free = min_free_bytes
+    low_disk = free < min_free_bytes
     pruned: list[Path] = []
     for child in sorted(root.glob("dime-refresh-*")):
         if not child.is_dir():
@@ -699,7 +708,7 @@ def prune_stale_refresh_dirs(max_age_s: float = 48 * 3600,
             age = now - child.stat().st_mtime
         except OSError:
             continue
-        if age < max_age_s:
+        if age < max_age_s and not low_disk:
             continue
         try:
             shutil.rmtree(child)
@@ -707,8 +716,9 @@ def prune_stale_refresh_dirs(max_age_s: float = 48 * 3600,
         except OSError:
             continue
     if pruned:
-        print(f"pruned {len(pruned)} stale refresh workdir(s) older than "
-              f"{max_age_s / 3600:.0f}h: {', '.join(c.name for c in pruned)}")
+        reason = "low disk" if low_disk else f"older than {max_age_s / 3600:.0f}h"
+        print(f"pruned {len(pruned)} stale refresh workdir(s) ({reason}): "
+              f"{', '.join(c.name for c in pruned)}")
     return pruned
 
 
@@ -904,7 +914,10 @@ def main(argv: list[str] | None = None) -> int:
     work_dir = (Path(args.work_dir).expanduser().resolve() if args.work_dir
                 else Path(tempfile.mkdtemp(prefix="dime-refresh-")))
     work_dir.mkdir(parents=True, exist_ok=True)
-    prune_stale_refresh_dirs(exclude=work_dir)
+    try:
+        prune_stale_refresh_dirs(exclude=work_dir)
+    except Exception as exc:
+        print(f"warning: refresh workdir pruning failed ({exc!r}); continuing")
     token = os.environ.get("HF_TOKEN")
     only = {s.strip() for s in args.seeders.split(",") if s.strip()} or None
     fingerprint = checkpoint_fingerprint(args.dataset, args.season, only,
