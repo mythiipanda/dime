@@ -34,6 +34,27 @@ function teamNickname(abbr: string) {
   return name.split(" ").at(-1) ?? abbr;
 }
 
+function refocusAfterRemove(button: HTMLButtonElement, playerName?: string) {
+  const well = button.closest("[data-package-well]");
+  if (!well) return;
+  const chips = Array.from(well.querySelectorAll("button"));
+  const index = chips.indexOf(button);
+  const next = chips[index + 1] ?? chips[index - 1] ?? null;
+  requestAnimationFrame(() => {
+    if (document.activeElement?.closest?.("[data-package-well]")) return;
+    if (next && document.contains(next)) {
+      next.focus();
+      return;
+    }
+    if (playerName) {
+      const row = document.querySelector(
+        `[data-roster-row][data-player-name=${JSON.stringify(playerName)}]`,
+      );
+      if (row instanceof HTMLElement) row.focus({ preventScroll: false });
+    }
+  });
+}
+
 export function TradePackage({
   side,
   pkg,
@@ -89,7 +110,10 @@ export function TradePackage({
                   key={name}
                   type="button"
                   className={`${packageChip} inline-flex items-center gap-1.5 pl-1`}
-                  onClick={() => removeItem(side, "player", name)}
+                  onClick={(event) => {
+                    refocusAfterRemove(event.currentTarget, name);
+                    removeItem(side, "player", name);
+                  }}
                   aria-label={`Remove ${name}`}
                   title={`Remove ${name}`}
                 >
@@ -103,7 +127,10 @@ export function TradePackage({
                   key={id}
                   type="button"
                   className={packageChip}
-                  onClick={() => removeItem(side, "pick", id)}
+                  onClick={(event) => {
+                    refocusAfterRemove(event.currentTarget);
+                    removeItem(side, "pick", id);
+                  }}
                   aria-label={`Remove ${pickIdLabel(id)}`}
                   title={pickIdLabel(id)}
                 >
