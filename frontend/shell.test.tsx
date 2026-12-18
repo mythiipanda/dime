@@ -374,7 +374,7 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     assert.deepEqual([...host.querySelectorAll(".sidebar-shortcuts button")].map(button => button.textContent), ["Compare", "Scout", "Trades", "Cap"]);
     assert.doesNotMatch(host.textContent!, /Workflows/);
     await clickFamily("More tools");
-    await click("Workflows"); assert.equal(new URL(dom.window.location.href).searchParams.get("tab"), "workflows");
+    await click("Workflows"); assert.equal(new URL(dom.window.location.href).pathname, "/workflows");
     assert.match(host.querySelector(".sidebar-recents")!.textContent!, /Real saved research/);
     await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
     await click("Open navigation"); assert.ok(host.querySelector(".is-mobile-open"));
