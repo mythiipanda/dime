@@ -107,9 +107,12 @@ export default function ArtifactTable<T extends (string | number | null | number
   const hintId = useId();
   const [scroll, setScroll] = useState({ left: false, right: false, x: false, up: false, down: false, y: false });
   const [visibleRange, setVisibleRange] = useState<[number, number] | null>(null);
+  const [compactColumns, setCompactColumns] = useState(false);
   const measureScroll = useCallback(() => {
     const region = regionRef.current;
     if (!region) return;
+    const compact = region.clientWidth < 480;
+    setCompactColumns(current => current === compact ? current : compact);
     setScroll({
       left: region.scrollLeft > 1,
       right: region.scrollLeft + region.clientWidth < region.scrollWidth - 1,
@@ -297,11 +300,13 @@ export default function ArtifactTable<T extends (string | number | null | number
     };
     return columns.map((column, i) => {
       if (i === flexCol) {
-        let measure = (columnLabels[i] ?? column.label ?? "").length;
+        const header = columnLabels[i] ?? column.label ?? "";
+        let measure = compactColumns ? Math.min(header.length, 8) : header.length;
         for (const row of rows) measure = Math.max(measure, lenOf(row[i], i));
-        return `calc(${Math.min(measure, 10)}ch + 132px)`;
+        return `calc(${Math.min(measure, 10)}ch + ${compactColumns ? 74 : 132}px)`;
       }
-      let widest = (columnLabels[i] ?? column.label ?? "").length;
+      const header = columnLabels[i] ?? column.label ?? "";
+      let widest = compactColumns ? Math.min(header.length, 8) : header.length;
       for (const row of rows) widest = Math.max(widest, lenOf(row[i], i));
       const key = (column.key ?? "").toLowerCase();
       const label = (column.label ?? "").toLowerCase();
@@ -310,9 +315,10 @@ export default function ArtifactTable<T extends (string | number | null | number
       let extra = 30;
       if (isPlayer && playerIdIdx >= 0) extra += 34;
       if (isTeam) extra += 16;
-      return `calc(${Math.min(widest, 36)}ch + ${extra}px)`;
+      const widthCap = compactColumns ? (isPlayer || isTeam ? 14 : 20) : 36;
+      return `calc(${Math.min(widest, widthCap)}ch + ${extra}px)`;
     });
-  }, [columns, rows, flexCol, precisionByColumn, playerIdIdx, profiles, columnLabels]);
+  }, [columns, rows, flexCol, precisionByColumn, playerIdIdx, profiles, columnLabels, compactColumns]);
 
   const cell = (row: T, i: number): ReactNode => {
     if (renderCell) return renderCell(row, i);
@@ -389,7 +395,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       {columnWidthByIndex ? <colgroup>
         {showRank ? <col style={{ width: "2.5rem" }} /> : null}
         {visibleColIdx.map(i => (
-          <col key={columns[i].key} style={columnWidthByIndex[i] && i !== flexCol ? { width: columnWidthByIndex[i] as string } : undefined} />
+          <col key={columns[i].key} style={columnWidthByIndex[i] && (compactColumns || i !== flexCol) ? { width: columnWidthByIndex[i] as string } : undefined} />
         ))}
       </colgroup> : null}
       <caption className="sr-only">{title}</caption>
@@ -397,7 +403,7 @@ export default function ArtifactTable<T extends (string | number | null | number
         <tr className="">
           {showRank ? <th scope="col" aria-label="Rank" className="w-8 p-0 pr-1 text-right text-meta font-normal text-ink-3" /> : null}
           {visibleColIdx.map((i, vi) => { const c = columns[i]; return (
-            <EvidenceTh numeric={c.numeric} key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${vi === 0 ? "pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}`}>
+            <EvidenceTh numeric={c.numeric} key={c.key} scope="col" aria-sort={sort?.col === i ? sort.dir === 1 ? "ascending" : "descending" : "none"} className={`p-0 text-ui font-bold ${vi === 0 ? "artifact-table-pin pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}`}>
               {c.sortable === false ? <span className={`flex min-h-11 w-full items-center whitespace-normal px-0 py-2 md:min-h-8 ${c.numeric ? "justify-end tabular-nums" : "justify-start"} ${i === emphasisCol ? "text-ink" : "text-ink-2"}`}>
                 <span className="min-w-0 break-words">{columnLabels[i]}</span>
               </span> : <Button
@@ -441,7 +447,7 @@ export default function ArtifactTable<T extends (string | number | null | number
               <EvidenceTd
                 numeric={c.numeric}
                 key={c.key}
-                className={`${vi === 0 ? "pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}`}
+                className={`${vi === 0 ? "artifact-table-pin pl-4" : "pl-3"} ${vi === visibleColIdx.length - 1 ? "pr-4" : "pr-3"}`}
                 style={{
                   overflowWrap: "break-word", minWidth: i === emphasisCol && emphasisBarScale ? 96 : c.numeric || isIdKey(c.key) || isOrdinalColumn(c) ? 44 : 64, maxWidth: 260,
                 }}

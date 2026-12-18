@@ -42,11 +42,11 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
   return (
     <div className="p-3">
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <h4 className="break-words text-body font-bold tracking-tight text-ink">
+        <h4 className="min-w-0 break-words text-body font-bold tracking-tight text-ink [overflow-wrap:anywhere]">
           {artifact.team}{artifact.season ? ` · ${artifact.season}` : ""}
         </h4>
         {artifact.hardCap ? (
-          <StatusPill tone="orange" dot={false}>{`hard-cap: ${artifact.hardCap}`}</StatusPill>
+          <StatusPill tone="orange" dot={false} className="h-auto min-h-6 min-w-0 max-w-full leading-normal"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{`hard-cap: ${artifact.hardCap}`}</span></StatusPill>
         ) : null}
         {artifact.rosterBefore !== undefined && artifact.rosterAfter !== undefined && artifact.rosterBefore !== artifact.rosterAfter ? (
           <span className="text-meta tabular-nums text-ink-3">{`roster ${artifact.rosterBefore} → ${artifact.rosterAfter}`}</span>
@@ -101,7 +101,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
         <dl className="mt-4 space-y-1.5 pt-3">
           {artifact.restrictions.map((restriction, index) => (
             <div key={index} className="flex flex-wrap items-baseline gap-x-2 text-meta">
-              <dt className="shrink-0 font-bold text-ink-2">{restriction.threshold}</dt>
+              <dt className="min-w-0 break-words font-bold text-ink-2 [overflow-wrap:anywhere]">{restriction.threshold}</dt>
               <dd className="min-w-0 flex-1 break-words text-ink-3">{restriction.rule}</dd>
             </div>
           ))}
