@@ -142,12 +142,11 @@ def _normalize_player(value: object, field: str) -> object:
     raw = str(value or "").strip()
     if not raw or not _PLAYER_ROWS:
         return value
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
     tail = re.sub(r"^[A-Z]{3}:", "", raw)
     if tail.isdigit():
-        try:
-            return int(tail)
-        except ValueError:
-            pass
+        return tail
     try:
         coerce_player_id(tail)
     except ValueError:

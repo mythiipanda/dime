@@ -70,7 +70,7 @@ def test_normalize_call_args_unknown_fields_passthrough():
 
 def test_normalize_call_args_player_team_prefixed_id():
     out = argnorm.normalize_call_args("get_x", {"player": "MEM:203912"})
-    assert out["player"] == 203912
+    assert out["player"] == "203912"
 
 
 def test_normalize_call_args_player_miss_structured():
