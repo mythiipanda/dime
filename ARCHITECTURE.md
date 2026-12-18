@@ -5,10 +5,10 @@ Dime's TypeScript application host (`backend/analyst`) owns HTTP, CLI, model pol
 ## Request path
 
 1. The frontend posts to `/api/v2/chat/stream`. `backend/analyst/http.ts` validates the request, applies mode and rate checks, creates a run ID, and owns SSE streaming and disconnect cancellation.
-2. `createAnalyst().stream()` in `backend/analyst/analyst.ts` resolves the model policy, loads prior conversation turns and source summaries from SQLite, and provisions a scoped workspace directory for the thread (`backend/data/pi-workspaces`).
-3. `backend/analyst/pi-execution.ts` and `backend/analyst/runtime.ts` start a Pi `AgentSession` with QuickJS Codemode (`mode: "on"`), semantic tool namespaces across the 114 Python MCP tools, progressive skill disclosure via `load_skill`, prior-run inspection via `read_source`, and structured deliverable submission via `submit_answer`.
+2. `createAnalyst().stream()` in `backend/analyst/analyst.ts` resolves the model policy, loads prior conversation turns and source summaries from SQLite, and provisions the thread workspace at `backend/data/pi-private/workspaces/<owner-thread hash>`.
+3. `backend/analyst/pi-execution.ts` and `backend/analyst/runtime.ts` start a Pi `AgentSession` with QuickJS Codemode (`mode: "only"`), semantic tool namespaces across the 114 Python MCP tools, progressive skill disclosure via `load_skill`, prior-run inspection via `read_source`, and structured deliverable submission via `submit_answer`.
 4. Python enforces DuckDB immutability at the `READ_ONLY` connection boundary, executes validated SQL and curated NBA domain tools, runs isolated subprocess Python (`duckdb`, `polars`, `numpy`, `scipy`, `scikit-learn`, `statsmodels`, `matplotlib`) inside the thread workspace, and returns structured results with actionable `recovery_hint` diagnostics on failure.
-5. The TypeScript host persists source records, full user/assistant turns, optional provenance anchors, and an append-only JSONL run trace, emitting SSE events (`token`, `tool_call`, `tool_result`, `custom_data`, `work_log`, `final_answer`, `graph_end`) consumed by the Next.js frontend and DAB evaluation harness.
+5. The TypeScript host persists source records, full user/assistant turns, optional provenance anchors, and an append-only JSONL run trace, emitting SSE events (`token`, `reasoning`, `tool_call`, `tool_result`, `custom_data`, `work_log`, `status`, `suggestions`, `usage`, `final_answer`, `graph_end`, plus terminal `error`/`failure`) consumed by the Next.js frontend and DAB evaluation harness.
 
 ## Ownership
 

@@ -1,11 +1,16 @@
 # Scoped mutation lanes — initial survivor report
 
 Audit item 35: seeded-mutant harness over the audit-critical modules. The harness
-is `backend/scripts/mutation_lane.py`, the fixed catalog is
-`backend/scripts/mutation_catalog.json` (26 mutants, 5 lanes), and CI wiring lives
+is `backend/scripts/mutation_lane.py`, the catalog is
+`backend/scripts/mutation_catalog.json` (31 mutants, 6 lanes as of the latest
+catalog revision), and CI wiring lives
 in `.github/workflows/mutation-lanes.yml` as a non-blocking job
 (`continue-on-error: true`) scoped to pull requests that touch the lane files.
 This is intentionally not a whole-repo gate.
+
+The survivor tables below are a dated snapshot of the initial run (baseline
+`origin/dev @ 642174407`, catalog at 26 mutants and 5 lanes). They are not
+refreshed as the catalog grows; re-run the harness for current survivors.
 
 ## How to run
 

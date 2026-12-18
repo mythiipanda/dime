@@ -26,7 +26,7 @@ and say when it exposes none.
 | `get_team_four_factors` / `get_four_factors` | eFG/TOV/OREB/FTr team or on-off level — the mechanical drivers of results. | Explaining *why* a team or unit wins: e.g. a great net rating carried by offensive rebounding tells you the game plan lever. |
 | `get_injuries` / `get_injury_impact` | Current injury report and team-level heuristic impact. | Every prep answer — availability changes everything downstream. Check first; a "weak bench" analysis that ignores three rotation players out is wrong, not only incomplete. |
 | `get_news_feed` | Recent headlines per team/player. | Late-breaking context the numbers miss — trades, role changes, coach comments about rotations. |
-| `get_head_to_head` / `get_season_series` / `get_matchup_splits` | Prior meetings and player-level matchup or situational splits. | "How did it go last time" and matchup-specific player performance. |
+| `get_head_to_head` / `get_situational_splits` | Prior meetings and player-level matchup or situational splits. | "How did it go last time" and matchup-specific player performance. |
 | `get_game_prediction` / `get_win_prob` | Pre-game Monte Carlo win probability and projected score; Elo win probability. | "Who wins tonight" — model estimates with stated methodology, not vibes. |
 | `get_rest_advantage` / `get_streaks` | Schedule rest differentials and active/longest streaks league-wide. | Spot flags — a team on a b2b or riding a 9-game streak changes the read. |
 | `get_elo_standings` / `get_standings_deep` / `get_competitive_ratings` / `get_team_trajectory` | Elo-implied standings, deep standings cuts, power ratings, and a team's direction over time. | "How good are they really" context and trajectory claims — beyond raw W-L. |
@@ -45,8 +45,8 @@ out is a different unit than the season aggregate.
 
 **How they play.** `get_team_shot_zones` + `get_team_four_factors` sketch
 the offensive/defensive identity: rim-heavy vs perimeter, rebounding,
-turnovers, and free-throw pressure. `get_head_to_head`/`get_season_series`
-add the specific opponent history. `get_matchup_preview` ties it together
+turnovers, and free-throw pressure. `get_head_to_head`
+adds the specific opponent history. `get_matchup_preview` ties it together
 if you started with individual tools instead.
 
 **Who plays.** `get_lineups`/`get_lineup_leaders` list five-man units with
@@ -106,7 +106,7 @@ late changes; `get_team_shot_zones` (prior-season, labeled) +
 `get_team_four_factors` both → NYK eFG/OREB profile vs BOS's defensive
 four factors; `get_lineups` NYK →
 five-man units with minutes; `get_on_off` their two stars →
-who the offense actually runs through; `get_season_series` → prior
+who the offense actually runs through; `get_head_to_head` → prior
 meetings. Report names the units, the players, and the mechanism — with
 each early-season number's game/minute count attached.
 
