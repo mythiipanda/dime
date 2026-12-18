@@ -6,7 +6,7 @@ import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolveEntities, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
-import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
+import { shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { ContinuationFade, useScrollContinuation } from "./dime/scroll-continuation";
 import { TeamDot } from "./dime/TeamDot";
@@ -28,10 +28,11 @@ import { SyncStatus } from "./ds/SyncStatus";
 import { TextField } from "./ds/TextField";
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogClose } from "./ui/dialog";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
+import { listValidatedObjects } from "./object-listing";
 
 function describeRequestFailure(error: unknown, fallback: string): string {
   if (error instanceof TypeError) return fallback;
-  if (error instanceof Error && error.message) return error.message;
+  if (error instanceof Error && error.message && !error.message.startsWith("Boards request failed")) return error.message;
   return fallback;
 }
 
@@ -408,7 +409,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const seedAbort = useRef<AbortController | null>(null);
   const commit = useCallback((next: Board) => { const saved = saveBoard(next, metrics); latest.current = saved; setBoard(saved); }, [metrics]);
   useEffect(() => { if (latest.current?.id !== boardId) { seedAbort.current?.abort(); setSeeding(false); setError(""); setStaleValues(false); } const next = boardId ? getBoard(boardId) : null; latest.current = next; setBoard(next); setTitleDraft(next?.title || ""); setSort(null); }, [boardId]);
-  useEffect(() => { const ctrl = new AbortController(); setCatalogError(""); setCatalogLoading(true); getBoardMetrics(ctrl.signal).then(metrics => { if (!ctrl.signal.aborted) { setMetrics(metrics); setCatalogLoading(false); } }).catch((e) => { if (!ctrl.signal.aborted) { setCatalogError(describeRequestFailure(e, "Could not load the metric catalog. Check the connection, then retry.")); setCatalogLoading(false); } }); return () => ctrl.abort(); }, [catalogAttempt]);
+  useEffect(() => { const ctrl = new AbortController(); setCatalogError(""); setCatalogLoading(true); getBoardMetrics(ctrl.signal).then(metrics => { if (!metrics.length) throw new Error("The metric catalog is unavailable."); if (!ctrl.signal.aborted) { setMetrics(metrics); setCatalogLoading(false); } }).catch((e) => { if (!ctrl.signal.aborted) { setCatalogError(describeRequestFailure(e, "Could not load the metric catalog. Check the connection, then retry.")); setCatalogLoading(false); } }); return () => ctrl.abort(); }, [catalogAttempt]);
   useEffect(() => () => seedAbort.current?.abort(), []);
   useEffect(() => {
     const update = () => setSavedBoardCount(listBoards().length);
@@ -419,10 +420,10 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   useEffect(() => {
     if (boardId) return;
     let active = true;
-    void listObjectsDetailed("comparison_board").then(({ objects, error: listError }) => {
+    void listValidatedObjects("comparison_board", "Comparison boards could not be loaded.").then(objects => {
       if (!active) return;
-      setComparisonListFailed(!!listError); setComparisonBoardCount(listError ? null : objects.filter(object => !object.archived).length);
-    });
+      setComparisonListFailed(false); setComparisonBoardCount(objects.filter(object => !object.archived).length);
+    }).catch(() => { if (!active) return; setComparisonListFailed(true); setComparisonBoardCount(null); });
     return () => { active = false; };
   }, [boardId]);
   useEffect(() => { if (latest.current && metrics.length) commit(latest.current); }, [metrics, boardId, commit]);

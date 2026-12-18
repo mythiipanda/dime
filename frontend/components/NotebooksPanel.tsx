@@ -4,8 +4,9 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CopyPlus, Download, Pin, Play, Plus, RefreshCw, Share2, Square, Trash2, Check, X } from "lucide-react";
 import { getWarehouseCatalog , postChatStream, rerunSql, SqlExecutionError, type WarehouseCatalogTable } from "@/lib/api";
 import { addCell, askCellPrompt, cellArtifact, cellLabel, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind, type NotebookErrorKind } from "@/lib/notebooks";
-import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, listStoredNotebooks, loadStoredNotebook, rotateStoredNotebookShare, saveStoredNotebook, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
+import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, loadStoredNotebook, rotateStoredNotebookShare, saveStoredNotebook, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
 import type { DimeArtifact } from "@/lib/dime-stream";
+import { listValidatedObjects } from "./object-listing";
 import ArtifactTable from "./dime/ArtifactTable";
 import ArtifactChart from "./dime/ArtifactChart";
 import { AnswerMarkdown } from "./ds/AnswerMarkdown";
@@ -329,7 +330,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   const [pendingSave, setPendingSave] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const [panelError, setPanelError] = useState("");
-  const [listFailed, setListFailed] = useState(false);
+  const [listError, setListError] = useState("");
   const [schema, setSchema] = useState<WarehouseCatalogTable[]>([]);
   const [running, setRunning] = useState<Record<string, boolean>>({});
   const saveTimer = useRef<number | null>(null);
@@ -339,12 +340,10 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
 
   const refreshList = useCallback(async () => {
     try {
-      setList(await listStoredNotebooks());
-      setPanelError("");
-      setListFailed(false);
+      setList((await listValidatedObjects("notebook", "Saved notebooks could not be loaded.")).filter(item => !item.archived).sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
+      setListError("");
     } catch (error) {
-      setPanelError(error instanceof Error ? error.message : "Saved notebooks could not be loaded.");
-      setListFailed(true);
+      setListError(error instanceof Error ? error.message : "Saved notebooks could not be loaded.");
     } finally {
       setLoadingList(false);
     }
@@ -611,11 +610,17 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           </div>
           {list.length > 0 && <Button variant="accent" size="md" onClick={createNotebook}><Plus size={16} aria-hidden="true" />New notebook</Button>}
         </header>
-        {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}{listFailed ? <> <button type="button" className="font-bold underline underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => { setLoadingList(true); void refreshList(); }}>Try again</button></> : null}</p>}
+        {panelError && <p role="alert" className="mb-4 rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
         <section aria-labelledby="saved-notebooks-heading">
           {(loadingList || list.length > 0) && <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-meta font-medium text-ink-3">Saved notebooks</h2>{list.length > 0 && <span className="text-meta tabular-nums text-ink-3">{list.length}</span>}</div>}
-          {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : list.length === 0 ? (
-            listFailed ? null : <div className="mt-4 border-y border-line px-2 py-14 text-center">
+          {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : listError ? (
+            <div role="alert" className="mt-4 border-y border-line px-2 py-10 text-center">
+              <p className="text-ui font-bold text-ink">Saved notebooks couldn't be loaded</p>
+              <p className="mx-auto mt-2 max-w-md text-meta leading-5 text-ink-3">Dime couldn't verify whether any notebooks exist.</p>
+              <Button className="mt-4" variant="secondary" size="sm" onClick={() => { setLoadingList(true); void refreshList(); }}>Try again</Button>
+            </div>
+          ) : list.length === 0 ? (
+            <div className="mt-4 border-y border-line px-2 py-14 text-center">
               <p className="text-ui font-bold text-ink">No notebooks yet</p>
               <Button className="mt-4" variant="accent" size="sm" onClick={createNotebook}>Create notebook</Button>
             </div>

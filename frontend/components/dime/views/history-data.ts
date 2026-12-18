@@ -32,7 +32,7 @@ export function useHistoryResource<T extends { ok: boolean }>(
       })
       .then((value) => {
         if (cancelled) return;
-        if (!value || value.ok === false) {
+        if (!value || value.ok !== true || !Array.isArray((value as { rows?: unknown }).rows)) {
           setError(errorLabel);
           setData(null);
         } else {

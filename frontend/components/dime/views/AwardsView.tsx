@@ -794,8 +794,8 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
       })
       .then((value: AwardsResponse) => {
         if (cancelled) return;
-        if (value.ok === false) {
-          setError(value.error || "awards unavailable");
+        if (value.ok !== true || !Array.isArray(value.awards)) {
+          setError(value.ok === false && value.error ? value.error : "Award projections returned an unexpected result");
           setData(null);
         } else {
           setData(value);
