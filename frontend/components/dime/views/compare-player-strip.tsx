@@ -1,41 +1,53 @@
 import { ChevronDown, X } from "lucide-react";
 import { Button } from "../../ds/Button";
 import PlayerSearch from "../PlayerSearch";
-import type { ComparePlayer, ResolvePlayer } from "./compare-types";
+import type { ComparePlayer, Pick, ResolvePlayer } from "./compare-types";
 import { CompareHeadshot } from "./compare-headshot";
 import { PlayerSlotDot } from "./compare-slots";
 
 const seasonLabel = (endYear: number) => `${endYear - 1}-${String(endYear % 100).padStart(2, "0")}`;
 
-export function ComparePlayerStrip({ players, picksFull, onSetSeason, onRemovePick, onAddPick }: {
+export type CompareStripSlot = {
+  pick: Pick;
+  player?: ComparePlayer;
+};
+
+export function ComparePlayerStrip({ players, slots, picksFull, onSetSeason, onRemovePick, onAddPick }: {
   players: ComparePlayer[];
+  slots?: CompareStripSlot[];
   picksFull: boolean;
   onSetSeason: (id: number, season: string) => void;
   onRemovePick: (id: number) => void;
   onAddPick: (player: ResolvePlayer) => void;
 }) {
+  const stripSlots = slots ?? players.map(player => ({ pick: { id: player.player_id, name: player.name, season: player.season }, player }));
   return (
-    <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-      {players.map((player, index) => {
-        const seasons = [...new Set((player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse())];
+    <div data-compare-strip className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      {stripSlots.map(({ pick, player }, index) => {
+        const seasons = [...new Set((player?.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse())];
+        const seasonDetails = player?.season === pick.season ? player.season_line.row : undefined;
+        const displayName = player?.name ?? pick.name;
+        const seasonChoiceCount = seasons.length + (seasons.includes(pick.season) ? 0 : 1);
         return (
-          <div key={player.player_id} className="relative flex min-w-0 items-center gap-2.5 rounded-2xl border border-line bg-surface px-2 py-1.5">
-            <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} slotIndex={index} className="h-10 w-12 rounded-control" />
-            <div className="min-w-0 flex-1 pr-12 sm:pr-9">
-              <p className="flex min-w-0 items-center gap-1.5 text-ui font-bold leading-tight text-ink"><PlayerSlotDot index={index} /><span className="min-w-0 truncate">{player.name}</span></p>
-              <p className="mt-1 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-meta leading-none text-ink-3">
-                {player.season_line.row && <span className="shrink-0">{player.season_line.row.team} · age {player.season_line.row.age}</span>}
-                {player.season_line.row && <span aria-hidden="true">{" · "}</span>}
-                <span className="relative inline-flex shrink-0 items-center">
-                  <select aria-label={`${player.name} season`} value={player.season} onChange={event => onSetSeason(player.player_id, event.target.value)} className="cursor-pointer appearance-none bg-transparent py-0.5 pl-0 pr-3.5 text-meta leading-none text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">
-                    {!seasons.includes(player.season) && <option value={player.season}>{player.season}</option>}
-                    {seasons.map(label => <option key={label} value={label}>{label}</option>)}
-                  </select>
-                  <ChevronDown aria-hidden="true" size={11} className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-ink-3" />
-                </span>
-              </p>
+          <div key={pick.id} className="relative flex min-w-0 min-h-14 items-center rounded-2xl border border-line bg-surface px-2 py-1.5">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <CompareHeadshot id={pick.id} name={displayName} team={seasonDetails?.team ?? ""} slotIndex={index} className="h-10 w-12 rounded-control" />
+              <div className="min-w-0 flex-1 pr-12 sm:pr-9">
+                <p className="flex min-w-0 items-center gap-1.5 text-ui font-bold leading-tight text-ink"><PlayerSlotDot index={index} /><span className="min-w-0 truncate">{displayName}</span></p>
+                <p className="mt-1 flex min-w-0 items-center gap-1.5 overflow-x-clip whitespace-nowrap text-meta leading-none text-ink-3">
+                  <span className="relative inline-flex shrink-0 items-center">
+                    <select data-compare-season={pick.id} aria-label={`${displayName} season`} value={pick.season} disabled={seasonChoiceCount < 2} title={seasonChoiceCount > 1 ? undefined : player ? "No alternate seasons are available." : "Season choices load with the comparison"} onChange={event => onSetSeason(pick.id, event.target.value)} className="cursor-pointer appearance-none bg-transparent py-0.5 pl-0 pr-3.5 text-meta leading-none text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-45 any-pointer-coarse:-my-2 any-pointer-coarse:py-3">
+                      {!seasons.includes(pick.season) && <option value={pick.season}>{pick.season}</option>}
+                      {seasons.map(label => <option key={label} value={label}>{label}</option>)}
+                    </select>
+                    <ChevronDown aria-hidden="true" size={11} className={`pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-ink-3 ${seasonChoiceCount < 2 ? "opacity-45" : ""}`} />
+                  </span>
+                  {seasonDetails && <span aria-hidden="true">{" · "}</span>}
+                  {seasonDetails && <span className="min-w-0 truncate">{seasonDetails.team} · age {seasonDetails.age}</span>}
+                </p>
+              </div>
             </div>
-            <Button size="icon" variant="quiet" aria-label={`Remove ${player.name}`} title={`Remove ${player.name}`} className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-ink-3 transition-colors duration-150 hover:text-ink" onClick={() => onRemovePick(player.player_id)}><X size={13} aria-hidden="true" /></Button>
+            <Button size="icon" variant="quiet" aria-label={`Remove ${displayName}`} title={`Remove ${displayName}`} data-compare-remove={pick.id} className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-ink-3 transition-colors duration-150 hover:text-ink any-pointer-coarse:size-11" onClick={() => onRemovePick(pick.id)}><X size={13} aria-hidden="true" /></Button>
           </div>
         );
       })}

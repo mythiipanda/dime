@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
@@ -72,6 +72,10 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
   const [hydrated, setHydrated] = useState(false);
   const [savingBoard, setSavingBoard] = useState(false);
   const [started, setStarted] = useState(() => (initialPicks?.length ?? 0) >= 2);
+  const [pickNotice, setPickNotice] = useState<string | null>(null);
+  const removalFocusIndex = useRef<number | null>(null);
+  const capacityPickFocus = useRef<number | null>(null);
+  const transitionFocus = useRef<"composer" | "comparison" | null>(null);
 
   useEffect(() => {
     if (!initialPicks) {
@@ -113,17 +117,77 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
   }, [picks, hydrated, attempt, started, initialPicks]);
 
   const addPick = (player: ResolvePlayer) => {
-    if (picks.some(pick => pick.id === player.id) || picks.length >= 4) return;
+    if (picks.some(pick => pick.id === player.id)) {
+      setPickNotice(`${player.full_name} is already in this comparison.`);
+      return;
+    }
+    if (picks.length >= 4) {
+      setPickNotice("Four players is the comparison limit.");
+      return;
+    }
+    setPickNotice(null);
+    if (picks.length === 3 && started) capacityPickFocus.current = player.id;
     setPicks([...picks, { id: player.id, name: player.full_name, season: DEFAULT_SEASON }]);
   };
   const setSeason = (id: number, season: string) => setPicks(picks.map(pick => pick.id === id ? { ...pick, season } : pick));
   const removePick = (id: number) => {
+    removalFocusIndex.current = Math.max(0, picks.findIndex(pick => pick.id === id));
     const remaining = picks.filter(pick => pick.id !== id);
+    setPickNotice(null);
     setPicks(remaining.map(pick => ({ ...pick, name: data?.players.find(player => player.player_id === pick.id)?.name ?? pick.name })));
     if (remaining.length < 2) setStarted(false);
   };
+  const beginComparison = () => {
+    transitionFocus.current = "comparison";
+    setStarted(true);
+  };
+  const startOver = () => {
+    transitionFocus.current = "composer";
+    setPickNotice(null);
+    setPicks([]);
+    setStarted(false);
+  };
 
-  const players = useMemo(() => data?.players ?? [], [data]);
+  useEffect(() => {
+    const index = removalFocusIndex.current;
+    if (index == null) return;
+    removalFocusIndex.current = null;
+    const frame = requestAnimationFrame(() => {
+      const controls = [...document.querySelectorAll<HTMLElement>("[data-compare-remove]")];
+      const target = controls[Math.min(index, controls.length - 1)];
+      (target ?? document.getElementById("compare-player-search"))?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [picks]);
+
+  useEffect(() => {
+    const id = capacityPickFocus.current;
+    if (id == null) return;
+    capacityPickFocus.current = null;
+    const frame = requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-compare-remove="${id}"]`)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [picks]);
+
+  useEffect(() => {
+    const target = transitionFocus.current;
+    if (!target) return;
+    if (target === "comparison" && !(started && picks.length >= 2)) return;
+    if (target === "composer" && started) return;
+    transitionFocus.current = null;
+    const frame = requestAnimationFrame(() => {
+      const control = target === "comparison"
+        ? document.querySelector<HTMLElement>("[data-compare-heading]")
+        : document.getElementById("compare-player-search");
+      control?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [started, picks.length, hydrated]);
+
+  const activeData = started && picks.length >= 2 ? data : null;
+  const players = useMemo(() => activeData?.players ?? [], [activeData]);
+  const stripSlots = useMemo(() => picks.map(pick => ({ pick, player: activeData?.players?.find(player => player.player_id === pick.id) })), [picks, activeData]);
 
   const exportReport = (pdf: boolean) => {
     setExporting(true);
@@ -183,17 +247,17 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
   const showVerdict = players.length > 1 && highestLeadCount > 0 && comparableMetricCount > 0;
   const hasAnyImpact = players.some(player => impactMetric(player.impact) != null);
 
-  const showingEmptyState = hydrated && !data && !loading && (picks.length < 2 || !started);
+  const showingEmptyState = hydrated && !activeData && (picks.length < 2 || !started);
 
   return (
     <div className={showingEmptyState ? "relative flex min-h-full flex-col" : "workspace-page relative"}>
       {!showingEmptyState && <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="ds-page-title font-head" style={{ wordSpacing: "0.1em" }}>{matchupTitle}</h1>
+          <h1 data-compare-heading tabIndex={-1} className="ds-page-title font-head focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-ink" style={{ wordSpacing: "0.1em" }}>{matchupTitle}</h1>
         </div>
-        {data && (
+        {activeData && (
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <Button size="sm" variant="quiet" onClick={() => { setPicks([]); setStarted(false); }}>Start over</Button>
+            <Button size="sm" variant="quiet" onClick={startOver}>Start over</Button>
             <Button size="sm" variant="secondary" data-testid="send-to-ask" title="Stage this comparison as an editable question in your Ask chat" onClick={() => sendToAsk({ text: askText(), source: "compare", context: { kind: "compare", summary: `compare ${picks.map(pick => pick.name).join(" vs ")}`, entities: { players: picks.map(pick => ({ name: pick.name, season: pick.season })) } } })}>Send to Ask</Button>
             <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>
             <Popover open={exportOpen} onOpenChange={setExportOpen}>
@@ -207,12 +271,12 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
         )}
       </div>}
 
-      {!data && started && picks.length >= 2 && (
+      {!activeData && started && picks.length >= 2 && (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3">
           {picks.map(pick => (
             <span key={pick.id} className="flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
               <span className="min-w-0 truncate">{pick.name}</span>
-              <button type="button" aria-label={`Remove ${pick.name}`} className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
+              <button type="button" aria-label={`Remove ${pick.name}`} data-compare-remove={pick.id} className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink any-pointer-coarse:size-11" onClick={() => removePick(pick.id)}><X size={13} aria-hidden="true" /></button>
             </span>
           ))}
           {picks.length < 4 && (
@@ -228,14 +292,17 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
           picks={picks}
           onAddPick={addPick}
           onRemovePick={removePick}
-          onCompare={() => setStarted(true)}
+          onCompare={beginComparison}
           onLoadExample={pair => {
+            transitionFocus.current = "comparison";
+            setPickNotice(null);
             setPicks(pair.map(({ id, name }) => ({ id, name, season: DEFAULT_SEASON })));
             setStarted(true);
           }}
+          notice={pickNotice}
         />
       )}
-      {loading && picks.length >= 2 && !data && (
+      {loading && picks.length >= 2 && !activeData && (
         <div role="status" aria-label="Loading the comparison" className="space-y-4">
           <div className={`grid items-stretch gap-4 ${playerColumnClass(picks.length)}`}>
             {picks.map(pick => <Skeleton key={pick.id} className="h-[128px] rounded-2xl" />)}
@@ -244,10 +311,10 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
         </div>
       )}
       <div aria-live="polite" className="min-h-[18px] text-meta">
-        {loading && data && <span role="status" className="text-ink-3">Updating the comparison…</span>}
-        {error && data && !loading && <span role="alert" className="text-red">Could not update the comparison. Showing the last completed comparison. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
+        {loading && activeData && <span role="status" className="text-ink-3">Updating the comparison. The current results stay visible until the new comparison is ready.</span>}
+        {error && activeData && !loading && <span role="alert" className="text-red">Could not update the comparison. Showing the last completed comparison. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
       </div>
-      {error && !loading && !data && (
+      {error && !loading && !activeData && (
         <ErrorSurface
           compact
           level={2}
@@ -257,9 +324,10 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
         />
       )}
 
-      {data && (
+      {activeData && (
         <div>
-          <ComparePlayerStrip players={players} picksFull={picks.length >= 4} onSetSeason={setSeason} onRemovePick={removePick} onAddPick={addPick} />
+          <ComparePlayerStrip players={players} slots={stripSlots} picksFull={picks.length >= 4} onSetSeason={setSeason} onRemovePick={removePick} onAddPick={addPick} />
+          {pickNotice && <p role="status" className="mb-3 text-meta leading-snug text-ink-2">{pickNotice}</p>}
 
           {showVerdict && (
             <CompareVerdict players={players} metricLeadCounts={metricLeadCounts} comparableMetricCount={comparableMetricCount} tiedMetricCount={tiedMetricCount} />

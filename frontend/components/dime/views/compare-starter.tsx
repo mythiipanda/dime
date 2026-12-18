@@ -240,6 +240,7 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
       <button
         type="button"
         aria-label={`Remove ${pick.name}`}
+        data-compare-remove={pick.id}
         className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink any-pointer-coarse:size-11"
         onClick={() => onRemovePick(pick.id)}
       ><X size={13} aria-hidden="true" /></button>
@@ -275,12 +276,13 @@ function teaserCaption(teasers: Record<string, TeaserLines | null | undefined>):
   return lines.some(value => value?.some(Boolean)) ? TEASER_CAPTION : null;
 }
 
-export function CompareEmptyState({ picks, onAddPick, onRemovePick, onCompare, onLoadExample }: {
+export function CompareEmptyState({ picks, onAddPick, onRemovePick, onCompare, onLoadExample, notice }: {
   picks: Pick[];
   onAddPick: (player: ResolvePlayer) => void;
   onRemovePick: (id: number) => void;
   onCompare: () => void;
   onLoadExample: (players: ExampleMatchup["players"]) => void;
+  notice?: string | null;
 }) {
   const canCompare = picks.length >= 2;
   const { teasers, cites } = useExampleTeasers();
@@ -354,6 +356,7 @@ export function CompareEmptyState({ picks, onAddPick, onRemovePick, onCompare, o
               <div className="mt-5 grid gap-3">
                 {slotIndexes.map(renderSlot)}
               </div>
+              {notice && <p role="status" className="pt-2 text-meta leading-snug text-ink-2">{notice}</p>}
               {canRevealSlot && <div className="pt-3"><AddSlotButton index={picks.length} onReveal={() => setRevealedSlot(picks.length)} /></div>}
               <div className="mt-auto pt-5">
                 {submitAttempted && !canCompare && (
