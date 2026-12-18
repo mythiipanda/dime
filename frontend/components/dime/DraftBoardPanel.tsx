@@ -134,7 +134,7 @@ function identityRow(label: string, render: (prospect: CompareProspect) => strin
 
 function CompareProductionTable({ prospects }: { prospects: CompareProspect[] }) {
   return (
-    <div role="region" aria-label="Selected prospect production comparison" tabIndex={0} className="w-fit max-w-full overflow-x-auto rounded-lg border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+    <div role="region" aria-label="Selected prospect production comparison" tabIndex={0} className="w-fit max-w-full overflow-x-auto rounded-card border border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
       <table aria-label="Selected prospect production comparison" className="max-w-full border-separate border-spacing-0 text-left text-meta">
         <thead className="bg-inset text-ink-3">
           <tr>
@@ -181,7 +181,7 @@ function CompareProspectCard({ prospect }: { prospect: CompareProspect }) {
   const slotView = pickSlotComps(prospect);
   const combineSeason = prospect.combine_comps?.[0]?._season;
   return (
-    <article className="rounded-lg border border-line p-3">
+    <article className="rounded-card border border-line bg-surface p-3">
       <h5 className="text-ui font-bold text-ink">{prospect.player ?? prospect.requested_name}</h5>
       {!prospect.ok ? <p className="mt-2 text-meta text-red">{prospect.error}</p> : (
         <div className="mt-3 space-y-3 text-meta leading-5">
@@ -408,7 +408,7 @@ function ProspectBoardTable({
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                 return (
                   <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 border-b border-line bg-page py-1 font-normal ${column.numeric ? "px-2" : "px-3"} ${boardColumnWidths[column.key] ?? ""} ${hidden}`}>
-                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => onChooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-sm pl-1 pr-0 outline-none transition-colors duration-150 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent md:min-h-6 ${active ? "text-ink" : "text-ink-3"} ${column.numeric ? "justify-end" : "justify-start"}`}>
+                    <button type="button" aria-label={`Sort by ${label}`} onClick={() => onChooseSort(column.key)} className={`inline-flex min-h-11 w-full items-center gap-1 rounded-control pl-1 pr-0 transition-colors hover:text-ink md:min-h-7 any-pointer-coarse:min-h-11 ${active ? "text-ink" : "text-ink-3"} ${column.numeric ? "justify-end" : "justify-start"}`}>
                       {active && column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
                       {label}
                       {active && !column.numeric ? sort.direction === "asc" ? <ArrowUp className="size-3" aria-hidden /> : <ArrowDown className="size-3" aria-hidden /> : null}
@@ -430,7 +430,7 @@ function ProspectBoardTable({
                 const disabled = !checked && selected.length >= 4;
                 const coverageReason = boardCoverageReason(row);
                 return (
-                  <tr key={row.name} data-prospect-row aria-selected={checked} className={`group transition-colors duration-150 ${checked ? "bg-accent/10 hover:bg-accent/15" : "hover:bg-inset/70"}`}>
+                  <tr key={row.name} data-prospect-row aria-selected={checked} className={`group transition-colors ${checked ? "bg-accent-tint" : "hover:bg-inset/70"}`}>
                     {draftSortColumns.map(column => {
                       const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                       const statsMissing = row.stats_available === false;
@@ -450,7 +450,7 @@ function ProspectBoardTable({
                             <span className="block min-w-0 leading-5">
                               <span className="flex items-center gap-2">
                                 <span className="min-w-0 truncate" title={row.name}>{value}</span>
-                                <label data-selected={checked ? "true" : "false"} className={`draft-compare-control relative -my-3 flex size-11 shrink-0 items-center justify-center md:-my-1 md:size-6 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                                <label data-selected={checked ? "true" : "false"} className={`draft-compare-control relative -my-3 flex size-11 shrink-0 items-center justify-center md:-my-1 md:size-7 any-pointer-coarse:size-11 ${disabled ? "cursor-not-allowed" : "cursor-pointer"}`}>
                                   <Checkbox aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => onToggleProspect(row.name)} />
                                 </label>
                               </span>
@@ -554,7 +554,7 @@ export function DraftBoardPanel({
   if (!rows.length) {
     const coveredSeasons = availableSeasons.filter(option => option && option !== season);
     return (
-      <div className="flex flex-col items-center rounded-xl border border-line bg-surface px-6 py-10 text-center">
+      <div className="flex flex-col items-center rounded-card border border-line bg-surface px-6 py-10 text-center">
         <p className="text-body font-bold text-ink">No draft board for the {season || "selected"} class</p>
         <p className="mt-2 max-w-[52ch] text-meta leading-5 text-ink-2">
           {coveredSeasons.length
@@ -613,7 +613,7 @@ export function DraftBoardPanel({
           {selectedRows.length ? <Button size="sm" variant="ghost" onClick={() => setSelected([])}>Clear selection</Button> : null}
         </div>
         {selectedRows.length < 2 ? (
-          <p className="mt-4 rounded-lg bg-inset px-3 py-3 text-meta text-ink-3">Select two to four prospects to compare.</p>
+          <p className="mt-4 rounded-control bg-inset px-3 py-3 text-meta text-ink-3">Select two to four prospects to compare.</p>
         ) : compareLoading ? (
           <p role="status" className="mt-4 text-meta text-ink-3">Loading prospect comparison…</p>
         ) : compareError ? (
