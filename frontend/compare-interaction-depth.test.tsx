@@ -60,6 +60,24 @@ test("removing below two players during the first load returns focus to the comp
   }
 });
 
+test("a comparison payload without player rows does not crash the handoff controls", async () => {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = (async input => String(input).includes("/api/compare") ? Response.json({ ok: true }) : Response.json({ ok: true })) as typeof fetch;
+  try {
+    await act(async () => root.render(<CompareView initialPicks={picks.slice(0, 2)} />));
+    await flush(80);
+    assert.ok(host.textContent?.includes("Send to Ask"));
+    assert.ok(host.querySelector("[data-compare-strip]")?.textContent?.includes("Alpha Player"));
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previousFetch;
+    host.remove();
+  }
+});
+
 test("the interactive comparison strip follows picks immediately while the replacement request is pending", async () => {
   const host = document.createElement("div");
   document.body.appendChild(host);

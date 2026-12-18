@@ -187,7 +187,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
 
   const activeData = started && picks.length >= 2 ? data : null;
   const players = useMemo(() => activeData?.players ?? [], [activeData]);
-  const stripSlots = useMemo(() => picks.map(pick => ({ pick, player: activeData?.players.find(player => player.player_id === pick.id) })), [picks, activeData]);
+  const stripSlots = useMemo(() => picks.map(pick => ({ pick, player: activeData?.players?.find(player => player.player_id === pick.id) })), [picks, activeData]);
 
   const exportReport = (pdf: boolean) => {
     setExporting(true);
