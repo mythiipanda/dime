@@ -287,7 +287,8 @@ Tokens live in `frontend/app/system.css` (`--motion-fast` and companions,
   live query ("Querying shots, 2024-25") and collapses to "Used N sources"
   when finished; per-tool detail lives behind the expander, not in spinners.
 - Motion is purposeful: it explains what changed or where something went.
-  Nothing loops, nothing decorates.
+  Nothing loops, nothing decorates, no scroll-reveal choreography — content
+  is present when it renders, not unveiled.
 
 ## Voice
 
@@ -305,7 +306,8 @@ action, the number.
   unleash, unlock, game-changing, cutting-edge, next-generation, world-class,
   best-in-class, simply, just — and exclamation marks. No rhetorical
   questions, no "It's not X, it's Y" reframes, no em dashes in UI copy,
-  no emoji.
+  no emoji. Metadata fields separate with commas or whitespace, never
+  middot glyphs; arrows in links and buttons are icons, never text glyphs.
 - Simplify language, never the claim. "Out of the rotation", not "diminished
   role". Preserve the qualifier that changes meaning: "in games he finished",
   "through December 1", "per possession, not per game".
