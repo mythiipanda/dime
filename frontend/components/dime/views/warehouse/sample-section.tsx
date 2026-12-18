@@ -142,7 +142,7 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   const gridColumns = useMemo(() => {
     if (showAllColumns || sampleColumns.length <= PRIORITY_COLUMN_COUNT + 2) return sampleColumns;
     if (!gridWidth) return sampleColumns.slice(0, PRIORITY_COLUMN_COUNT);
-    return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, gridWidth, 4));
+    return sampleColumns.slice(0, countFittingColumns(sampleColumns, detail.rows, gridWidth, 3));
   }, [sampleColumns, showAllColumns, detail.rows, gridWidth]);
   const sampleSplit = useMemo(() => splitSmallSamples(detail.columns, detail.rows), [detail.columns, detail.rows]);
   const [includeSmallSamples, setIncludeSmallSamples] = useState(true);

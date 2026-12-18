@@ -47,6 +47,9 @@ export default function WarehouseView() {
   const [attempt, setAttempt] = useState(0);
   const [shotPlayer, setShotPlayer] = useState("");
   const selectedRef = useRef<string | null>(null);
+  const detailRegionRef = useRef<HTMLDivElement>(null);
+  const focusSwitcherAfterSelect = useRef(false);
+  const focusBrowserAfterBack = useRef(false);
   useEffect(() => { selectedRef.current = selected; }, [selected]);
 
   useEffect(() => {
@@ -92,6 +95,27 @@ export default function WarehouseView() {
     setSeason(value);
   };
 
+  const selectTableFromBrowser = (name: string) => {
+    focusSwitcherAfterSelect.current = true;
+    selectTable(name);
+  };
+
+  const browseAllTables = () => {
+    focusBrowserAfterBack.current = true;
+    setSelected(null);
+  };
+
+  useEffect(() => {
+    if (selected && focusSwitcherAfterSelect.current) {
+      focusSwitcherAfterSelect.current = false;
+      requestAnimationFrame(() => detailRegionRef.current?.querySelector<HTMLElement>('[aria-label^="Warehouse table:"]')?.focus());
+    }
+    if (!selected && focusBrowserAfterBack.current) {
+      focusBrowserAfterBack.current = false;
+      requestAnimationFrame(() => detailRegionRef.current?.querySelector<HTMLElement>('input[aria-label="Search tables and columns"]')?.focus());
+    }
+  }, [selected]);
+
   const controls = catalog ? (selected ? null : <>
     <span className="text-meta tabular-nums text-ink-3">{catalog.tables.length} tables</span>
     <div className="relative w-full min-w-40 sm:w-60">
@@ -104,9 +128,9 @@ export default function WarehouseView() {
   return <section className="flex min-h-0 min-w-0 flex-col lg:h-full lg:overflow-hidden" aria-label="Warehouse explorer">
     {catalogState.status === "error" ? <CatalogError onRetry={() => setAttempt(value => value + 1)} /> : catalogState.status === "loading" || !catalog ? <CatalogLoading /> : <div className="flex min-h-0 flex-1 flex-col lg:overflow-y-auto">
       <div className={`flex flex-col${selected ? "" : " lg:flex-row lg:items-start"}`}>
-        {selected ? null : <WarehouseTableList visibleTables={visibleTables} layer={layer} onSelect={selectTable} />}
-        <div className={`min-w-0 flex-1${selected ? "" : " lg:border-l"}`}>
-          <WarehouseDetailPanel key={selected ?? "none"} selectedSummary={selectedSummary} tables={selected ? catalog.tables : visibleTables} onSelect={selectTable} onBack={selected ? () => setSelected(null) : null} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={columnQuery} onQueryChange={setColumnQuery} controls={controls} />
+        {selected ? null : <WarehouseTableList visibleTables={visibleTables} layer={layer} onSelect={selectTableFromBrowser} />}
+        <div ref={detailRegionRef} className={`min-w-0 flex-1${selected ? "" : " lg:border-l"}`}>
+          <WarehouseDetailPanel selectedSummary={selectedSummary} tables={selected ? catalog.tables : visibleTables} onSelect={selectTable} onBack={selected ? browseAllTables : null} detailState={detailState} season={season} onSeasonChange={changeSeason} shotPlayer={shotPlayer} query={columnQuery} onQueryChange={setColumnQuery} controls={controls} />
         </div>
       </div>
     </div>}

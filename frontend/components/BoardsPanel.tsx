@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Copy, Download, Plus, RefreshCw, Share2, X } from "lucide-react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
-import { resolvePlayers, rerunSql, type PlayerHit } from "../lib/api";
+import { resolveEntities, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
 import { boardShareToken, startBoardSync } from "../lib/board-objects";
 import { listObjectsDetailed, shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
@@ -175,7 +175,7 @@ function PreviewMetricHeader({ metric }: { metric: BoardMetric }) {
   const shortDirection = metric.higher_is_better ? "higher" : "lower";
   return <Popover>
     <PopoverTrigger asChild>
-      <Button size="sm" variant="quiet" className="group h-auto min-h-0 w-full justify-end whitespace-nowrap px-1 py-0.5 text-right text-meta font-normal leading-4 text-ink-3 hover:bg-transparent" aria-label={`${metric.label}, ${direction.toLowerCase()}. Open metric definition`}>
+      <Button size="sm" variant="quiet" className="group h-auto min-h-0 w-full justify-end whitespace-nowrap px-1 py-0.5 any-pointer-coarse:min-h-11 text-right text-meta font-normal leading-4 text-ink-3 hover:bg-transparent" aria-label={`${metric.label}, ${direction.toLowerCase()}. Open metric definition`}>
         <span className="grid min-w-0 justify-items-end gap-0.5">
           <span className="max-w-full truncate font-medium text-ink-2 underline decoration-ink-3 decoration-dotted underline-offset-2 group-hover:text-ink">{header.short}</span>
           {header.gloss ? <span className="max-w-full truncate font-normal">{header.gloss}</span> : null}
@@ -284,49 +284,53 @@ function AddPlayer({ board, onAdd }: { board: Board; onAdd: (player: PlayerHit) 
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<PlayerHit[]>([]);
   const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (query.trim().length < 2) return;
     let active = true;
-    const timeout = setTimeout(() => { setLoading(true); void resolvePlayers(query, 6).then(rows => { if (active) { setHits(rows); setLoading(false); } }); }, 200);
+    const timeout = setTimeout(() => {
+      setLoading(true);
+      setFailed(false);
+      void resolveEntities(query, 6).then(result => { if (active) { setHits(result.players); setLoading(false); } }).catch(() => { if (active) { setHits([]); setLoading(false); setFailed(true); } });
+    }, 200);
     return () => { active = false; clearTimeout(timeout); };
-  }, [query]);
+  }, [query, attempt]);
   return <span className="flex items-center gap-2"><Popover><PopoverTrigger asChild><Button size="sm" disabled={board.rows.length >= 50}><Plus size={14} />Add player</Button></PopoverTrigger>
     <PopoverContent align="start" aria-label="Add a player" className="w-80 bg-surface text-ink">
-      <TextField autoFocus aria-label="Find a player" placeholder="Jayson Tatum" value={query} onChange={event => { setQuery(event.target.value); setHits([]); setLoading(event.target.value.trim().length >= 2); }} />
-      <div aria-live="polite" className="max-h-64 overflow-auto">{query.trim().length < 2 ? <p className="p-3 text-meta text-ink-3">Keep typing to search players.</p> : loading ? <p className="p-3 text-meta text-ink-3">Searching players…</p> : hits.length ? hits.map(hit => <Button key={hit.id} variant="quiet" className="w-full justify-start" disabled={board.rows.some(row => row.player_id === hit.id)} onClick={() => { onAdd(hit); setQuery(""); setHits([]); }}><span className="flex items-center gap-2"><PlayerHeadshot id={hit.id} name={hit.name} className="flex size-6" /><span>{hit.name}</span></span></Button>) : <p className="p-3 text-meta text-ink-3">No players match.</p>}</div>
+      <TextField ref={searchRef} autoFocus aria-label="Find a player" placeholder="Jayson Tatum" value={query} onChange={event => { setQuery(event.target.value); setHits([]); setLoading(event.target.value.trim().length >= 2); setFailed(false); }} />
+      <div aria-live="polite" className="max-h-64 overflow-auto">{query.trim().length < 2 ? <p className="p-3 text-meta text-ink-3">Keep typing to search players.</p> : loading ? <p className="p-3 text-meta text-ink-3">Searching players…</p> : failed ? <div role="alert" className="flex items-center justify-between gap-3 p-3 text-meta text-ink-2"><span>Player search is unavailable.</span><Button size="sm" variant="quiet" onClick={() => { setFailed(false); setLoading(true); setAttempt(value => value + 1); }}>Retry</Button></div> : hits.length ? hits.map(hit => <Button key={hit.id} variant="quiet" className="w-full justify-start" disabled={board.rows.some(row => row.player_id === hit.id)} onClick={() => { onAdd(hit); setQuery(""); setHits([]); requestAnimationFrame(() => searchRef.current?.focus()); }}><span className="flex items-center gap-2"><PlayerHeadshot id={hit.id} name={hit.name} className="flex size-6" /><span>{hit.name}</span></span></Button>) : <p className="p-3 text-meta text-ink-3">No players match.</p>}</div>
     </PopoverContent>
   </Popover>{board.rows.length >= 40 ? <span className="text-meta tabular-nums text-ink-3">{board.rows.length >= 50 ? "Player limit reached" : `${50 - board.rows.length} player slots left`}</span> : null}</span>;
 }
 
-function MetricPicker({ metrics, board, onAdd }: { metrics: BoardMetric[]; board: Board; onAdd: (id: string) => void }) {
+function MetricPicker({ metrics, board, onAdd, catalogError, catalogLoading, onRetryCatalog }: { metrics: BoardMetric[]; board: Board; onAdd: (id: string) => void; catalogError: string; catalogLoading: boolean; onRetryCatalog: () => void }) {
   const [query, setQuery] = useState("");
+  const searchRef = useRef<HTMLInputElement>(null);
   const filtered = metrics.filter(metric => `${metric.label} ${metric.definition}`.toLowerCase().includes(query.toLowerCase()));
   return <span className="flex items-center gap-2"><Dialog><DialogTrigger asChild><Button size="sm" disabled={board.columns.length >= 30}><Plus size={14} />Add metric</Button></DialogTrigger>
     <DialogContent className="max-w-lg p-6"><DialogDescription className="sr-only">Search and add metrics to this board.</DialogDescription><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a metric</DialogTitle></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close metric picker"><X size={16} /></Button></DialogClose></div>
-      <TextField className="my-4" aria-label="Search metrics" placeholder="Search metrics…" value={query} onChange={event => setQuery(event.target.value)} />
-      <div className="max-h-[55vh] overflow-auto">{[...new Set(filtered.map(metric => metric.category))].map(category => <section key={category}><h3 className="sticky top-0 bg-surface py-3 text-meta text-ink-3">{category}</h3>{filtered.filter(metric => metric.category === category).map(metric => <div key={metric.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-body font-bold">{metric.label}</p><p className="mt-1 text-meta leading-relaxed text-ink-3">{metric.definition}</p></div><Button size="sm" disabled={board.columns.some(column => column.metric_id === metric.id)} onClick={() => onAdd(metric.id)}>{board.columns.some(column => column.metric_id === metric.id) ? "Added" : "Add"}<span className="sr-only"> {metric.label}</span></Button></div>)}</section>)}{!filtered.length && <p role="status" className="py-6 text-body text-ink-3">No matching metrics.</p>}</div>
+      {catalogError ? <div role="alert" className="my-4 flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 basis-52 text-ui text-red">{catalogError}</p><Button size="sm" onClick={onRetryCatalog}>Retry</Button></div> : catalogLoading ? <p role="status" className="my-8 text-center text-ui text-ink-3">Loading metrics…</p> : <>
+      <TextField ref={searchRef} autoFocus className="my-4" aria-label="Search metrics" placeholder="Search metrics…" value={query} onChange={event => setQuery(event.target.value)} />
+      <div className="max-h-[55vh] overflow-auto">{[...new Set(filtered.map(metric => metric.category))].map(category => <section key={category}><h3 className="sticky top-0 bg-surface py-3 text-meta text-ink-3">{category}</h3>{filtered.filter(metric => metric.category === category).map(metric => <div key={metric.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="text-body font-bold">{metric.label}</p><p className="mt-1 text-meta leading-relaxed text-ink-3">{metric.definition}</p></div><Button size="sm" disabled={board.columns.some(column => column.metric_id === metric.id)} onClick={() => { onAdd(metric.id); setQuery(""); requestAnimationFrame(() => searchRef.current?.focus()); }}>{board.columns.some(column => column.metric_id === metric.id) ? "Added" : "Add"}<span className="sr-only"> {metric.label}</span></Button></div>)}</section>)}{!filtered.length && <p role="status" className="py-6 text-body text-ink-3">No matching metrics.</p>}</div>
+      </>}
     </DialogContent>
   </Dialog>{board.columns.length >= 24 ? <span className="text-meta tabular-nums text-ink-3">{board.columns.length >= 30 ? "Metric limit reached" : `${30 - board.columns.length} metric slots left`}</span> : null}</span>;
 }
 
-function EmptyBoardComposer({ board, seeding, template, playerControl, metricControl, onPopulate }: { board: Board; seeding: boolean; template?: BoardTemplate; playerControl: ReactNode; metricControl: ReactNode; onPopulate: () => void }) {
+function EmptyBoardComposer({ board, seeding, template, onPopulate }: { board: Board; seeding: boolean; template?: BoardTemplate; onPopulate: () => void }) {
   const lead = seeding ? "Building your starting pool" : !board.rows.length ? "Add players to start the board." : "Choose the metrics to compare.";
   return <div className="border-b border-line-soft py-6">
     <h2 className="font-head text-body font-bold text-ink">{lead}</h2>
     {!seeding ? <div className="mt-5 grid gap-5 sm:grid-cols-2 sm:gap-0">
-      <section aria-label="Add players" className="min-w-0 border-t border-line-soft pt-4 sm:pr-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <h3 className="text-ui font-medium text-ink">Players</h3>
-          {playerControl}
-        </div>
+      <section aria-label="Players" className="min-w-0 border-t border-line-soft pt-4 sm:pr-6">
+        <h3 className="text-ui font-medium text-ink">Players</h3>
         <p className="mt-2 text-ui leading-snug text-ink-2">Search by name. Add up to 50 players.</p>
         {template?.seed && !board.rows.length ? <Button size="sm" className="mt-3" onClick={onPopulate}>Add template players</Button> : null}
       </section>
-      <section aria-label="Add metrics" className="min-w-0 border-t border-line-soft pt-4 sm:border-l sm:pl-6">
-        <div className="flex flex-wrap items-center gap-3">
-          <h3 className="text-ui font-medium text-ink">Metrics</h3>
-          {metricControl}
-        </div>
+      <section aria-label="Metrics" className="min-w-0 border-t border-line-soft pt-4 sm:border-l sm:pl-6">
+        <h3 className="text-ui font-medium text-ink">Metrics</h3>
         <p className="mt-2 text-ui leading-snug text-ink-2">Choose the columns to compare.</p>
       </section>
     </div> : null}
@@ -387,6 +391,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const [board, setBoard] = useState<Board | null>(null);
   const [metrics, setMetrics] = useState<BoardMetric[]>([]);
   const [catalogError, setCatalogError] = useState("");
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
   const [error, setError] = useState(""); const [staleValues, setStaleValues] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -403,7 +408,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const seedAbort = useRef<AbortController | null>(null);
   const commit = useCallback((next: Board) => { const saved = saveBoard(next, metrics); latest.current = saved; setBoard(saved); }, [metrics]);
   useEffect(() => { if (latest.current?.id !== boardId) { seedAbort.current?.abort(); setSeeding(false); setError(""); setStaleValues(false); } const next = boardId ? getBoard(boardId) : null; latest.current = next; setBoard(next); setTitleDraft(next?.title || ""); setSort(null); }, [boardId]);
-  useEffect(() => { const ctrl = new AbortController(); setCatalogError(""); getBoardMetrics(ctrl.signal).then(setMetrics).catch((e) => { if (!ctrl.signal.aborted) setCatalogError(describeRequestFailure(e, "Could not load the metric catalog. Check the connection, then retry.")); }); return () => ctrl.abort(); }, [catalogAttempt]);
+  useEffect(() => { const ctrl = new AbortController(); setCatalogError(""); setCatalogLoading(true); getBoardMetrics(ctrl.signal).then(metrics => { if (!ctrl.signal.aborted) { setMetrics(metrics); setCatalogLoading(false); } }).catch((e) => { if (!ctrl.signal.aborted) { setCatalogError(describeRequestFailure(e, "Could not load the metric catalog. Check the connection, then retry.")); setCatalogLoading(false); } }); return () => ctrl.abort(); }, [catalogAttempt]);
   useEffect(() => () => seedAbort.current?.abort(), []);
   useEffect(() => {
     const update = () => setSavedBoardCount(listBoards().length);
@@ -569,9 +574,8 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     </div>;
   }
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
-  const setupIncomplete = !board.rows.length || !board.columns.length;
   const playerControl = <AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} />;
-  const metricControl = <MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} />;
+  const metricControl = <MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} catalogError={catalogError} catalogLoading={catalogLoading} onRetryCatalog={() => setCatalogAttempt(value => value + 1)} />;
   return <div className="workspace-page workspace-page-compact">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button>{!boardsArePersistent() && <SyncStatus state="session-only" />}</div>
     <header className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -587,7 +591,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         {" "}compiled from this board&apos;s pins.
       </p>
     )}
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1.5"><div className="flex flex-wrap gap-2">{!setupIncomplete ? <>{playerControl}{metricControl}</> : null}</div><div className="flex flex-wrap items-center gap-2"><AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title} · ${board.rows.length} players · ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} /><OverflowMenu label="Board actions">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}><Share2 size={13} />{share.phase === "minting" ? "Sharing…" : "Share"}</OverflowMenuItem>}<OverflowMenuItem onSelect={refresh} disabled={busy || seeding}><RefreshCw size={13} />Refresh</OverflowMenuItem><OverflowMenuItem onSelect={() => exportCsv(board, metrics)}><Download size={13} />Export CSV</OverflowMenuItem><OverflowMenuItem onSelect={() => void compileReport()}>Compile report</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(false)} disabled={exporting}>Report (.md)</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(true)} disabled={exporting}>Report (PDF)</OverflowMenuItem><OverflowMenuItem onSelect={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</OverflowMenuItem></OverflowMenu></div></div>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1.5"><div className="flex flex-wrap gap-2">{playerControl}{metricControl}</div><div className="flex flex-wrap items-center gap-2"><AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title} · ${board.rows.length} players · ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} /><OverflowMenu label="Board actions">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}><Share2 size={13} />{share.phase === "minting" ? "Sharing…" : "Share"}</OverflowMenuItem>}<OverflowMenuItem onSelect={refresh} disabled={busy || seeding}><RefreshCw size={13} />Refresh</OverflowMenuItem><OverflowMenuItem onSelect={() => exportCsv(board, metrics)}><Download size={13} />Export CSV</OverflowMenuItem><OverflowMenuItem onSelect={() => void compileReport()}>Compile report</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(false)} disabled={exporting}>Report (.md)</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(true)} disabled={exporting}>Report (PDF)</OverflowMenuItem><OverflowMenuItem onSelect={() => onOpen(saveBoard(duplicateBoard(board)).id)}><Copy size={13} />Duplicate</OverflowMenuItem></OverflowMenu></div></div>
     {share.phase === "minted" && (
       <div className="mb-5 max-w-xl">
         <MintedLink
@@ -603,7 +607,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     {share.phase === "error" && <p role="alert" className="mb-5 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
     {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{notice}{staleValues && board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
     {(busy || seeding) && <p role="status" className="mb-4 text-meta text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling in current stats…"}</p>}
-    {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <EmptyBoardComposer board={board} seeding={seeding} template={template} playerControl={playerControl} metricControl={metricControl} onPopulate={() => { if (template) void populate(board, template); }} />}
+    {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <EmptyBoardComposer board={board} seeding={seeding} template={template} onPopulate={() => { if (template) void populate(board, template); }} />}
     <BoardPins board={board} onCommit={commit} />
     
   </div>;
