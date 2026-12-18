@@ -13,7 +13,8 @@
   <a href="ARCHITECTURE.md">Architecture</a> ·
   <a href="CONTRIBUTING.md">Contributing</a> ·
   <a href="DESIGN.md">Design</a> ·
-  <a href="GLOSSARY.md">Glossary</a>
+  <a href="GLOSSARY.md">Glossary</a> ·
+  <a href="SURFACES.md">Surfaces</a>
 </p>
 
 <img src="assets/readme/clips/ask-cap-space.webp" alt="Dime streaming a cited answer to a cap-space question" width="100%">
