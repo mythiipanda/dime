@@ -61,7 +61,7 @@ function installDom() {
   return dom.window.document.getElementById("root")!;
 }
 
-test("cap grid current-season header uses an occluding inset shadow instead of a collapsed border", async () => {
+test("cap grid current-season header uses an occluding background accent instead of a collapsed border", async () => {
   const host = installDom();
   const root = createRoot(host);
   const seasons = ["2026-27", "2027-28"];
@@ -80,9 +80,10 @@ test("cap grid current-season header uses an occluding inset shadow instead of a
     ));
     const headers = [...host.querySelectorAll("thead th")];
     const current = headers.find((th) => th.textContent?.includes("2026-27"))!;
-    assert.match(current.className, /shadow-\[inset_0_-2px/);
     assert.doesNotMatch(current.className, /border-b-2/);
     assert.doesNotMatch(current.className, /border-accent/);
+    assert.match((current as HTMLElement).style.backgroundImage, /var\(--accent\)/);
+    assert.match((current as HTMLElement).style.backgroundSize, /100% 2px/);
     const other = headers.find((th) => th.textContent?.includes("2027-28"))!;
     assert.match(other.className, /bg-page/);
     const playerHeader = headers[0];
