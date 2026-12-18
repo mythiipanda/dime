@@ -49,3 +49,9 @@ test("entity-named asks survive the plain-english pattern — Alex English is a 
     const submission = { blocks: [{ type: "text", text: "The Celtics payroll is 204.5 million." }], artifacts: [] };
     assert.ok(auditAskCoverage("Did Alex English ever score 50 in a game?", submission).length > 0);
 });
+
+test("accuracy manner adjectives and gratitude/context filler never fatal", () => {
+    const submission = { blocks: [{ type: "text", text: "Jokic leads at 31.2 points per game in 2026-27." }], artifacts: [] };
+    for (const trail of ["Please be accurate.", "Be accurate.", "Please be precise.", "Be careful.", "Thanks in advance.", "Much appreciated.", "Asking for a friend.", "I need this for a meeting.", "It is for a piece I am writing."])
+        assert.deepEqual(auditAskCoverage(`Who leads the league in scoring? ${trail}`, submission), [], trail);
+});
