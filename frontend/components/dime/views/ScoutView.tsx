@@ -85,8 +85,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               <TeamColorDot abbrev={shownOpponent} />
               <span>Rotation, lineups and tendencies for {shownOpponent}</span>
               {canonicalAsOf ? (
-                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                  <span aria-hidden="true" className="text-line-strong">·</span>
+                <span className="whitespace-nowrap">
                   <FreshnessNote asOf={canonicalAsOf} />
                 </span>
               ) : null}

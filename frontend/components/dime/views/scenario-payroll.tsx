@@ -118,7 +118,7 @@ export function PayrollSection({ label }: { label: string }) {
 }
 
 export function PayrollRow({ name, amount, cap, note, muted = false }: { name: string; amount: number | null; cap: number | null; note?: string; muted?: boolean }) {
-  return <div className={`${payrollGrid} border-b border-line-soft py-[7px] last:border-b-0`}>
+  return <div className={`${payrollGrid} border-b border-line-soft py-2 last:border-b-0`}>
     <span className="flex min-w-0 flex-col justify-center text-meta text-ink"><span className={`max-w-full truncate ${muted ? "text-ink-2" : ""}`}>{name}</span>{note ? <span className="truncate text-meta leading-snug text-ink-3">{note}</span> : null}</span>
     <span className={`text-right text-ui font-semibold tabular-nums ${muted ? "text-ink-2" : "text-ink"}`}>{amount != null ? formatMoneyCompact(amount) : "–"}</span>
     <span className="text-right text-meta tabular-nums text-ink-2">{capShare(amount, cap)}</span>

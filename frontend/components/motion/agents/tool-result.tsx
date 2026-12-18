@@ -340,7 +340,7 @@ function ToolResultContent({
       open={currentOpen}
     >
       <div className="pl-6 pt-1.5">
-        <div className="overflow-hidden rounded-xl bg-muted/80">
+        <div className="overflow-hidden rounded-2xl bg-muted/80">
         <div
           ref={viewportRef}
           role="log"

@@ -108,7 +108,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
       align="start"
       sideOffset={6}
       onOpenAutoFocus={event => { event.preventDefault(); focusSelected(); }}
-      className={cn("w-[var(--radix-popper-trigger-width)] min-w-40 max-w-[calc(100vw-2rem)] gap-0.5 rounded-xl border-line bg-surface p-1 text-ink shadow-overlay", contentClassName)}
+      className={cn("w-[var(--radix-popper-trigger-width)] min-w-40 max-w-[calc(100vw-2rem)] gap-0.5 rounded-2xl border-line bg-surface p-2 text-ink shadow-overlay", contentClassName)}
     >
       <div ref={listRef} role="listbox" aria-label={props["aria-label"]} onKeyDown={listKeyDown} className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
         {options.map(option => {

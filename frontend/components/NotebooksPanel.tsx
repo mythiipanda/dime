@@ -730,7 +730,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
               <div className="grid min-w-0 gap-3 pr-1 max-md:pr-0">
               <div className="flex min-w-0 items-center justify-between gap-2">
                 <div className="flex min-w-0 items-baseline gap-2.5">
-                  <span className="whitespace-nowrap text-meta font-semibold uppercase tracking-[0.06em] text-ink-3">{cell.kind === "sql" ? "SQL" : cell.kind === "markdown" ? "Note" : "Ask"}</span>
+                  <span className="whitespace-nowrap text-meta font-medium text-ink-3">{cell.kind === "sql" ? "SQL" : cell.kind === "markdown" ? "Note" : "Ask"}</span>
                   {isRunning && <span className="text-meta font-medium text-accent-ink">Running</span>}
                   {!isRunning && cell.ran_at && <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">{execOrder[cell.id] ? <span className="font-mono text-ink-3">[{execOrder[cell.id]}] </span> : null}Ran {compactRanAt(cell.ran_at)}</span>}
                 </div>

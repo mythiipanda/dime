@@ -155,8 +155,8 @@ export function WorkflowEditor({ initialTitle, initialPayload, busy, error, onSa
           <Button size="xs" variant="secondary" type="button" onClick={addDraft} disabled={drafts.length >= 10}><Plus width={13} height={13} />Add input</Button>
         </div>
         {drafts.length === 0 ? <p className="text-meta text-ink-3">No inputs — the workflow runs the same analysis every time. Add inputs for anything that changes run to run, like the team or the player.</p> : null}
-        <div className="grid gap-4">
-          {drafts.map((draft, index) => <div key={index} className="rounded-xl border border-line-soft p-4">
+        <div className="grid gap-3">
+          {drafts.map((draft, index) => <div key={index} className="border-t border-line-soft pt-3 first:border-t-0 first:pt-0">
             <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               <label className="workflow-field"><span>Label</span>
                 <TextField required maxLength={80} placeholder="Opponent" value={draft.label} onChange={event => relabelDraft(index, event.target.value)} />

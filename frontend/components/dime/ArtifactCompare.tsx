@@ -25,12 +25,12 @@ export default function ArtifactCompare({
           const max = Math.max(r.a, r.b) || 1;
           const aLead = r.a >= r.b;
           return (
-            <div key={r.label} className="py-2.5">
+            <div key={r.label} className="py-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-ui">
                 <span className="min-w-0 flex-1 break-words text-ink-2">{r.label}</span>
-                <span className="min-w-0 max-w-full text-right tabular-nums [overflow-wrap:anywhere]">
+                <span className="inline-flex min-w-0 max-w-full flex-wrap items-baseline justify-end gap-x-3 gap-y-1 text-right tabular-nums [overflow-wrap:anywhere]">
                   <span className={aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.a)}</span>
-                  <span className="text-ink-3"> · </span>
+                  <span className="sr-only">versus</span>
                   <span className={!aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.b)}</span>
                 </span>
               </div>
