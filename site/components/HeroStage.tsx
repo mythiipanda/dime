@@ -21,7 +21,7 @@ const HERO_MODES = [
     answer: "Jokić leads 11 of 15 season-line metrics.",
     detail: "Jokić averaged 10.7 assists per game to Embiid’s 3.9. He played 65 games to Embiid’s 38.",
     src: "/media/crop-compare.png",
-    mobileSrc: "/media/crop-compare.png",
+    mobileSrc: "/media/crop-compare-mobile.png",
     width: 1096,
     height: 680,
     alt: "Dime comparing Nikola Jokić and Joel Embiid across season metrics",
