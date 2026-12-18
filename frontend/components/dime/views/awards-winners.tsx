@@ -21,16 +21,14 @@ type WinnerEntry = {
 };
 
 function collapseWinnerEntries(winners: WinnerReference[]): WinnerEntry[] {
-  const entries: WinnerEntry[] = [];
+  const byPlayer = new Map<string, WinnerEntry>();
   for (const winner of winners) {
-    const last = entries[entries.length - 1];
-    if (last && last.player === winner.player) {
-      last.seasons.push({ season: winner.season, share: winner.share, firstVotes: winner.firstVotes });
-    } else {
-      entries.push({ player: winner.player, seasons: [{ season: winner.season, share: winner.share, firstVotes: winner.firstVotes }] });
-    }
+    const existing = byPlayer.get(winner.player);
+    const slot = { season: winner.season, share: winner.share, firstVotes: winner.firstVotes };
+    if (existing) existing.seasons.push(slot);
+    else byPlayer.set(winner.player, { player: winner.player, seasons: [slot] });
   }
-  return entries;
+  return [...byPlayer.values()];
 }
 
 export function WinnerHistory({ winners }: { winners: WinnerReference[] }) {
