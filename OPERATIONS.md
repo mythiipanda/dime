@@ -85,7 +85,8 @@ top of `refresh_warehouse.py` — e.g. `current_season`, `boxscores_incremental`
 ## Interruptions and failures
 
 Keep the work dir (`--work-dir`); it holds the checkpoint, the rollback copy,
-and the repair ledger. An auto-created work dir is pruned after 48h.
+and the repair ledger. An auto-created work dir is pruned after 48h, or
+regardless of age when free disk drops below 4GB.
 
 ```sh
 # Resume an interrupted run — completed seeders are skipped
