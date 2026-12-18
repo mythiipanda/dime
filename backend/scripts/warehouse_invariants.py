@@ -8,18 +8,14 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 
 
 FRESHNESS_ALLOWLIST = {
-    "silver_bbref_awards",
     "silver_raptor_player",
     "silver_raptor_team",
     "silver_combine",
     "silver_draft_boards",
     "silver_prospect_stats",
     "silver_news",
-    "silver_cap_history",
     "silver_hist_salaries",
     "silver_bbref_gamelogs_2024_25",
-    "silver_rookie_extensions",
-    "silver_playoff_inactive",
     "silver_player_dimension",
 }
 
