@@ -30,7 +30,7 @@ test("Ask, Tools and Library keep every path and query destination reachable", (
   assert.equal(validThread("thread_01-abc"), true);
   for (const invalid of [null, "", "../foo", "a".repeat(81)]) assert.equal(validThread(invalid), false);
   const url = shellUrl("http://localhost/?replay=scouting&other=keep", "briefs", "thread-1");
-  assert.equal(url.searchParams.get("tab"), "briefs"); assert.equal(url.searchParams.get("thread"), "thread-1");
+  assert.equal(url.pathname, "/library"); assert.equal(url.searchParams.get("thread"), "thread-1");
   assert.equal(url.searchParams.get("replay"), null); assert.equal(url.searchParams.get("other"), "keep");
   const capUrl = shellUrl("http://localhost/?tab=history&team=BOS&player=Jayson+Tatum", "cap", "thread-1");
   assert.equal(capUrl.searchParams.get("team"), "BOS"); assert.equal(capUrl.searchParams.get("player"), null);
