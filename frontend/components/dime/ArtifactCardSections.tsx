@@ -24,6 +24,11 @@ function fieldDisplayValue(value: string): string {
 
 type MetricItem = PlayerCardSectionPayload["metrics"] extends (infer T)[] | undefined ? T : never;
 
+export function cardMetricUnitLabel(unit: string | undefined, value: unknown): string {
+  const display = displayUnit(unit, value);
+  return unit?.includes("_") ? unitPhrase(display) : display;
+}
+
 function unitRuns(metrics: MetricItem[]): { unit: string | undefined; metrics: MetricItem[] }[] {
   const runs: { unit: string | undefined; metrics: MetricItem[] }[] = [];
   for (const metric of metrics) {
