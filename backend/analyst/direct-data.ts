@@ -201,7 +201,7 @@ async function connectBridgeOnce(options: PythonToolsOptions) {
     }
     return {
         async call<N extends keyof DirectOperations>(name: N, args: DirectOperations[N], signal?: AbortSignal) {
-            const result = await client.callTool(name, args, { signal });
+            const result = await client.callTool(name, args, signal === undefined ? {} : { signal });
             if (result.isError)
                 throw new Error("Data operation failed: " + result.content.flatMap(item => item.type === "text" ? [item.text] : []).join("\n").slice(0, 400));
             const text = result.content.flatMap(item => item.type === "text" ? [item.text] : []).join("\n");
@@ -230,7 +230,7 @@ export async function connectDirectData(options: PythonToolsOptions) {
         if (!reconnecting) {
             reconnecting = (async () => {
                 const stale = bridge;
-                await closeBridgeProcess({ close: () => stale.close(), pid: stale.pid });
+                await closeBridgeProcess(stale.pid === undefined ? { close: () => stale.close() } : { close: () => stale.close(), pid: stale.pid });
                 bridge = await connectBridgeOnce(options);
             })().finally(() => {
                 reconnecting = null;
