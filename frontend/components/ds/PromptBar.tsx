@@ -466,9 +466,12 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                     aria-hidden="true"
                     viewBox="0 0 40 40"
                     initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.9 }}
-                    animate={{ opacity: 1, scale: 1, rotate: reduceMotion ? 0 : 360 }}
+                    animate={reduceMotion ? { opacity: 1, scale: 1 } : { opacity: 1, scale: 1, rotate: 360 }}
                     exit={{ opacity: 0, transition: { duration: 0.15, ease: EASE_OUT } }}
-                    transition={{
+                    transition={reduceMotion ? {
+                      opacity: { duration: 0.2, ease: EASE_OUT },
+                      scale: { duration: 0.2, ease: EASE_OUT },
+                    } : {
                       opacity: { duration: 0.2, ease: EASE_OUT },
                       scale: { duration: 0.2, ease: EASE_OUT },
                       rotate: { duration: 1, ease: "linear", repeat: Number.POSITIVE_INFINITY },

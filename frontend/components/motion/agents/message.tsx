@@ -261,7 +261,7 @@ export function MessageTyping({
               ? { opacity: 0.45 }
               : { opacity: [0.28, 0.85, 0.28], y: [0, -2, 0] }
           }
-          transition={{
+          transition={reduce ? { duration: 0 } : {
             duration: 1.05,
             ease: EASE_OUT,
             repeat: Number.POSITIVE_INFINITY,
