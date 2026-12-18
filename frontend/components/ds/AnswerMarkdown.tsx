@@ -1,19 +1,26 @@
-import { Streamdown } from "streamdown";
-import type { ComponentProps } from "react";
+"use client";
+
+import { lazy, Suspense, type ComponentProps } from "react";
+import type { Streamdown as StreamdownComponent } from "streamdown";
 import { cn } from "@/lib/utils";
 
-type StreamdownComponents = ComponentProps<typeof Streamdown>["components"];
+const Streamdown = lazy(() => import("streamdown").then(module => ({ default: module.Streamdown })));
+
+type StreamdownComponents = ComponentProps<typeof StreamdownComponent>["components"];
 
 export function AnswerMarkdown({ children, animating = false, className, components }: { children: string; animating?: boolean; className?: string; components?: StreamdownComponents }) {
+  const classNames = cn("answer-markdown", className);
   return (
-    <Streamdown
-      mode={animating ? "streaming" : "static"}
-      isAnimating={animating}
-      controls={{ table: false, code: false, mermaid: false, image: false }}
-      className={cn("answer-markdown", className)}
-      components={components}
-    >
-      {children}
-    </Streamdown>
+    <Suspense fallback={<div data-markdown-fallback className={classNames}>{children}</div>}>
+      <Streamdown
+        mode={animating ? "streaming" : "static"}
+        isAnimating={animating}
+        controls={{ table: false, code: false, mermaid: false, image: false }}
+        className={classNames}
+        components={components}
+      >
+        {children}
+      </Streamdown>
+    </Suspense>
   );
 }

@@ -6,7 +6,7 @@ import {
   useEffect,
   useState,
 } from "react";
-import { createHighlighter, type Highlighter } from "shiki";
+import type { Highlighter } from "shiki";
 import { cn } from "@/lib/utils";
 
 export type AgentCodeLanguage =
@@ -66,10 +66,10 @@ function storeTokens(key: string, lines: AgentCodeTokenLines) {
 
 function getAgentCodeHighlighter() {
   if (!agentCodeHighlighter) {
-    agentCodeHighlighter = createHighlighter({
+    agentCodeHighlighter = import("shiki").then(({ createHighlighter }) => createHighlighter({
       themes: [LIGHT_THEME, DARK_THEME],
       langs: ["bash", "diff", "json", "tsx", "typescript"],
-    });
+    }));
 
     agentCodeHighlighter.catch(() => {
       agentCodeHighlighter = null;

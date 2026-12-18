@@ -1,6 +1,9 @@
+import "./test-dom";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ArtifactBody, artifactToCopyText, artifactDedupeKey, dedupeArtifacts, firstArtifactLocations } from "./components/site/harness/ArtifactsView";
 import { rollingAverageValues } from "./components/dime/ArtifactChart";
@@ -8,8 +11,26 @@ import { AssistantTurn, LiveTurn } from "./components/shell/ChatView";
 import { DimeStream, type DimeArtifact, type StreamSnapshot } from "./lib/dime-stream";
 import { assistantMessageFromSnapshot } from "./components/site/harness/types";
 
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
 function render(artifact: DimeArtifact): string {
   return renderToStaticMarkup(<ArtifactBody artifact={artifact} />);
+}
+
+async function renderClient(node: React.ReactElement): Promise<string> {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(node);
+      for (let index = 0; index < 30; index += 1) await new Promise(resolve => setTimeout(resolve, 5));
+    });
+    return host.innerHTML;
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 }
 
 type LiveRun = StreamSnapshot & { id: number; startedAt: number };
@@ -73,6 +94,21 @@ function liveAnswer(run: LiveRun): string {
   return renderToStaticMarkup(<LiveTurn live={run} thread="t" commitIndex={1} />);
 }
 
+function persistedAnswerClient(run: LiveRun): Promise<string> {
+  return renderClient(
+    <AssistantTurn
+      message={assistantMessageFromSnapshot(run, "")}
+      prefix="turn-test-"
+      thread="t"
+      onFollowUp={() => {}}
+    />,
+  );
+}
+
+function liveAnswerClient(run: LiveRun): Promise<string> {
+  return renderClient(<LiveTurn live={run} thread="t" commitIndex={1} />);
+}
+
 const CHECKMARK_PATH = "M20 6L9 17l-5-5";
 
 const STATIC_DEMO_ROWS = ["Reading flavor briefs", "Scanning supplier lists", "Comparing tasting notes", "Writing the scoop report"];
@@ -88,10 +124,10 @@ function statusRun(finished: boolean): LiveRun {
   return finished ? run : { ...run, done: false };
 }
 
-test("a running live stream shows one plain-language phase line and no checkmark rows", () => {
+test("a running live stream shows one plain-language phase line and no checkmark rows", async () => {
   const run = statusRun(false);
   assert.equal(run.thinking.length, 3);
-  const html = liveAnswer(run);
+  const html = await liveAnswerClient(run);
   for (const row of STATIC_DEMO_ROWS) {
     assert.ok(!html.includes(row), html);
   }
@@ -101,9 +137,9 @@ test("a running live stream shows one plain-language phase line and no checkmark
   assert.ok(html.includes(ANSWER_TEXT), html);
 });
 
-test("a finished stream settles without shimmer or live-only chrome", () => {
+test("a finished stream settles without shimmer or live-only chrome", async () => {
   const run = statusRun(true);
-  const html = persistedAnswer(run);
+  const html = await persistedAnswerClient(run);
   for (const row of STATIC_DEMO_ROWS) {
     assert.ok(!html.includes(row), html);
   }
@@ -112,9 +148,9 @@ test("a finished stream settles without shimmer or live-only chrome", () => {
   assert.ok(html.includes(ANSWER_TEXT), html);
 });
 
-test("the live stream view renders the streaming anatomy while busy", () => {
+test("the live stream view renders the streaming anatomy while busy", async () => {
   const run = statusRun(false);
-  const html = liveAnswer(run);
+  const html = await liveAnswerClient(run);
   assert.ok(!html.includes("shimmer-text"), html);
   assert.ok(html.includes("Checking the numbers"), html);
   assert.ok(html.includes("stream-caret"), html);
@@ -136,8 +172,8 @@ function bothAnswers(run: LiveRun): string {
   return `${persistedAnswer(run)}${liveAnswer(run)}`;
 }
 
-test("streamed chart artifacts render a chart", () => {
-  const html = render({
+test("streamed chart artifacts render a chart", async () => {
+  const html = await renderClient(<ArtifactBody artifact={{
     kind: "chart",
     title: "Scoring trend",
     series: [
@@ -145,15 +181,15 @@ test("streamed chart artifacts render a chart", () => {
       { name: "Doncic", values: [27, 25, 30] },
     ],
     footnote: "points per game",
-  });
+  }} />);
   assert.ok(html.includes("recharts-responsive-container"), html.slice(0, 120));
   assert.ok(html.includes("Chart data"), html);
   assert.match(html, />24</);
   assert.ok(html.includes("Gilgeous-Alexander"), html);
 });
 
-test("streamed chart artifacts render custom unit and xLabels", () => {
-  const html = render({
+test("streamed chart artifacts render custom unit and xLabels", async () => {
+  const html = await renderClient(<ArtifactBody artifact={{
     kind: "chart",
     title: "Net Rating Trend",
     series: [
@@ -162,7 +198,7 @@ test("streamed chart artifacts render custom unit and xLabels", () => {
     ],
     unit: "NetRtg",
     xLabels: ["Oct", "Nov", "Dec"],
-  });
+  }} />);
   assert.ok(html.includes("recharts-responsive-container"), html.slice(0, 120));
   assert.match(html, />14</);
   assert.ok(html.includes("NetRtg"), html);
@@ -171,8 +207,8 @@ test("streamed chart artifacts render custom unit and xLabels", () => {
   assert.ok(html.includes("Dec"), html);
 });
 
-test("streamed bar charts render marks, annotations and axis labels", () => {
-  const html = render({
+test("streamed bar charts render marks, annotations and axis labels", async () => {
+  const html = await renderClient(<ArtifactBody artifact={{
     kind: "chart",
     title: "Five spots clear a full max slot",
     variant: "bar",
@@ -183,7 +219,7 @@ test("streamed bar charts render marks, annotations and axis labels", () => {
     marks: [{ value: 54.45, label: "Max-slot threshold" }],
     annotations: [{ index: 2, text: "ORL is the last team that clears a full max" }],
     labelValues: true,
-  });
+  }} />);
   assert.ok(html.includes("recharts-responsive-container"), html.slice(0, 120));
   assert.ok(html.includes("ORL is the last team that clears a full max"), html);
 });
@@ -258,8 +294,8 @@ test("chart and shot artifacts with no data render nothing", () => {
   );
 });
 
-test("streamed scatter artifacts expose the chart frame and full point data", () => {
-  const html = render({
+test("streamed scatter artifacts expose the chart frame and full point data", async () => {
+  const html = await renderClient(<ArtifactBody artifact={{
     kind: "scatter",
     title: "Efficiency vs Volume",
     xLabel: "True Shooting %",
@@ -272,7 +308,7 @@ test("streamed scatter artifacts expose the chart frame and full point data", ()
       { label: "Shai Gilgeous-Alexander", x: 63.6, y: 32.0, highlight: true },
       { label: "Role Player", x: 54.0, y: 15.0 },
     ],
-  });
+  }} />);
   assert.ok(html.includes("recharts-responsive-container"), html.slice(0, 180));
   assert.ok(html.includes("Highlighted"), html);
   assert.ok(html.includes("Chart data"), html);

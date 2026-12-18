@@ -55,3 +55,17 @@ test("jumpTargetFor targets the user bubble only for question-side matches", asy
   assert.equal((target?.element as unknown as Element).id, "question-hit");
   assert.equal(jumpTargetFor(container, { thread: "t", turn: 4, role: "human", query: "second apron", occurrence: 0, offset: 15 }), null);
 });
+
+test("jumpTargetFor waits for enhanced markdown instead of locking onto the fallback", async () => {
+  const dom = new JSDOM(`<div class="conversation">
+    <article class="user-turn-wrap"><div class="user-turn">question</div></article>
+    <article class="assistant-turn"><div class="agent-response-content"><div data-markdown-fallback><p id="fallback-hit">closing second apron passage.</p></div></div></article>
+  </div>`, { url: "http://localhost/" });
+  const { jumpTargetFor } = await import("./components/shell/chat-continuity-hooks");
+  const container = dom.window.document.querySelector(".conversation") as unknown as HTMLElement;
+  const jumpFor = { thread: "t", turn: 1, role: "ai" as const, query: "second apron", occurrence: 0, offset: 80 };
+  assert.equal(jumpTargetFor(container, jumpFor), null);
+  const fallback = dom.window.document.querySelector("[data-markdown-fallback]")!;
+  fallback.removeAttribute("data-markdown-fallback");
+  assert.equal((jumpTargetFor(container, jumpFor)?.element as unknown as Element).id, "fallback-hit");
+});
