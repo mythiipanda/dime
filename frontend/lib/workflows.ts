@@ -1,5 +1,5 @@
 export type WorkflowValues = Record<string, string>;
-interface WorkflowField {
+export interface WorkflowField {
   id: string;
   label: string;
   kind: "team" | "player" | "text" | "select";
@@ -25,16 +25,20 @@ export function currentSeasonLabel(now = new Date()): string {
   return `${endYear - 1}-${String(endYear).slice(2)}`;
 }
 
+export function buildWorkflowRequest(spec: Pick<Workflow, "title" | "fields" | "deliverable">, values: WorkflowValues): string {
+  return [
+    `Prepare ${/^[aeiou]/i.test(spec.title) ? "an" : "a"} ${spec.title.toLowerCase()}.`,
+    ...spec.fields.flatMap((f) => values[f.id]?.trim() ? [`${f.label}: ${values[f.id].trim()}`] : []),
+    `Use the ${currentSeasonLabel()} season unless explicitly stated otherwise. Source all numbers from the warehouse and include citations. Explicitly state when data is missing instead of guessing.`,
+    "Return these deliverable sections in this order:",
+    ...spec.deliverable.map((section, i) => `${i + 1}. ${section}`),
+  ].join("\n");
+}
+
 function defineWorkflow(spec: Omit<Workflow, "buildRequest">): Workflow {
   return {
     ...spec,
-    buildRequest: (values) => [
-      `Prepare ${/^[aeiou]/i.test(spec.title) ? "an" : "a"} ${spec.title.toLowerCase()}.`,
-      ...spec.fields.flatMap((f) => values[f.id]?.trim() ? [`${f.label}: ${values[f.id].trim()}`] : []),
-      `Use the ${currentSeasonLabel()} season unless explicitly stated otherwise. Source all numbers from the warehouse and include citations. Explicitly state when data is missing instead of guessing.`,
-      "Return these deliverable sections in this order:",
-      ...spec.deliverable.map((section, i) => `${i + 1}. ${section}`),
-    ].join("\n"),
+    buildRequest: (values) => buildWorkflowRequest(spec, values),
   };
 }
 

@@ -1,16 +1,19 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Plus } from "lucide-react";
 import { TEAM_ABBR_BY_FULL_NAME } from "../lib/teams";
 import { currentSeasonLabel, workflows, validateWorkflow, type Workflow, type WorkflowValues } from "../lib/workflows";
 import { mintWorkflowTemplate } from "../lib/workflow-templates";
+import { customObjectId, deleteCustomWorkflow, listCustomWorkflows, mintCustomWorkflow, updateCustomWorkflow, workflowFromCustom, type CustomWorkflowRecord } from "../lib/custom-workflows";
 import { SavedWorkflowTemplates } from "./WorkflowTemplates";
+import { WorkflowEditor } from "./WorkflowEditor";
 import { Button } from "./ds/Button";
+import { OverflowMenu, OverflowMenuItem, OverflowMenuSeparator } from "./ds/OverflowMenu";
 import { SegmentedControl } from "./ds/SegmentedControl";
 import { TextField } from "./ds/TextField";
 
-const categories = ["All tasks", "Game prep", "Roster", "Player evaluation"] as const;
+const baseCategories = ["All tasks", "Game prep", "Roster", "Player evaluation"] as const;
 const countLabel = (count: number, label: string) => `${count} ${label}${count === 1 ? "" : "s"}`;
 const maxSections = Math.max(...workflows.map(workflow => workflow.deliverable.length));
 
@@ -18,12 +21,12 @@ function cleanValues(values: WorkflowValues): WorkflowValues {
   return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, value.trim()]).filter(([, value]) => value));
 }
 
-function WorkflowCard({ workflow, onChoose }: { workflow: Workflow; onChoose: (workflow: Workflow) => void }) {
+function WorkflowCard({ workflow, custom, onChoose }: { workflow: Workflow; custom?: boolean; onChoose: (workflow: Workflow) => void }) {
   const requiredFields = workflow.fields.filter(field => field.required).length;
   const sectionWidth = `${Math.round((workflow.deliverable.length / maxSections) * 100)}%`;
   return <button className="workflow-card group w-full text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" style={{ borderRadius: "var(--radius-card)", padding: "var(--space-panel)" }} onClick={() => onChoose(workflow)}>
     <span className="flex items-center justify-between gap-4">
-      <span className="text-meta text-ink-3">{workflow.category}</span>
+      <span className="text-meta text-ink-3">{workflow.category}{custom ? " · Yours" : ""}</span>
       <ArrowRight aria-hidden="true" width={15} height={15} className="shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:text-ink group-hover:opacity-100 group-focus-visible:text-ink group-focus-visible:opacity-100" />
     </span>
     <h3 className="mt-4 font-head text-body font-semibold tracking-tight text-ink">{workflow.title}</h3>
@@ -37,10 +40,21 @@ function WorkflowCard({ workflow, onChoose }: { workflow: Workflow; onChoose: (w
   </button>;
 }
 
+type View =
+  | { kind: "index" }
+  | { kind: "run"; workflow: Workflow }
+  | { kind: "create" }
+  | { kind: "edit"; record: CustomWorkflowRecord };
+
+type CustomState =
+  | { phase: "loading" }
+  | { phase: "error" }
+  | { phase: "ready"; records: CustomWorkflowRecord[] };
+
 export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => void }) {
-  const [selected, setSelected] = useState<Workflow | null>(null);
+  const [view, setView] = useState<View>({ kind: "index" });
   const [values, setValues] = useState<WorkflowValues>({});
-  const [category, setCategory] = useState<typeof categories[number]>("All tasks");
+  const [category, setCategory] = useState<string>("All tasks");
   const [refreshToken, setRefreshToken] = useState(0);
   const [loadedTemplate, setLoadedTemplate] = useState("");
   const [saveOpen, setSaveOpen] = useState(false);
@@ -48,12 +62,44 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saveStatus, setSaveStatus] = useState("");
+  const [customState, setCustomState] = useState<CustomState>({ phase: "loading" });
+  const [customBusy, setCustomBusy] = useState(false);
+  const [customError, setCustomError] = useState("");
+  const [customStatus, setCustomStatus] = useState("");
+  const [confirmingDelete, setConfirmingDelete] = useState("");
+  const [customAttempt, setCustomAttempt] = useState(0);
+
+  const selected = view.kind === "run" ? view.workflow : null;
   const issues = selected ? validateWorkflow(selected, values) : [];
   const missing = issues.filter(issue => issue.kind === "required");
-  const visibleWorkflows = workflows.filter(workflow => category === "All tasks" || workflow.category === category);
+
+  useEffect(() => {
+    let active = true;
+    listCustomWorkflows().then(result => {
+      if (!active) return;
+      if (result.error) setCustomState({ phase: "error" });
+      else setCustomState({ phase: "ready", records: result.records });
+    });
+    return () => { active = false; };
+  }, [refreshToken, customAttempt]);
+
+  const customWorkflows: { record: CustomWorkflowRecord; workflow: Workflow }[] = customState.phase === "ready"
+    ? customState.records.flatMap(record => {
+      const workflow = workflowFromCustom(record);
+      return workflow ? [{ record, workflow }] : [];
+    })
+    : [];
+  const extraCategories = [...new Set(customWorkflows.map(item => item.workflow.category))]
+    .filter(name => !(baseCategories as readonly string[]).includes(name));
+  const categories = [...baseCategories, ...extraCategories];
+  const allWorkflows = [
+    ...customWorkflows.map(item => ({ workflow: item.workflow, custom: true })),
+    ...workflows.map(workflow => ({ workflow, custom: false })),
+  ];
+  const visibleWorkflows = allWorkflows.filter(item => category === "All tasks" || item.workflow.category === category);
 
   function chooseWorkflow(workflow: Workflow) {
-    setSelected(workflow);
+    setView({ kind: "run", workflow });
     setValues({});
     setLoadedTemplate("");
     setSaveOpen(false);
@@ -63,7 +109,7 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
   }
 
   function instantiate(workflow: Workflow, nextValues: WorkflowValues, templateTitle: string) {
-    setSelected(workflow);
+    setView({ kind: "run", workflow });
     setValues(nextValues);
     setLoadedTemplate(templateTitle);
     setSaveOpen(false);
@@ -94,19 +140,100 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
     setRefreshToken(value => value + 1);
   }
 
+  async function createWorkflow(title: string, payload: Parameters<typeof mintCustomWorkflow>[1]) {
+    if (customBusy) return;
+    setCustomBusy(true);
+    setCustomError("");
+    const created = await mintCustomWorkflow(title, payload);
+    setCustomBusy(false);
+    if (!created) {
+      setCustomError("Could not save the workflow. Check your connection and try again.");
+      return;
+    }
+    setView({ kind: "index" });
+    setCustomStatus(`Workflow '${title}' created.`);
+    setRefreshToken(value => value + 1);
+  }
+
+  async function editWorkflow(record: CustomWorkflowRecord, title: string, payload: Parameters<typeof mintCustomWorkflow>[1]) {
+    if (customBusy) return;
+    setCustomBusy(true);
+    setCustomError("");
+    const ok = await updateCustomWorkflow(record.object_id, title, payload);
+    setCustomBusy(false);
+    if (!ok) {
+      setCustomError("Could not save the workflow. Check your connection and try again.");
+      return;
+    }
+    setView({ kind: "index" });
+    setCustomStatus(`Workflow '${title}' saved.`);
+    setRefreshToken(value => value + 1);
+  }
+
+  async function removeWorkflow(record: CustomWorkflowRecord) {
+    if (customBusy) return;
+    setCustomBusy(true);
+    setCustomError("");
+    setCustomStatus("");
+    const ok = await deleteCustomWorkflow(record.object_id);
+    setCustomBusy(false);
+    if (!ok) {
+      setCustomError(`Could not delete '${record.title}'. Check your connection and try again.`);
+      return;
+    }
+    setConfirmingDelete("");
+    setCustomStatus(`'${record.title}' deleted.`);
+    setRefreshToken(value => value + 1);
+  }
+
+  if (view.kind === "create") {
+    return <div className="workflow-page">
+      <WorkflowEditor busy={customBusy} error={customError} onSave={(title, payload) => void createWorkflow(title, payload)} onCancel={() => { setView({ kind: "index" }); setCustomError(""); }} />
+    </div>;
+  }
+
+  if (view.kind === "edit") {
+    return <div className="workflow-page">
+      <WorkflowEditor busy={customBusy} error={customError} initialTitle={view.record.title} initialPayload={view.record.payload} onSave={(title, payload) => void editWorkflow(view.record, title, payload)} onCancel={() => { setView({ kind: "index" }); setCustomError(""); }} />
+    </div>;
+  }
+
   return <div className="workflow-page">
     {!selected ? <>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-head text-title font-semibold tracking-tight text-ink">Choose the analysis you need</h1>
-        <span className="hidden pb-1 text-meta tabular-nums text-ink-3 sm:block">{category === "All tasks" ? countLabel(workflows.length, "workflow") : `${visibleWorkflows.length} of ${countLabel(workflows.length, "workflow")}`}</span>
+        <div className="flex items-center gap-3 pb-1">
+          <span className="hidden text-meta tabular-nums text-ink-3 sm:block">{category === "All tasks" ? countLabel(allWorkflows.length, "workflow") : `${visibleWorkflows.length} of ${countLabel(allWorkflows.length, "workflow")}`}</span>
+          <Button size="sm" variant="secondary" onClick={() => { setView({ kind: "create" }); setCustomError(""); setCustomStatus(""); }}><Plus width={14} height={14} />New workflow</Button>
+        </div>
       </div>
       <div className="mb-5 overflow-x-auto pb-1"><SegmentedControl options={categories} value={category} onChange={setCategory} /></div>
+      {customState.phase === "error" ? <div role="alert" className="mb-5 flex flex-wrap items-center gap-3"><p className="text-ui text-red">Could not load your workflows. Check your connection and try again.</p><Button size="sm" onClick={() => setCustomAttempt(value => value + 1)}>Retry</Button></div> : null}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {visibleWorkflows.map(workflow => <WorkflowCard key={workflow.id} workflow={workflow} onChoose={chooseWorkflow} />)}
+        {visibleWorkflows.map(item => {
+          const objectId = item.custom ? customObjectId(item.workflow.id) : null;
+          const record = objectId && customState.phase === "ready" ? customState.records.find(candidate => candidate.object_id === objectId) : null;
+          return <div key={item.workflow.id} className="relative min-w-0">
+            <WorkflowCard workflow={item.workflow} custom={item.custom} onChoose={chooseWorkflow} />
+            {record ? <span className="absolute right-3 top-3" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+              {confirmingDelete === record.object_id ? <span className="flex items-center gap-2 rounded-lg border border-line-soft bg-surface p-2 shadow-lg">
+                <span className="text-meta text-ink-2">Delete?</span>
+                <Button size="xs" variant="destructive" loading={customBusy} onClick={() => void removeWorkflow(record)}>Delete</Button>
+                <Button size="xs" variant="quiet" onClick={() => setConfirmingDelete("")}>Cancel</Button>
+              </span> : <OverflowMenu label={`Actions for ${record.title}`}>
+                <OverflowMenuItem onSelect={() => { setView({ kind: "edit", record }); setCustomError(""); setCustomStatus(""); }}>Edit workflow</OverflowMenuItem>
+                <OverflowMenuSeparator />
+                <OverflowMenuItem destructive onSelect={() => setConfirmingDelete(record.object_id)}>Delete workflow</OverflowMenuItem>
+              </OverflowMenu>}
+            </span> : null}
+          </div>;
+        })}
       </div>
+      {customError ? <p role="alert" className="mt-4 text-ui text-red">{customError}</p> : null}
+      {customStatus ? <p role="status" className="mt-4 text-ui text-ink-2">{customStatus}</p> : null}
       <div className="mt-10"><SavedWorkflowTemplates refreshToken={refreshToken} onInstantiate={instantiate} /></div>
     </> : <>
-      <Button size="xs" variant="quiet" onClick={() => setSelected(null)}><ArrowLeft width={13} height={13} />All workflows</Button>
+      <Button size="xs" variant="quiet" onClick={() => setView({ kind: "index" })}><ArrowLeft width={13} height={13} />All workflows</Button>
       <div className="mt-7 mb-8 max-w-2xl">
         <h1 className="font-head text-title font-semibold tracking-tight text-ink">{selected.title}</h1>
         <p className="mt-2 text-body text-ink-2">{selected.summary}</p>
@@ -128,6 +255,7 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
                     {field.kind === "team" ? Object.entries(TEAM_ABBR_BY_FULL_NAME).map(([name, abbr]) => <option key={abbr} value={abbr}>{name} ({abbr})</option>) : field.options?.map(option => <option key={option}>{option}</option>)}
                   </select> : <TextField required={field.required} placeholder={field.placeholder} value={values[field.id] || ""} onChange={(e) => setValues(current => ({ ...current, [field.id]: e.target.value }))} />}
                 </label>)}
+                {selected.fields.length === 0 ? <p className="text-meta text-ink-3">This workflow needs no inputs — it runs the same analysis every time.</p> : null}
               </div>
               {issues.filter(issue => issue.kind === "same-team").map(issue => <p key={issue.field.id} id={`workflow-error-${issue.field.id}`} role="alert" className="mt-3 text-meta text-red">{issue.message}</p>)}
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
