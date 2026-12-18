@@ -34,6 +34,17 @@ def test_history_leaders_rejects_bad_category():
     assert product_history_leaders.invoke({"season": "", "category": "pts"})["ok"] is False
 
 
+def test_history_leaders_empty_season_is_absence_not_error():
+    from analyst.direct_data import product_history_leaders
+
+    out = product_history_leaders.invoke({"season": "2026-27", "category": "pts"})
+    assert out["ok"] is True
+    assert out["rows"] == []
+    assert out["coverage"]["status"] == "no_data"
+    assert out["coverage"]["latest_season"]
+    assert "2026-27" in out["coverage"]["note"]
+
+
 def test_history_career_and_comps():
     from analyst.direct_data import product_history_career, product_history_era_comps
 

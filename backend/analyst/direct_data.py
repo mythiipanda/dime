@@ -193,17 +193,16 @@ def product_history_leaders(season: str, category: str = 'pts') -> dict:
     except Exception as exc:
         return {'ok': False, 'error': str(exc)[:200]}
     if not rows:
-        return {'ok': False, 'error': f'no rows for {season}', 'season': season, 'rows': []}
+        latest = con.execute(f'SELECT max("{season_col}") FROM {table}').fetchone()[0]
+        note = f'no rows for {season}' + (f' — the historical leaders table covers completed seasons through {latest}' if latest else '')
+        return {'ok': True, 'season': season, 'category': category, 'rows': [], 'coverage': {'status': 'no_data', 'note': note, 'latest_season': latest}}
     import statistics
     values = [float(r[2]) for r in rows]
     mean = statistics.fmean(values)
     stdev = statistics.pstdev(values) or 1.0
     ranked = sorted(rows, key=lambda r: float(r[2]), reverse=True)[:15]
-    board = [{'rank': i + 1, 'player_id': r[0], 'player': r[1], 'value': round(float(r[2]), 2),
-              'z': round((float(r[2]) - mean) / stdev, 2)} for i, r in enumerate(ranked)]
-    return {'ok': True, 'season': season, 'category': category, 'rows': board,
-            'meta': {'source': 'silver_hist_player_seasons', 'pool': len(values),
-                     'normalization': 'z = (value - pool mean) / pool stdev within the season'}}
+    board = [{'rank': i + 1, 'player_id': r[0], 'player': r[1], 'value': round(float(r[2]), 2), 'z': round((float(r[2]) - mean) / stdev, 2)} for i, r in enumerate(ranked)]
+    return {'ok': True, 'season': season, 'category': category, 'rows': board, 'meta': {'source': 'silver_hist_player_seasons', 'pool': len(values), 'normalization': 'z = (value - pool mean) / pool stdev within the season'}}
 
 @tool(description='Evaluate a multi-team trade construction through the CBA legality engine.')
 def product_trade_legs(legs: str, season: str = '2026-27', tpes: str = '', evaluation_date: str = '') -> dict:
