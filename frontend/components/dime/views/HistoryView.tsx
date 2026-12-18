@@ -103,6 +103,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   return (
     <div className="w-full">
       <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
+        <h1 className="sr-only">{player ? `${player} career history` : "Career history"}</h1>
         <CareerSection
           player={player}
           career={viewCareer}

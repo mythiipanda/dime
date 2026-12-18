@@ -851,6 +851,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <h1 className="sr-only">{active ? `${AWARD_LABELS[active.award] ?? active.award} award race` : "Award races"}</h1>
       <AwardsHeader
         visible={!loading && !error && boards.length > 0}
         boards={boards}
