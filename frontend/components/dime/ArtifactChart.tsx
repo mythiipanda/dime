@@ -6,6 +6,8 @@ import { useId, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEv
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale, type DotItemDotProps, type DotProps } from "recharts";
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone, HistogramBinPayload } from "@/lib/dime-stream";
 import ArtifactTable from "./ArtifactTable";
+import { downloadArtifactChartPng } from "./ArtifactChartExport";
+import { Button } from "@/components/ds/Button";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
@@ -60,11 +62,12 @@ type PercentileShapeProps = {
 };
 
 const toneColor: Record<ChartTone, string> = { ink: "var(--ink)", muted: "var(--ink-3)", accent: "var(--accent-ink)", good: "var(--green)", warn: "var(--orange)" };
-const axisTick = { fill: "var(--ink-3)", fontSize: 12 };
+const chartFontSize = "var(--type-meta)";
+const axisTick = { fill: "var(--ink-3)", fontSize: chartFontSize };
 const seriesLineDashes = [undefined, "4 3", "2 2", "8 3 2 3"] as const;
 
 export function seriesLineDash(index: number): string | undefined { return seriesLineDashes[index % seriesLineDashes.length]; }
-const tooltipStyle = { background: "var(--surface)", borderColor: "var(--line)", borderRadius: 8, fontSize: 12, color: "var(--ink)", maxWidth: 240, overflowWrap: "anywhere" as const };
+const tooltipStyle = { background: "var(--surface)", borderColor: "var(--line)", borderRadius: "var(--radius-card)", fontSize: chartFontSize, color: "var(--ink)", maxWidth: 240, overflowWrap: "anywhere" as const, boxShadow: "var(--shadow-overlay)" };
 const compactAxisNumberFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const standardAxisNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const exactNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 20 });
@@ -199,7 +202,7 @@ function BarValueLabel({ value, viewBox, marks = [] }: BarValueLabelProps) {
   const obstacleXs = xScale ? marks.map(mark => xScale(mark.value)).filter((x): x is number => typeof x === "number" && Number.isFinite(x)) : [];
   const plan = planHorizontalBarValueLabel({ barX, barWidth, plotX, plotWidth, labelWidth: text.length * 6.8 + 4, obstacleXs });
   const fill = plan.inside ? "var(--surface)" : "var(--ink-2)";
-  return <text x={plan.x} y={barY + barHeight / 2} textAnchor={plan.anchor} dominantBaseline="central" fontSize={12} fill={fill} stroke={plan.inside ? "none" : "var(--surface)"} strokeWidth={plan.inside ? 0 : 3} paintOrder="stroke">
+  return <text x={plan.x} y={barY + barHeight / 2} textAnchor={plan.anchor} dominantBaseline="central" fontSize={chartFontSize} fill={fill} stroke={plan.inside ? "none" : "var(--surface)"} strokeWidth={plan.inside ? 0 : 3} paintOrder="stroke">
     {text}
   </text>;
 }
@@ -243,15 +246,15 @@ function renderBarCategoryTick(width: number) {
   return function BarCategoryTick({ x = 0, y = 0, payload }: { x?: string | number; y?: string | number; payload?: { value?: string } }) {
     const maxChars = Math.max(8, Math.floor(width / 7));
     const lines = ellipsizedWrappedLabel(String(payload?.value ?? ""), maxChars, 2);
-    return <g transform={`translate(${Number(x)},${Number(y)})`}><text x={0} y={0} textAnchor="end" fill="var(--ink)" fontSize={12}>{lines.map((line, index) => <tspan key={index} x={0} dy={index === 0 ? 4 - (lines.length - 1) * 6 : 12}>{line}</tspan>)}</text></g>;
+    return <g transform={`translate(${Number(x)},${Number(y)})`}><text x={0} y={0} textAnchor="end" fill="var(--ink)" fontSize={chartFontSize}>{lines.map((line, index) => <tspan key={index} x={0} dy={index === 0 ? 4 - (lines.length - 1) * 7 : 14}>{line}</tspan>)}</text></g>;
   };
 }
 
 function PercentileTick({ x = 0, y = 0, payload, maxChars = 15 }: { x?: number; y?: number; payload?: { value?: string }; maxChars?: number }) {
   const lines = wrapAxisLabel(String(payload?.value ?? ""), maxChars);
   return <g transform={`translate(${x},${y})`}>
-    <text x={0} y={0} textAnchor="end" fill="var(--ink)" fontSize={12}>
-      {lines.map((line, index) => <tspan key={index} x={0} dy={index === 0 ? 4 - (lines.length - 1) * 6 : 12}>{line}</tspan>)}
+    <text x={0} y={0} textAnchor="end" fill="var(--ink)" fontSize={chartFontSize}>
+      {lines.map((line, index) => <tspan key={index} x={0} dy={index === 0 ? 4 - (lines.length - 1) * 7 : 14}>{line}</tspan>)}
     </text>
   </g>;
 }
@@ -266,7 +269,7 @@ function renderZeroBarValueLabel(text: string) {
   return function ZeroBarValueLabel(props: DotProps) {
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
-    return cx === undefined || cy === undefined ? <g /> : <text x={cx + 6} y={cy} textAnchor="start" dominantBaseline="central" fontSize={12} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{text}</text>;
+    return cx === undefined || cy === undefined ? <g /> : <text x={cx + 6} y={cy} textAnchor="start" dominantBaseline="central" fontSize={chartFontSize} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{text}</text>;
   };
 }
 
@@ -276,7 +279,7 @@ function renderAnnotationMarker(text?: string, containerWidth = 640, placement: 
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
     if (cx === undefined || cy === undefined) return <g />;
-    const labelWidth = text ? text.length * 5.9 : 0;
+    const labelWidth = text ? text.length * 6.4 : 0;
     const plotLeft = 52;
     const plotRight = containerWidth - 8;
     const halfLabel = labelWidth / 2;
@@ -297,7 +300,7 @@ function renderAnnotationMarker(text?: string, containerWidth = 640, placement: 
     const quietPoint = metadata && text;
     return <g pointerEvents="none">
       {quietPoint ? null : <circle cx={cx} cy={cy} r={text ? 4 : 5} fill={color} stroke="var(--surface)" strokeWidth={1.5} />}
-      {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={11} fontWeight={metadata ? 400 : 600} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke">
+      {text ? <text x={labelX} y={labelY} textAnchor={textAnchor} dominantBaseline="central" fontSize={chartFontSize} fontWeight={metadata ? 400 : 600} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke">
         {metadata && parts?.value ? <>
           {parts.label ? <tspan>{parts.label}</tspan> : null}
           <tspan fontWeight={400} fill="var(--ink-2)">{parts.value}</tspan>
@@ -378,7 +381,7 @@ export function renderPercentileBar(props: PercentileShapeProps, marks: ChartMar
   const labelFill = isMissing ? "var(--ink-3)" : "var(--ink)";
   const valueX = isMissing ? plotX : x + renderedWidth;
   return <g>
-    <rect x={plotX} y={trackY} width={plotWidth} height={trackH} rx={trackH / 2} fill="var(--field)" />
+    <rect x={plotX} y={trackY} width={plotWidth} height={trackH} fill="var(--field)" />
     {marks.filter(mark => mark.value >= 0 && mark.value <= 100).map((mark, index) => {
       const markX = plotX + plotWidth * (mark.value / 100);
       return <line key={index} x1={markX} x2={markX} y1={trackY - 4} y2={trackY + trackH + 4} stroke="var(--ink-3)" strokeWidth={1} strokeDasharray="2 3" />;
@@ -386,10 +389,10 @@ export function renderPercentileBar(props: PercentileShapeProps, marks: ChartMar
     {isMissing
       ? <line x1={plotX + 4} x2={plotX + 24} y1={centerY} y2={centerY} stroke="var(--ink-3)" strokeWidth={1.5} strokeDasharray="3 3" />
       : <>
-          <rect x={x} y={trackY} width={renderedWidth} height={trackH} rx={trackH / 2} fill="var(--ink)" />
+          <rect x={x} y={trackY} width={renderedWidth} height={trackH} fill="var(--ink)" />
           <circle cx={Math.max(x + 5, Math.min(valueX, plotRight - 5))} cy={centerY} r={5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
         </>}
-    <text x={labelX} y={labelY} textAnchor={labelAnchor} dominantBaseline="central" fontSize={12} fontWeight={isMissing ? 400 : 700} fill={labelFill} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+    <text x={labelX} y={labelY} textAnchor={labelAnchor} dominantBaseline="central" fontSize={chartFontSize} fontWeight={isMissing ? 400 : 700} fill={labelFill} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
       {labelText}
     </text>
   </g>;
@@ -416,7 +419,7 @@ function endValueLabel(rows: ChartDatum[], seriesKey: string, color: string, ser
     const value = rows[lastIndex]?.[seriesKey];
     if (typeof value !== "number") return null;
     const text = multiSeries ? `${seriesName} ${formatChartValue(value)}` : formatChartValue(value);
-    return <text x={Number(props.x ?? 0) + 6} y={Number(props.y ?? 0) - 8 + seriesIndex * 14} fontSize={12} fontWeight={700} fill={color}>
+    return <text x={Number(props.x ?? 0) + 6} y={Number(props.y ?? 0) - 8 + seriesIndex * 16} fontSize={chartFontSize} fontWeight={700} fill={color}>
       {text}
     </text>;
   };
@@ -430,7 +433,7 @@ function renderInlineReferenceLabel(text: string, dy: number, metadata = false) 
   return function InlineReferenceLabel({ viewBox }: InlineReferenceLabelProps) {
     if (!viewBox || typeof viewBox.x !== "number" || typeof viewBox.y !== "number" || typeof viewBox.width !== "number") return null;
     const x = viewBox.x + viewBox.width - 4;
-    return <text x={x} y={viewBox.y + dy} textAnchor="end" dominantBaseline="central" fontSize={11} fontWeight={metadata ? 400 : 500} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
+    return <text x={x} y={viewBox.y + dy} textAnchor="end" dominantBaseline="central" fontSize={chartFontSize} fontWeight={metadata ? 400 : 500} fill={metadata ? "var(--ink-3)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
       {text}
     </text>;
   };
@@ -484,7 +487,7 @@ function spreadMarkLabelOffsets(marks: ChartMark[], lineYDomain: [number, number
   const baseGap = 12;
   const centers = marks.map((mark, index) => {
     const lineY = lineYs[index];
-    const labelWidth = (mark.label?.length ?? 0) * 5.9 + 10;
+    const labelWidth = (mark.label?.length ?? 0) * 6.4 + 10;
     const xStartFrac = Math.min(1, Math.max(0, (widthPx - 4 - labelWidth) / widthPx) - 10 / widthPx);
     const bands = seriesBandsNearEnd(seriesValues, count, xStartFrac, valueY);
     if (!bands.length) return clampCenter(lineY - baseGap);
@@ -542,7 +545,7 @@ function histogramCountText(count: number | null): string {
 }
 
 function fitSvgLabel(text: string, widthPx: number): string {
-  const maxChars = Math.max(8, Math.floor(widthPx / 6.2));
+  const maxChars = Math.max(8, Math.floor(widthPx / 6.8));
   return text.length <= maxChars ? text : `${text.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
@@ -681,7 +684,7 @@ export function ArtifactHistogram({ bins, height = 240, footnote, unit, xLabel, 
           const y = yScale(tick);
           return <g key={tick}>
             <line x1={margin.left} x2={width - margin.right} y1={y} y2={y} stroke={tick === 0 ? "var(--line-strong)" : "var(--line-soft)"} strokeWidth={tick === 0 ? 1.2 : 1} />
-            <text x={margin.left - 7} y={y} textAnchor="end" dominantBaseline="central" fontSize={11} fill="var(--ink-3)" style={{ fontVariantNumeric: "tabular-nums" }}>{formatChartValue(tick)}</text>
+            <text x={margin.left - 7} y={y} textAnchor="end" dominantBaseline="central" fontSize={chartFontSize} fill="var(--ink-3)" style={{ fontVariantNumeric: "tabular-nums" }}>{formatChartValue(tick)}</text>
           </g>;
         })}
         {ordered.map((bin, index) => {
@@ -704,9 +707,9 @@ export function ArtifactHistogram({ bins, height = 240, footnote, unit, xLabel, 
           if (!edgeLabelIndexes.has(index)) return null;
           const x = xScale(edge);
           const anchor = index === 0 ? "start" : index === edgeCount - 1 ? "end" : "middle";
-          return <text key={`edge-${index}`} x={x} y={baselineY + 16} textAnchor={anchor} fontSize={11} fill="var(--ink-3)" style={{ fontVariantNumeric: "tabular-nums" }}>{formatHistogramEdge(edge)}</text>;
+          return <text key={`edge-${index}`} x={x} y={baselineY + 16} textAnchor={anchor} fontSize={chartFontSize} fill="var(--ink-3)" style={{ fontVariantNumeric: "tabular-nums" }}>{formatHistogramEdge(edge)}</text>;
         })}
-        <text x={margin.left + plotWidth / 2} y={height - 7} textAnchor="middle" fontSize={11} fill="var(--ink-3)">
+        <text x={margin.left + plotWidth / 2} y={height - 7} textAnchor="middle" fontSize={chartFontSize} fill="var(--ink-3)">
           {fittedXAxisLabel}
           {fittedXAxisLabel !== xAxisLabel ? <title>{xAxisLabel}</title> : null}
         </text>
@@ -791,7 +794,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const allLineTicksFit = count > 0 && count * (longestXLabelChars * 6.8 + 8) <= linePlotWidth;
   const barHeight = Math.max(height, count * 34 + 48);
   const maxPercentileLines = percentile ? Math.max(1, ...rows.map(row => wrapAxisLabel(row.label, percentileLabelChars).length)) : 1;
-  const percentileRowHeight = 34 + (maxPercentileLines - 1) * 12;
+  const percentileRowHeight = 34 + (maxPercentileLines - 1) * 14;
   const percentileHeight = Math.max(height, count * percentileRowHeight + 54);
   const chartHeight = percentile ? percentileHeight : variant === "bar" ? barHeight : height;
   const horizontalAnnotationMargin = 56;
@@ -846,37 +849,6 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const dataRows = percentile
     ? data.map(row => [row.label, row.series0Raw as number | null, exactValueText(row.series0Exact as string | number | null | undefined)])
     : data.map(row => [String(row.label), ...series.flatMap((_, i) => rollingValues[i] ? [row[`series${i}Raw`] as number | null, row[`rolling${i}`] as number | null] : [row[`series${i}Raw`] as number | null])]);
-  const exportPng = () => {
-    const svg = containerRef.current?.querySelector("svg");
-    if (!svg) return;
-    const clone = svg.cloneNode(true) as SVGElement;
-    const box = svg.getBoundingClientRect();
-    clone.setAttribute("width", String(box.width));
-    clone.setAttribute("height", String(box.height));
-    for (const value of ["--ink", "--ink-2", "--ink-3", "--surface", "--line", "--orange", "--accent-ink"]) {
-      const resolved = getComputedStyle(containerRef.current!).getPropertyValue(value).trim();
-      if (resolved) clone.style.setProperty(value, resolved);
-    }
-    const xml = new XMLSerializer().serializeToString(clone);
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = box.width * 2;
-      canvas.height = box.height * 2;
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = getComputedStyle(containerRef.current!).getPropertyValue("--surface").trim() || "#000";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const link = document.createElement("a");
-      link.href = canvas.toDataURL("image/png");
-      link.download = `${(title || "chart").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    };
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
-  };
-
   const selectPointFromEvent = (event: ReactMouseEvent<HTMLElement>) => {
     if (!onPointClick) return;
     const target = event.target;
@@ -909,11 +881,11 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     <style>{`.artifact-chart-point:focus-visible .artifact-chart-point-focus { opacity: 1; } .artifact-chart-point:hover .artifact-chart-point-focus { opacity: 0.45; }`}</style>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
     {captionHasContent && <figcaption className={denseLegend ? "mb-3 grid grid-cols-2 items-center gap-x-3 gap-y-1.5 text-meta text-ink-2" : "mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2"}>
-      {!legendInEndLabels && !hideLegend && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2"><span aria-hidden="true" className="w-4 shrink-0">{variant === "line" ? <svg width="16" height="4" className="block"><line x1="0" x2="16" y1="2" y2="2" stroke={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} strokeWidth="2" strokeDasharray={seriesLineDash(i)} /></svg> : <svg width="12" height="10" className="mx-auto block"><rect width="12" height="10" rx="2" fill={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} /></svg>}</span><span className={denseLegend ? "min-w-0 truncate" : "min-w-0 break-words"} title={denseLegend ? s.name : undefined}>{s.name}</span>{s.unit ? <span className="shrink-0 text-ink-3">({s.unit})</span> : null}</span>)}
+      {!legendInEndLabels && !hideLegend && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2"><span aria-hidden="true" className="w-4 shrink-0">{variant === "line" ? <svg width="16" height="4" className="block"><line x1="0" x2="16" y1="2" y2="2" stroke={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} strokeWidth="2" strokeDasharray={seriesLineDash(i)} /></svg> : <svg width="12" height="10" className="mx-auto block"><rect width="12" height="10" fill={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} /></svg>}</span><span className={denseLegend ? "min-w-0 truncate" : "min-w-0 break-words"} title={denseLegend ? s.name : undefined}>{s.name}</span>{s.unit ? <span className="shrink-0 text-ink-3">({s.unit})</span> : null}</span>)}
       {series.map((s, i) => rollingValues[i] && s.rollingAverageWindow ? <span key={`rolling-legend-${i}`} className={`${denseLegend ? "col-span-2 " : ""}inline-flex min-w-0 items-center gap-2 break-words text-ink-2`}><span aria-hidden="true" className="w-4 shrink-0 border-t-[3px]" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")] }} />{s.name} rolling average ({s.rollingAverageWindow})</span> : null)}
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
       {!marksLabeledInChart && (marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className={`${denseLegend ? "col-span-2 " : ""}inline-flex min-w-0 items-center gap-2 break-words text-ink-3`}><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: "var(--ink-3)", borderTopStyle: "dashed" }} />{m.label}</span>)}
-      {exportable && <button type="button" className={denseLegend ? "icon-button col-span-2 -my-1.5 justify-self-end" : "icon-button -my-1.5 ml-auto"} aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={exportPng}><Download size={14} aria-hidden="true" /></button>}
+      {exportable && <Button size="icon" variant="quiet" className={denseLegend ? "col-span-2 -my-1.5 justify-self-end" : "-my-1.5 ml-auto"} aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={() => downloadArtifactChartPng(containerRef.current, title)}><Download size={14} aria-hidden="true" /></Button>}
     </figcaption>}
     {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
     {!hasNumericValues ? <div className="flex min-h-36 items-center justify-center px-3 py-8 text-center text-meta text-ink-3" role="status">
@@ -934,10 +906,10 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
         : variant === "bar"
           ? <BarChart data={rows} layout="vertical" margin={{ top: 8, right: horizontalAnnotationMargin, bottom: 8, left: 0 }} accessibilityLayer>
               <CartesianGrid horizontal={false} stroke="var(--line-soft)" />
-              <XAxis type="number" domain={[0, "auto"]} tickFormatter={formatArtifactAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={xLabel ? { value: fittedXAxisLabel, position: "insideBottom", offset: -4, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
+              <XAxis type="number" domain={[0, "auto"]} tickCount={compactBarAxis ? 4 : 5} tickFormatter={formatArtifactAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={xLabel ? { value: fittedXAxisLabel, position: "insideBottom", offset: -4, fill: "var(--ink-3)", fontSize: chartFontSize } : undefined} />
               <YAxis type="category" dataKey="label" width={barCategoryWidth} tick={renderBarCategoryTick(barCategoryWidth)} tickLine={false} axisLine={false} />
               <Tooltip contentStyle={tooltipStyle} formatter={(value) => formatArtifactTooltipValue(value)} isAnimationActive={false} />
-              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} x={m.value} stroke={inlineMarkLabels ? "var(--ink-2)" : "var(--ink-3)"} strokeWidth={inlineMarkLabels ? 1.5 : undefined} strokeDasharray={inlineMarkLabels ? "2 3" : "4 3"} label={inlineMarkLabels ? { value: m.label, position: "insideTopRight", fill: "var(--ink-2)", fontSize: 11 } : undefined} />)}
+              {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} x={m.value} stroke={inlineMarkLabels ? "var(--ink-2)" : "var(--ink-3)"} strokeWidth={inlineMarkLabels ? 1.5 : undefined} strokeDasharray={inlineMarkLabels ? "2 3" : "4 3"} label={inlineMarkLabels ? { value: m.label, position: "insideTopRight", fill: "var(--ink-2)", fontSize: chartFontSize } : undefined} />)}
               {series.map((s, i) => <Bar key={i} dataKey={`series${i}`} name={s.name} fill={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} isAnimationActive={false}>
                 {labelValues && <LabelList dataKey={`series${i}`} position="right" content={<BarValueLabel marks={marks ?? []} />} />}
               </Bar>)}
@@ -957,7 +929,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
               if (index !== undefined && index >= 0 && index < count) onPointClick(index);
             } : undefined}>
               <CartesianGrid vertical={false} stroke="var(--line-soft)" />
-              <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: fittedXAxisLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: 12 } : undefined} />
+              <XAxis dataKey="label" tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} interval={allLineTicksFit ? 0 : undefined} minTickGap={8} label={xLabel ? { value: fittedXAxisLabel, position: "insideBottom", offset: -8, fill: "var(--ink-3)", fontSize: chartFontSize } : undefined} />
               <YAxis tick={axisTick} tickFormatter={formatArtifactAxisTick} tickLine={false} axisLine={false} width={lineYAxisWidth} tickCount={4} interval={lineYDomain ? 0 : undefined} ticks={lineYTicks} domain={lineYDomain ?? (includeZeroY ? [(dataMin: number) => Math.min(0, dataMin), (dataMax: number) => Math.max(0, dataMax)] : ["auto", "auto"])} />
               <Tooltip contentStyle={tooltipStyle} formatter={(value) => formatArtifactTooltipValue(value)} isAnimationActive={false} />
               {(marks ?? []).map((m, i) => <ReferenceLine key={`mark-${i}`} y={m.value} stroke="var(--ink-3)" strokeOpacity={0.45} strokeWidth={1} strokeDasharray="2 4" label={lineInlineMarkLabels ? renderInlineReferenceLabel(m.label, markLabelOffsets[i] ?? 0, metadataLabels) : undefined} />)}
@@ -966,7 +938,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
                 const smoothed = Boolean(rollingValues[i]);
                 return <Line key={i} type="linear" dataKey={`series${i}`} name={s.name} stroke={color} strokeWidth={smoothed ? 1.4 : 2.25} strokeOpacity={smoothed ? 0.42 : 1} strokeDasharray={seriesLineDash(i)} dot={(anchoredAnnotations || onPointClick) ? renderObservationDots(rows, `series${i}`, color, activeIndex, onPointClick) : lineDotsVisible(count, labelValues)} connectNulls={false} isAnimationActive={false}>
                   {labelValues
-                    ? <LabelList dataKey={`series${i}`} position="top" style={{ fill: "var(--ink-2)", fontSize: 12 }} />
+                    ? <LabelList dataKey={`series${i}`} position="top" style={{ fill: "var(--ink-2)", fontSize: chartFontSize }} />
                     : legendInEndLabels ? <LabelList dataKey={`series${i}`} content={endValueLabel(rows, `series${i}`, color, i, s.name, series.length > 1)} /> : null}
                 </Line>;
               })}
@@ -985,7 +957,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     </ResponsiveContainer>}
     {percentile && <p className="mt-1 break-words text-meta text-ink-3">{xLabel ?? "Percentile"}</p>}
     {!anchoredAnnotations && annotationRows.length > 0 && <ul className="mt-2 space-y-1">
-      {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-md" style={{ background: "var(--ink-2)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
+      {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0" style={{ background: "var(--ink-2)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
     </ul>}
     {evidenceHasContent && <div className={includeDataTable ? "mt-3 border-t border-line/60 pt-1" : "mt-2"}>
       {missingCount > 0 && <p className="mt-1 break-words text-meta leading-relaxed text-ink-3">Missing observations stay open and are not interpolated.</p>}

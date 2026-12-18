@@ -13,13 +13,13 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
   const originLabel = cardOriginLabel(provenance?.origin);
   return <div className="p-3">
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-auto"><h3 className="mb-1 break-words font-head text-body font-semibold tracking-tight text-ink">{artifact.playerName}</h3><p className="mt-1 break-words text-meta text-ink-2">{[artifact.team, artifact.provenance?.season].filter(Boolean).join(" · ")}</p></div>
+      <div className="min-w-0 flex-auto"><h4 className="mb-1 break-words font-head text-body font-semibold tracking-tight text-ink">{artifact.playerName}</h4><p className="mt-1 break-words text-meta text-ink-2">{[artifact.team, artifact.provenance?.season].filter(Boolean).join(" · ")}</p></div>
       <span className="text-meta text-ink-3">{originLabel}</span>
     </div>
     <dl className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
       {artifact.metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="min-w-0">
         <dt className="break-words text-meta font-medium text-ink-3">{metric.label}</dt>
-        <dd className="mt-1 break-words font-head text-body font-semibold tabular-nums tracking-[-0.01em] text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
+        <dd className="mt-1 break-words text-body font-semibold tabular-nums text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
         {!(unitEmbeddedInline(metric.unit)) && metric.value !== null && <dd className="mt-0.5 break-words text-meta text-ink-3">{cardMetricUnitLabel(metric.unit, metric.value)}</dd>}
       </div>)}
     </dl>

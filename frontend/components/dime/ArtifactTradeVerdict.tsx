@@ -72,7 +72,7 @@ function DecisiveMarginPanel({ margin }: { margin: TradeVerdictDecisiveMarginPay
       ? `${margin.team} is ${money(Math.abs(margin.margin))} over ${constraint}`
       : `${margin.team} is ${money(margin.margin)} inside ${constraint}`;
   return (
-    <section aria-label="Decisive trade margin" className="mb-4 rounded-lg bg-inset p-3">
+    <section aria-label="Decisive trade margin" className="mb-5">
       <p className="text-meta text-ink-3">Decisive margin</p>
       <p className={`mt-1 break-words text-body font-bold tracking-tight ${over ? "text-red" : "text-ink"}`}>{headline}</p>
       {base !== undefined && line !== undefined && (
@@ -105,9 +105,9 @@ function CapLinesStrip({ lines }: { lines: TradeVerdictCapLinesPayload }) {
         <h4 className="text-meta font-bold text-ink-2">Cap lines</h4>
         {caption && <p className="break-words text-meta text-ink-3">{caption}</p>}
       </div>
-      <dl className="grid grid-cols-2 gap-2">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
         {entries.map(([label, value]) => (
-          <div key={label} className="min-w-0 rounded-lg bg-inset px-3 py-2">
+          <div key={label} className="min-w-0">
             <dt className="text-meta text-ink-3">{label}</dt>
             <dd className="mt-0.5 break-words tabular-nums text-ui font-bold text-ink">{money(value)}</dd>
           </div>
@@ -120,7 +120,7 @@ function CapLinesStrip({ lines }: { lines: TradeVerdictCapLinesPayload }) {
 function HardCapLineBlock({ team, line }: { team: TradeVerdictTeamPayload; line: TradeVerdictHardCapLinePayload }) {
   const over = line.violated || line.room < 0;
   return (
-    <div className="mt-3 rounded-md border border-line-soft p-2.5">
+    <div className="mt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-meta font-bold text-ink-2">{`${line.apron} hard cap`}</p>
         <p className={`tabular-nums text-meta font-bold ${over ? "text-red" : "text-ink"}`}>{marginCopy(line.room)}</p>
@@ -146,7 +146,7 @@ function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {
     team.aggregates ? "aggregates" : undefined,
   ].filter(Boolean) as string[];
   return (
-    <div className="min-w-0 flex-1 rounded-lg bg-inset p-3 sm:min-w-[260px]">
+    <div className="min-w-0 flex-1 sm:min-w-[260px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className="min-w-0 break-words text-body font-bold tracking-tight text-ink [overflow-wrap:anywhere]">{team.team}</h4>
         {team.hardCap ? (
@@ -233,7 +233,7 @@ export default function ArtifactTradeVerdict({ artifact }: { artifact: TradeVerd
           ))}
         </ul>
       )}
-      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+      <div className="flex flex-col gap-6 sm:flex-row sm:flex-wrap sm:gap-x-8">
         {artifact.teams.map((team, index) => (
           <TeamPanel key={`${team.team}-${index}`} team={team} />
         ))}

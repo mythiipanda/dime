@@ -17,7 +17,7 @@ function signedMoney(value: number): string {
 function RoomRow({ label, before, after }: { label: string; before?: number; after?: number }) {
   if (after === undefined && before === undefined) return null;
   return (
-    <div className="min-w-0 flex-1 rounded-lg bg-inset p-3 sm:min-w-[150px]">
+    <div className="min-w-0">
       <dt className="text-meta text-ink-3">{label}</dt>
       <dd className={`mt-1 flex flex-wrap items-center gap-1.5 tabular-nums text-body font-bold ${after !== undefined && after < 0 ? "text-red" : "text-ink"}`}>
         {before !== undefined && before !== after ? (
@@ -53,7 +53,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
         ) : null}
       </div>
       {flags.length > 0 && <p className="mb-3 text-meta text-ink-3">{flags.join(" · ")}</p>}
-      <div className="mb-4 rounded-lg bg-inset p-3">
+      <div className="mb-5">
         <p className="text-meta text-ink-3">Payroll</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums">
           <span className="text-body font-bold text-ink">{money(artifact.payrollBefore)}</span>
@@ -66,7 +66,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
           )}
         </p>
       </div>
-      <dl className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         <RoomRow label="Cap room" before={artifact.capRoomBefore} after={artifact.capRoom} />
         <RoomRow label="Room under tax" after={artifact.taxRoom} />
         <RoomRow label="Room under first apron" after={artifact.roomApron1} />
