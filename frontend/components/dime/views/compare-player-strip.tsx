@@ -17,7 +17,7 @@ export function ComparePlayerStrip({ players, picksFull, onSetSeason, onRemovePi
   return (
     <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
       {players.map((player, index) => {
-        const seasons = (player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse();
+        const seasons = [...new Set((player.arc.rows ?? []).map(row => seasonLabel(row.season)).reverse())];
         return (
           <div key={player.player_id} className="relative flex min-w-0 items-center gap-2.5 rounded-xl border border-line bg-surface px-2 py-1.5">
             <CompareHeadshot id={player.player_id} name={player.name} team={player.season_line.row?.team ?? ""} slotIndex={index} className="h-10 w-12 rounded-lg" />

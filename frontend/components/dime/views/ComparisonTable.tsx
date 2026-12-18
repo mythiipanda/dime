@@ -42,9 +42,9 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
           <tr>
             <th scope="col" className="sticky top-0 left-0 z-20 min-w-40 border-b border-r border-line-strong bg-page px-3 py-3 font-head text-meta font-normal text-ink sm:px-4">Metric</th>
             {entities.map((entity, index) => <th key={entity.id} scope="col" className="sticky top-0 z-10 min-w-48 border-b border-line-strong bg-page px-3 py-3 align-top sm:px-4">
-              <div className="font-head text-ui font-bold tracking-[-0.01em] text-ink">{entity.label}</div>
-              <div className="mt-1 text-meta font-normal tabular-nums text-ink-3">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · ")}</div>
-              {entity.meta?.warning ? <div className="mt-1 text-meta font-normal text-amber">{entity.meta.warning}</div> : null}
+              <div className="max-w-40 break-words font-head text-ui font-bold tracking-[-0.01em] text-ink sm:max-w-64">{entity.label}</div>
+              <div className="mt-1 max-w-40 break-words text-meta font-normal tabular-nums text-ink-3 sm:max-w-64">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · ")}</div>
+              {entity.meta?.warning ? <div className="mt-1 max-w-40 break-words text-meta font-normal text-amber sm:max-w-64">{entity.meta.warning}</div> : null}
               {controls ? <div className="mt-2 flex flex-wrap gap-1">{controls(entity, index)}</div> : null}
             </th>)}
           </tr>
@@ -52,8 +52,8 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
         <tbody>
           {rows.map(row => <tr key={row.key} className="transition-colors duration-150 hover:bg-hover/50">
             <th scope="row" className="sticky left-0 z-10 min-w-40 border-b border-r border-line bg-page px-3 py-3 align-top sm:px-4">
-              <div className="text-ui font-bold text-ink">{row.label}</div>
-              <div className="mt-1 text-meta font-normal text-ink-3">{row.unit}</div>
+              <div className="break-words text-ui font-bold text-ink">{row.label}</div>
+              <div className="mt-1 break-words text-meta font-normal text-ink-3">{row.unit}</div>
             </th>
             {entities.map(entity => {
               const cell = entity.cells[row.key];
@@ -61,10 +61,10 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
               const source = provenanceText(cell);
               const numeric = typeof cell?.value === "number";
               return <td key={`${entity.id}-${row.key}`} className={cn("border-b border-line px-3 py-3 align-top sm:px-4", numeric && "text-right tabular-nums")}>
-                {formatted == null ? <span className="text-ink-3" aria-label="Not available">-</span> : <span className="font-bold text-ink">{formatted}</span>}
-                {cell?.detail ? <div className={cn("mt-1 max-w-64 whitespace-normal text-meta leading-5 text-ink-2", numeric && "ml-auto text-right")}>{cell.detail}</div> : null}
-                {source ? <div className={cn("mt-1 max-w-64 whitespace-normal text-meta leading-5 text-ink-3", numeric && "ml-auto text-right")}>{source}</div> : null}
-                {cell?.reason && formatted != null ? <div className="mt-1 text-meta text-amber">{cell.reason.replaceAll("_", " ")}</div> : null}
+                {formatted == null ? <span className="text-ink-3" aria-label="Not available">-</span> : <span className="inline-block max-w-40 break-words font-bold text-ink sm:max-w-64">{formatted}</span>}
+                {cell?.detail ? <div className={cn("mt-1 max-w-40 whitespace-normal break-words text-meta leading-5 text-ink-2 sm:max-w-64", numeric && "ml-auto text-right")}>{cell.detail}</div> : null}
+                {source ? <div className={cn("mt-1 max-w-40 whitespace-normal break-words text-meta leading-5 text-ink-3 sm:max-w-64", numeric && "ml-auto text-right")}>{source}</div> : null}
+                {cell?.reason && formatted != null ? <div className="mt-1 max-w-40 break-words text-meta text-amber sm:max-w-64">{cell.reason.replaceAll("_", " ")}</div> : null}
               </td>;
             })}
           </tr>)}
