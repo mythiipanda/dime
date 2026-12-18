@@ -267,10 +267,12 @@ function useScenarioEvaluation({
       setEvaluating(false);
       return;
     }
+    const controller = new AbortController();
     fetch(`${BACKEND}${apiPath("/cap/scenario")}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ team, season: scenarioSeason, moves }),
+      signal: controller.signal,
     })
       .then(async (response) => {
         const body = await response.json().catch(() => null);
@@ -288,6 +290,7 @@ function useScenarioEvaluation({
       })
       .catch((err) => {
         if (cancelled) return;
+        if (err instanceof DOMException && err.name === "AbortError") return;
         setScenario(null);
         setScenarioError(
           err instanceof Error ? err.message : "Could not evaluate the scenario.",
@@ -296,6 +299,7 @@ function useScenarioEvaluation({
       });
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [moves, team, fixture, scenarioSeason]);
   return { scenario, scenarioError, evaluating };
