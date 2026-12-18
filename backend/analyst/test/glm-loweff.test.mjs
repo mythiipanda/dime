@@ -1,28 +1,47 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { withLowReasoningEffortForModelPrefix } = await import("../dist/pi-context.js");
+process.env.PROVIDER_STALL_MS = "300";
 
-const init = (body) => ({ method: "POST", body: JSON.stringify(body) });
+const { stallGuardedFetch } = await import("../dist/pi-context.js");
 
-test("glm-model payloads gain reasoning_effort low when unset", () => {
-    const out = withLowReasoningEffortForModelPrefix(init({ model: "GLM-5.3-Flash", messages: [] }), "GLM");
-    assert.equal(JSON.parse(out.body).reasoning_effort, "low");
+const AMD_BASE = "https://developer.amd.com.cn/radeon/api/v1";
+const jsonHeaders = { "content-type": "application/json" };
+const okStream = () => new Response(new ReadableStream({ start(c) { c.close(); } }), { status: 200, headers: jsonHeaders });
+
+const captureFetch = () => {
+    const bodies = [];
+    const fake = async (_input, init) => {
+        bodies.push(typeof init?.body === "string" ? JSON.parse(init.body) : null);
+        return okStream();
+    };
+    return { fake, bodies };
+};
+
+test("amd lane injects reasoning_effort low on GLM payloads", async () => {
+    const { fake, bodies } = captureFetch();
+    const guarded = stallGuardedFetch(AMD_BASE, fake, "amd");
+    await guarded(AMD_BASE + "/chat/completions", { method: "POST", body: JSON.stringify({ model: "GLM-5.3-Flash", messages: [] }) });
+    assert.equal(bodies[0].reasoning_effort, "low");
 });
 
-test("non-glm models pass through untouched", () => {
-    const original = init({ model: "DeepSeek-V4-Flash", messages: [] });
-    const out = withLowReasoningEffortForModelPrefix(original, "GLM");
-    assert.equal(out, original);
+test("amd lane leaves DeepSeek payloads untouched", async () => {
+    const { fake, bodies } = captureFetch();
+    const guarded = stallGuardedFetch(AMD_BASE, fake, "amd");
+    await guarded(AMD_BASE + "/chat/completions", { method: "POST", body: JSON.stringify({ model: "DeepSeek-V4-Flash", messages: [] }) });
+    assert.equal(bodies[0].reasoning_effort, undefined);
 });
 
-test("an explicit reasoning_effort is never overridden", () => {
-    const out = withLowReasoningEffortForModelPrefix(init({ model: "GLM-5.3-Flash", reasoning_effort: "high", messages: [] }), "GLM");
-    assert.equal(JSON.parse(out.body).reasoning_effort, "high");
+test("an explicit reasoning_effort is never overridden", async () => {
+    const { fake, bodies } = captureFetch();
+    const guarded = stallGuardedFetch(AMD_BASE, fake, "amd");
+    await guarded(AMD_BASE + "/chat/completions", { method: "POST", body: JSON.stringify({ model: "GLM-5.3-Flash", reasoning_effort: "high", messages: [] }) });
+    assert.equal(bodies[0].reasoning_effort, "high");
 });
 
-test("non-json bodies and missing init pass through untouched", () => {
-    const original = { method: "POST", body: "not json" };
-    assert.equal(withLowReasoningEffortForModelPrefix(original, "GLM"), original);
-    assert.equal(withLowReasoningEffortForModelPrefix(undefined, "GLM"), undefined);
+test("non-amd lanes never inject reasoning_effort", async () => {
+    const { fake, bodies } = captureFetch();
+    const guarded = stallGuardedFetch("https://example.com/v1", fake, "example");
+    await guarded("https://example.com/v1/chat/completions", { method: "POST", body: JSON.stringify({ model: "GLM-5.3-Flash", messages: [] }) });
+    assert.equal(bodies[0].reasoning_effort, undefined);
 });

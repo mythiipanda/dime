@@ -356,7 +356,7 @@ function providerStallMs() {
     const n = Number(process.env.PROVIDER_STALL_MS ?? 90000);
     return Number.isFinite(n) && n >= 100 ? n : 90000;
 }
-export function withLowReasoningEffortForModelPrefix(init: RequestInit | undefined, prefix: string): RequestInit | undefined {
+function withLowReasoningEffortForModelPrefix(init: RequestInit | undefined, prefix: string): RequestInit | undefined {
     if (!init || typeof init.body !== "string")
         return init;
     let parsed: Record<string, unknown>;
