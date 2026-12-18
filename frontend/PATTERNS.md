@@ -3,7 +3,7 @@
 Distilled from direct study of dunksandthrees.com/epm, cleaningtheglass.com,
 bball-index.com, and basketball-reference.com (December 2025 captures). Each
 pattern is rewritten in Dime's design language: semantic tokens from
-`app/globals.css`, beui/Plus Jakarta Sans/IBM Plex Sans type, quiet chrome,
+`app/globals.css`, beui/Plus Jakarta Sans/IBM Plex Sans type, low-emphasis chrome,
 monochrome-plus-one-accent. Nothing here is decoration — every pattern earns
 its place only when it answers a question words or plain numbers cannot.
 
@@ -17,8 +17,8 @@ ship the plain table.
 
 **Source:** dunksandthrees.com/epm — the gold standard stat-dense leaderboard.
 
-**What they do:** each row is a fixed-height strip: rank number in a quiet
-right-hand gutter, player identity column first (see pattern 2), then a long
+**What they do:** each row is a fixed-height strip: rank number in a right-hand
+gutter, player identity column first (see pattern 2), then a long
 run of right-aligned metric columns. The one metric the table is sorted by is
 visually emphasized (heavier weight, slight tint), and its column header
 carries the active sort arrow. Column clusters sit under grouped super-headers
@@ -53,8 +53,8 @@ tables of ten or more rows.
 
 **What they do:** small square/circle headshot at the left edge of the first
 column, then two lines: player name in body weight, and a muted metadata line
-packing team · position · height/age into one quiet string ("SAS · F-C 7'4"
-235 · 22"). The identity column stays pinned when the table scrolls.
+packing team, position, and height/age into one low-emphasis string ("SAS, F-C 7'4"
+235, 22"). The identity column stays pinned when the table scrolls.
 
 **Earned when:** rows are people and the reader is scanning by recognition,
 not only name — leaderboards, comparison rows, comp searches. Never in pure
@@ -66,8 +66,9 @@ team or cap tables.
   shadow, no team-color tint behind it. Flat neutral `inset` placeholder when
   no image resolves.
 - Name `ink` weight 500, single line, truncated with ellipsis — never wrapped.
-- Metadata line `ink-3` at caption size, middot-separated, one line: team,
-  position, one physical/age datum at most. Resist stuffing the bio in.
+- Metadata line `ink-3` at caption size, comma-separated, one line: team,
+  position, one physical/age datum at most. Glyph separators are slop —
+  commas or whitespace carry the grouping. Resist stuffing the bio in.
 - This is the pinned first identity column the table-overflow rule already
   requires; the fade at the scroll edge applies to it unchanged.
 - Surfaces: player leaderboard rows, compare head-to-head rows, player_card
@@ -296,10 +297,10 @@ cards summarize, tables prove.
   hide the scale. Use the percentile integer itself, large, with the small
   dimension label ("offense", "defense") in `ink-3` — same information,
   honest units.
-- Role badges are real metadata and may use quiet outlined chips in `ink-3`;
+- Role badges are real metadata and may use outlined chips in `ink-3`;
   never pill spam — cap at two roles, the rest in prose.
 - Headline metric footer: value in `tabular-nums` with its unit and sample
-  context ("+5.34 LEBRON · 34.3 MPG"), one line, `ink-2`.
+  context ("+5.34 LEBRON, 34.3 MPG"), one line, `ink-2`.
 - Surfaces: player picker/browse surfaces, comp search results. Inside the
   chat artifact stream, player_card already owns this job — align it to this
   anatomy rather than growing a second card.

@@ -25,7 +25,7 @@ export function BottomCta() {
                 <p className="mt-4 text-base leading-relaxed text-ink-2">
                   Inspect Boston’s contracts in Ask without a model key. Connect a model to ask your own questions. The beta warehouse requires an invite token.
                 </p>
-                <a href={`${REPO_URL}#quickstart`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-base text-ink underline decoration-ink-3 underline-offset-4 hover:decoration-ink">Setup instructions →</a>
+                <a href={`${REPO_URL}#quickstart`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center text-base text-ink underline decoration-ink-3 underline-offset-4 hover:decoration-ink">Setup instructions</a>
               </div>
 
               <div className="flex flex-col items-start gap-3 sm:flex-row sm:flex-wrap sm:items-center lg:col-span-6 lg:justify-end">
@@ -63,7 +63,6 @@ export function BottomCta() {
         <div className="mx-auto flex max-w-[1180px] flex-col items-start justify-between gap-6 px-5 sm:flex-row sm:items-center sm:px-8">
           <div className="flex items-center gap-2.5 text-[13px] text-ink-2">
             <span className="font-serif text-xl text-ink">dime</span>
-            <span className="text-ink-3">·</span>
             <span>MIT License</span>
           </div>
           <nav

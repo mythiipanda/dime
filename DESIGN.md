@@ -140,7 +140,7 @@ cue. Semantic tokens, never raw values. Source of truth:
 - Filled emphasis goes through accent tokens, never a raw `bg-black` or hex.
 - Saturated accent is reserved for in-content emphasis and the single primary
   action of a view region. Chrome (navigation, sidebars, persistent shell)
-  never spends the color budget: active navigation is a quiet neutral fill
+  never spends the color budget: active navigation is a neutral fill
   with a small accent indicator, not a chromatic block.
 - Exactly one primary-fill action per view region. Repeated actions in cards,
   rows, and galleries (template pickers, per-row verbs) render at quiet or
@@ -167,7 +167,7 @@ The material scale extends the same neutral grammar rather than introducing
 a second language. The original neutral roles (`page`, `canvas`, `surface`,
 `inset`) remain the compatibility layer for existing surfaces. High-focus
 workspaces may use the stepped material scale:
-`material-canvas` is the quiet field, `material-inset` is a sunken evidence
+`material-canvas` is the default field, `material-inset` is a sunken evidence
 well, `material-panel` is the working plane, and `material-raised` is the one
 locally elevated reading layer. The material scale carries a subtle cool hue
 in both themes; it is still charcoal, never blue decoration. Move one step at
@@ -256,7 +256,7 @@ Charts:
 
 Proportional data bars carry their scale on the bar itself. Pass an explicit
 domain, and when a bar stands alone or heads a comparison, turn on `showScale`
-so quiet endpoint labels pin the domain minimum and maximum to the bar's own
+so endpoint labels pin the domain minimum and maximum to the bar's own
 edges in the caller's units; signed domains add a zero-position-aware midpoint
 label and keep the visible zero baseline. Never let a bar float without
 declared endpoints or a unit the reader can reach.
@@ -283,7 +283,7 @@ Tokens live in `frontend/app/system.css` (`--motion-fast` and companions,
   than entrances and mirror them.
 - Animate `transform` and `opacity` only.
 - Reduced motion keeps opacity and color, drops movement.
-- Streaming tool activity renders as ONE quiet status line that names the
+- Streaming tool activity renders as ONE status line that names the
   live query ("Querying shots, 2024-25") and collapses to "Used N sources"
   when finished; per-tool detail lives behind the expander, not in spinners.
 - Motion is purposeful: it explains what changed or where something went.

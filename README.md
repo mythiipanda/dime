@@ -10,10 +10,10 @@
 </p>
 
 <p>
-  <a href="ARCHITECTURE.md">Architecture</a> ·
-  <a href="CONTRIBUTING.md">Contributing</a> ·
-  <a href="DESIGN.md">Design</a> ·
-  <a href="GLOSSARY.md">Glossary</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a>&nbsp;&nbsp;&nbsp;
+  <a href="CONTRIBUTING.md">Contributing</a>&nbsp;&nbsp;&nbsp;
+  <a href="DESIGN.md">Design</a>&nbsp;&nbsp;&nbsp;
+  <a href="GLOSSARY.md">Glossary</a>&nbsp;&nbsp;&nbsp;
   <a href="SURFACES.md">Surfaces</a>
 </p>
 
