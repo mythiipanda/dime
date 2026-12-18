@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { openProductDatabase } from "./product-store.js";
-import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, comparisonBoardPayloadSchema, matchupDossierPayloadSchema, notebookPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, workflowTemplatePayloadSchema, type ObjectKind } from "./object-payloads.js";
+import { OBJECT_KINDS, artifactRefPayloadSchema, boardPayloadSchema, capScenarioPayloadSchema, comparisonBoardPayloadSchema, matchupDossierPayloadSchema, notebookPayloadSchema, rankedBoardPayloadSchema, reportPayloadSchema, threadGrantPayloadSchema, tradeScenarioPayloadSchema, workflowTemplatePayloadSchema, customWorkflowPayloadSchema, type ObjectKind } from "./object-payloads.js";
 export { capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-payloads.js";
 
 
@@ -20,7 +20,8 @@ const payloadValidators: Record<ObjectKind, TSchema> = {
     workflow_template: workflowTemplatePayloadSchema,
     notebook: notebookPayloadSchema,
     comparison_board: comparisonBoardPayloadSchema,
-    matchup_dossier: matchupDossierPayloadSchema
+    matchup_dossier: matchupDossierPayloadSchema,
+    custom_workflow: customWorkflowPayloadSchema
 };
 
 export function validateObjectPayload(kind: string, payload: unknown): string | null {
