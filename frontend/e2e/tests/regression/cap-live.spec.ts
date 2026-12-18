@@ -13,7 +13,7 @@ test("live cap sheet loads warehouse data and reprices an option", async ({ page
   expect(firstPlayer).toBeTruthy();
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
-  await page.goto("/?tab=cap");
+  await page.goto("/cap");
   await expect(page.getByText(firstPlayer ?? "")).toBeVisible({ timeout: 90_000 });
   await expect(page.getByRole("group", { name: /cap orientation/ })).toBeVisible();
   const optionButton = page.locator("button[title$='in the scenario']").first();

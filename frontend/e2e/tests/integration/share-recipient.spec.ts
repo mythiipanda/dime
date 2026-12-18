@@ -4,7 +4,7 @@ test("cap share link mints and renders a read-only recipient view", async ({ pag
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 1280, height: 860 });
   await installTheme(page, "light");
-  await page.goto("/?tab=cap&fixture=cap");
+  await page.goto("/cap?fixture=cap");
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
   await page.getByRole("button", { name: "Sign a free agent" }).click();
   await page.getByLabel("Player", { exact: true }).fill("Recipient Smoke");

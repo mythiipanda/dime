@@ -170,7 +170,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(sidebar.locator('button[title="Boston second apron constraints"]'), "archived chat stays hidden after reload").toHaveCount(0);
     await expect(sidebar.locator('button[title="Lakers closing rotation"]'), "other chats keep their recency rows").toBeVisible();
 
-    await page.goto(`/?tab=briefs`);
+    await page.goto(`/library`);
     await page.getByRole("radio", { name: "Archived" }).click();
     await expect(page.getByText("Archived filler 0")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText("Boston second apron constraints"), "the oldest archived chat is outside the unqueried archive cap").toHaveCount(0);

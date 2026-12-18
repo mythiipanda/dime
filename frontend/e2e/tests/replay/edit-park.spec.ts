@@ -139,7 +139,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       await page.getByRole("button", { name: "Edit question" }).first().click();
       await expect(composer).toHaveValue("How deep is Boston over the cap?");
       if (leaveKind === "tab-switch") {
-        await page.goto(`/?tab=data`);
+        await page.goto(`/data`);
         await page.goto(`/?tab=chat&thread=${THREAD}-remount-${entry.name}`);
       } else {
         await page.reload();
