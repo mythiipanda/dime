@@ -224,6 +224,54 @@ function SqlEditor({ value, schema, running, onChange, onRun, onRunAdvance, onCa
   );
 }
 
+type CellPatch = Partial<Omit<NotebookCell, "id" | "kind">>;
+
+function CellSourceEditor({ cell, result, isRunning, schema, onPatch, onRunSql, onRunAdvance, onRunAsk, onCancelSql }: {
+  cell: NotebookCell;
+  result: NotebookCell["result"];
+  isRunning: boolean;
+  schema: WarehouseCatalogTable[];
+  onPatch: (cellId: string, patch: CellPatch) => void;
+  onRunSql: (cellId: string) => void;
+  onRunAdvance: (cellId: string) => void;
+  onRunAsk: (cellId: string) => void;
+  onCancelSql: (cellId: string) => void;
+}) {
+  const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
+  const editorBlock = cell.kind === "sql" ? (
+    <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => onPatch(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => onRunSql(cell.id)} onRunAdvance={() => { onRunSql(cell.id); onRunAdvance(cell.id); }} onCancel={() => onCancelSql(cell.id)} />
+  ) : (
+    <div className={`nb-source-shell rounded-[var(--radius-control)] bg-inset px-3 py-2 ${isRunning ? "opacity-70" : ""}`}>
+      <textarea
+        aria-label={cell.kind === "markdown" ? "Note cell source" : "Question cell source"}
+        value={cell.source}
+        rows={3}
+        disabled={isRunning}
+        onKeyDown={event => {
+          if (cell.kind !== "ask" || event.key !== "Enter") return;
+          const runOnly = event.metaKey || event.ctrlKey;
+          if (!event.shiftKey && !runOnly) return;
+          event.preventDefault();
+          onRunAsk(cell.id);
+          if (!runOnly) onRunAdvance(cell.id);
+        }}
+        onChange={event => onPatch(cell.id, cell.kind === "ask" ? { source: event.target.value, result: undefined, error: undefined, error_kind: undefined, ran_at: undefined } : { source: event.target.value })}
+        className="w-full resize-y border-0 bg-transparent px-0 py-1.5 text-ui leading-6 text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait"
+      />
+    </div>
+  );
+  if (!hasOutput) return editorBlock;
+  return (
+    <details className="notebook-source pt-1">
+      <summary>
+        <span className="notebook-source-closed">{cell.kind === "markdown" ? "Edit note" : "Show source"}</span>
+        <span className="notebook-source-open">{cell.kind === "markdown" ? "Close note" : "Hide source"}</span>
+      </summary>
+      <div className="mt-3">{editorBlock}</div>
+    </details>
+  );
+}
+
 function errorTitle(kind?: NotebookErrorKind): string {
   if (kind === "read_only") return "Only read-only SQL can run";
   if (kind === "validation") return "SQL validation failed";
@@ -697,45 +745,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                   </div>
                 )}
 
-                {(() => {
-                  const hasOutput = cell.kind === "markdown" ? !!cell.source.trim() : (cell.kind === "sql" && !!result?.columns) || (cell.kind === "ask" && !!result?.answer);
-                  const editorBlock = cell.kind === "sql" ? (
-                    <SqlEditor value={cell.source} schema={schema} running={isRunning} onChange={source => patchCell(cell.id, { source, result: undefined, error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined, ran_at: undefined })} onRun={() => void runSql(cell.id, 0)} onRunAdvance={() => { void runSql(cell.id, 0); advanceAfterRun(cell.id); }} onCancel={() => cancelSql(cell.id)} />
-                  ) : (
-                    <div className={`nb-source-shell rounded-[var(--radius-control)] bg-inset px-3 py-2 ${isRunning ? "opacity-70" : ""}`}>
-                      <textarea
-                        aria-label={cell.kind === "markdown" ? "Note cell source" : "Question cell source"}
-                        value={cell.source}
-                        rows={3}
-                        disabled={isRunning}
-                        onKeyDown={event => {
-                          if (cell.kind !== "ask") return;
-                          if (event.key === "Enter" && event.shiftKey && !event.metaKey && !event.ctrlKey) {
-                            event.preventDefault();
-                            void runAsk(cell.id);
-                            advanceAfterRun(cell.id);
-                          } else if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-                            event.preventDefault();
-                            void runAsk(cell.id);
-                          }
-                        }}
-                        onChange={event => patchCell(cell.id, cell.kind === "ask"
-                          ? { source: event.target.value, result: undefined, error: undefined, error_kind: undefined, ran_at: undefined }
-                          : { source: event.target.value })}
-                        className="w-full resize-y border-0 bg-transparent px-0 py-1.5 text-ui leading-6 text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink disabled:cursor-wait"
-                      />
-                    </div>
-                  );
-                  return hasOutput ? (
-                    <details className="notebook-source pt-1">
-                      <summary>
-                        <span className="notebook-source-closed">{cell.kind === "markdown" ? "Edit note" : "Show source"}</span>
-                        <span className="notebook-source-open">{cell.kind === "markdown" ? "Close note" : "Hide source"}</span>
-                      </summary>
-                      <div className="mt-3">{editorBlock}</div>
-                    </details>
-                  ) : editorBlock;
-                })()}
+                <CellSourceEditor cell={cell} result={result} isRunning={isRunning} schema={schema} onPatch={patchCell} onRunSql={id => void runSql(id, 0)} onRunAdvance={advanceAfterRun} onRunAsk={id => void runAsk(id)} onCancelSql={cancelSql} />
 
                 {cell.kind === "markdown" && cell.source.trim() && <div className="nb-md text-ink"><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></div>}
                 {cell.kind === "ask" && result?.answer && <div className="nb-md max-w-[72ch] text-ink"><ClampedOutput><AnswerMarkdown>{result.answer}</AnswerMarkdown></ClampedOutput></div>}
