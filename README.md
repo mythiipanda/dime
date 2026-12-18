@@ -107,7 +107,7 @@ The warehouse download is about 1.5 GB and is checksum-verified. Budget roughly 
 - `backend/analyst/tools/` and `backend/shared/` — Python domain tools and compute engine over a read-only DuckDB warehouse.
 - `infra/` — Azure Container Apps deployment configuration.
 
-The analyst can use 121 curated NBA tools plus read-only SQL and isolated Python execution. [ARCHITECTURE.md](ARCHITECTURE.md) documents the request path and ownership boundaries.
+The analyst can use 114 curated NBA tools plus read-only SQL and isolated Python execution. [ARCHITECTURE.md](ARCHITECTURE.md) documents the request path and ownership boundaries.
 
 ## Evaluation
 
