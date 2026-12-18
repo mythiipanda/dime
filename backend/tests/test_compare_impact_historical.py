@@ -156,3 +156,50 @@ def test_rotation_floorprint_attachment_uses_player_season_rows(monkeypatch):
     assert row.get("lineup_reliability") == pytest.approx(0.82)
     assert row.get("lineup_component_source") == "possession_rapm"
     assert sections["rotation"]["source"] == "silver_player_season + silver_player_impact"
+
+
+def test_compare_impact_serves_rapm_for_current_season(warehouse, static_names):
+    con = duckdb.connect(str(warehouse))
+    try:
+        con.execute(
+            "CREATE TABLE silver_rapm (player_id BIGINT, name VARCHAR, rapm DOUBLE, possessions BIGINT, _source VARCHAR, _season VARCHAR, _fetched_at TIMESTAMP, _entity VARCHAR)"
+        )
+        con.executemany(
+            "INSERT INTO silver_rapm VALUES (?, ?, ?, ?, 'test', '2025-26', NULL, 'player')",
+            [(893, "Michael Jordan", 4.2, 3000), (977, "Kobe Bryant", 2.1, 2800)],
+        )
+    finally:
+        con.close()
+
+    from analyst.direct_data import product_compare
+
+    result = product_compare.invoke({"players": "893,977", "season": "2025-26"})
+    jordan = next(p for p in result["players"] if p["player_id"] == 893)
+    impact = jordan.get("impact") or {}
+    assert impact.get("ok") is True, impact.get("error")
+    assert impact.get("metric") == "rapm"
+    assert impact.get("rapm") == pytest.approx(4.2)
+    assert impact.get("rank") == 1
+    assert impact.get("of") == 2
+
+
+def test_compare_impact_absence_carries_coverage_note(warehouse, static_names):
+    con = duckdb.connect(str(warehouse))
+    try:
+        con.execute(
+            "CREATE TABLE silver_rapm (player_id BIGINT, name VARCHAR, rapm DOUBLE, possessions BIGINT, _source VARCHAR, _season VARCHAR, _fetched_at TIMESTAMP, _entity VARCHAR)"
+        )
+        con.execute("INSERT INTO silver_rapm VALUES (893, 'Michael Jordan', 4.2, 3000, 'test', '2025-26', NULL, 'player')")
+    finally:
+        con.close()
+
+    from analyst.direct_data import product_compare
+
+    result = product_compare.invoke({"players": "893,977", "season": "2026-27"})
+    jordan = next(p for p in result["players"] if p["player_id"] == 893)
+    impact = jordan.get("impact") or {}
+    assert impact.get("ok") is False
+    coverage = impact.get("coverage") or {}
+    assert coverage.get("status") == "no_data"
+    assert coverage.get("latest_season") == "2025-26"
+    assert "2026-27" in (coverage.get("note") or "")
