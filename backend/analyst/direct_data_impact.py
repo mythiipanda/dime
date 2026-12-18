@@ -62,7 +62,6 @@ def attach_rotation_floorprint(sections: dict, season: str) -> None:
         sections['rotation']['source'] = 'silver_player_season + silver_player_impact'
 
 def compare_impact(con, pid: int, season: str, name: str = "") -> dict:
-    from analyst.direct_data import _compare_as_of, _hist_year
     tables = _tables(con)
     if "silver_rapm" in tables:
         cite = {"table": "silver_rapm", "as_of": _compare_as_of(con, "silver_rapm")}
@@ -109,25 +108,21 @@ def _compare_as_of(con, table: str):
         return None
 
 def _compare_name(con, pid: int) -> str:
-    try:
+    tables = _compare_tables(con)
+    row = None
+    if "silver_hist_player_seasons" in tables:
         row = con.execute("SELECT player_name FROM silver_hist_player_seasons WHERE player_id = ? ORDER BY season DESC LIMIT 1", [pid]).fetchone()
-        if row and row[0]:
-            return str(row[0])
-    except Exception:
-        pass
-    try:
+    if not (row and row[0]) and "silver_player_season" in tables:
         row = con.execute("SELECT PLAYER FROM silver_player_season WHERE PLAYER_ID = ? LIMIT 1", [pid]).fetchone()
-        if row and row[0]:
-            return str(row[0])
-    except Exception:
-        pass
+    if row and row[0]:
+        return str(row[0])
     try:
         from nba_api.stats.static import players as _sp
         info = _sp.find_player_by_id(pid)
-        if info and info.get("full_name"):
-            return str(info["full_name"])
     except Exception:
-        pass
+        info = None
+    if info and info.get("full_name"):
+        return str(info["full_name"])
     return str(pid)
 
 def _hist_year(season: str) -> int:
