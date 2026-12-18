@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template", "notebook", "comparison_board", "matchup_dossier"] as const;
+export const OBJECT_KINDS = ["cap_scenario", "trade_scenario", "thread_grant", "board", "artifact_ref", "report", "ranked_board", "workflow_template", "notebook", "comparison_board", "matchup_dossier", "custom_workflow"] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
 export const signingExceptionStateSchema = Type.Object({
@@ -108,8 +108,24 @@ export const threadGrantPayloadSchema = Type.Object({
 }, { additionalProperties: false });
 
 export const workflowTemplatePayloadSchema = Type.Object({
-    workflow_id: Type.String({ minLength: 1, maxLength: 64, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" }),
+    workflow_id: Type.String({ minLength: 1, maxLength: 110, pattern: "^([a-z0-9]+(?:-[a-z0-9]+)*|custom:[a-z0-9-]+)$" }),
     values: Type.Record(Type.String({ minLength: 1, maxLength: 64 }), Type.String({ maxLength: 600 }), { maxProperties: 20 })
+}, { additionalProperties: false });
+
+const customWorkflowFieldSchema = Type.Object({
+    id: Type.String({ pattern: "^[a-z][a-z0-9_]{0,40}$" }),
+    label: Type.String({ minLength: 1, maxLength: 80 }),
+    kind: Type.Union([Type.Literal("team"), Type.Literal("player"), Type.Literal("text"), Type.Literal("select")]),
+    placeholder: Type.String({ maxLength: 160 }),
+    required: Type.Optional(Type.Boolean()),
+    options: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 80 }), { minItems: 1, maxItems: 12 }))
+}, { additionalProperties: false });
+
+export const customWorkflowPayloadSchema = Type.Object({
+    summary: Type.String({ maxLength: 400 }),
+    category: Type.String({ minLength: 1, maxLength: 60 }),
+    deliverable: Type.Array(Type.String({ minLength: 1, maxLength: 160 }), { minItems: 1, maxItems: 12 }),
+    fields: Type.Array(customWorkflowFieldSchema, { maxItems: 10 })
 }, { additionalProperties: false });
 
 const notebookCellValueSchema = Type.Union([
