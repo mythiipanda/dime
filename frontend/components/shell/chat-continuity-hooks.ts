@@ -91,6 +91,7 @@ function textRangeFor(element: HTMLElement, query: string, occurrence: number): 
 }
 
 function passageWithin(scope: HTMLElement, jump: SearchJump): JumpTarget | null {
+    if (scope.querySelector("[data-markdown-fallback]")) return null;
     const block = passageBlock(scope, jump.query, jump.occurrence);
     if (!block) return null;
     return { element: block.element, range: textRangeFor(block.element, jump.query, block.occurrence) ?? undefined };
@@ -106,6 +107,7 @@ export function jumpTargetFor(container: HTMLElement, jump: SearchJump): JumpTar
     const assistant = assistantForTurn(userTurn);
     if (!assistant) return null;
     const scope = assistant.querySelector<HTMLElement>(".agent-response-content") ?? assistant;
+    if (scope.querySelector("[data-markdown-fallback]")) return null;
     return passageWithin(scope, jump) ?? { element: scope };
 }
 
@@ -161,6 +163,39 @@ function scrollToJumpTarget(el: HTMLElement, jumpTarget: JumpTarget): void {
     }, 5000);
 }
 
+const pendingJumpObservers = new WeakMap<HTMLElement, { key: string; observer: MutationObserver; timeout: number }>();
+
+function clearPendingJumpObserver(el: HTMLElement): void {
+    const pending = pendingJumpObservers.get(el);
+    if (!pending) return;
+    pending.observer.disconnect();
+    window.clearTimeout(pending.timeout);
+    pendingJumpObservers.delete(el);
+}
+
+function revealJumpTarget(el: HTMLElement, jump: SearchJump): boolean {
+    const target = jumpTargetFor(el, jump);
+    if (target) {
+        clearPendingJumpObserver(el);
+        scrollToJumpTarget(el, target);
+        return true;
+    }
+    const key = JSON.stringify(jump);
+    const pending = pendingJumpObservers.get(el);
+    if (pending?.key === key) return false;
+    clearPendingJumpObserver(el);
+    const observer = new MutationObserver(() => {
+        const nextTarget = jumpTargetFor(el, jump);
+        if (!nextTarget) return;
+        clearPendingJumpObserver(el);
+        scrollToJumpTarget(el, nextTarget);
+    });
+    observer.observe(el, { childList: true, subtree: true, characterData: true });
+    const timeout = window.setTimeout(() => clearPendingJumpObserver(el), 10_000);
+    pendingJumpObservers.set(el, { key, observer, timeout });
+    return false;
+}
+
 export function useContinuityScrollRestore(thread: string, replay: string | null, chat: ScrollChatShape) {
     const sawHistoryLoad = useRef(false);
     const restoredScroll = useRef<string | null>(null);
@@ -179,11 +214,7 @@ export function useContinuityScrollRestore(thread: string, replay: string | null
             else el.scrollTop = top;
         };
         const reveal = () => {
-            const target = jump ? jumpTargetFor(el, jump) : null;
-            if (target) {
-                scrollToJumpTarget(el, target);
-                return;
-            }
+            if (jump && revealJumpTarget(el, jump)) return;
             if (saved && typeof saved.scrollTop === "number") {
                 const max = Math.max(0, el.scrollHeight - el.clientHeight);
                 applyScroll(saved.following === false ? Math.min(saved.scrollTop, max) : el.scrollHeight);
@@ -213,8 +244,7 @@ export function useContinuityScrollRestore(thread: string, replay: string | null
             if (!el || chat.messages.length === 0) return;
             const jump = readSearchJump(window.location.search, thread);
             if (!jump) return;
-            const target = jumpTargetFor(el, jump);
-            if (target) scrollToJumpTarget(el, target);
+            revealJumpTarget(el, jump);
         };
         window.addEventListener("dime:search-jump", onJump);
         return () => window.removeEventListener("dime:search-jump", onJump);

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Surface } from "@/components/ds/Panel";
@@ -8,11 +9,10 @@ import { useEffect, useState } from "react";
 import { Share2 } from "lucide-react";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
-import ArtifactChart, { ArtifactHistogram, type ChartSeries } from "@/components/dime/ArtifactChart";
+import type { ChartSeries } from "@/components/dime/ArtifactChart";
 import ArtifactCompare from "@/components/dime/ArtifactCompare";
 import ArtifactTradeVerdict from "@/components/dime/ArtifactTradeVerdict";
 import ArtifactCapSummary from "@/components/dime/ArtifactCapSummary";
-import ArtifactScatter from "@/components/dime/ArtifactScatter";
 import ArtifactShell from "@/components/dime/ArtifactShell";
 import ArtifactShotChart from "@/components/dime/ArtifactShotChart";
 import ArtifactTable from "@/components/dime/ArtifactTable";
@@ -41,6 +41,14 @@ import {
   type DimeProvenance,
   type ProvenanceEvidence,
 } from "@/lib/dime-stream";
+
+function ArtifactChartLoading() {
+  return <div className="p-4"><Skeleton className="h-40 w-full" /></div>;
+}
+
+const ArtifactChart = dynamic(() => import("@/components/dime/ArtifactChart"), { loading: ArtifactChartLoading });
+const ArtifactHistogram = dynamic(() => import("@/components/dime/ArtifactChart").then(module => module.ArtifactHistogram), { loading: ArtifactChartLoading });
+const ArtifactScatter = dynamic(() => import("@/components/dime/ArtifactScatter"), { loading: ArtifactChartLoading });
 
 function toChartSeries(series: ChartSeriesPayload[]): ChartSeries[] {
   return series

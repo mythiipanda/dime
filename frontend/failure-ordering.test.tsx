@@ -1,8 +1,29 @@
+import "./test-dom";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as React from "react";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AssistantTurn } from "./components/shell/ChatView";
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+async function renderClient(node: React.ReactElement): Promise<string> {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => {
+      root.render(node);
+      for (let index = 0; index < 30; index += 1) await new Promise(resolve => setTimeout(resolve, 5));
+    });
+    return host.innerHTML;
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+}
 
 function message(over: Record<string, unknown>) {
   return {
@@ -17,8 +38,8 @@ function message(over: Record<string, unknown>) {
   };
 }
 
-test("failure notice frames the answer — renders before the answer text, not as a postscript", () => {
-  const html = renderToStaticMarkup(
+test("failure notice frames the answer — renders before the answer text, not as a postscript", async () => {
+  const html = await renderClient(
     <AssistantTurn
       message={message({ failure: { kind: "timeout", message: "taking longer than the live window" } }) as never}
       prefix="fo-test-"
