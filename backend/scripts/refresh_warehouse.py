@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from warehouse_invariants import *
-from refresh_prune import prune_stale_refresh_dirs
+from refresh_prune import prune_best_effort, prune_stale_refresh_dirs
 from warehouse_invariant_runner import *
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -876,10 +876,7 @@ def main(argv: list[str] | None = None) -> int:
     work_dir = (Path(args.work_dir).expanduser().resolve() if args.work_dir
                 else Path(tempfile.mkdtemp(prefix="dime-refresh-")))
     work_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        prune_stale_refresh_dirs(exclude=work_dir)
-    except Exception as exc:
-        print(f"warning: refresh workdir pruning failed ({exc!r}); continuing")
+    prune_best_effort(exclude=work_dir)
     token = os.environ.get("HF_TOKEN")
     only = {s.strip() for s in args.seeders.split(",") if s.strip()} or None
     fingerprint = checkpoint_fingerprint(args.dataset, args.season, only,

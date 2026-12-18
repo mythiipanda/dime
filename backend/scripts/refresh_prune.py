@@ -39,3 +39,10 @@ def prune_stale_refresh_dirs(max_age_s: float = 48 * 3600,
         print(f"pruned {len(pruned)} stale refresh workdir(s) ({reason}): "
               f"{', '.join(c.name for c in pruned)}")
     return pruned
+
+
+def prune_best_effort(exclude: Path | None = None) -> None:
+    try:
+        prune_stale_refresh_dirs(exclude=exclude)
+    except Exception as exc:
+        print(f"warning: refresh workdir pruning failed ({exc!r}); continuing")
