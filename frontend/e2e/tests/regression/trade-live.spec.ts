@@ -42,7 +42,7 @@ test("live trade builder constructs a warehouse-backed two-team trade", async ({
   const [outgoing, incoming] = pair as [AssetPlayer, AssetPlayer];
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
-  await page.goto("/?tab=trades");
+  await page.goto("/trades");
   await expect(page.getByRole("heading", { name: "Trade builder" })).toBeVisible({ timeout: 30_000 });
   async function chooseTeam(index: number, teamName: string) {
     const trigger = page.locator(`button#trade-team-${index}`);

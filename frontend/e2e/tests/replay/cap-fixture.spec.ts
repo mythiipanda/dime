@@ -10,7 +10,7 @@ for (const entry of matrix) {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, entry.theme);
     await installBackendStub(page);
-    await page.goto("/?tab=cap&fixture=cap");
+    await page.goto("/cap?fixture=cap");
     await expect(page.getByRole("button", { name: "Team, Boston Celtics", exact: true })).toContainText("Boston Celtics");
     await expect(page.getByRole("group", { name: /payroll compared with cap thresholds/i })).toBeVisible();
     await expect(page.getByText("Jayson Tatum")).toBeVisible();
@@ -29,7 +29,7 @@ test("cap grid pins money rhythm and interactive typography", async ({ page }) =
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "dark");
   await installBackendStub(page);
-  await page.goto("/?tab=cap&fixture=cap");
+  await page.goto("/cap?fixture=cap");
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const measurement = await page.evaluate(() => {
@@ -101,7 +101,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await installTheme(page, width === 390 ? "dark" : "light");
     await installBackendStub(page);
-    await page.goto("/?tab=cap&fixture=cap");
+    await page.goto("/cap?fixture=cap");
     const trigger = page.locator("#cap-team");
     await trigger.press("ArrowDown");
     await page.getByRole("option", { name: /Portland Trail Blazers/ }).press("Enter");
@@ -130,7 +130,7 @@ test("cap fixture scenario interactions reprice and explain payroll", async ({ p
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
   await installBackendStub(page);
-  await page.goto("/?tab=cap&fixture=cap");
+  await page.goto("/cap?fixture=cap");
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
   await page.locator("button[title^='player option']").first().click();
   await expect(page.getByText(/decline Jayson Tatum/)).toBeVisible();
@@ -153,7 +153,7 @@ test("cap fixture player row menu adds a waiver", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
   await installBackendStub(page);
-  await page.goto("/?tab=cap&fixture=cap");
+  await page.goto("/cap?fixture=cap");
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
   await page.getByText("Jayson Tatum").hover();
   await page.getByRole("button", { name: "Actions for Jayson Tatum" }).click();
@@ -167,7 +167,7 @@ for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: width === 320 ? 844 : 900 });
     await installTheme(page, "light");
     await installBackendStub(page);
-    await page.goto("/?tab=cap&fixture=cap");
+    await page.goto("/cap?fixture=cap");
     await expect(page.getByText("Jayson Tatum")).toBeVisible();
     const decline = page.getByRole("button", {
       name: /player option for Jayson Tatum in 2028-29: mark declined in the scenario/,

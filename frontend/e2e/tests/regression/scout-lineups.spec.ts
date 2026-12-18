@@ -17,7 +17,7 @@ test("scout dossier exposes warehouse-backed top lineups", async ({ page }, test
   expect(expected).toBeTruthy();
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "dark");
-  await page.goto("/?tab=scout");
+  await page.goto("/scout");
   await expect(page.locator("#scout-team")).toHaveValue("BOS");
   await expect(page.locator("#scout-opponent")).toHaveValue("NYK");
   await expect(page.getByText("Top lineups")).toBeVisible({ timeout: 90_000 });
