@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown } from "lucide-react";
+import { CheckIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -101,7 +101,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
           {prefix ? <span className="shrink-0 font-normal text-ink-3">{prefix}</span> : null}
           <span className="min-w-0 truncate">{selected?.label ?? placeholder}</span>
         </span>
-        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-ink-3 transition-transform duration-[var(--motion-fast)] motion-reduce:transition-none", open && "rotate-180")} strokeWidth={2.2} />
+        <CaretDownIcon aria-hidden="true" className={cn("size-4 shrink-0 text-ink-3 transition-transform duration-[var(--motion-fast)] motion-reduce:transition-none", open && "rotate-180")} />
       </button>
     </PopoverTrigger>
     <PopoverContent
@@ -115,7 +115,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
           const active = option.value === value;
           return <button key={option.value} type="button" role="option" aria-selected={active} tabIndex={-1} onClick={() => choose(option.value)} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-ui font-medium text-ink outline-none transition-colors duration-[var(--motion-fast)] hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none">
             <span className="min-w-0 truncate">{option.label}</span>
-            <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">{active ? <Check className="size-3.5 text-ink" strokeWidth={2.4} /> : null}</span>
+            <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">{active ? <CheckIcon className="size-3.5 text-ink" /> : null}</span>
           </button>;
         })}
       </div>

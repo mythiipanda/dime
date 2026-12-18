@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Search } from "lucide-react";
+import { CheckIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
@@ -144,7 +144,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
         >
           <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
             {leading}
-            {!hideSearchIcon && <Search aria-hidden className="size-4 shrink-0 text-ink-2" />}
+            {!hideSearchIcon && <MagnifyingGlassIcon aria-hidden className="size-4 shrink-0 text-ink-2" />}
             <ComboboxInput
               id={id}
               aria-label={label ?? inputLabel ?? "Search players"}
@@ -217,7 +217,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
                       transition={reduce ? { duration: 0 } : { duration: 0.14, ease: EASE_OUT }}
                       className="grid size-5 shrink-0 place-items-center text-ink"
                     >
-                      <Check className="size-4" />
+                      <CheckIcon className="size-4" />
                     </motion.span>
                   </>
                 )}

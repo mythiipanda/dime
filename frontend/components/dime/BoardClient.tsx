@@ -6,7 +6,7 @@ import { loadRankedBoard, syncRankedBoard, mintRankedBoard, moveEntry, POPULATIO
 import { pinShare, shareLink, readTokenFor, fetchOwnedObject } from "@/lib/objects-client";
 import { copyToClipboard } from "@/components/dime/MintedLink";
 import { Button } from "@/components/ds/Button";
-import { ChevronUp, ChevronDown, X, Plus } from "lucide-react";
+import { CaretUpIcon, CaretDownIcon, XIcon, PlusIcon } from "@phosphor-icons/react";
 
 type LoadState =
   | { phase: "loading" }
@@ -161,14 +161,14 @@ export function BoardClient() {
             </select>
             <div className="flex shrink-0 flex-col">
               <button aria-label={`Move rank ${index + 1} up`} disabled={index === 0} onClick={() => commit({ ...payload, entries: moveEntry(payload.entries, index, -1) })} className="px-1 py-0.5 text-ink-3 transition-colors hover:text-ink disabled:opacity-30">
-                <ChevronUp width={13} height={13} />
+                <CaretUpIcon width={14} height={14} />
               </button>
               <button aria-label={`Move rank ${index + 1} down`} disabled={index === payload.entries.length - 1} onClick={() => commit({ ...payload, entries: moveEntry(payload.entries, index, 1) })} className="px-1 py-0.5 text-ink-3 transition-colors hover:text-ink disabled:opacity-30">
-                <ChevronDown width={13} height={13} />
+                <CaretDownIcon width={14} height={14} />
               </button>
             </div>
             <button aria-label={`Remove rank ${index + 1}`} disabled={payload.entries.length <= 1} title={payload.entries.length <= 1 ? "A board needs at least one entry" : undefined} onClick={() => commit({ ...payload, entries: payload.entries.filter((_, i) => i !== index) })} className="shrink-0 p-1 text-ink-3 transition-colors hover:text-ink disabled:opacity-30 disabled:hover:text-ink-3">
-              <X width={13} height={13} />
+              <XIcon width={14} height={14} />
             </button>
           </li>
         ))}
@@ -210,7 +210,7 @@ function AddEntry({ onAdd }: { onAdd: (name: string) => void }) {
         setName("");
       }}
     >
-      <Plus width={13} height={13} className="shrink-0 text-ink-3" aria-hidden="true" />
+      <PlusIcon width={14} height={14} className="shrink-0 text-ink-3" aria-hidden="true" />
       <input
         value={name}
         onChange={(event) => setName(event.target.value)}

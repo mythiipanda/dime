@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
+import { CheckIcon, CopyIcon } from "@phosphor-icons/react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
 import { ShotsExplorer } from "@/components/shell/ShotsExplorer";
@@ -47,7 +47,7 @@ function CopyTableName({ name }: { name: string }) {
     }
   };
   return <Button type="button" variant="quiet" size="xs" onClick={copyName} title={copied ? "Copied" : name} aria-label={`Copy table name ${name}`} className="ds-row-action pointer-events-none h-5 w-5 shrink-0 self-center justify-center px-0 text-ink-3 transition-colors duration-150 hover:text-ink group-hover:pointer-events-auto group-focus-within:pointer-events-auto any-pointer-coarse:pointer-events-auto motion-reduce:transition-none">
-    {copied ? <Check aria-hidden="true" width={11} height={11} className="text-accent-ink" /> : <Copy aria-hidden="true" width={11} height={11} />}
+    {copied ? <CheckIcon aria-hidden="true" width={14} height={14} className="text-accent-ink" /> : <CopyIcon aria-hidden="true" width={14} height={14} />}
   </Button>;
 }
 

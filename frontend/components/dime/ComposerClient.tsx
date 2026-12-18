@@ -7,7 +7,7 @@ import { composeReady } from "@/lib/report-compose";
 import { pinShare, shareLink, readTokenFor, fetchOwnedObject, rotateObjectShare } from "@/lib/objects-client";
 import { copyToClipboard } from "@/components/dime/MintedLink";
 import { ComposerSections } from "@/components/dime/ComposerSections";
-import { RefreshCw } from "lucide-react";
+import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
 
@@ -209,7 +209,7 @@ export function ComposerClient() {
               {share.copied ? "Copied" : "Copy"}
             </Button>
             <Button variant="quiet" size="sm" title="Retire this link and mint a new one" disabled={Boolean(share.rotating)} onClick={() => void rotateReportLink()}>
-              <RefreshCw size={13} aria-hidden="true" />{share.rotating ? "Rotating…" : "Rotate"}
+              <ArrowsClockwiseIcon size={14} aria-hidden="true" />{share.rotating ? "Rotating…" : "Rotate"}
             </Button>
           </span>
         )}

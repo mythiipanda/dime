@@ -1,6 +1,6 @@
 "use client";
 
-import { Database } from "lucide-react";
+import { DatabaseIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { CardSection, CardSectionSources, SourceValueRow, cardMetricUnitLabel, cardOriginLabel, cardSectionCitation, useInspectPopover } from "@/components/dime/ArtifactCardSections";
@@ -34,7 +34,7 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
     })()}
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
       <p className="text-meta text-ink-3">Values come directly from the cited source rows. Dime has not independently verified them.</p>
-      <Popover open={inspect.open} onOpenChange={inspect.onOpenChange}><PopoverTrigger asChild><Button size="sm" variant="quiet"><Database size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
+      <Popover open={inspect.open} onOpenChange={inspect.onOpenChange}><PopoverTrigger asChild><Button size="sm" variant="quiet"><DatabaseIcon size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Source values for ${artifact.playerName}`} className="w-80 overscroll-contain bg-surface text-ink" tabIndex={0} data-testid="inspect-scroll">
           <PopoverTitle>Source values</PopoverTitle><PopoverDescription>Raw values and declared units, exactly as stored. Dime has not verified labels or conclusions.</PopoverDescription>
           <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-2 text-meta"><dt className="text-ink-3">Reference</dt><dd className="break-all">{artifact.sourceRef}</dd><dt className="text-ink-3">Source row</dt><dd>{artifact.sourceRow + 1}</dd><dt className="text-ink-3">Identity</dt><dd className="break-all">{artifact.nameColumn}{artifact.teamColumn && ` · ${artifact.teamColumn}`}</dd></dl>

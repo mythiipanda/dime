@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeftRight, ChevronDown } from "lucide-react";
+import { ArrowsLeftRightIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
 import { DateField } from "@/components/ds/DateField";
@@ -158,7 +158,7 @@ function ExchangeControl({ onSwap }: { onSwap: () => void }) {
     <span aria-hidden="true" className="invisible mb-1.5 hidden select-none text-meta font-semibold sm:block">Swap</span>
     <div className="flex justify-center">
       <Tooltip side="top" content="Swap teams">
-        <Button variant="quiet" size="icon" aria-label="Swap teams" onClick={onSwap} className="size-9 rounded-full border border-line-soft text-ink-2 shadow-none hover:text-ink any-pointer-coarse:size-11"><ArrowLeftRight width={15} height={15} strokeWidth={2.2} aria-hidden="true" className="rotate-90 sm:rotate-0" /></Button>
+        <Button variant="quiet" size="icon" aria-label="Swap teams" onClick={onSwap} className="size-9 rounded-full border border-line-soft text-ink-2 shadow-none hover:text-ink any-pointer-coarse:size-11"><ArrowsLeftRightIcon width={16} height={16} aria-hidden="true" className="rotate-90 sm:rotate-0" /></Button>
       </Tooltip>
     </div>
   </div>;
@@ -784,7 +784,7 @@ export default function ScenarioSimulatorView() {
   </Panel> : null;
   const payrollPanel = payrollBreakdown && moves.length > 0 ? <details className="group rounded-2xl border border-line-soft bg-surface">
     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
-      <ChevronDown width={13} height={13} strokeWidth={2.2} aria-hidden="true" className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" />
+      <CaretDownIcon width={14} height={14} aria-hidden="true" className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" />
       <span className="text-ui font-semibold text-ink-2">Baseline payroll</span>
       <span className="text-meta text-ink-3">{teamDisplayName(team)} · {BASE_SEASON}{basePayroll != null ? ` · ${formatMoneyCompact(basePayroll)} before moves` : ""}</span>
     </summary>

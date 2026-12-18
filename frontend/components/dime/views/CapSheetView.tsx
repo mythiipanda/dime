@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, LoaderCircle, Plus } from "lucide-react";
+import { CheckIcon, SpinnerGapIcon, PlusIcon } from "@phosphor-icons/react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
@@ -105,7 +105,7 @@ function ViewOptionsControl({
             className="peer sr-only"
           />
           <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-[color:var(--control-edge)] text-transparent transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
-            <Check className="size-3" strokeWidth={3} />
+            <CheckIcon className="size-3.5" />
           </span>
           Count team-option salary
         </label>
@@ -335,7 +335,7 @@ function UpdateStatus({
 }) {
   return (
     <div aria-live="polite" className="mt-3 text-meta">
-      {loading && <span role="status" className="inline-flex items-center gap-1.5 text-ink-3"><LoaderCircle aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />Updating to {teamDisplayName(team)}… The {shownTeam && shownTeam !== team ? `${teamDisplayName(shownTeam)} sheet` : "current sheet"} stays visible, dimmed, until the new one is ready.</span>}
+      {loading && <span role="status" className="inline-flex items-center gap-1.5 text-ink-3"><SpinnerGapIcon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />Updating to {teamDisplayName(team)}… The {shownTeam && shownTeam !== team ? `${teamDisplayName(shownTeam)} sheet` : "current sheet"} stays visible, dimmed, until the new one is ready.</span>}
       {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only. <button type="button" className="ml-2 rounded-control font-bold underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={retry}>Try again</button></span>}
     </div>
   );
@@ -576,7 +576,7 @@ export default function CapSheetView({
               aria-controls={signingOpen ? "cap-signing-composer" : undefined}
               onClick={() => setSigningOpen((open) => !open)}
             >
-              <Plus aria-hidden="true" className="size-3.5" />
+              <PlusIcon aria-hidden="true" className="size-3.5" />
               Sign a free agent
             </Button>
             <ViewOptionsControl

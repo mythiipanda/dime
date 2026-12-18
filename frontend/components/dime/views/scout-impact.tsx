@@ -1,4 +1,4 @@
-import { Info } from "lucide-react";
+import { InfoIcon } from "@phosphor-icons/react/dist/ssr/Info";
 import { cn } from "@/lib/utils";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -143,7 +143,7 @@ function ImpactMethodology() {
           type="button"
           className="inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
         >
-          <Info className="size-3.5" aria-hidden="true" />
+          <InfoIcon className="size-3.5" aria-hidden="true" />
           Method
         </button>
       </PopoverTrigger>

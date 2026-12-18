@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRightIcon } from "@phosphor-icons/react";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { openCapScenarioInWorkbench, openTradeInWorkbench } from "@/lib/workbench-navigation";
 
@@ -13,7 +13,7 @@ export function WorkbenchOpenButton({ artifact }: { artifact: DimeArtifact }) {
         onClick={() => openTradeInWorkbench(construction)}
       >
         Open in war room
-        <ArrowUpRight width={12} height={12} aria-hidden="true" />
+        <ArrowUpRightIcon width={14} height={14} aria-hidden="true" />
       </button>
     );
   }
@@ -25,7 +25,7 @@ export function WorkbenchOpenButton({ artifact }: { artifact: DimeArtifact }) {
         onClick={() => openCapScenarioInWorkbench(construction)}
       >
         Open in cap sheet
-        <ArrowUpRight width={12} height={12} aria-hidden="true" />
+        <ArrowUpRightIcon width={14} height={14} aria-hidden="true" />
       </button>
     );
   }

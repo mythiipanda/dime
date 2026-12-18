@@ -16,7 +16,7 @@
     "lib": "@/lib",
     "hooks": "@/hooks"
   },
-  "iconLibrary": "lucide",
+  "iconLibrary": "phosphor",
   "registries": {
     "@beui": "https://beui.dev/r/{name}.json"
   }

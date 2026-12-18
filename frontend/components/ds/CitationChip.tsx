@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon } from "@phosphor-icons/react";
 import { Popover, PopoverTrigger, PopoverContent } from "../ui/popover";
 import { SPOKEN_STATS, spokenUnit, unitNamesStat, type citationDetails } from "../../lib/citation-details";
 import { humanizeSourceName } from "../../lib/provenance";
@@ -29,7 +29,7 @@ export function EvidenceAction({ target, columns = [], returnId, onNavigate }: {
     element?.focus({ preventScroll: true });
     if (returnId) showCitationReturn(returnId);
     onNavigate();
-  }}>View evidence <ArrowDown width={11} height={11} className="inline" /></button>;
+  }}>View evidence <ArrowDownIcon width={14} height={14} className="inline" /></button>;
 }
 
 export function useCitationReturn(): string | null {
@@ -55,7 +55,7 @@ export function CitationReturnButton({ chipId }: { chipId: string }) {
       panWithinTranscript(chip);
       chip.focus({ preventScroll: true });
     }}
-  ><ArrowUp width={11} height={11} className="inline" /> Back to answer</button>;
+  ><ArrowUpIcon width={14} height={14} className="inline" /> Back to answer</button>;
 }
 
 function spokenStatName(column: string): string {

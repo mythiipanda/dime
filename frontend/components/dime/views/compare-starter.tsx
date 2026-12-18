@@ -1,6 +1,8 @@
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Plus, X } from "lucide-react";
+import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
+import { PlusIcon } from "@phosphor-icons/react/dist/ssr/Plus";
+import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 import { EASE_OUT } from "@/lib/ease";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
@@ -170,7 +172,7 @@ function ExampleRow({ example, lines, onLoad }: { example: ExampleMatchup; lines
       <ExampleStat primary={primaryStats[1]} secondary={secondaryStats[1]} primaryLeader={primaryLeader === 1} secondaryLeader={secondaryLeader === 1} />
       <ExampleIdentity player={example.players[1]} index={1} side="right" />
       <span className="flex items-center justify-center" aria-hidden="true">
-        <ChevronRight size={15} className="text-ink-3 transition-colors duration-150 group-hover:text-accent-ink motion-reduce:transition-none" />
+        <CaretRightIcon size={16} className="text-ink-3 transition-colors duration-150 group-hover:text-accent-ink motion-reduce:transition-none" />
       </span>
     </button>
   );
@@ -243,7 +245,7 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
         data-compare-remove={pick.id}
         className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink any-pointer-coarse:size-11"
         onClick={() => onRemovePick(pick.id)}
-      ><X size={13} aria-hidden="true" /></button>
+      ><XIcon size={14} aria-hidden="true" /></button>
     </motion.div>
   );
 }
@@ -255,7 +257,7 @@ function AddSlotButton({ index, onReveal }: { index: number; onReveal: () => voi
       onClick={onReveal}
       className="h-11 w-full border border-dashed border-material-line-strong font-medium text-ink-2 hover:border-ink-3 hover:text-ink"
     >
-      <Plus size={15} aria-hidden="true" />
+      <PlusIcon size={16} aria-hidden="true" />
       Add a {index === 2 ? "third" : "fourth"} player
     </Button>
   );

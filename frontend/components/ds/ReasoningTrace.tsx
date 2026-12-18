@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { CaretRightIcon } from "@phosphor-icons/react";
 import { AgentDisclosure } from "@/components/motion/agents/agent-disclosure";
 
 function thoughtLabel(ms: number | undefined): string {
@@ -47,7 +47,7 @@ export function ReasoningTrace({ text, streaming, durationMs }: { text: string; 
   return (
     <section className="reasoning-trace" aria-label="Reasoning trace">
       <button type="button" className="reasoning-trace-summary" aria-expanded={open} aria-controls={bodyId} onClick={() => setOpen(value => !value)}>
-        <ChevronRight aria-hidden="true" className={open ? "reasoning-trace-caret size-3.5 is-open" : "reasoning-trace-caret size-3.5"} />
+        <CaretRightIcon aria-hidden="true" className={open ? "reasoning-trace-caret size-3.5 is-open" : "reasoning-trace-caret size-3.5"} />
         <span>{thoughtLabel(durationMs)}</span>
       </button>
       <AgentDisclosure open={open}>

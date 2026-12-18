@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useRef, type CSSProperties } from "react";
-import { ArrowRight, Info } from "lucide-react";
+import { ArrowRightIcon, InfoIcon } from "@phosphor-icons/react";
 import { formatMoneyCompact } from "@/lib/money";
 import { contractLabel, contractNounLabel } from "@/lib/contract-labels";
 import { humanDate, humanizeMachineIdentifier, humanizeSourceName } from "@/lib/provenance";
@@ -717,7 +717,7 @@ function ProvenanceLine({
             aria-label="Cap sheet methodology and provenance"
             className="-my-1 gap-1 px-1.5 text-ink-2"
           >
-            <Info aria-hidden="true" className="size-3" />
+            <InfoIcon aria-hidden="true" className="size-3.5" />
             Methodology
           </Button>
         </PopoverTrigger>
@@ -864,7 +864,7 @@ function CapGridImpl({
         className="mt-3 flex min-h-8 items-center justify-between gap-3 rounded-control border border-line bg-surface px-3 py-1.5 text-meta text-ink-2 sm:hidden"
       >
         <span>Swipe sideways for all seasons</span>
-        <ArrowRight aria-hidden="true" className="size-4 text-ink" />
+        <ArrowRightIcon aria-hidden="true" className="size-4 text-ink" />
       </div>
       <GuaranteeKey caveats={guaranteeCaveats} />
       <div className="relative">

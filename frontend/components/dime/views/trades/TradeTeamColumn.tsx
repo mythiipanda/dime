@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 import { teamColor } from "@/lib/team-colors";
 import { nbaTeams } from "@/lib/dime-data-trades";
 import { Button } from "@/components/ds/Button";
@@ -53,7 +53,7 @@ export function TeamColumnHeader({
   const actions = teamsCount > 2 ? (
     <span className="flex shrink-0 items-center gap-0.5">
       <Button size="icon" variant="quiet" aria-label={`Remove team ${side + 1}`} title="Remove team" onClick={() => removeTeam(side)}>
-        <X size={13} aria-hidden="true" />
+        <XIcon size={14} aria-hidden="true" />
       </Button>
     </span>
   ) : null;

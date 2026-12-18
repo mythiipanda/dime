@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenText, ChevronDown, ExternalLink, Globe2 } from "lucide-react";
+import { BookOpenTextIcon, CaretDownIcon, ArrowSquareOutIcon, GlobeIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   type ReactNode,
@@ -150,7 +150,7 @@ export function CitationFavicon({
           className="size-4 rounded-sm object-contain"
         />
       ) : (
-        <Globe2 className="size-3.5" />
+        <GlobeIcon className="size-3.5" />
       )}
     </span>
   );
@@ -207,7 +207,7 @@ function CitationRow({
           {index}
         </span>
         {citation.url ? (
-          <ExternalLink className="size-3.5 text-ink-3 transition-colors group-hover/citation:text-muted-foreground" />
+          <ArrowSquareOutIcon className="size-3.5 text-ink-3 transition-colors group-hover/citation:text-muted-foreground" />
         ) : null}
       </span>
     </>
@@ -356,7 +356,7 @@ export function Citations({
         onClick={() => setOpen(!currentOpen)}
         className="group -ml-1 flex min-h-8 items-center gap-2 rounded-full px-1 text-left text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <BookOpenText className="size-4" />
+        <BookOpenTextIcon className="size-4" />
         <span className="font-medium">{title ?? t("title")}</span>
         <span className="rounded-full bg-foreground/[0.06] px-1.5 py-0.5 text-meta font-medium tabular-nums">
           {citations.length}
@@ -367,7 +367,7 @@ export function Citations({
           transition={reduce ? { duration: 0 } : SPRING_SWAP}
           className="text-ink-3"
         >
-          <ChevronDown className="size-3.5" />
+          <CaretDownIcon className="size-3.5" />
         </motion.span>
       </button>
 

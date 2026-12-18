@@ -35,7 +35,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .sidebar-pin-toggle:hover { background: var(--hover); color: var(--ink); }
 }
 .sidebar-pin-toggle[data-pinned] { color: var(--accent-ink); }
-.sidebar-pin-toggle[data-pinned] svg { fill: currentColor; }
 .sidebar-row-menu { position: absolute; right: 28px; top: 50%; z-index: 2; transform: translateY(-50%); opacity: 0; transition: opacity 120ms var(--ease-out-strong); }
 .sidebar-row-menu:focus-within, .sidebar-row-menu:has(.ds-button[data-state="open"]) { opacity: 1; }
 @media (hover: hover) and (pointer: fine) {

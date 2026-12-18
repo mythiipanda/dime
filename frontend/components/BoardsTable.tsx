@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Database, MoreHorizontal, X } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, ArrowDownIcon, DatabaseIcon, DotsThreeIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "./ds/Button";
 import { EvidenceTd, EvidenceTh } from "./ds/EvidenceTable";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
@@ -109,7 +109,7 @@ function BoardValue({ cell, metric, column, player, best = false, scale, signed 
       <span className="flex w-full flex-col justify-center gap-1"><span className="flex items-center justify-end"><span aria-hidden={best && cell.value != null ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{best && cell.value != null && <BestMarker />}</span>{cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation, signed)}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}</span>{scale ? cell.value != null ? <DataBar value={cell.value} domain={scale} anchor="right" signed={scale[0] < 0 && scale[1] > 0} tone="ink" className="w-full" trackClassName="h-0.5 bg-line" barClassName="opacity-60" /> : <span aria-hidden="true" className="h-0.5 w-full" /> : null}</span>
     </Button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${player} · ${label} evidence`} className="w-[min(370px,calc(100vw-32px))] gap-3 border border-line bg-surface p-4 text-ink shadow-overlay ring-0">
-      <div className="flex items-center gap-2 text-ui font-bold"><Database width={14} />{label}<span className="ml-auto text-meta font-normal text-ink-3">Warehouse evidence</span></div>
+      <div className="flex items-center gap-2 text-ui font-bold"><DatabaseIcon width={14} />{label}<span className="ml-auto text-meta font-normal text-ink-3">Warehouse evidence</span></div>
       <p className="text-meta text-ink-2">{player}<span className="float-right tabular-nums text-ink">{cell.value == null ? "Not available" : cell.value.toLocaleString("en-US", { maximumFractionDigits: 4 }) + (presentation?.unit === "pct" ? "%" : presentation?.unit === "usd" ? " USD" : "")}</span></p>
       {reason && <p role="status" className="rounded-md bg-inset px-2 py-2 text-meta text-ink-2">{reason}</p>}
       <dl className="grid grid-cols-[62px_1fr] gap-x-3 gap-y-2 py-3 text-meta">
@@ -161,12 +161,12 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col whitespace-nowrap border-b border-line px-2 py-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
             <div className="flex flex-col items-end gap-0.5">
               <div className="flex items-baseline justify-end gap-1.5">
-                {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="self-center text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
-                  <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeft size={13} />Move left</Button>
-                  <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRight size={13} />Move right</Button>
+                {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="self-center text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><DotsThreeIcon size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
+                  <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeftIcon size={14} />Move left</Button>
+                  <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRightIcon size={14} />Move right</Button>
                   <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
                 </PopoverContent></Popover>}
-                <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDown size={12} aria-hidden="true" /> : <ArrowUp size={12} aria-hidden="true" />) : null}{label}</Button>
+                <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDownIcon size={14} aria-hidden="true" /> : <ArrowUpIcon size={14} aria-hidden="true" />) : null}{label}</Button>
               </div>
               {metric ? <MetricHeaderFacts metric={metric} label={label} unitLabel={unitLabel} /> : unitLabel ? <span className="shrink-0 text-meta leading-3 text-ink-3">{unitLabel}</span> : null}
             </div>
@@ -175,10 +175,10 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
       </tr></thead>
       <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`group transition-colors duration-150 hover:bg-hover/50 focus-within:bg-hover/60 motion-reduce:transition-none${selected === row.player_id ? " bg-hover" : ""}`}>
         <EvidenceTh scope="row" className={"sticky left-0 z-10 border-b border-r border-line-soft px-2 py-1 font-normal transition-colors duration-150 motion-reduce:transition-none " + (selected === row.player_id ? "bg-hover" : "bg-page group-hover:bg-inset group-focus-within:bg-inset")}><div className="relative flex items-center"><div className="min-w-0 flex-1"><button type="button" title={row.name} className="flex h-8 w-full min-w-0 items-center gap-2 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><span className="w-4 shrink-0 text-right text-meta tabular-nums text-ink-3">{index + 1}</span><PlayerHeadshot id={row.player_id} name={row.name} /><span className="min-w-0 flex-1"><span className="block truncate text-ui font-medium leading-4 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-meta leading-3 tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span></span></button></div>
-          {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="absolute bottom-0 right-0 text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${row.name}`}><MoreHorizontal size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
-            <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUp size={13} />Move up</Button>
-            <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDown size={13} />Move down</Button>
-            <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><X size={13} />Remove player</Button>
+          {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="absolute bottom-0 right-0 text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${row.name}`}><DotsThreeIcon size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
+            <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUpIcon size={14} />Move up</Button>
+            <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDownIcon size={14} />Move down</Button>
+            <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><XIcon size={14} />Remove player</Button>
           </PopoverContent></Popover>}
         </div></EvidenceTh>
         {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-1 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
@@ -195,7 +195,7 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         <p className="font-head text-body font-semibold tracking-tight text-ink">{selectedRow.name}</p>
         <p className="mt-0.5 text-meta text-ink-2">{selectedRow.team || "Team not recorded"} · {board.season}</p>
       </div>
-      <Button size="icon" variant="quiet" aria-label={`Close ${selectedRow.name} detail`} onClick={() => setSelected(null)}><X size={14} /></Button>
+      <Button size="icon" variant="quiet" aria-label={`Close ${selectedRow.name} detail`} onClick={() => setSelected(null)}><XIcon size={14} /></Button>
     </div>
     <div className="grid grid-cols-3 border-t border-line-soft">
       {board.columns.map(column => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { Slot } from "@radix-ui/react-slot";
-import { LoaderCircle } from "lucide-react";
+import { SpinnerGapIcon } from "@phosphor-icons/react";
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
@@ -56,6 +56,6 @@ export const Button = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"bu
     if (disabled || loading) { event.preventDefault(); event.stopPropagation(); return; }
     onClick?.(event);
   }} className={cn(buttonVariants({ variant, size }), className)}>
-    {asChild ? children : <><span className={cn("inline-flex items-center justify-center gap-[inherit]", loading && "opacity-0")}>{children}</span>{loading && <LoaderCircle aria-hidden="true" className="absolute size-4 animate-spin motion-reduce:animate-none" />}</>}
+    {asChild ? children : <><span className={cn("inline-flex items-center justify-center gap-[inherit]", loading && "opacity-0")}>{children}</span>{loading && <SpinnerGapIcon aria-hidden="true" className="absolute size-4 animate-spin motion-reduce:animate-none" />}</>}
   </Component>;
 });

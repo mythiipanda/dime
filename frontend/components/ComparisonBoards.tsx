@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Plus, RefreshCw, Share2, Users, X } from "lucide-react";
+import { ArrowLeftIcon, ArrowsLeftRightIcon, ArrowRightIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, UsersIcon, XIcon } from "@phosphor-icons/react";
 import { resolvePlayers, type PlayerHit } from "../lib/api";
 import { fetchOwnedObject, shareLink, type ObjectMetadata } from "../lib/objects-client";
 import { comparisonBoardUrlSegment, evaluateComparisonBoard, isComparisonBoardPayload, listComparisonBoards, newEntityId, pinComparisonBoardShare, saveComparisonBoard, searchLineups, type ComparisonBoardPayload, type ComparisonEntity, type ComparisonEntityType, type ComparisonEvaluation, type LineupSearchRow } from "../lib/comparison-boards";
@@ -30,7 +30,7 @@ function AddPlayerEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (hit: 
     const timeout = setTimeout(() => { setLoading(true); void resolvePlayers(query, 6).then(rows => { if (active) { setHits(rows); setLoading(false); } }).catch(() => { if (active) setLoading(false); }); }, 200);
     return () => { active = false; clearTimeout(timeout); };
   }, [query]);
-  return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button size="sm" disabled={disabled}><Plus size={14} />Add player</Button></PopoverTrigger>
+  return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button size="sm" disabled={disabled}><PlusIcon size={14} />Add player</Button></PopoverTrigger>
     <PopoverContent align="start" aria-label="Add a compared player" className="w-80 bg-surface text-ink">
       <TextField autoFocus aria-label="Find a player" placeholder="Jayson Tatum" value={query} onChange={event => { setQuery(event.target.value); setHits([]); setLoading(event.target.value.trim().length >= 2); }} />
       <div aria-live="polite" className="max-h-64 overflow-auto">{query.trim().length < 2 ? <p className="p-3 text-meta text-ink-3">Keep typing to search players.</p> : loading ? <p className="p-3 text-meta text-ink-3">Searching players…</p> : hits.length ? hits.map(hit => <Button key={hit.id} variant="quiet" className="w-full justify-start" onClick={() => { onAdd(hit); setQuery(""); setHits([]); setOpen(false); }}>{hit.name}</Button>) : <p className="p-3 text-meta text-ink-3">No players match. Try a full name.</p>}</div>
@@ -53,7 +53,7 @@ function AddLineupEntity({ disabled, season, onAdd }: { disabled: boolean; seaso
     }, 220);
     return () => { active = false; clearTimeout(timeout); };
   }, [query, season, team]);
-  return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button size="sm" disabled={disabled}><Plus size={14} />Add lineup</Button></PopoverTrigger>
+  return <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button size="sm" disabled={disabled}><PlusIcon size={14} />Add lineup</Button></PopoverTrigger>
     <PopoverContent align="start" aria-label="Add a compared lineup" className="w-96 rounded-2xl border-line-strong bg-surface p-2 text-ink">
       <div className="grid gap-2 p-1 sm:grid-cols-[minmax(0,1fr)_7rem]">
         <label className="grid gap-1 text-meta font-normal text-ink" htmlFor="lineup-player-search">Players<TextField id="lineup-player-search" autoFocus aria-label="Search lineup players" placeholder="Gobert, Edwards…" value={query} onChange={event => setQuery(event.target.value)} /></label>
@@ -80,8 +80,8 @@ function AddTradeEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (object
     }
     onAdd(object, payload.legs, payload.season);
   };
-  return <Dialog><DialogTrigger asChild><Button size="sm" disabled={disabled} onClick={load}><Plus size={14} />Add trade</Button></DialogTrigger>
-    <DialogContent className="max-w-xl p-6"><DialogDescription className="sr-only">Choose a saved trade construction to compare.</DialogDescription><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a saved trade construction</DialogTitle></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close trade picker"><X size={16} /></Button></DialogClose></div>
+  return <Dialog><DialogTrigger asChild><Button size="sm" disabled={disabled} onClick={load}><PlusIcon size={14} />Add trade</Button></DialogTrigger>
+    <DialogContent className="max-w-xl p-6"><DialogDescription className="sr-only">Choose a saved trade construction to compare.</DialogDescription><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a saved trade construction</DialogTitle></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close trade picker"><XIcon size={16} /></Button></DialogClose></div>
       {error && <p role="alert" className="mt-4 text-meta text-red">Saved trades could not be loaded. Try again.</p>}
       <div className="mt-5 max-h-[55vh] overflow-auto">{objects == null ? <p role="status" className="py-8 text-center text-ui text-ink-3">Loading saved trades…</p> : objects.length ? objects.map(object => <div key={object.object_id} className="flex items-center justify-between gap-4 py-3"><div className="min-w-0"><p className="truncate text-body font-bold">{object.title}</p><p className="mt-1 text-meta text-ink-3">Updated {new Date(object.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p></div><DialogClose asChild><Button size="sm" onClick={() => void choose(object)}>Add</Button></DialogClose></div>) : <p className="py-8 text-center text-ui text-ink-3">No saved trade constructions are available in this workspace. Build one in Trades first.</p>}</div>
     </DialogContent>
@@ -105,7 +105,7 @@ export function ComparisonBoardsIndex({ onOpen }: { onOpen: (id: string) => void
         <span className="block truncate text-ui font-medium text-ink">{board.title}</span>
         <span className="mt-0.5 block text-meta text-ink-3">{board.parent_id ? "Forked" : "Saved"} comparison · updated {new Date(board.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
       </button>
-      <Button size="sm" variant="quiet" onClick={() => onOpen(comparisonBoardUrlSegment(board.object_id))}>Open <ArrowRight size={13} /></Button>
+      <Button size="sm" variant="quiet" onClick={() => onOpen(comparisonBoardUrlSegment(board.object_id))}>Open <ArrowRightIcon size={14} /></Button>
     </div>)}</div> : <div className="border-y border-line-soft px-1 py-3"><p className="text-ui text-ink-3">No comparison boards yet.</p></div>}
   </section>;
 }
@@ -194,7 +194,7 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
   };
   const copy = (link: string) => copyToClipboard(link, () => setShare(current => current.phase === "minted" ? { ...current, copied: true } : current));
   return <div className="workspace-page">
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeft size={14} />All boards</Button><p className={`text-meta ${saveState === "error" ? "text-red" : "text-ink-3"}`}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed" : "Saved"}</p></div>
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeftIcon size={14} />All boards</Button><p className={`text-meta ${saveState === "error" ? "text-red" : "text-ink-3"}`}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed" : "Saved"}</p></div>
     <header className="ds-page-header">
       <div className="min-w-0 w-full sm:w-auto sm:flex-1">
         <textarea ref={titleRef} aria-label="Board title" value={title} maxLength={160} rows={1} onChange={event => setTitle(event.target.value)} onBlur={() => persist(payload, title.trim() || "Untitled comparison")} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} className="ds-page-title font-head w-full max-w-3xl resize-none overflow-hidden border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
@@ -207,18 +207,18 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
         {payload.entity_type === "player" && <AddPlayerEntity disabled={payload.entities.length >= 6} onAdd={hit => addEntity({ id: newEntityId(), kind: "player", player_id: hit.id, label: hit.name })} />}
         {payload.entity_type === "lineup" && <AddLineupEntity disabled={payload.entities.length >= 6} season={payload.season} onAdd={row => addEntity({ id: newEntityId(), kind: "lineup", group_id: row.group_id, label: row.group_name, team: row.team_abbreviation })} />}
         {payload.entity_type === "trade" && <AddTradeEntity disabled={payload.entities.length >= 6} onAdd={(object, legs, season) => addEntity({ id: newEntityId(), kind: "trade", legs, label: object.title, ...(season ? { season } : {}) })} />}
-        {payload.entities.length > 0 && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "sharing"} onClick={() => void shareBoard()}><Share2 size={13} />Share</Button>}
-        <Button size="sm" variant="quiet" loading={evaluating} disabled={!payload.entities.length} onClick={() => { const ctrl = evaluate(); void ctrl; }}><RefreshCw size={13} />Refresh</Button>
+        {payload.entities.length > 0 && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "sharing"} onClick={() => void shareBoard()}><ShareNetworkIcon size={14} />Share</Button>}
+        <Button size="sm" variant="quiet" loading={evaluating} disabled={!payload.entities.length} onClick={() => { const ctrl = evaluate(); void ctrl; }}><ArrowsClockwiseIcon size={14} />Refresh</Button>
       </div>
     </div>
     {share.phase === "minted" && <div className="mb-5 max-w-xl"><MintedLink link={share.link} copied={share.copied} onCopy={copy} note="Share link created. Recipients see current warehouse values and can save their own copy." /></div>}
     {share.phase === "error" && <p role="alert" className="mb-5 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
     {error && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{error}</p><Button size="sm" onClick={() => { const ctrl = evaluate(); void ctrl; }}>Retry</Button></div>}
     {saveState === "error" && <p role="alert" className="mb-5 text-body text-red">The latest edit could not be saved. Refresh before making more changes.</p>}
-    {!payload.entities.length ? <div className="border-y border-line px-4 py-14 text-center"><Users className="mx-auto mb-4 text-ink-3" size={22} /><h2 className="font-head text-body font-bold text-ink">Add the first {payload.entity_type === "player" ? "player" : payload.entity_type === "lineup" ? "lineup" : "trade construction"}</h2><p className="mx-auto mt-2 max-w-md text-ui leading-6 text-ink-3">Each entry becomes a column, with shared metric rows underneath. Add, remove and reorder up to six.</p></div> : evaluation ? <ComparisonTable caption={`${title} comparison table`} rows={evaluation.rows} entities={evaluation.entities} controls={(entity, index) => <>
-      <Button size="icon" variant="quiet" aria-label={`Move ${entity.label} left`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowLeft size={13} /></Button>
-      <Button size="icon" variant="quiet" aria-label={`Move ${entity.label} right`} disabled={index === payload.entities.length - 1} onClick={() => move(index, 1)}><ArrowRight size={13} /></Button>
-      <Button size="icon" variant="quiet" aria-label={`Remove ${entity.label}`} onClick={() => remove(entity.id)}><X size={13} /></Button>
-    </>} /> : <div className="border-y border-line p-10"><p role="status" className="text-center text-ui text-ink-3"><ArrowLeftRight className="mr-2 inline" size={15} />{evaluating ? "Evaluating comparison…" : "Comparison values are unavailable."}</p></div>}
+    {!payload.entities.length ? <div className="border-y border-line px-4 py-14 text-center"><UsersIcon className="mx-auto mb-4 text-ink-3" size={16} /><h2 className="font-head text-body font-bold text-ink">Add the first {payload.entity_type === "player" ? "player" : payload.entity_type === "lineup" ? "lineup" : "trade construction"}</h2><p className="mx-auto mt-2 max-w-md text-ui leading-6 text-ink-3">Each entry becomes a column, with shared metric rows underneath. Add, remove and reorder up to six.</p></div> : evaluation ? <ComparisonTable caption={`${title} comparison table`} rows={evaluation.rows} entities={evaluation.entities} controls={(entity, index) => <>
+      <Button size="icon" variant="quiet" aria-label={`Move ${entity.label} left`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowLeftIcon size={14} /></Button>
+      <Button size="icon" variant="quiet" aria-label={`Move ${entity.label} right`} disabled={index === payload.entities.length - 1} onClick={() => move(index, 1)}><ArrowRightIcon size={14} /></Button>
+      <Button size="icon" variant="quiet" aria-label={`Remove ${entity.label}`} onClick={() => remove(entity.id)}><XIcon size={14} /></Button>
+    </>} /> : <div className="border-y border-line p-10"><p role="status" className="text-center text-ui text-ink-3"><ArrowsLeftRightIcon className="mr-2 inline" size={16} />{evaluating ? "Evaluating comparison…" : "Comparison values are unavailable."}</p></div>}
   </div>;
 }

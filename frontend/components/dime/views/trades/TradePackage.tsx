@@ -1,4 +1,5 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeftIcon } from "@phosphor-icons/react/dist/ssr/ArrowLeft";
+import { ArrowRightIcon } from "@phosphor-icons/react/dist/ssr/ArrowRight";
 import { nbaTeams } from "@/lib/dime-data-trades";
 import { Headshot } from "./Headshot";
 import type { Assets, Package } from "./trade-types";
@@ -67,14 +68,14 @@ export function TradePackage({
   const isEmpty = pkg.players.length === 0 && pkg.picks.length === 0;
   const mirrored = side % 2 === 1;
   const salary = outgoingSalary(pkg, roster);
-  const Arrow = mirrored ? ArrowLeft : ArrowRight;
+  const Arrow = mirrored ? ArrowLeftIcon : ArrowRightIcon;
   const flow = salary > 0 ? (
     <span
       className={`flex shrink-0 items-center gap-1 whitespace-nowrap text-meta leading-none text-ink-3 ${mirrored ? "order-1" : "order-3"}`}
     >
       <span className="sr-only">Outgoing salary {money(salary)}</span>
       <span aria-hidden="true" className="ds-data-sm font-semibold text-ink @max-[26rem]:hidden">{money(salary)}</span>
-      <Arrow aria-hidden="true" className="size-3 text-ink-3" strokeWidth={2.5} />
+      <Arrow aria-hidden="true" className="size-3.5 text-ink-3" />
     </span>
   ) : null;
   return (

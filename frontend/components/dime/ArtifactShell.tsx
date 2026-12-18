@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, ChartColumnBig, Target, Table2, ArrowLeftRight, ChartScatter, User, Users, FileText, Scale, Wallet, History, NotebookText, type LucideIcon } from "lucide-react";
+import { CheckIcon, CopyIcon, ChartBarIcon, TargetIcon, TableIcon, ArrowsLeftRightIcon, ChartScatterIcon, UserIcon, UsersIcon, FileTextIcon, ScalesIcon, WalletIcon, ClockCounterClockwiseIcon, NotebookIcon, type Icon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Surface } from "@/components/ds/Panel";
 import { freshDateLabel } from "@/lib/freshness";
@@ -118,21 +118,21 @@ const SOURCE_LABELS: Record<string, string> = {
   get_scouting_report: "Scouting report",
 };
 
-export const KIND_ICONS: Record<string, LucideIcon> = {
-  chart: ChartColumnBig,
-  histogram: ChartColumnBig,
-  shot_chart: Target,
-  table: Table2,
-  compare: ArrowLeftRight,
-  scatter: ChartScatter,
-  timeline: History,
-  player_card: User,
-  team_card: Users,
-  memo: FileText,
-  trade_verdict: Scale,
-  cap_summary: Wallet,
-  report_link: FileText,
-  notebook_link: NotebookText,
+export const KIND_ICONS: Record<string, Icon> = {
+  chart: ChartBarIcon,
+  histogram: ChartBarIcon,
+  shot_chart: TargetIcon,
+  table: TableIcon,
+  compare: ArrowsLeftRightIcon,
+  scatter: ChartScatterIcon,
+  timeline: ClockCounterClockwiseIcon,
+  player_card: UserIcon,
+  team_card: UsersIcon,
+  memo: FileTextIcon,
+  trade_verdict: ScalesIcon,
+  cap_summary: WalletIcon,
+  report_link: FileTextIcon,
+  notebook_link: NotebookIcon,
 };
 
 function sourceLabel(source?: string) {
@@ -240,7 +240,7 @@ export default function ArtifactShell({
           <h3 className="flex items-center gap-1.5 break-words text-ui font-semibold tracking-tight text-ink">{KindIcon ? <KindIcon size={14} aria-hidden="true" className="shrink-0 text-ink-3" /> : null}{title}</h3>
           {metadata ? <p className="mt-0.5 break-words text-meta text-ink-3" title={freshness.title}>{metadata}</p> : null}
         </div>
-        <div className="artifact-actions flex items-center gap-0.5">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}</Button></div>
+        <div className="artifact-actions flex items-center gap-0.5">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <CheckIcon size={14} aria-hidden="true" /> : <CopyIcon size={14} aria-hidden="true" />}</Button></div>
       </header>
       <div className="min-w-0 pb-1">{children}</div>
       {footer ? <div className="flex justify-end px-3 pb-2">{footer}</div> : null}

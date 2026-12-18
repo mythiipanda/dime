@@ -6,7 +6,6 @@ import { QuietDetails } from "@/components/ds/QuietDetails";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Surface } from "@/components/ds/Panel";
 import { useEffect, useState } from "react";
-import { Share2 } from "lucide-react";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import type { ChartSeries } from "@/components/dime/ArtifactChart";
@@ -30,7 +29,7 @@ import { WorkbenchOpenButton } from "@/components/dime/WorkbenchOpenButton";
 import PinButton from "@/components/dime/PinButton";
 import { KIND_ICONS } from "@/components/dime/ArtifactShell";
 import { openCapScenarioInWorkbench, openTradeInWorkbench } from "@/lib/workbench-navigation";
-import { ArrowUpRight, Check, ChevronRight, Copy, X } from "lucide-react";
+import { CaretRightIcon, ShareNetworkIcon, XIcon } from "@phosphor-icons/react";
 import {
   memoToMarkdown,
   originPhrase,
@@ -440,7 +439,7 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
               disabled={share.phase === "minting"}
               onClick={mint}
             >
-              <Share2 width={13} height={13} aria-hidden="true" />
+              <ShareNetworkIcon width={14} height={14} aria-hidden="true" />
             </button>
           )}
         </>}
@@ -614,7 +613,7 @@ function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }:
           title={artifact.title}
           onClick={activate}
         >
-          <ChevronRight width={12} height={12} aria-hidden="true" className="rail-chevron" visibility={expandable ? "visible" : "hidden"} />
+          <CaretRightIcon width={14} height={14} aria-hidden="true" className="rail-chevron" visibility={expandable ? "visible" : "hidden"} />
           <KindIcon width={14} height={14} aria-hidden="true" className="rail-item-icon" />
           <span className="rail-item-title">{artifact.title}</span>
           {freshness ? <span className="rail-chip">{freshness}</span> : null}
@@ -684,7 +683,7 @@ export function ArtifactRail({ entries, mode, liveWorking, onClose, onNavigate }
         <span className="rail-title">Artifacts</span>
         <span className="flex items-center gap-1">
           <button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={onClose}>
-            <X size={14} aria-hidden="true" />
+            <XIcon size={14} aria-hidden="true" />
           </button>
         </span>
       </div>

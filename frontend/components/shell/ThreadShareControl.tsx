@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Share2 } from "lucide-react";
+import { ShareNetworkIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { Button } from "../ds/Button";
 import { MintedLink, copyToClipboard } from "../dime/MintedLink";
@@ -28,7 +28,7 @@ export function ThreadShareControl({ thread, title, turns }: { thread: string; t
     <Popover>
       <PopoverTrigger asChild>
         <button className="icon-button" aria-label="Share conversation" title="Share conversation">
-          <Share2 size={15} aria-hidden="true" />
+          <ShareNetworkIcon size={16} aria-hidden="true" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80">

@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
+import { DotsThreeIcon } from "@phosphor-icons/react";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "./Button";
@@ -22,7 +22,7 @@ export function OverflowMenu({ label = "More actions", align = "end", trigger, t
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size={size} variant={variant} aria-label={label} className={cn(triggerClassName, variant === "quiet" ? "text-ink-2" : undefined)}>{trigger ?? <MoreHorizontal size={15} aria-hidden="true" />}</Button>
+        <Button size={size} variant={variant} aria-label={label} className={cn(triggerClassName, variant === "quiet" ? "text-ink-2" : undefined)}>{trigger ?? <DotsThreeIcon size={16} aria-hidden="true" />}</Button>
       </PopoverTrigger>
 <PopoverContent align={align} aria-label={label} className={cn("z-[70] w-56 gap-0.5 p-1.5", contentClassName)}>
         <CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider>

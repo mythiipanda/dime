@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { ChevronsUpDown, MessageCircleQuestionMark } from "lucide-react";
+import { CaretUpDownIcon, QuestionIcon } from "@phosphor-icons/react";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { DataState } from "@/components/ds/DataState";
@@ -48,7 +48,7 @@ function PlayerSwitch({ name, onPlayer }: { name: string; onPlayer: (name: strin
           >
             <span className="min-w-0 truncate">{name}</span>
             <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-control border border-line bg-field text-ink-3 transition-colors duration-150 motion-reduce:transition-none group-hover:border-line-strong group-hover:text-ink">
-              <ChevronsUpDown size={12} />
+              <CaretUpDownIcon size={14} />
             </span>
           </button>
         </PopoverTrigger>
@@ -125,7 +125,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
           {onAsk && (
             <Tooltip content="Ask about this arc" side="bottom" align="end">
               <Button variant="quiet" size="icon" onClick={analyzeArc} aria-label="Ask about this arc" className="size-8 max-md:size-11">
-                <MessageCircleQuestionMark size={16} aria-hidden="true" />
+                <QuestionIcon size={16} aria-hidden="true" />
               </Button>
             </Tooltip>
           )}

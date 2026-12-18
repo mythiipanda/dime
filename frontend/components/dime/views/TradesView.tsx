@@ -3,7 +3,7 @@ import { mintGroupId } from "@/lib/move-groups";
 import { writeCapHandoff, navigateToCap } from "@/lib/cap-handoff";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeftRight, FolderOpen, Plus } from "lucide-react";
+import { ArrowsLeftRightIcon, FolderOpenIcon, PlusIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
@@ -208,7 +208,7 @@ export default function TradesView({
                 aria-label="Swap teams"
                 className="max-sm:w-8 max-sm:px-0 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
               >
-                <ArrowLeftRight size={13} aria-hidden="true" />
+                <ArrowsLeftRightIcon size={14} aria-hidden="true" />
                 <span className="max-sm:sr-only">Swap teams</span>
               </Button>
             )}
@@ -221,13 +221,13 @@ export default function TradesView({
                 aria-label="Add team"
                 className="max-sm:w-8 max-sm:px-0 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
               >
-                <Plus size={13} aria-hidden="true" />
+                <PlusIcon size={14} aria-hidden="true" />
                 <span className="max-sm:sr-only">Add team</span>
               </Button>
             )}
             <OverflowMenu label="Trade builder actions">
               <OverflowMenuItem onSelect={loadScenario}>
-                <FolderOpen size={13} aria-hidden="true" />
+                <FolderOpenIcon size={14} aria-hidden="true" />
                 Load saved
               </OverflowMenuItem>
             </OverflowMenu>

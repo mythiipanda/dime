@@ -1,4 +1,5 @@
-import { ChevronDown, X } from "lucide-react";
+import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
+import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 import { Button } from "../../ds/Button";
 import PlayerSearch from "../PlayerSearch";
 import type { ComparePlayer, Pick, ResolvePlayer } from "./compare-types";
@@ -40,13 +41,13 @@ export function ComparePlayerStrip({ players, slots, picksFull, onSetSeason, onR
                       {!seasons.includes(pick.season) && <option value={pick.season}>{pick.season}</option>}
                       {seasons.map(label => <option key={label} value={label}>{label}</option>)}
                     </select>
-                    <ChevronDown aria-hidden="true" size={11} className={`pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-ink-3 ${seasonChoiceCount < 2 ? "opacity-45" : ""}`} />
+                    <CaretDownIcon aria-hidden="true" size={14} className={`pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-ink-3 ${seasonChoiceCount < 2 ? "opacity-45" : ""}`} />
                   </span>
                   {seasonDetails && <><span className="min-w-0 truncate">{seasonDetails.team}</span><span className="shrink-0">age {seasonDetails.age}</span></>}
                 </p>
               </div>
             </div>
-            <Button size="icon" variant="quiet" aria-label={`Remove ${displayName}`} title={`Remove ${displayName}`} data-compare-remove={pick.id} className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-ink-3 transition-colors duration-150 hover:text-ink any-pointer-coarse:size-11" onClick={() => onRemovePick(pick.id)}><X size={13} aria-hidden="true" /></Button>
+            <Button size="icon" variant="quiet" aria-label={`Remove ${displayName}`} title={`Remove ${displayName}`} data-compare-remove={pick.id} className="absolute right-1 top-1/2 size-7 -translate-y-1/2 text-ink-3 transition-colors duration-150 hover:text-ink any-pointer-coarse:size-11" onClick={() => onRemovePick(pick.id)}><XIcon size={14} aria-hidden="true" /></Button>
           </div>
         );
       })}

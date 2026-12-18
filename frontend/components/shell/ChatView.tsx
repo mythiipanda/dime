@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowUp, Check, ChevronRight, Copy, PanelRight, Pencil } from "lucide-react";
+import { ArrowDownIcon, ArrowUpIcon, CheckIcon, CaretRightIcon, CopyIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
@@ -86,14 +86,14 @@ function UserTurn({ text, onEdit }: { text: string; onEdit?: () => void }) {
         <MessageBubbleContent className="user-turn">{context ? <span className={userData ? "user-turn-context user-turn-context-data" : "user-turn-context"} title={userData ? "User-supplied data pasted in as context, not warehouse evidence" : "View context attached from the surface you asked this in"}>{context.summary}</span> : null}{prose}</MessageBubbleContent>
       </MessageBubble>
     </MessageContent>
-    {onEdit ? <button type="button" className="icon-button user-edit" aria-label="Edit question" title="Edit question" onClick={onEdit}><Pencil className="size-3.5" aria-hidden="true" /></button> : null}
+    {onEdit ? <button type="button" className="icon-button user-edit" aria-label="Edit question" title="Edit question" onClick={onEdit}><PencilIcon className="size-3.5" aria-hidden="true" /></button> : null}
   </Message>;
 }
 
 function EditedTurn({ text, children }: { text: string; children: ReactNode }) {
   const { text: prose } = splitViewContext(text);
   return <details className="edited-turn">
-    <summary><ChevronRight className="edited-turn-caret size-3.5" aria-hidden="true" /><span className="edited-turn-label">Edited</span><span className="edited-turn-question">{prose}</span></summary>
+    <summary><CaretRightIcon className="edited-turn-caret size-3.5" aria-hidden="true" /><span className="edited-turn-label">Edited</span><span className="edited-turn-question">{prose}</span></summary>
     <div className="edited-turn-body">{children}</div>
   </details>;
 }
@@ -187,7 +187,7 @@ function CopyAnswerAction({ text }: { text: string }) {
     <MessageAction label={copied ? "Copied" : "Copy answer"} onClick={() => {
       void navigator.clipboard.writeText(text).then(() => setCopied(true));
     }}>
-      {copied ? <Check width={13} height={13} aria-hidden="true" /> : <Copy width={13} height={13} aria-hidden="true" />}
+      {copied ? <CheckIcon width={14} height={14} aria-hidden="true" /> : <CopyIcon width={14} height={14} aria-hidden="true" />}
     </MessageAction>
   );
 }
@@ -497,7 +497,7 @@ function RailStrip({ entries, narrow, onOpen }: { entries: RailEntry[]; narrow: 
   const trigger = (
     <DialogTrigger asChild>
       <button type="button" className={`rail-strip-open${narrow ? " rail-strip-header-open" : ""}`} aria-label={`Show artifacts panel (${entries.length} ${artifactLabel})`} title="Show artifacts panel" onClick={onOpen}>
-        <PanelRight width={narrow ? 15 : 14} height={narrow ? 15 : 14} aria-hidden="true" />
+        <SidebarSimpleIcon mirrored width={narrow ? 16 : 14} height={narrow ? 16 : 14} aria-hidden="true" />
         <span className="rail-strip-count tabular-nums">{entries.length}</span>
       </button>
     </DialogTrigger>
@@ -510,8 +510,8 @@ function ReturnControls({ citationReturn, readingOrigin, following, onReturnToRe
   if (citationReturn) return <div className="flex justify-center pb-2"><CitationReturnButton chipId={citationReturn} /></div>;
   if (!readingOrigin && following) return null;
   return <div className="flex flex-wrap justify-center gap-2 pb-2">
-    {readingOrigin ? <button type="button" className="jump-latest reading-return" style={{ margin: 0 }} onClick={onReturnToReading}><ArrowUp aria-hidden="true" className="size-3.5" />Back to reading</button> : null}
-    {!following ? <button type="button" className="jump-latest" style={{ margin: 0 }} onClick={onJumpToLatest}><ArrowDown aria-hidden="true" className="size-3.5" />Jump to latest</button> : null}
+    {readingOrigin ? <button type="button" className="jump-latest reading-return" style={{ margin: 0 }} onClick={onReturnToReading}><ArrowUpIcon aria-hidden="true" className="size-3.5" />Back to reading</button> : null}
+    {!following ? <button type="button" className="jump-latest" style={{ margin: 0 }} onClick={onJumpToLatest}><ArrowDownIcon aria-hidden="true" className="size-3.5" />Jump to latest</button> : null}
   </div>;
 }
 

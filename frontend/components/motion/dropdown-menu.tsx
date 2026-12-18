@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight } from "lucide-react";
+import { CheckIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   cloneElement,
@@ -282,7 +282,7 @@ export function DropdownMenuCheckboxItem({
               transition={root.reduce ? { duration: 0.1 } : SPRING_PANEL}
               className="flex"
             >
-              <Check className="size-3.5 text-foreground" strokeWidth={2.4} />
+              <CheckIcon className="size-3.5 text-foreground" />
             </motion.span>
           ) : null}
         </AnimatePresence>
@@ -347,7 +347,7 @@ export function DropdownMenuRadioItem({ value, closeOnSelect = false, children, 
           transition={root.reduce ? { duration: 0.1 } : SPRING_PANEL}
           className="flex"
         >
-          <Check className="size-3.5 text-foreground" strokeWidth={2.4} />
+          <CheckIcon className="size-3.5 text-foreground" />
         </motion.span>
       </span>
     </ItemBase>
@@ -478,7 +478,7 @@ export function DropdownMenuSubTrigger({ children, disabled, inset, textValue, c
       }}
     >
       {children}
-      <ChevronRight aria-hidden="true" className="ml-auto size-4" />
+      <CaretRightIcon aria-hidden="true" className="ml-auto size-4" />
     </ItemBase>
   );
 }
