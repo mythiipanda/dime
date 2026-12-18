@@ -24,9 +24,9 @@ export default function ArtifactCompare({
           const aLead = r.a >= r.b;
           return (
             <div key={r.label} className="py-2.5">
-              <div className="flex items-baseline justify-between text-ui">
-                <span className="text-ink-2">{r.label}</span>
-                <span className=" tabular-nums">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-ui">
+                <span className="min-w-0 flex-1 break-words text-ink-2">{r.label}</span>
+                <span className="min-w-0 max-w-full text-right tabular-nums [overflow-wrap:anywhere]">
                   <span className={aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.a)}</span>
                   <span className="text-ink-3"> · </span>
                   <span className={!aLead ? "font-bold text-ink" : "text-ink-3"}>{r.fmt(r.b)}</span>
@@ -81,9 +81,9 @@ export default function ArtifactCompare({
         })}
       </div>
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-2.5 text-meta text-ink-3">
-        <span className="inline-block size-2 rounded-sm bg-ink" /> {aName}
-        <span className="ml-2 inline-block size-2 rounded-sm bg-ink-3" /> {bName}
-        {rows.some((r) => r.a < 0 || r.b < 0) ? <span className="ml-1">signed rows diverge from the zero line; elsewhere bars share one baseline; the protruding tip is the gap</span> : <span className="ml-1">bars share one baseline; the protruding tip is the gap</span>}
+        <span className="flex min-w-0 items-center gap-1.5"><span className="inline-block size-2 shrink-0 rounded-sm bg-ink" /><span className="min-w-0 break-words">{aName}</span></span>
+        <span className="flex min-w-0 items-center gap-1.5"><span className="inline-block size-2 shrink-0 rounded-sm bg-ink-3" /><span className="min-w-0 break-words">{bName}</span></span>
+        <span className="min-w-0 flex-1 basis-48 break-words">{rows.some((r) => r.a < 0 || r.b < 0) ? "signed rows diverge from the zero line; elsewhere bars share one baseline; the protruding tip is the gap" : "bars share one baseline; the protruding tip is the gap"}</span>
       </div>
     </div>
   );

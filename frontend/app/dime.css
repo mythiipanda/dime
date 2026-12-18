@@ -359,14 +359,17 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .rail-item-body table { font-size: var(--type-ui); }
 .rail-item-body th { padding: 4px 6px 3px 8px; font-size: var(--type-ui); font-weight: 500; color: var(--ink-3); }
 .rail-item-body td { padding: 3px 6px 3px 8px; border-bottom: 1px solid var(--line-soft); }
-.artifact-table-region[data-scroll-x] thead th:first-child { position: sticky; left: 0; z-index: 30; background-color: var(--surface); }
+.artifact-table-region[data-scroll-x] thead th.artifact-table-pin { position: sticky; left: 0; z-index: 30; background-color: var(--surface); }
 .artifact-table-region[data-scroll-x] tbody tr { background-color: var(--surface); }
 @media (hover: hover) and (pointer: fine) {
   .artifact-table-region[data-scroll-x] tbody tr:hover { background-color: var(--hover); }
 }
 .artifact-table-region[data-scroll-x] tbody tr[data-cursor] { background-color: var(--inset); }
-.artifact-table-region[data-scroll-x] td:first-child { position: sticky; left: 0; z-index: 5; background-color: inherit; box-shadow: 1px 0 0 var(--line-soft); white-space: nowrap; }
-.artifact-table-region[data-scroll-x] thead th:first-child { box-shadow: 1px 0 0 var(--line-soft); }
+.artifact-table-region[data-scroll-x] td.artifact-table-pin { position: sticky; left: 0; z-index: 5; overflow: hidden; background-color: inherit; box-shadow: 1px 0 0 var(--line-soft); text-overflow: ellipsis; white-space: nowrap; }
+.artifact-table-region[data-scroll-x] thead th.artifact-table-pin { box-shadow: 1px 0 0 var(--line-soft); }
+.artifact-table-region[data-scroll-x] td.artifact-table-pin a { display: block; min-width: 0; overflow: hidden; }
+.artifact-table-region[data-scroll-x] td.artifact-table-pin a > span { display: flex; min-width: 0; max-width: 100%; }
+.artifact-table-region[data-scroll-x] td.artifact-table-pin a > span > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table-edge-fade { position: absolute; top: 0; bottom: 0; z-index: 25; width: 22px; pointer-events: none; }
 .table-edge-right { right: 0; background: linear-gradient(to left, color-mix(in srgb, var(--ink) 9%, transparent), transparent); }
 .rail-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(360px, 92vw); max-width: none; height: auto; max-height: none; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: var(--canvas); padding: 14px 14px 32px; }
