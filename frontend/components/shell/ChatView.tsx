@@ -12,7 +12,7 @@ import { ReasoningTrace } from "../ds/ReasoningTrace";
 import { StreamingText } from "../ds/StreamingText";
 import { AnswerVerification, StoppedFrame, TurnFailure, TurnIssue } from "../site/harness/AnswerView";
 import { StreamArtifacts, ArtifactRail, artifactDedupeKey, type RailEntry } from "../site/harness/ArtifactsView";
-import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
@@ -519,6 +519,7 @@ function RailOverlay({ entries, liveWorking, onClose, onNavigate, onCloseAutoFoc
   return (
     <DialogContent className="rail-drawer" aria-label="Artifacts in this thread" onCloseAutoFocus={onCloseAutoFocus}>
       <DialogTitle className="sr-only">Artifacts in this thread</DialogTitle>
+      <DialogDescription className="sr-only">Cards, charts and tables produced in this conversation. Select one to jump to it in the thread.</DialogDescription>
       <ArtifactRail entries={entries} mode="overlay" liveWorking={liveWorking} onClose={onClose} onNavigate={onNavigate} />
     </DialogContent>
   );
