@@ -155,6 +155,13 @@ against `silver_contracts` directly, two-way metadata, cap-hold inference
 invariant. Corrections for individual players go through
 `scripts/contract_overrides.py` with a citation and proof.
 
+Post-migration residual (verified 2026-12-18): 21 deep-bench players remain
+uncovered — they are absent from basketball-reference even after
+suffix-insensitive matching (`normalize_name` strips Jr./Sr./II/III/IV on both
+sides). bbref contracts pages carry standard NBA contracts only, so post-snapshot
+two-way and camp signings are covered by neither source; this is a true upstream
+boundary, not a parsing gap.
+
 The real root fix is migrating `silver_contracts` to derive from the same
 live basketball-reference ingestion that powers `silver_salaries` — a schema
 migration (options, two-way flags, per-season rows), not a re-pull.
