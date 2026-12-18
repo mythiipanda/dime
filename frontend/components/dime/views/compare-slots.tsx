@@ -16,7 +16,7 @@ export function PlayerSlotDot({ index, className }: { index: number; className?:
 }
 
 export function playerColumnClass(count: number) {
-  return count === 2 ? "sm:grid-cols-2" : count === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 xl:grid-cols-4";
+  return count === 2 ? "grid-cols-1 sm:grid-cols-2" : count === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4";
 }
 
 const GENERATIONAL_SUFFIXES = new Set(["jr", "jr.", "sr", "sr.", "ii", "iii", "iv", "v"]);

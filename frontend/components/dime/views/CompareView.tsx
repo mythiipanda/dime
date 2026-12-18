@@ -26,6 +26,7 @@ import { CompareZonesPanel } from "./compare-zones-panel";
 import { CompareArcPanel } from "./compare-arc-panel";
 import { CompareContractRows, CompareImpactRows } from "./compare-sections";
 import { compareBlockError } from "./compare-errors";
+import { impactMetric } from "./compare-impact";
 
 function Section({ title, cite, artifact, children, wide }: { title: string; cite?: Cite; artifact?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
@@ -180,7 +181,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
   const highestLeadCount = Math.max(0, ...metricLeadCounts);
   const tiedMetricCount = metricOutcomes.filter(comparison => comparison?.tied).length;
   const showVerdict = players.length > 1 && highestLeadCount > 0 && comparableMetricCount > 0;
-  const hasAnyImpact = players.some(player => player.impact.ok && player.impact.raptor_total != null);
+  const hasAnyImpact = players.some(player => impactMetric(player.impact) != null);
 
   const showingEmptyState = hydrated && !data && !loading && (picks.length < 2 || !started);
 
