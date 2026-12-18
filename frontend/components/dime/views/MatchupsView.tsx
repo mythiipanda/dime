@@ -258,6 +258,12 @@ function seasonForGameDate(date?: string): string {
   return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
 }
 
+export function scoreValue(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
   if (/final/i.test(m.time)) return "final";
   if (/^Q/.test(m.time) || /^Halftime/i.test(m.time)) return "live";
@@ -322,25 +328,36 @@ function MastheadTeam({ team, side, color }: { team: TeamPayload; side: "away" |
   );
 }
 
+function MastheadScoreline({ game }: { game: MatchupGame }) {
+  const awayMissing = !Number.isFinite(game.away_score);
+  const homeMissing = !Number.isFinite(game.home_score);
+  const awayWin = !awayMissing && !homeMissing && game.away_score! > game.home_score!;
+  const homeWin = !awayMissing && !homeMissing && game.home_score! > game.away_score!;
+  return (
+    <>
+      <span className="whitespace-nowrap font-head text-title font-bold tabular-nums leading-none tracking-tight text-ink">
+        <span className={awayWin ? "text-ink" : "font-normal text-ink-3"}>{awayMissing ? "—" : game.away_score}</span>
+        <span className="mx-1 font-normal text-ink-3">–</span>
+        <span className={homeWin ? "text-ink" : "font-normal text-ink-3"}>{homeMissing ? "—" : game.home_score}</span>
+      </span>
+      <span className="mt-1.5 flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
+        <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"><span aria-hidden className="mx-1">·</span>{game.network}</span> : null}</span>
+      </span>
+    </>
+  );
+}
+
 function MatchupMasthead({ game }: { game: MatchupGame }) {
   const colors = surfaceTeamColorPair(game.away.abbr, game.home.abbr);
-  const hasScore = game.away_score != null && game.home_score != null;
+  const hasScore = Number.isFinite(game.away_score) && Number.isFinite(game.home_score);
+  const played = slateState(game) !== "upcoming";
   return (
     <div className="w-full" role="group" aria-label={`${teamDisplayName(game.away)} at ${teamDisplayName(game.home)}`}>
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 sm:gap-x-8">
         <MastheadTeam team={game.away} side="away" color={colors.away} />
         <div className="flex min-w-0 flex-col items-center px-1 text-center">
-          {hasScore ? (
-            <>
-              <span className="whitespace-nowrap font-head text-title font-bold tabular-nums leading-none tracking-tight text-ink">
-                <span className={game.away_score! > game.home_score! ? "text-ink" : "font-normal text-ink-3"}>{game.away_score}</span>
-                <span className="mx-1 font-normal text-ink-3">–</span>
-                <span className={game.home_score! > game.away_score! ? "text-ink" : "font-normal text-ink-3"}>{game.home_score}</span>
-              </span>
-              <span className="mt-1.5 flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
-                <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"><span aria-hidden className="mx-1">·</span>{game.network}</span> : null}</span>
-              </span>
-            </>
+          {hasScore || played ? (
+            <MastheadScoreline game={game} />
           ) : (
             <>
               <span className="whitespace-nowrap font-head text-title font-bold tabular-nums leading-none tracking-tight text-ink">
@@ -483,9 +500,9 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
         const scores = new Map<string, { home: number; away: number }>();
         for (const row of out.rows ?? []) {
           const id = String(row.GAME_ID ?? "").replace(/^0+/, "");
-          const home = Number(row.HOME_TEAM_PTS);
-          const away = Number(row.VISITOR_TEAM_PTS);
-          if (id && Number.isFinite(home) && Number.isFinite(away)) scores.set(id, { home, away });
+          const home = scoreValue(row.HOME_TEAM_PTS);
+          const away = scoreValue(row.VISITOR_TEAM_PTS);
+          if (id && home !== null && away !== null) scores.set(id, { home, away });
         }
         if (scores.size === 0) return;
         setData((current) => {
