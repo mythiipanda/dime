@@ -14,7 +14,7 @@ A refresh is one end-to-end pass:
    counts per table and per season-slice, and writes a rollback copy. With
    `--from-local` it seeds the local `backend/data/warehouse.duckdb` copy
    instead of pulling.
-2. **Seeding** — runs the seeder chain (53 seeders) in dependency order against
+2. **Seeding** — runs the seeder chain (56 seeders) in dependency order against
    the copy. Seeders are upsert-incremental: daily seeders pull what is new,
    historical seeders are mostly no-ops once backfilled. A transient-network
    failure signature earns one automatic retry after 60s; `stints` runs as
@@ -44,17 +44,20 @@ A refresh is one end-to-end pass:
 The freshness contract lives in `FRESHNESS_RULES`
 (`backend/shared/tools/league/briefings.py`) and classifies every table:
 
-- **Daily in season** (36-hour max age): scoreboard, standings, boxscores,
-  gamelogs, shots, injuries, news, transactions, leaders, team ratings,
-  lineups, wowy, on/off, clutch, hustle, schedule, rosters, games missed.
+- **Daily in season** (36-hour max age; treated as weekly in offseason
+  months): scoreboard, standings, boxscores, gamelogs, shots, injuries,
+  news, transactions, future picks, leaders, team ratings, lineups, wowy,
+  on/off, clutch, hustle, schedule, rosters, advanced metrics, four factors.
   In season, refresh daily; the scoreboard family is what users notice first.
 - **Weekly** (7-day max age): salaries, cap players/room, contracts, free
-  agents, prospects, combine, playtypes, coaches, officials.
-- **Seasonal** (400-day): tracking seeds, preseason projections.
+  agents, prospects, combine.
+- **Seasonal** (400-day): tracking seeds, preseason projections, playoffs,
+  playoff gamelogs, draft boards, playtypes, player dimension, coaches,
+  officials.
 - **Static / derived** (no age limit): historical seeds and offline-derived
-  tables (`silver_player_impact`, four factors, stints, draft value curve).
-  These only change when their seeder or derivation changes — refresh them
-  after landing a seeder fix, not on a schedule.
+  tables (`silver_player_impact`, stints, draft value curve, games missed,
+  wowy_derived). These only change when their seeder or derivation
+  changes — refresh them after landing a seeder fix, not on a schedule.
 
 A silver table missing from `FRESHNESS_RULES` fails the registration gate, so
 new tables must declare a class when they are added.
@@ -65,7 +68,7 @@ Run from the repo root with the backend venv. `HF_TOKEN` must be set for the
 pull and publish steps.
 
 ```sh
-# Full refresh — all 53 seeders, publish at the end
+# Full refresh — all 56 seeders, publish at the end
 cd backend && .venv/bin/python scripts/refresh_warehouse.py
 
 # Targeted refresh — one or a few seeders, comma-separated
