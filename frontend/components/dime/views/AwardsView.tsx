@@ -202,7 +202,7 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
   return (
     <span
       className="block min-w-0 whitespace-normal leading-snug [overflow-wrap:anywhere]"
-      title={`${candidate.player} · ${candidate.team}`}
+      title={`${candidate.player}, ${candidate.team}`}
     >
       <span
         className={leader
@@ -518,7 +518,7 @@ function AwardRaceIndex({ groups }: { groups: { board: AwardBoard; leader: Candi
               <span className="shrink-0 text-right text-ui tabular-nums leading-tight text-ink-2">{scoreSigma(leader.score)}</span>
             </span>
             <span className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className="min-w-0 whitespace-normal font-medium leading-snug text-ui text-ink [overflow-wrap:anywhere]" title={`${leader.player} · ${leader.team}`}>{leader.player}</span>
+              <span className="min-w-0 whitespace-normal font-medium leading-snug text-ui text-ink [overflow-wrap:anywhere]" title={`${leader.player}, ${leader.team}`}>{leader.player}</span>
               <TeamTag team={leader.team} />
             </span>
           </div>
@@ -839,7 +839,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
       }
       context={{
         kind: "awards_race",
-        summary: `${active.award} race · ${data?.season ?? ""}`,
+        summary: `${active.award} race, ${data?.season ?? ""}`,
         entities: {
           award: active.award,
           season: data?.season,

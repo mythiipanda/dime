@@ -121,7 +121,7 @@ export function ShotsExplorer({ season, seasons = [], initialPlayer = "" }: { se
           <div className="px-4 py-3">
             <h4 className="text-ui font-bold text-ink">{subjectName}</h4>
             <p className="mt-0.5 text-meta text-ink-3">
-              {resultSeason} · {result.playoffs ? "playoffs" : "regular season"}{resultOpponent ? ` · vs ${resultOpponent}` : ""} · {zones.reduce((sum, zone) => sum + zone.att, 0)} attempts
+              {resultSeason}, {result.playoffs ? "playoffs" : "regular season"}{resultOpponent ? `, vs ${resultOpponent}` : ""}, {zones.reduce((sum, zone) => sum + zone.att, 0)} attempts
             </p>
           </div>
           <ArtifactShotChart zones={zones} footnote={`Source: ${result.meta?.source || "warehouse silver_shots"}. League baseline uses the same season, game type and region.${dataNote ? ` ${dataNote}` : ""}`} />

@@ -12,6 +12,6 @@ export function impactMetric(impact: Impact) {
 export function impactLine(impact: Impact) {
   const metric = impactMetric(impact);
   if (!metric) return null;
-  const rank = typeof impact.rank === "number" && typeof impact.of === "number" ? ` · #${impact.rank} of ${impact.of}` : "";
-  return `${metric.label} ${metric.value.toFixed(1)}${rank}${metric.detail ? ` · ${metric.detail}` : ""}`;
+  const rank = typeof impact.rank === "number" && typeof impact.of === "number" ? `, #${impact.rank} of ${impact.of}` : "";
+  return `${metric.label} ${metric.value.toFixed(1)}${rank}${metric.detail ? `, ${metric.detail}` : ""}`;
 }

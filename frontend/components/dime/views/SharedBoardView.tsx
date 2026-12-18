@@ -41,7 +41,7 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
         <div className="mt-2 text-ui text-ink-2">
           <p>
             <span className="font-bold text-ink">{String(pin.payload.team ?? "")}</span>
-            <span className="text-ink-3"> · {String(pin.payload.season ?? "")} · </span>
+            <span className="text-ink-3">, {String(pin.payload.season ?? "")}, </span>
             {Array.isArray(pin.payload.moves) ? pin.payload.moves.length : 0} moves
           </p>
           {!pin.capEvaluation && (
@@ -62,7 +62,7 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
                 <span className="text-ink-3"> → </span>
                 <span className="font-bold text-ink">{leg.to}</span>
                 {leg.players && (
-                  <span className="text-ink-3"> · {Array.isArray(leg.players) ? leg.players.join(", ") : leg.players}</span>
+                  <span className="text-ink-3">, {Array.isArray(leg.players) ? leg.players.join(", ") : leg.players}</span>
                 )}
               </li>
             ))}
@@ -117,7 +117,7 @@ export function SharedBoardView({ object, board, metrics, pins = [] }: { object:
       <section className="mt-8">
         <h1 className="ds-page-title font-head">{object.title}</h1>
         <p className="mt-1.5 text-ui text-ink-3">
-          {object.payload.rows.length} players · {object.payload.columns.length} metrics · {object.payload.season} season · live-evaluated from the warehouse · last edited {sharedDate(object.updated_at)}
+          {object.payload.rows.length} players, {object.payload.columns.length} metrics, {object.payload.season} season, live-evaluated from the warehouse, last edited {sharedDate(object.updated_at)}
         </p>
         {board ? (
           <div className="mt-6">

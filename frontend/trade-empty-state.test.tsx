@@ -151,7 +151,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     }
     assert.match(pickStrips[0]!.textContent ?? "", /12 picks/, "the collapsed strip keeps the real inventory count visible");
     const capitalToggle = pickStrips[0]!.querySelector("[data-draft-capital-toggle]") as HTMLButtonElement;
-    assert.match(capitalToggle.getAttribute("aria-label") ?? "", /12 picks · 7 firsts · 5 seconds/, "the compact control exposes the full inventory breakdown accessibly");
+    assert.match(capitalToggle.getAttribute("aria-label") ?? "", /12 picks, 7 firsts, 5 seconds/, "the compact control exposes the full inventory breakdown accessibly");
     await act(async () => capitalToggle.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
     assert.equal(capitalToggle.getAttribute("aria-expanded"), "true", "draft-capital disclosure opens from its compact control");
@@ -169,7 +169,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     }
     const protectedChip = firstRoundChips.find((chip) => chip.textContent?.includes("top-3 protected"));
     assert.ok(protectedChip, "protection remains visible decision data");
-    assert.match(protectedChip.textContent ?? "", /^2027top-3 protected · conditional$/, "the chip leads with the year and puts all detail in one suffix slot");
+    assert.match(protectedChip.textContent ?? "", /^2027top-3 protected, conditional$/, "the chip leads with the year and puts all detail in one suffix slot");
     assert.equal(protectedChip.querySelector(".italic"), null, "no second typographic treatment survives inside the chip");
     assert.equal(protectedChip.querySelector(".rounded-full"), null, "no nested pill creates chip noise");
     const protectedChipClass = protectedChip.getAttribute("class") ?? "";
@@ -179,7 +179,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.equal(roundRows[1]!.querySelectorAll("[data-pick-chip]").length, 0, "crowded seconds start behind one quiet disclosure");
     const disclosure = roundRows[1]!.querySelector("[data-pick-disclosure]") as HTMLButtonElement | null;
     assert.ok(disclosure, "the seconds lane carries a disclosure");
-    assert.match(disclosure.textContent ?? "", /2027–2031 · 5 picks/, "the disclosure names the hidden asset span and count in one line");
+    assert.match(disclosure.textContent ?? "", /2027–2031, 5 picks/, "the disclosure names the hidden asset span and count in one line");
     await act(async () => disclosure.click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
     assert.equal(roundRows[1]!.querySelectorAll("[data-pick-chip]").length, 5, "the disclosure reveals every second-round asset inside the fixed block");
@@ -227,8 +227,8 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     assert.ok(payrollFooter, "the payroll totals share one synchronized footer strip");
     assert.equal(totals.every((total) => payrollFooter.contains(total)), true, "both totals terminate together outside the scrolling rows");
     assert.match(payrollFooter.getAttribute("class") ?? "", /\bsticky\b/, "the payroll footer stays pinned at the ledger foot");
-    assert.match(totals[0]!.textContent ?? "", /Total payroll · 1 player/, "the total row labels the aggregate without a dangling noun");
-    assert.equal(totals[0]!.textContent?.includes("player · payroll"), false, "the ledger drops the cut-off payroll fragment");
+    assert.match(totals[0]!.textContent ?? "", /Total payroll, 1 player/, "the total row labels the aggregate without a dangling noun");
+    assert.equal(totals[0]!.textContent?.includes("player, payroll"), false, "the ledger drops the cut-off payroll fragment");
     assert.match(totals[0]!.textContent ?? "", /\$39\.5M/, "the total row sums the column salary");
     assert.match(totals[1]!.textContent ?? "", /\$20\.9M/, "the second column total matches its own ledger");
     for (const total of totals) {
@@ -238,7 +238,7 @@ test("the resting trades surface is one aligned comparison ledger", async () => 
     }
     const hartRow = rows.find((row) => row.textContent?.includes("Josh Hart"))!;
     assert.match(hartRow.textContent ?? "", /\$20\.9M/, "the exact salary still prints in the row");
-    assert.match(hartRow.textContent ?? "", /2 yr · \$42\.9M/, "the row carries compact contract years and money");
+    assert.match(hartRow.textContent ?? "", /2 yr, \$42\.9M/, "the row carries compact contract years and money");
     await act(async () => (hartRow as HTMLButtonElement).click());
     await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
     assert.equal(hartRow.getAttribute("aria-pressed"), "true", "activating the row selects it into the package");
@@ -336,7 +336,7 @@ test("the composer framework adopts the evaluator's resolved cap lines", async (
     }
     await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
     const text = host.textContent ?? "";
-    assert.match(text, /cap \$165\.0M · tax \$200\.4M · apron 1 \$209\.0M · apron 2 \$221\.7M · projected lines/);
+    assert.match(text, /cap \$165\.0M, tax \$200\.4M, apron 1 \$209\.0M, apron 2 \$221\.7M, projected lines/);
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previous;

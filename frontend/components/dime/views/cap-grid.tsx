@@ -578,7 +578,7 @@ function provenanceParts(sheet: CapSheetResponse): string[] {
 }
 
 function provenanceSummary(sheet: CapSheetResponse): string {
-  return provenanceParts(sheet).join(" · ");
+  return provenanceParts(sheet).join(", ");
 }
 
 function missingInputLabel(input: string): string {

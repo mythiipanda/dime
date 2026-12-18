@@ -26,12 +26,12 @@ function WorkflowCard({ workflow, custom, onChoose }: { workflow: Workflow; cust
   const sectionWidth = `${Math.round((workflow.deliverable.length / maxSections) * 100)}%`;
   return <button className="workflow-card group w-full text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" style={{ borderRadius: "var(--radius-card)", padding: "var(--space-panel)" }} onClick={() => onChoose(workflow)}>
     <span className="flex items-center justify-between gap-4">
-      <span className="text-meta text-ink-3">{workflow.category}{custom ? " · Yours" : ""}</span>
+      <span className="text-meta text-ink-3">{workflow.category}{custom ? ", Yours" : ""}</span>
       <ArrowRightIcon aria-hidden="true" width={16} height={16} className="shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:text-ink group-hover:opacity-100 group-focus-visible:text-ink group-focus-visible:opacity-100" />
     </span>
     <h3 className="mt-4 font-head text-body font-semibold tracking-tight text-ink">{workflow.title}</h3>
     <p className="mt-2 max-w-[32ch] text-meta leading-5 text-ink-2">{workflow.summary}</p>
-    <span className="sr-only">{countLabel(workflow.deliverable.length, "section")} · {countLabel(requiredFields, "required field")} · {requiredFields}/{workflow.fields.length} inputs</span>
+    <span className="sr-only">{countLabel(workflow.deliverable.length, "section")}, {countLabel(requiredFields, "required field")}, {requiredFields}/{workflow.fields.length} inputs</span>
     <span aria-hidden="true" className="mt-auto block pt-6">
       <span className="flex items-baseline justify-between gap-3 text-meta text-ink-3"><span>Sections</span><span className="font-semibold tabular-nums text-ink">{workflow.deliverable.length}</span></span>
       <span className="mt-2 block h-1 bg-field"><span className="ml-auto block h-full bg-ink-2" style={{ width: sectionWidth }} /></span>

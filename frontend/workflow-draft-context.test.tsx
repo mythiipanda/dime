@@ -9,7 +9,7 @@ function freshDom() {
 
 const context = {
   kind: "matchup",
-  summary: "BOS @ NYK · 2026-11-27",
+  summary: "BOS @ NYK, 2026-11-27",
   entities: { teams: ["BOS", "NYK"], date: "2026-11-27" },
 };
 

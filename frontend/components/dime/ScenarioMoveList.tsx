@@ -101,8 +101,11 @@ export default function ScenarioMoveList({
           return (
             <div key={unitKeys[unitIndex]} data-scenario-move-row data-move-list-id={listId} data-unit-key={unitKeys.at(unitIndex)} tabIndex={-1} className={`${rowFocus} border border-line px-2.5 py-2`}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                <span className="text-meta font-bold tracking-[0.05em] text-ink-3">
-                  {numbered && <span className="mr-1.5 normal-case tracking-normal">{unitIndex + 1}</span>}Trade{meta?.partner ? ` with ${meta.partner}` : ""} · {outCount} out / {inCount} in
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-meta text-ink-3">
+                  <span className="font-bold tracking-[0.05em] text-ink-2">
+                    {numbered && <><span className="normal-case tracking-normal">{unitIndex + 1}</span>{" "}</>}Trade{meta?.partner ? ` with ${meta.partner}` : ""}
+                  </span>
+                  <span className="font-medium tabular-nums">{" "}{outCount} out / {inCount} in</span>
                 </span>
                 {!readOnly && (
                   <span className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
@@ -130,9 +133,9 @@ export default function ScenarioMoveList({
                 {meta?.verdict != null && (
                   <span
                     className={`rounded px-1.5 py-0.5 text-meta font-bold ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
-                    title={meta.evaluated_at ? `Both teams' states frozen at evaluation · ${humanDate(meta.evaluated_at)}` : "Both teams' states frozen at evaluation"}
+                    title={meta.evaluated_at ? `Both teams' states frozen at evaluation, ${humanDate(meta.evaluated_at)}` : "Both teams' states frozen at evaluation"}
                   >
-                    {meta.verdict ? "Legal" : "Illegal"} when imported{meta.evaluated_at ? ` · ${humanDate(meta.evaluated_at)}` : ""}
+                    {meta.verdict ? "Legal" : "Illegal"} when imported{meta.evaluated_at ? `, ${humanDate(meta.evaluated_at)}` : ""}
                   </span>
                 )}
               </div>

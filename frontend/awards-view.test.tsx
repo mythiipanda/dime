@@ -170,7 +170,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
     const requestedSeasons = new Set(awardHistoryRequests.map((url) => new URL(url).searchParams.get("season")));
     assert.equal(requestedSeasons.size, 8, "winner history reaches eight seasons back so the second act fills the surface with real records");
     assert.ok(requestedSeasons.has("2018-19"), "the eight-season window reaches its oldest season");
-    const playerLine = host.querySelector<HTMLElement>("[title='Current Beta · NYK']");
+    const playerLine = host.querySelector<HTMLElement>("[title='Current Beta, NYK']");
     assert.ok(playerLine);
     assert.equal(playerLine.classList.contains("truncate"), false);
     const playerName = [...playerLine.querySelectorAll("span")].find((node) => node.textContent === "Current Beta");
@@ -261,7 +261,7 @@ test("awards renders fraction-scale percentage drivers as percents", async () =>
       ladderSection && raceIndex.compareDocumentPosition(ladderSection) & 2,
       "the cross-award index follows the ladder inside the shared column",
     );
-    const compactName = host.querySelector<HTMLElement>("[title='Current Gamma · BOS']");
+    const compactName = host.querySelector<HTMLElement>("[title='Current Gamma, BOS']");
     assert.ok(compactName, "the cross-award rail renders compact contender identities");
     assert.equal(compactName.classList.contains("truncate"), false, "rail contender names wrap at full width instead of ellipsizing");
     const winnerName = [...host.querySelectorAll('[aria-label="Recent award winners"] span')].find((node) => node.textContent === "Shai Gilgeous-Alexander");

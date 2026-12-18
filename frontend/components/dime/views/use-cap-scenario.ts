@@ -394,7 +394,7 @@ function useBoardScenario({
     }
     const artifact = {
       kind: "cap_scenario",
-      title: `${sheet?.team ?? team} cap scenario · ${moves.length} move${moves.length === 1 ? "" : "s"}`,
+      title: `${sheet?.team ?? team} cap scenario, ${moves.length} move${moves.length === 1 ? "" : "s"}`,
       team: sheet?.team ?? team,
       season:
         scenario?.season ??

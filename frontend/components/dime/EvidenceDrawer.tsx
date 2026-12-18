@@ -97,7 +97,7 @@ function useRevealTargetCell(
 function headlineTitle(headline: { identity: string; value: string; unit: string } | null, fallback: string): string {
   if (!headline) return fallback;
   const figure = headline.unit ? `${headline.value} ${headline.unit}` : headline.value;
-  return [headline.identity, figure].filter(part => part.trim()).join(" · ");
+  return [headline.identity, figure].filter(part => part.trim()).join(", ");
 }
 
 function queryInputText(value: unknown): string {
@@ -133,13 +133,13 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
               position,
               season || null,
               origin || null,
-            ].filter(Boolean).join(" · ")}
+            ].filter(Boolean).join(", ")}
           </DialogPrimitive.Description>
           {queryInputs.length > 0 && (
             <p className="evidence-drawer-query">
               <span className="evidence-drawer-query-label">Query inputs</span>
-              {" · "}
-              {queryInputs.map(([key, value]) => `${key}: ${queryInputText(value)}`).join(" · ")}
+              {", "}
+              {queryInputs.map(([key, value]) => `${key}: ${queryInputText(value)}`).join(", ")}
             </p>
           )}
         </div>

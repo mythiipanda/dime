@@ -12,7 +12,7 @@ function attachmentMeta(file: ComposerAttachment): string {
   if (lines.length > 1) segments.push(`${lines.length} lines`);
   segments.push(`${file.content.length.toLocaleString()} chars`);
   if (file.truncated) segments.push("truncated");
-  return segments.join(" · ");
+  return segments.join(", ");
 }
 
 function isTabularAttachment(file: ComposerAttachment): boolean {
@@ -36,7 +36,7 @@ export function AttachmentChip({ file, onRemove }: { file: ComposerAttachment; o
         <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-96 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-0 shadow-overlay">
           <div className="border-b border-line px-3 py-2">
             <div className="truncate text-meta font-semibold text-ink">{file.name}</div>
-            <div className="mt-0.5 text-meta text-ink-3">{attachmentMeta(file)} · pasted as context, not warehouse evidence</div>
+            <div className="mt-0.5 text-meta text-ink-3">{attachmentMeta(file)}, pasted as context, not warehouse evidence</div>
           </div>
           <pre className="composer-chip-preview">{preview}{file.content.length > PREVIEW_CHARS ? "\n…" : ""}</pre>
         </PopoverContent>

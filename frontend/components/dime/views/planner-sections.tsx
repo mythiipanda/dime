@@ -378,7 +378,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
   function mintShare() {
     if (moves.length === 0 || share.phase === "minting") return;
     setShare({ phase: "minting" });
-    mintObject("cap_scenario", `${team} planner scenario · ${formatSeasonLabel(BASE_SEASON)}`, {
+    mintObject("cap_scenario", `${team} planner scenario, ${formatSeasonLabel(BASE_SEASON)}`, {
       team,
       season: BASE_SEASON,
       moves,
@@ -675,7 +675,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                 <th scope="row" className="py-1.5 pr-2 text-left align-top font-medium leading-4 text-ink-2">
                   <span className="relative block min-w-0">
                     <span className="block min-w-0 break-words text-ink">{row.player}</span>
-                    {row.faTypes.length > 0 && <span className="mt-0.5 block min-w-0 break-words font-normal leading-3 text-ink-3">{row.faTypes.join(" · ")}</span>}
+                    {row.faTypes.length > 0 && <span className="mt-0.5 block min-w-0 break-words font-normal leading-3 text-ink-3">{row.faTypes.join(", ")}</span>}
                     {renounceable.length > 0 && (
                       <span className={`absolute -right-2 top-0 ${QUIET_ROW_ACTION}`}>
                         <OverflowMenu label={`Renounce cap holds for ${row.player}`} size="icon">

@@ -35,7 +35,7 @@ export default function ArtifactTeamCard({ artifact }: { artifact: TeamCardArtif
         <PopoverContent align="end" aria-label={`Source values for ${artifact.teamName}`} className="w-80 overscroll-contain bg-surface text-ink" tabIndex={0} data-testid="inspect-scroll">
           <PopoverTitle>Source values</PopoverTitle><PopoverDescription>Raw values and declared units, without conversion. Labels and conclusions are not verified.</PopoverDescription>
           <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-2 text-meta"><dt className="text-ink-3">Reference</dt><dd className="break-all">{artifact.sourceRef}</dd><dt className="text-ink-3">Source row</dt><dd>{artifact.sourceRow + 1}</dd><dt className="text-ink-3">Identity</dt><dd className="break-all">{artifact.nameColumn}</dd></dl>
-          <dl className="mt-3 space-y-2 pt-3 text-meta">{artifact.metrics.map((metric, i) => <SourceValueRow key={i} label={metric.label} column={metric.column}>{metric.value === null ? "Not available" : String(metric.value)} · {metric.unit || "Unit not declared"}</SourceValueRow>)}</dl>
+          <dl className="mt-3 space-y-2 pt-3 text-meta">{artifact.metrics.map((metric, i) => <SourceValueRow key={i} label={metric.label} column={metric.column}>{metric.value === null ? "Not available" : String(metric.value)}, {metric.unit || "Unit not declared"}</SourceValueRow>)}</dl>
           {artifact.sections && <CardSectionSources sections={artifact.sections} />}
         </PopoverContent>
       </Popover>

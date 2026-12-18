@@ -663,7 +663,7 @@ test("unknown dead-money obligations read as disclosed unknowns, never as absent
     );
     assert.match(
       mounted.host.textContent ?? "",
-      /Payroll floor · 2026-27/,
+      /Payroll floor\s+2026-27/,
       "the orientation basis and season stay attached to the hero payroll figure",
     );
     assert.doesNotMatch(
@@ -823,7 +823,7 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     );
     const payrollCallouts = [...instrument.querySelectorAll(".text-title")].map((node) => node.textContent ?? "");
     assert.deepEqual(payrollCallouts, ["$198.0M", "Over the tax"], "the payroll figure and exact verdict pair at display scale");
-    assert.match(text, /Payroll floor · 2026-27/, "the supporting measure binds the floor qualifier to the season");
+    assert.match(text, /Payroll floor\s+2026-27/, "the supporting measure binds the floor qualifier to the season");
     assert.doesNotMatch(text, /salary inputs incomplete/, "the orientation subtitle does not restate the input caveat");
     assert.match(text, /Exact apron team salary is over the line\. The estimate is below it\./, "the reconciliation note names the exact-salary basis without restating the measured gap");
     assert.match(text, /\$2\.4M room/, "the payroll-to-tax gap renders at the measured interval");
@@ -1046,7 +1046,7 @@ test("cap orientation keeps payroll visible when threshold lines are unavailable
     await flush();
     const text = dom.window.document.body.textContent ?? "";
     assert.match(text, /\$198\.0M/, "the payroll figure survives missing threshold data");
-    assert.match(text, /Payroll floor · 2026-27/);
+    assert.match(text, /Payroll floor\s+2026-27/);
     assert.doesNotMatch(text, /salary inputs incomplete/);
     assert.match(text, /Cap thresholds and apron state unavailable\./, "the missing scale and state share one honest absence");
     assert.equal((text.match(/unavailable\./g) ?? []).length, 1, "the two missing inputs never stack duplicate absence panels");
@@ -1161,7 +1161,7 @@ test("cap orientation pairs payroll with the exact verdict and measures estimate
     assert.match(text, /\$2\.4M room/, "the measured room renders at the interval");
     assert.doesNotMatch(text, /Estimated \$2\.4M room/, "the measured room inherits the estimate framing instead of repeating it");
     assert.doesNotMatch(text, /\$11\.0M room|\$23\.7M room/, "non-binding apron margins stay out of the scale");
-    assert.match(text, /Payroll floor · 2026-27/, "the floor qualifier and season bind to the supporting measure");
+    assert.match(text, /Payroll floor\s+2026-27/, "the floor qualifier and season bind to the supporting measure");
     assert.doesNotMatch(text, /salary inputs incomplete/, "the supporting measure does not restate the input caveat");
     assert.equal((text.match(/Payroll floor/g) ?? []).length, 1, "the payroll basis appears once in the instrument");
   } finally {

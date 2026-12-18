@@ -155,7 +155,7 @@ export default function TradesView({
       team: built.team,
       season: TRADE_SEASON,
       moves: built.moves,
-      source: `${teams.join(" ↔ ")} · ${pkgs.reduce((total, pkg) => total + pkg.players.length, 0)} players in the trade`,
+      source: `${teams.join(" ↔ ")}, ${pkgs.reduce((total, pkg) => total + pkg.players.length, 0)} players in the trade`,
       groups: {
         [group]: {
           partner: built.partners,

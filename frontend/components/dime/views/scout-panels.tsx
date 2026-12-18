@@ -81,7 +81,7 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
   return (
     <span className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-meta font-normal leading-5 tabular-nums text-ink-3">
       {stale ? <ClockIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-      {stale ? `Older data · ${date}` : `Data as of ${date}`}
+      {stale ? `Older data, ${date}` : `Data as of ${date}`}
     </span>
   );
 }
@@ -556,7 +556,7 @@ function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
                 <span className="mt-0.5 block whitespace-nowrap text-meta font-normal leading-4 text-ink-2">{[
                   Number.isFinite(zone.fg_pct) ? `FG ${pct1(zone.fg_pct)}` : null,
                   Number.isFinite(zone.fga) ? `${zone.fga.toLocaleString()} FGA` : null,
-                ].filter(Boolean).join(" · ") || "-"}</span>
+                ].filter(Boolean).join(", ") || "-"}</span>
               </td>
             </tr>
           );
@@ -623,9 +623,9 @@ function InjuryEntry({ injury }: { injury: Record<string, unknown> }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span className="text-ui font-bold text-ink">
           {player}
-          {label ? <span className="font-normal text-ink-3"> · {label}</span> : null}
+          {label ? <span className="font-normal text-ink-3">, {label}</span> : null}
         </span>
-        <span className="text-meta tabular-nums text-ink-2">{[status, date].filter(Boolean).join(" · ")}</span>
+        <span className="text-meta tabular-nums text-ink-2">{[status, date].filter(Boolean).join(", ")}</span>
       </div>
       {detail ? <InjuryDetail detail={detail} /> : null}
     </div>
@@ -784,7 +784,7 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
               const note = cleanSourceNote(source.note);
               return <div key={`${source.section}-${source.table}-${index}`} className="contents">
                 <dt className="text-ink-3">{sourceLabel(source.section, index)}</dt>
-                <dd className="break-words text-ink-2">{[date ? `Data as of ${date}` : "Date not recorded", note].filter(Boolean).join(" · ")}</dd>
+                <dd className="break-words text-ink-2">{[date ? `Data as of ${date}` : "Date not recorded", note].filter(Boolean).join(", ")}</dd>
               </div>;
             })}
           </dl>
@@ -797,7 +797,7 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
               {provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse</dt><dd className="break-words text-ink-2">{provenance.warehouse_id}</dd></> : null}
               {sources.map((source, index) => source.table || source.note ? <div key={`technical-${source.section}-${source.table}-${index}`} className="contents">
                 <dt className="text-ink-3">{sourceLabel(source.section, index)}</dt>
-                <dd className="break-words text-ink-2">{[source.table, source.note].filter(Boolean).join(" · ") || "Not recorded"}</dd>
+                <dd className="break-words text-ink-2">{[source.table, source.note].filter(Boolean).join(", ") || "Not recorded"}</dd>
               </div> : null)}
             </dl>
           </QuietDetails>

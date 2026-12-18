@@ -41,8 +41,8 @@ function PinCard({ pin, onChange, onRemove }: { pin: BoardPin; onChange: (pin: B
       <div className="min-w-0">
         <p className="break-words text-ui font-bold text-ink">{pin.artifact.title}</p>
         <p className="mt-1 break-words text-meta text-ink-3">
-          {kindLabel} · pinned {new Date(pin.pinned_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-          {pin.refreshed_at ? ` · refreshed ${new Date(pin.refreshed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}
+          {kindLabel}, pinned {new Date(pin.pinned_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+          {pin.refreshed_at ? `, refreshed ${new Date(pin.refreshed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}
         </p>
       </div>
       <div className="flex items-center gap-1">

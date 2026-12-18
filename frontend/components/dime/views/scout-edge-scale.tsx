@@ -99,7 +99,7 @@ export function EdgeScale({ a, b }: { a: PackTeam; b: PackTeam }) {
     <div className="w-full min-w-0">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
         <h3 className="text-meta font-bold leading-5 text-ink-3">Team net rating</h3>
-        <p className="text-meta leading-5 text-ink-3">Points per 100 possessions · 0 is league average</p>
+        <p className="text-meta leading-5 text-ink-3">Points per 100 possessions, 0 is league average</p>
       </div>
       <div className="relative mt-1 h-20 w-full" role="img" aria-label={ariaLabel}>
         {points.map((point) => <EdgeScaleLabel key={point.side.abbrev ?? point.placement} point={point} />)}

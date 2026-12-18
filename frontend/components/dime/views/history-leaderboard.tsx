@@ -94,7 +94,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
       )}
       {leaders?.meta?.source && (
         <div className="mt-2 text-meta leading-[1.6] text-ink-3">
-          {humanizeHistorySource(leaders.meta.source)}{typeof leaders.meta.pool === "number" ? ` · ${leaders.meta.pool} players` : ""}
+          {humanizeHistorySource(leaders.meta.source)}{typeof leaders.meta.pool === "number" ? `, ${leaders.meta.pool} players` : ""}
           <QuietDetails label={<>Exact leaderboard method</>}>
             <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
               <dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{leaders.meta.source}</dd>

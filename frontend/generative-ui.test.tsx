@@ -69,8 +69,8 @@ test("team-card section money is compact in the card and exact in source inspect
     await act(async () => trigger.click());
     const popover = document.querySelector('[role="dialog"]')!;
     assert.ok(popover);
-    assert.match(popover.textContent!, /201332759 · usd_dollars/);
-    assert.match(popover.textContent!, /20353241 · usd_dollars/);
+    assert.match(popover.textContent!, /201332759, usd_dollars/);
+    assert.match(popover.textContent!, /20353241, usd_dollars/);
     await act(async () => popover.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
@@ -281,7 +281,7 @@ test("source-value popovers open with actual selectors and dismiss without chang
     assert.match(popover.textContent!, /design-player-fixture/);
     assert.match(popover.textContent!, /Source row\s*1/);
     assert.match(popover.textContent!, /points/);
-    assert.match(popover.textContent!, /0\.612 · ratio/);
+    assert.match(popover.textContent!, /0\.612, ratio/);
     await act(async () => popover.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     assert.equal(document.querySelector('[role="dialog"]'), null);
     assert.match(host.textContent!, /Alex Example/);

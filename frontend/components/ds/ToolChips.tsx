@@ -49,7 +49,7 @@ function chromeArgumentLines(tool: ToolState): string[] {
 
 function chromeDetail(tool: ToolState): string {
   const rows = tool.rows != null ? `${tool.rows} ${tool.rows === 1 ? "row" : "rows"}` : null;
-  return [...chromeArgumentLines(tool), rows].filter(Boolean).join(" · ");
+  return [...chromeArgumentLines(tool), rows].filter(Boolean).join(", ");
 }
 
 const GUARD_LABELS: Record<string, string> = {
@@ -161,10 +161,10 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
     : busy
       ? "Working"
       : hasFailures
-        ? `${failures.length === 1 ? `${failureLead(failures[0].name)} failed` : `${lookupWord(failures.length)} failed`}${succeededCount > 0 ? ` · ${succeededCount} other ${succeededCount === 1 ? "lookup" : "lookups"} completed` : ""}`
+        ? `${failures.length === 1 ? `${failureLead(failures[0].name)} failed` : `${lookupWord(failures.length)} failed`}${succeededCount > 0 ? `, ${succeededCount} other ${succeededCount === 1 ? "lookup" : "lookups"} completed` : ""}`
         : interrupted
-          ? `Interrupted${succeededCount > 0 ? ` · ${lookupWord(succeededCount)} completed` : ""}`
-          : `${lookupWord(tools.length)}${compact ? ` · ${compact}` : ""}`;
+          ? `Interrupted${succeededCount > 0 ? `, ${lookupWord(succeededCount)} completed` : ""}`
+          : `${lookupWord(tools.length)}${compact ? `, ${compact}` : ""}`;
   const meta = elapsed !== null
     ? <span aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span>
     : undefined;

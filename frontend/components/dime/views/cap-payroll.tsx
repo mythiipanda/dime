@@ -218,7 +218,7 @@ function PayrollMathContent({
   return (
     <>
         <PopoverTitle>
-          {team} payroll · {season}
+          {team} payroll, {season}
         </PopoverTitle>
         <PopoverDescription className="text-meta leading-5">
           Exact US dollars for declared rows. Committed salary is roster payroll

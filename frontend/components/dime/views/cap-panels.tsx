@@ -475,10 +475,11 @@ export function CapOrientation({
                 </span>
               </div>
               <p
-                className="mt-1 text-meta leading-4 text-ink-2"
+                className="mt-1 flex flex-wrap items-baseline gap-x-2 text-meta leading-4 text-ink-2"
                 title={partialTitle}
               >
-                {payrollLabel} · {cur}
+                <span>{payrollLabel}</span>
+                <span className="text-ink-3">{" "}{cur}</span>
               </p>
               {lead.note && (
                 <p className="mt-1 max-w-prose text-pretty text-meta leading-4 text-ink-3">
@@ -491,8 +492,9 @@ export function CapOrientation({
               <span className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
                 {formatMoneyCompact(totals.payroll)}
               </span>
-              <span className="text-meta leading-4 text-ink-3" title={partialTitle}>
-                {payrollLabel} · {cur}
+              <span className="inline-flex flex-wrap items-baseline gap-x-2 text-meta leading-4" title={partialTitle}>
+                <span className="text-ink-2">{payrollLabel}</span>
+                <span className="text-ink-3">{" "}{cur}</span>
               </span>
             </div>
           )}
@@ -520,7 +522,7 @@ export function CapOrientation({
                 ? ` including ${formatMoneyCompact(totals.base.dead_money)} dead money`
                 : ""}
               {payrollAdditions.length > 0
-                ? ` · ${payrollAdditions.join(" · ")}`
+                ? `, ${payrollAdditions.join(", ")}`
                 : ""}
             </p>
           )}

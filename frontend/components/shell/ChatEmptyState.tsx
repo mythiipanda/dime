@@ -9,7 +9,7 @@ export type StarterPrompt = { text: string };
 function BostonTaxExample() {
   return (
     <article className="mb-8" aria-label="Boston payroll example">
-      <p className="text-ui text-ink-2">Worked example · {example.season} · {example.date}</p>
+      <p className="text-ui text-ink-2">Worked example, {example.season}, {example.date}</p>
       <h2 className="mt-2 font-head text-xl font-bold">{example.question}</h2>
       <p className="mt-4 text-body leading-relaxed tabular-nums">
         Boston’s <strong>{example.payroll}</strong> in committed payroll puts it <strong>{example.gap} below</strong> the {example.tax} tax line. {example.note}

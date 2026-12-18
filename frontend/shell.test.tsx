@@ -293,7 +293,7 @@ test("PromptBar has a real ellipsis, clean model labels and disabled unavailable
     await act(async () => disclosure!.click());
     const unavailableCopy = document.body.textContent || "";
     assert.match(unavailableCopy, /Gemini Flash/);
-    assert.match(unavailableCopy, /gemini · unavailable/);
+    assert.match(unavailableCopy, /gemini, unavailable/);
   } finally { await act(async () => root.unmount()); dom.window.close(); }
 });
 

@@ -217,7 +217,7 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
           <span className={`whitespace-nowrap text-body font-bold leading-tight tabular-nums ${outcome.neutral ? "text-ink-3" : "text-ink"}`}>{outcome.value}</span>
         </span>
         <span className="mt-1 whitespace-nowrap text-meta leading-tight tabular-nums text-ink-3">
-          <span className="font-medium text-ink-2">{lane.attack}</span><span aria-hidden> · </span><span>{lane.defense}</span>
+          <span className="font-medium text-ink-2">{lane.attack}</span><span className="ml-1.5">{" "}{lane.defense}</span>
         </span>
       </span>
     </div>
@@ -252,7 +252,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
   const unavailable = !a || !b || edges.every(edge => finiteEdgePoints(edge) == null);
   const domain = edgeDomain(edges);
   return (
-    <SectionShell title="Four factors" subtitle={unavailable ? "Season attack-defense edges" : `Season attack-defense edges · shared ±${scaleLimitLabel(domain)} pp scale`} unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
+    <SectionShell title="Four factors" subtitle={unavailable ? "Season attack-defense edges" : `Season attack-defense edges, shared ±${scaleLimitLabel(domain)} pp scale`} unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <>
           <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
@@ -269,7 +269,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
             ];
             return (
               <div key={key} role="listitem" className="min-w-0 border-t border-line pt-3">
-                <h3 className="text-body font-medium leading-snug text-ink-2">{label}{key === "tov_pct" ? <span className="block text-meta font-normal text-ink-3 sm:inline"><span aria-hidden className="max-sm:hidden"> · </span>lower is better for the attack</span> : null}</h3>
+                <h3 className="text-body font-medium leading-snug text-ink-2">{label}{key === "tov_pct" ? <span className="block text-meta font-normal text-ink-3 sm:ml-2 sm:inline">{" "}lower is better for the attack</span> : null}</h3>
                 <div className="mt-1.5">
                   <FactorEdgeLanes lanes={lanes} domain={domain} />
                 </div>
@@ -395,12 +395,12 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
       {summary ? (
         <dl className="mt-3 space-y-1 border-t border-line pt-3 text-ui">
           <RotationShapeRow label="Starter minutes">{pct(summary.starter_bench_split?.starter_min_share)}</RotationShapeRow>
-          <RotationShapeRow label="Net on/off per 100 poss">starters {signed(summary.starter_bench_split?.starter_avg_diff)} · bench {signed(summary.starter_bench_split?.bench_avg_diff)}</RotationShapeRow>
+          <RotationShapeRow label="Net on/off per 100 poss">starters {signed(summary.starter_bench_split?.starter_avg_diff)}, bench {signed(summary.starter_bench_split?.bench_avg_diff)}</RotationShapeRow>
         </dl>
       ) : (
         <DataState tone="absent" label={`Rotation shape is unavailable for ${source.team}.`} detail={meaningfulErrorDetail(source.scoutError)} />
       )}
-      {summary?.thin_flags?.length ? <p className="mt-2 text-meta leading-[1.45] text-ink-3">Thin rotation: {summary.thin_flags.join(" · ")}</p> : null}
+      {summary?.thin_flags?.length ? <p className="mt-2 text-meta leading-[1.45] text-ink-3">Thin rotation: {summary.thin_flags.join(", ")}</p> : null}
     </article>
   );
 }
@@ -479,7 +479,7 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
                     {zoneRows.map(row => (
                       <li key={row.zone} className="flex items-baseline justify-between gap-3">
                         <span className="font-medium text-ink">{h2hZoneLabel(row.zone)}</span>
-                        <span className="text-ink-2">{row.att} att · {rawPct(row.pct)}</span>
+                        <span className="text-ink-2">{row.att} att, {rawPct(row.pct)}</span>
                       </li>
                     ))}
                   </ul>

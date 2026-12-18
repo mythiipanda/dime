@@ -215,7 +215,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
     if (!players.length || savingBoard) return;
     setSavingBoard(true); setError(null);
     try {
-      const title = `Player comparison · ${players.map(player => player.name).join(" vs ")}`.slice(0, 150);
+      const title = `Player comparison, ${players.map(player => player.name).join(" vs ")}`.slice(0, 150);
       const minted = await createComparisonBoard(title, {
         entity_type: "player",
         season: DEFAULT_SEASON,
@@ -360,7 +360,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
                 showGroups
               />
             </div>
-            {players.some(player => !player.season_line.ok) && <p className="mt-3 text-meta text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${compareBlockError(player.season_line.error, "Season line unavailable")}`).join(" · ")}</p>}
+            {players.some(player => !player.season_line.ok) && <p className="mt-3 text-meta text-ink-3">{players.filter(player => !player.season_line.ok).map(player => `${player.name}: ${compareBlockError(player.season_line.error, "Season line unavailable")}`).join(", ")}</p>}
           </Section>
 
           {hasAnyImpact && (

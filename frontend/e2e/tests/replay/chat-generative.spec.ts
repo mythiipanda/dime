@@ -105,9 +105,9 @@ for (const entry of matrix) {
     const inspectButton = card.getByRole("button", { name: "Inspect source values" });
     const transcript = page.locator(".conversation");
     await inspectButton.click();
-    await expect(page.getByText("4.23 · points_per_100_vs_average"), "raw values and units stay in Inspect source values").toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText("4.23, points_per_100_vs_average"), "raw values and units stay in Inspect source values").toBeVisible({ timeout: 5_000 });
     const scrollBefore = await transcript.evaluate(el => el.scrollTop);
-    await expect(page.getByText("0.62 · fraction_0_1")).toBeVisible();
+    await expect(page.getByText("0.62, fraction_0_1")).toBeVisible();
     await expect(page.getByText(/possession_rapm/).first()).toBeVisible();
     const inspect = page.getByTestId("inspect-scroll");
     await expect(inspect.getByText("Floorprint", { exact: true }), "readable metric labels pair with raw columns").toBeVisible();

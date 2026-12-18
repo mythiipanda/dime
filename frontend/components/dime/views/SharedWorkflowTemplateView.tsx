@@ -10,7 +10,7 @@ export function SharedWorkflowTemplateView({ object, token }: { object: SharedWo
     <SharedFrame label="shared workflow template" fork={{ readToken: token, kind: "workflow_template", payload: object.payload as unknown as Record<string, unknown> }}>
       <div className="mt-6">
         <h1 className="ds-page-title font-head">{object.title}</h1>
-        <p className="mt-1 text-ui text-ink-3">{workflow?.title ?? object.payload.workflow_id} · shared {sharedDate(object.updated_at)}</p>
+        <p className="mt-1 text-ui text-ink-3">{workflow?.title ?? object.payload.workflow_id}, shared {sharedDate(object.updated_at)}</p>
       </div>
       <section className="mt-6 rounded-2xl bg-surface p-5 shadow-hairline">
         {workflow ? <p className="text-ui leading-relaxed text-ink-2">{workflow.summary}</p> : <p className="text-ui leading-relaxed text-ink-2">This template uses a workflow that is not available in this version of Dime. The saved configuration is preserved.</p>}

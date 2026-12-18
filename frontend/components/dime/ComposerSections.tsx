@@ -21,7 +21,7 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
           <div className="flex items-center justify-between gap-3">
             <span className="text-meta font-medium text-ink-3">
               {section.kind === "pin" ? "Pinned object" : "Text"}
-              {section.kind === "text" && section.authored === "agent" ? " · drafted by the analyst" : ""}
+              {section.kind === "text" && section.authored === "agent" ? ", drafted by the analyst" : ""}
             </span>
             <span className="flex items-center gap-1">
               <Button variant="quiet" size="icon" aria-label="Move section up" disabled={index === 0} onClick={() => commit({ ...payload, sections: moveSection(sections, index, -1) })}><ArrowUpIcon size={14} aria-hidden="true" /></Button>

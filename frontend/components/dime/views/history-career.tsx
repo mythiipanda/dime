@@ -91,7 +91,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
     if (!onAsk) return;
     onAsk(`Break down ${player}'s career arc: the peak, the trajectory, and how the era-relative profile compares.${selectedSeason ? ` Focus on the ${selectedSeason} season.` : ""}`, {
       kind: "career_arc",
-      summary: `${player} career arc${selectedSeason ? ` · ${selectedSeason}` : ""}`,
+      summary: `${player} career arc${selectedSeason ? `, ${selectedSeason}` : ""}`,
       entities: {
         player,
         ...(selectedSeason ? { season: selectedSeason } : {}),
@@ -114,7 +114,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             <p className="mt-1.5 text-meta tabular-nums text-ink-3">
               {careerFacts.map((fact, index) => (
                 <span key={fact}>
-                  {index > 0 ? <span aria-hidden="true"> · </span> : null}
+                  {index > 0 ? <span>, </span> : null}
                   <span className="whitespace-nowrap">{fact}</span>
                 </span>
               ))}
@@ -274,7 +274,7 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
         <div className={`history-scoring-peaks ${CHART_LEGIBILITY}`}>
           <style>{peakMarkerCss("history-scoring-peaks", ptsPeak.indexes)}</style>
           <h3 className="text-ui font-semibold text-ink">
-            Scoring <span className="font-normal text-ink-3">· points per game</span>
+            Scoring <span className="font-normal text-ink-3">points per game</span>
           </h3>
           <ArtifactChart
             series={[{ name: "Points per game", values: ptsRows.map((row) => row.pts), tone: "ink" }]}

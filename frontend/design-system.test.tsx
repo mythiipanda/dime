@@ -127,7 +127,7 @@ test("complete fields associate explicit IDs, help and errors and retain disable
 });
 
 test("evidence tables distinguish zero from missing values and keep numeric alignment, source and empty recovery", () => {
-  const dom = new JSDOM(renderToStaticMarkup(<RecordsTable title="Player evidence" source="warehouse · minutes" rows={[{ player: "Wing A", minutes: 0 }, { player: "Wing B", minutes: null }]} />));
+  const dom = new JSDOM(renderToStaticMarkup(<RecordsTable title="Player evidence" source="warehouse, minutes" rows={[{ player: "Wing A", minutes: 0 }, { player: "Wing B", minutes: null }]} />));
   const region = dom.window.document.querySelector('[role="region"]')!;
   assert.equal(region.getAttribute("aria-label"), "Player evidence records");
   assert.equal(region.getAttribute("tabindex"), "0");
@@ -140,13 +140,13 @@ test("evidence tables distinguish zero from missing values and keep numeric alig
   assert.equal(region.querySelector("td.is-numeric")!.textContent, "0");
   assert.equal(region.querySelector('[aria-label="Not available"]')!.textContent, "-");
   assert.match(dom.window.document.body.textContent!, /2 records/);
-  assert.match(dom.window.document.body.textContent!, /warehouse · minutes/);
+  assert.match(dom.window.document.body.textContent!, /warehouse, minutes/);
   dom.window.close();
-  const empty = renderToStaticMarkup(<RecordsTable title="Player evidence" rows={[]} source="warehouse · minutes" />);
+  const empty = renderToStaticMarkup(<RecordsTable title="Player evidence" rows={[]} source="warehouse, minutes" />);
   assert.match(empty, /0 records/);
   assert.match(empty, /No records available/);
   assert.match(empty, /Adjust the query/);
-  assert.match(empty, /warehouse · minutes/);
+  assert.match(empty, /warehouse, minutes/);
   assert.doesNotMatch(empty, /<table/);
 });
 

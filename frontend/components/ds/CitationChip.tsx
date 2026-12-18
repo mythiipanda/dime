@@ -89,7 +89,7 @@ export function CitationChip({ index, detail, claim, chipId, onAccept, onFlag }:
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
         {detail.headline && (
           <p className="text-ui font-bold leading-snug text-ink" data-testid="citation-headline">
-            {[detail.headline.identity, unitNamesStat(detail.headline.column, detail.headline.unit) ? "" : detail.headline.column, `${detail.headline.value}${detail.headline.unit ? ` ${detail.headline.unit}` : ""}`].filter(part => part && part.trim()).join(" · ")}
+            {[detail.headline.identity, unitNamesStat(detail.headline.column, detail.headline.unit) ? "" : detail.headline.column, `${detail.headline.value}${detail.headline.unit ? ` ${detail.headline.unit}` : ""}`].filter(part => part && part.trim()).join(", ")}
           </p>
         )}
         <div className="flex items-center gap-2 text-meta font-bold">{humanizeSourceName(detail.label)}<span className="ml-auto text-meta font-normal text-ink-3">Source {index + 1}</span></div>

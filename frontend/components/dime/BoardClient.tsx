@@ -106,7 +106,7 @@ export function BoardClient() {
       </header>
       <div className="flex items-baseline justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-meta tracking-wide text-ink-3">{POPULATION_LABELS[payload.population]} · {payload.season}</p>
+          <p className="text-meta tracking-wide text-ink-3">{POPULATION_LABELS[payload.population]}, {payload.season}</p>
           <input
             value={title}
             onChange={(event) => { setTitle(event.target.value); dirty.current = true; }}
@@ -156,7 +156,7 @@ export function BoardClient() {
               aria-label={`Tier for rank ${index + 1}`}
             >
               {Array.from({ length: 12 }, (_, t) => t + 1).map((tier) => (
-                <option key={tier} value={tier}>T{tier}{tierLabels[tier - 1]?.label ? ` · ${tierLabels[tier - 1].label}` : ""}</option>
+                <option key={tier} value={tier}>T{tier}{tierLabels[tier - 1]?.label ? `, ${tierLabels[tier - 1].label}` : ""}</option>
               ))}
             </select>
             <div className="flex shrink-0 flex-col">

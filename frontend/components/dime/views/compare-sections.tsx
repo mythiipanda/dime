@@ -40,12 +40,9 @@ export function CompareContractRows({ players, hasAnyImpact }: { players: Compar
                   <span className="min-w-0 text-ink-2">
                     <span className="text-ui font-bold leading-none tabular-nums text-ink">{money(contract.salary)}</span>
                     {" "}
-                    <span className="whitespace-nowrap">
-                      <span aria-hidden="true" className="text-ink-3">{"· "}</span>
-                      {contractLabel(contract.contract_type)}
-                    </span>
-                    {player.contract.season && <>{" "}<span className="whitespace-nowrap text-ink-3">{`· ${player.contract.season} sheet`}</span></>}
-                    {terms.map(term => <span key={term} className="text-ink-3">{" "}<span className="whitespace-nowrap">{`· ${term}`}</span></span>)}
+                    <span className="whitespace-nowrap">{contractLabel(contract.contract_type)}</span>
+                    {player.contract.season && <>{" "}<span className="whitespace-nowrap text-ink-3">{`${player.contract.season} sheet`}</span></>}
+                    {terms.map(term => <span key={term} className="text-ink-3">{" "}<span className="whitespace-nowrap">{term}</span></span>)}
                   </span>
                 </>
               ) : (

@@ -523,7 +523,7 @@ test("Morning page renders blocks with provenance and degrades missing tables", 
     assert.match(host.textContent!, /Day-To-Day/);
     assert.doesNotMatch(host.textContent!, /player\s*listed/);
     assert.match(host.textContent!, /silver_news not in warehouse/);
-    assert.match(host.textContent!, /Scoreboard · as of Sep 11, 2026/);
+    assert.match(host.textContent!, /Scoreboard, as of Sep 11, 2026/);
     assert.match(host.textContent!, /Exact sourcesilver_scoreboard/);
     assert.match(host.textContent!, /Salary records/);
     assert.match(host.textContent!, /Exact sourcesilver_salaries/);
@@ -552,7 +552,7 @@ test("Matchup comparison uses paired values and explicit edges", async () => {
     assert.deepEqual(cells("Net rating"), ["Net rating", "0.0", "BBB +10.0", "+10.0"]);
     assert.deepEqual(cells("Pace"), ["Pace", "100.0", "3.0 apart", "103.0"]);
     assert.deepEqual(cells("3P%"), ["3P%", "37.0%", "Even", "37.0%"]);
-    assert.match(host.textContent!, /Ratings per 100 possessions · pace per 48 minutes/);
+    assert.match(host.textContent!, /Ratings per 100 possessions, pace per 48 minutes/);
     assert.doesNotMatch(host.textContent!, /Higher is better/);
     assert.equal(host.querySelectorAll('ol[aria-label*="results"]').length, 0, "form renders as a muted textual summary rather than saturated tiles");
     const summaries = [...host.querySelectorAll('span[aria-label*="wins"]')];
@@ -614,7 +614,7 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(rows.length, 4, "each factor renders exactly once");
   assert.equal(rows.filter(row => row.textContent?.includes("DefenseAttack")).length, 4, "axis polarity anchors repeat on every panel so no chart reads without orientation");
   const laneText = (row: Element) => [...row.querySelectorAll("[aria-hidden] > div")].map(node => node.textContent);
-  assert.deepEqual(laneText(rows[0]), ["DefenseAttack", "BOSBOS attack+1.356.5% · 55.2%", "DETDET attack+1.754.8% · 53.1%"], "the shared axis is compact and each lane names the winning side and magnitude");
+  assert.deepEqual(laneText(rows[0]), ["DefenseAttack", "BOSBOS attack+1.356.5% 55.2%", "DETDET attack+1.754.8% 53.1%"], "the shared axis is compact and each lane names the winning side and magnitude");
   assert.equal(rows[0].querySelectorAll('span[style*="--lane-color"]').length, 0, "no lane element paints team color into the data region");
   const labelDots = [...rows[0].querySelectorAll('span[style*="--team-dot"]')];
   assert.equal(labelDots.length, 2, "team color is reserved for the small identity dot beside each lane label");
@@ -639,9 +639,9 @@ test("Four factors pairs each attack with the opposing defense", () => {
   assert.equal(document.querySelectorAll('[role="listitem"] [class*="border-l"]').length, 0, "the comparison drops spreadsheet vertical rules");
   assert.equal([...document.querySelectorAll('[role="listitem"] p')].filter(node => node.className.includes("mt-1")).length, 0, "raw-rate captions no longer add a third line to every row");
   const sectionText = document.querySelector("section")!.textContent ?? "";
-  assert.doesNotMatch(sectionText, /attack · defense|Upper bar|lower bar|right of center favors|edge pp · right favors attack/, "no cryptic or instruction-manual legend remains");
+  assert.doesNotMatch(sectionText, /attack, defense|Upper bar|lower bar|right of center favors|edge pp, right favors attack/, "no cryptic or instruction-manual legend remains");
   assert.match(rows[0].className, /border-t/, "each factor forms one bounded row-level evidence unit");
-  assert.doesNotMatch(sectionText, /Rates: attack \/ opponent defense|Left favors defense · right favors attack/, "slash punctuation and detached direction copy stay out of the visual");
+  assert.doesNotMatch(sectionText, /Rates: attack \/ opponent defense|Left favors defense, right favors attack/, "slash punctuation and detached direction copy stay out of the visual");
   assert.match(sectionText, /shared ±7 pp scale/, "the shared numeric scale is declared compactly");
   assert.equal((sectionText.match(/\bpp\b/g) ?? []).length, 1, "the pp unit is declared once on the shared scale rather than repeating on every row");
   assert.equal((sectionText.match(/DET attack\+5\.7/g) ?? []).length, 1, "the largest edge appears once rather than repeating in a takeaway strip");
@@ -704,12 +704,12 @@ test("Matchup dossier follows the selected game until compare is customized", as
     };
     assert.ok(customizeSummary(), "customization collapses into one quiet action outside compare mode");
     assert.equal(customizeDetails()?.open, false, "the selectors start closed in game mode");
-    assert.match(dossier(), /BOS vs DET · 2026-27/, "the active selection reads as metadata outside the customize control");
+    assert.match(dossier(), /BOS vs DET, 2026-27/, "the active selection reads as metadata outside the customize control");
     assert.ok(customizeDetails()?.querySelector('button[aria-label="Team A"]'), "the disclosure owns the team controls");
     const switchTo = (away: string) => [...host.querySelectorAll("button")].find(button => button.getAttribute("aria-pressed") !== null && button.textContent?.includes(away));
     await act(async () => switchTo("NYK")!.click());
     assert.match(dossier(), /Season matchup evidence/);
-    assert.match(dossier(), /NYK vs LAL · 2026-27/, "the metadata follows the selected game");
+    assert.match(dossier(), /NYK vs LAL, 2026-27/, "the metadata follows the selected game");
     await openCustomize();
     assert.equal(customizeDetails()?.open, true, "the quiet action reveals the controls");
     await act(async () => host.querySelector<HTMLElement>('button[aria-label="Team A"]')!.click());
@@ -732,7 +732,7 @@ test("Matchup dossier follows the selected game until compare is customized", as
     assert.ok(reset);
     await act(async () => reset!.click());
     assert.match(dossier(), /Season matchup evidence/);
-    assert.match(dossier(), /BOS vs DET · 2026-27/, "resetting returns to the game context metadata");
+    assert.match(dossier(), /BOS vs DET, 2026-27/, "resetting returns to the game context metadata");
     await openCustomize();
     await act(async () => host.querySelector<HTMLElement>('button[aria-label="Season"]')!.click());
     const priorSeason = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.textContent?.includes("2025-26"));
@@ -743,7 +743,7 @@ test("Matchup dossier follows the selected game until compare is customized", as
     const resetSeason = [...host.querySelectorAll("button")].find(button => button.textContent === "Use selected game");
     assert.ok(resetSeason);
     await act(async () => resetSeason!.click());
-    assert.match(dossier(), /BOS vs DET · 2026-27/);
+    assert.match(dossier(), /BOS vs DET, 2026-27/);
   });
 });
 
@@ -812,7 +812,7 @@ test("Final matchup leads with verified game evidence and a structurally framed 
     assert.deepEqual(comparisonCells("True shooting"), ["True shooting", "Even", "BOS +9.8"]);
     assert.deepEqual(comparisonCells("Three-point shooting"), ["Three-point shooting", "Even", "BOS +13.9"]);
     assert.match(text, /Final-game detail/);
-    assert.match(text, /Largest quarter edgeBOS by 9Q3 · BOS 32–23 DET/);
+    assert.match(text, /Largest quarter edgeBOS by 9Q3, BOS 32–23 DET/);
     assert.match(text, /Largest runBOS 11–0Q3 6:12–2:48/);
     assert.match(text, /Largest leadBOS by 14Q4 0:32/);
     assert.match(text, /Quarter flow/);
@@ -943,9 +943,9 @@ test("Compare view renders cited sections for two players", async () => {
     assert.match(host.textContent!, /Shai Gilgeous-Alexander/);
     assert.match(host.textContent!, /24\.4/);
     assert.match(host.textContent!, /32\.7/);
-    assert.match(host.textContent!, /RAPTOR 8\.4 · #1 of 450 · WAR 17\.2/);
+    assert.match(host.textContent!, /RAPTOR 8\.4, #1 of 450, WAR 17\.2/);
     assert.match(host.textContent!, /no impact row for 2025-26/);
-    assert.match(host.textContent!, /\$52\.0M · maximum contract/);
+    assert.match(host.textContent!, /\$52\.0M maximum contract/);
     assert.match(host.textContent!, /silver_hist_player_seasons/);
     assert.match(host.textContent!, /silver_shots/);
     assert.match(host.textContent!, /Points per game by age/);
@@ -1033,7 +1033,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     assert.doesNotMatch(host.textContent!, /Season lines, impact, contracts, shooting zones, and age curves/, "the composer does not repeat the comparison premise as furniture copy");
     assert.match(host.textContent!, /Start with a matchup/);
     assert.equal(host.querySelector("details"), null);
-    assert.match(host.textContent!, /Player season stats · as of Apr 13, 2026/, "the examples carry one quiet source line at the viewport baseline");
+    assert.match(host.textContent!, /Player season stats, as of Apr 13, 2026/, "the examples carry one quiet source line at the viewport baseline");
     assert.doesNotMatch(host.textContent!, /silver_player_season/, "the exact warehouse slug stays out of the resting copy");
     const rail = host.querySelector("[aria-labelledby='compare-examples-title']");
     assert.equal(rail?.querySelectorAll("button").length, 4);
@@ -1066,7 +1066,7 @@ test("Compare view empty state offers direct slot search and examples", async ()
     const impactTrailer = [...firstExample!.querySelectorAll("span")].find(span => span.textContent === "+6.4");
     assert.match(impactLeader?.className ?? "", /font-semibold text-ink-2/, "the impact leader is readable without matching the primary weight");
     assert.match(impactTrailer?.className ?? "", /text-ink-3/, "the impact trailer stays quiet");
-    assert.match(rail?.textContent ?? "", /PTS · Net · 2025-26 season lines/);
+    assert.match(rail?.textContent ?? "", /PTS, Net, 2025-26 season lines/);
     assert.doesNotMatch(firstExample?.children[0]?.textContent ?? "", /Nikola Jokić/, "the rail uses the intentionally short athlete form");
     assert.equal(firstExample?.querySelector(".bg-line-strong"), null);
     const rowChevron = firstExample?.querySelector("svg");
@@ -1174,7 +1174,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
   }, async host => {
     const sectionTitles = [...host.querySelectorAll(".draft-workspace section h2")].map(title => title.textContent);
     const fitHeadline = "Ball security is the deepest measured gap";
-    assert.ok(sectionTitles.indexOf(fitHeadline) < sectionTitles.indexOf("Big board · 2027-28"), "team judgment precedes the supporting board");
+    assert.ok(sectionTitles.indexOf(fitHeadline) < sectionTitles.indexOf("Big board, 2027-28"), "team judgment precedes the supporting board");
     const fitLead = host.querySelector("#draft-fit-headline");
     assert.equal(fitLead?.textContent, fitHeadline, "the fit panel heading carries the decision claim");
     assert.doesNotMatch(host.textContent!, /No viable shooting targets are available\./, "the viability caveat lives on the gap row instead of floating under the headline");
@@ -1183,7 +1183,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     const bottomLineMentions = (fitCard.textContent!.match(/−\$32\.0M/g) || []).length;
     assert.equal(bottomLineMentions, 1, "the room-after-holds figure has one home in the fit card");
     assert.ok(![...host.querySelectorAll("#draft-fit-headline ~ p")].some(element => element.textContent?.includes("Room after holds")), "the claim is not pre-spoiled by a duplicated constraint line");
-    assert.match(host.textContent!, /Big board · 2027-28/);
+    assert.match(host.textContent!, /Big board, 2027-28/);
     assert.doesNotMatch(host.textContent!, /stats matched/);
     assert.match(host.textContent!, /Stats unavailable for 1 prospect/);
     assert.ok(host.querySelector("button[aria-label='Sort by Rank']"));
@@ -1196,9 +1196,9 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.match(host.textContent!, /\$46\.0M/);
     assert.match(host.textContent!, /\$75\.0M/);
     assert.match(host.textContent!, /2028-29 cap room/);
-    assert.ok(host.querySelector("button[aria-label='Sort by School · club']"));
+    assert.ok(host.querySelector("button[aria-label='Sort by School / club']"));
     assert.match(host.textContent!, /No college production row/);
-    assert.match(host.textContent!, /Cap room equation · 2028-29/);
+    assert.match(host.textContent!, /Cap room equation, 2028-29/);
     const capBand = host.querySelector<HTMLElement>('[aria-label="Cap room equation for 2028-29"]')!;
     assert.ok(capBand, "the cap equation is exposed as a labeled group");
     for (const fragment of ["Cap ceiling", "$194.0M", "Committed salary", "$178.0M", "Pending options", "$12.0M", "Roster charges", "$6.0M", "Active holds", "$30.0M", "Projected room", "Room after holds"]) {
@@ -1225,7 +1225,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(host.textContent!, /@container \(min-width: 62rem\)/, "the equation no longer surrenders width to a rail column");
     assert.ok(fitHero!.contains(fitScroll), "the target evidence shares the fit section with the cap equation");
     assert.ok(capBand.compareDocumentPosition(fitScroll) & 4, "the cap equation stays under the gap ledger before target evidence");
-    assert.match(host.textContent!, /Pending options · counted as exercised/, "the exercised default rides inline with the options term");
+    assert.match(host.textContent!, /Pending options, counted as exercised/, "the exercised default rides inline with the options term");
     assert.doesNotMatch(host.textContent!, /\$ millions/, "every equation row carries compact currency instead of a bare-millions header");
     assert.match(host.textContent!, /up to \$12\.0M in relief is offset by recalculated roster charges/, "the declined-option contingency survives as a footnote");
     assert.doesNotMatch(capBand.parentElement?.innerHTML ?? "", /uppercase/);
@@ -1237,7 +1237,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(fitSection.className, /min-h-|max-h-/, "the fit composition sizes to its evidence instead of a fixed shell");
     const targetTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Ball security targets")!;
     assert.match(targetTitle.className, /font-head text-lg/, "the target panel keeps one clear title scale");
-    assert.match(targetTitle.parentElement?.textContent ?? "", /1 target · ranked by APG/, "the single-group panel header carries population and sort basis");
+    assert.match(targetTitle.parentElement?.textContent ?? "", /1 target, ranked by APG/, "the single-group panel header carries population and sort basis");
     const gapLedgerTitle = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!;
     assert.equal(host.querySelector(".draft-fit-group h4"), null, "a single populated group does not add a second header row");
     assert.doesNotMatch(gapLedgerTitle.className, /font-head|text-title/, "child evidence headers stay below panel-title scale");
@@ -1251,7 +1251,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.doesNotMatch(host.textContent!, /higher is better|lower is better/);
     assert.doesNotMatch(host.textContent!, /worst in the league/);
     assert.doesNotMatch(host.textContent!, /Additional roster gap/);
-    assert.doesNotMatch(host.textContent!, /Roster gaps: Ball security · Shooting/);
+    assert.doesNotMatch(host.textContent!, /Roster gaps: Ball security, Shooting/);
     assert.doesNotMatch(host.textContent!, /team-season ratings/);
     const boardRegion = host.querySelector<HTMLElement>('[aria-label="2027-28 prospect board"]')!;
     assert.doesNotMatch(boardRegion.parentElement?.className ?? "", /border|rounded|overflow-hidden/);
@@ -1323,7 +1323,7 @@ test("Draft fit lead selects by measured severity and keeps the coverage caveat 
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(fixture), async host => {
     assert.equal(host.querySelector("#draft-fit-headline")?.textContent, "Offense is the deepest addressable gap");
     assert.doesNotMatch(host.textContent!, /ranks deeper.*but has no viable targets/, "the deeper-gap caveat lives only on the shooting ledger row instead of repeating under the headline");
-    assert.match(host.textContent!, /Top qualified target: Trae Young · 25\.4 PPG/, "the headline detail reinvests in the next decision with the best-proven target");
+    assert.match(host.textContent!, /Top qualified target: Trae Young, 25\.4 PPG/, "the headline detail reinvests in the next decision with the best-proven target");
     const caveat = [...host.querySelectorAll("p")].find(element => element.textContent === "No viable targets");
     assert.match(caveat?.closest("div.border-t")?.textContent ?? "", /^Shooting/, "the viability caveat is attached to the shooting gap row");
     const ledger = [...host.querySelectorAll("h3")].find(title => title.textContent === "Measured roster gaps")!.parentElement!.parentElement!;
@@ -1388,7 +1388,7 @@ test("Draft fit groups small-sample targets below a labeled divider with dimmed 
     assert.doesNotMatch(fitRegion.textContent!, /lack a 20-game sample|production figures are unproven/, "the sample caveat is encoded in the rows instead of a detached footnote");
     const divider = [...fitRegion.querySelectorAll("th")].find(cell => cell.textContent?.includes("Small-sample watchlist"));
     assert.ok(divider, "insufficient samples are grouped under an inline label");
-    assert.match(divider.textContent ?? "", /Small-sample watchlist · 2 targets · under 20 games · not comparable to the rows above/, "the watchlist carries explicit non-comparability framing");
+    assert.match(divider.textContent ?? "", /Small-sample watchlist, 2 targets, under 20 games, not comparable to the rows above/, "the watchlist carries explicit non-comparability framing");
     const rows = [...fitRegion.querySelectorAll("tbody tr")];
     const provenIndex = rows.findIndex(row => row.textContent?.includes("Proven Wing"));
     const dividerIndex = rows.findIndex(row => row.textContent?.includes("Small-sample watchlist"));
@@ -1435,7 +1435,7 @@ test("Draft fit moves cap-hold contingencies into contract metadata", async () =
     assert.equal(standardRow.querySelector(".draft-fit-type")?.textContent, "unrestricted", "a standard counted hold carries no contract-status suffix");
     const uncountedRow = [...host.querySelectorAll("tr")].find(row => row.textContent?.includes("Uncounted Big"))!;
     const uncountedCells = uncountedRow.querySelectorAll("td");
-    assert.equal(uncountedRow.querySelector(".draft-fit-type")?.textContent, "unrestricted · uncounted hold", "a row whose status differs marks it in contract metadata");
+    assert.equal(uncountedRow.querySelector(".draft-fit-type")?.textContent, "unrestricted, uncounted hold", "a row whose status differs marks it in contract metadata");
     assert.equal(uncountedCells[uncountedCells.length - 1].textContent, "$30.0M", "the uncounted cap hold stays on the shared numeric baseline");
   });
 });
@@ -1617,7 +1617,7 @@ test("Draft fit never ranks a target by an unavailable key statistic", async () 
     assert.match(shooting.textContent!, /40\.2%/);
     assert.doesNotMatch(shooting.textContent!, /Mason Plumlee|Unmeasured Big/);
     assert.match(ballSecurity.textContent!, /Mason Plumlee/);
-    assert.equal([...fitRegion.querySelectorAll(".draft-fit-group header p")].filter(element => element.textContent?.startsWith("1 target · ranked by ")).length, 2, "multiple populated groups keep their distinct row counts and sort basis");
+    assert.equal([...fitRegion.querySelectorAll(".draft-fit-group header p")].filter(element => element.textContent?.startsWith("1 target, ranked by ")).length, 2, "multiple populated groups keep their distinct row counts and sort basis");
     assert.match(host.textContent!, /1 target can't be ranked: the ranking statistics \(APG, 3P%\) are unavailable\./);
   });
 });
@@ -1708,7 +1708,7 @@ test("Draft view labels a mock draft as team-placement picks", async () => {
   const mockFixture = { ...draftFixture, blocks: { ...draftFixture.blocks,
     board: { ...draftFixture.blocks.board, board: "mock_draft" as const, order_semantics: "pick" as const } } };
   await mount(<DraftView initialTeam="NYK" />, async () => Response.json(mockFixture), async host => {
-    assert.match(host.textContent!, /Mock draft · 2027-28/);
+    assert.match(host.textContent!, /Mock draft, 2027-28/);
     assert.ok(host.querySelector("button[aria-label='Sort by Pick']"));
   });
 });

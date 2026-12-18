@@ -385,7 +385,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                           <span className="truncate font-medium text-ink">{title}</span>
                           {item.default ? <span className="shrink-0 text-meta text-ink-3">Recommended</span> : null}
                         </span>
-                        <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : `${provider} · ${capability!.descriptor}`}</span>
+                        <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : `${provider}, ${capability!.descriptor}`}</span>
                       </span>
                       {capability ? <TierMeter tier={capability.tier} /> : null}
                       <CheckIcon aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
@@ -407,7 +407,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                           <div key={item.id} className="composer-model-option opacity-50" aria-disabled="true">
                             <span className="min-w-0 flex-1 text-left">
                               <span className="block truncate font-medium text-ink">{item.label ?? item.id.replace(/^[^:]+:/, "")}</span>
-                              <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}{item.probeError ? ` · ${item.probeError}` : " · unavailable"}</span>
+                              <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}{item.probeError ? `, ${item.probeError}` : ", unavailable"}</span>
                             </span>
                           </div>
                         );

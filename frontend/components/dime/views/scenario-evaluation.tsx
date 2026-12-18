@@ -72,7 +72,7 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
           <span className="shrink-0 text-meta font-semibold text-ink-3">for</span>
           <PlayerSide names={sides.incoming} playerIds={playerIds} />
         </> : <span className="min-w-0 font-head text-body font-bold tracking-tight"><Headline text={headline} playerIds={playerIds} /></span>}
-        <span className="ml-auto shrink-0 self-center text-meta font-semibold text-ink-3">Move {moveNumber} · {stepKind}</span>
+        <span className="ml-auto shrink-0 self-center text-meta font-semibold text-ink-3">Move {moveNumber}, {stepKind}</span>
       </h3>
     </div>
     <section aria-label="Validation" className="mt-4 border-y border-line-soft py-3">
@@ -107,8 +107,8 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
       <div className="mt-2 space-y-1">
         {rows.map((row, index) => {
           const rowIssues = Array.isArray(row.issues) ? row.issues.filter(issue => typeof issue === "string") : [];
-          const hardCap = typeof row.hard_cap === "string" && row.hard_cap && row.hard_cap !== "none" ? ` · hard-capped at ${row.hard_cap}` : "";
-          return <p key={`${row.team}-${index}`} className="text-ink-2">{row.team}: {row.matching_ok ? "salary matching passes" : "salary matching fails"}{hardCap}{rowIssues.length ? ` · ${rowIssues.join("; ")}` : ""}</p>;
+          const hardCap = typeof row.hard_cap === "string" && row.hard_cap && row.hard_cap !== "none" ? `, hard-capped at ${row.hard_cap}` : "";
+          return <p key={`${row.team}-${index}`} className="text-ink-2">{row.team}: {row.matching_ok ? "salary matching passes" : "salary matching fails"}{hardCap}{rowIssues.length ? `, ${rowIssues.join("; ")}` : ""}</p>;
         })}
       </div>
     </div></details> : null}

@@ -123,7 +123,7 @@ function SeasonComparison({ rows, aName, bName }: { rows: StatRow[]; aName: stri
   if (!rows.length) return null;
   return (
     <div className="w-full">
-      <p className="pb-1 text-meta leading-tight text-ink-3">Ratings per 100 possessions · pace per 48 minutes</p>
+      <p className="pb-1 text-meta leading-tight text-ink-3">Ratings per 100 possessions, pace per 48 minutes</p>
       <div className="overflow-x-auto" role="region" aria-label={`Season statistical comparison for ${aName} and ${bName}`} tabIndex={0}>
         <table className="w-auto min-w-[296px] table-fixed sm:min-w-[600px] border-collapse">
           <caption className="sr-only">Season statistical comparison for {aName} and {bName}</caption>
@@ -405,12 +405,12 @@ function SlateHeader({ data, className = "" }: { data: MatchupsResponse | null; 
   return (
     <p className={`text-meta text-ink-3 ${className}`}>
       {data?.season && <span>{data.season}</span>}
-      {data?.date && <span>{data?.season ? " · " : ""}{slateDateLabel(data.date)} slate</span>}
+      {data?.date && <span>{data?.season ? ", " : ""}{slateDateLabel(data.date)} slate</span>}
       {data?.live && data.fetched_at
-        ? ` · live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
+        ? `, live as of ${new Date(data.fetched_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET`
         : ""}
       {data?.date && !data?.live && slateDaysAgo(data.date) && (
-        <span> · {slateDaysAgo(data.date)} days ago</span>
+        <span>, {slateDaysAgo(data.date)} days ago</span>
       )}
     </p>
   );

@@ -405,7 +405,7 @@ function PercentileTooltip({ active, payload, label }: { active?: boolean; paylo
   const missing = row.series0Raw === null || row.series0Raw === undefined;
   return <div style={{ ...tooltipStyle, border: "1px solid var(--line)", padding: "8px 10px" }}>
     <div style={{ fontWeight: 700 }}>{label}</div>
-    <div>{missing ? "Missing" : `${exactValueText(row.series0Exact as string | number | null | undefined)} · percentile ${formatChartValue(row.series0Raw as number | null)}`}</div>
+    <div>{missing ? "Missing" : `${exactValueText(row.series0Exact as string | number | null | undefined)}, percentile ${formatChartValue(row.series0Raw as number | null)}`}</div>
   </div>;
 }
 

@@ -48,7 +48,7 @@ export default function PinButton({ artifact, shareContext }: { artifact: DimeAr
       <div className="mt-3 max-h-48 space-y-1 overflow-auto">
         {boards.length ? boards.map(board => <button key={board.id} type="button" onClick={() => pinTo(board)} className="w-full rounded-md px-2 py-2 text-left text-meta hover:bg-inset">
           <span className="block truncate font-bold text-ink">{board.title}</span>
-          <span className="block text-meta text-ink-3">{board.season} · {board.pins?.length ?? 0} pinned</span>
+          <span className="block text-meta text-ink-3">{board.season}, {board.pins?.length ?? 0} pinned</span>
         </button>) : <p className="px-2 py-2 text-meta text-ink-3">No boards yet. Name one below to create it.</p>}
       </div>
       <div className="mt-3 flex gap-2 pt-3">

@@ -13,7 +13,7 @@ test("cap handoff round-trips valid payloads and consumes exactly once", async (
       { kind: "trade_out" as const, player: "Player One", amount: 40000000 },
       { kind: "trade_in" as const, player: "Player Two", amount: 38000000 },
     ],
-    source: "DAL ↔ NYK · 2 players",
+    source: "DAL ↔ NYK, 2 players",
   };
   writeCapHandoff(handoff);
   assert.deepEqual(consumeCapHandoff(), handoff);

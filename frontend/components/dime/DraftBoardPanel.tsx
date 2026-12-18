@@ -149,13 +149,13 @@ function CompareProductionTable({ prospects }: { prospects: CompareProspect[] })
             const board = primaryBoard(prospect);
             return board?.ORDER ? `${board.BOARD === "mock_draft" ? "Pick" : "Rank"} ${board.ORDER}` : "-";
           }, prospects, true)}
-          {identityRow("Position · school or club", prospect => {
+          {identityRow("Position, school, or club", prospect => {
             const board = primaryBoard(prospect);
-            return [board?.POSITION, board?.SCHOOL].filter(Boolean).join(" · ") || "-";
+            return [board?.POSITION, board?.SCHOOL].filter(Boolean).join(", ") || "-";
           }, prospects)}
           {identityRow("Size", prospect => {
             const board = primaryBoard(prospect);
-            return [board?.HEIGHT, board?.WEIGHT_LBS ? `${Math.round(board.WEIGHT_LBS)} lb` : null].filter(Boolean).join(" · ") || "-";
+            return [board?.HEIGHT, board?.WEIGHT_LBS ? `${Math.round(board.WEIGHT_LBS)} lb` : null].filter(Boolean).join(", ") || "-";
           }, prospects, true)}
           {identityRow("Coverage", prospect => coverageText(prospect), prospects)}
           {compareMetrics.map(metric => {
@@ -194,10 +194,10 @@ function CompareProspectCard({ prospect }: { prospect: CompareProspect }) {
             ) : <p className="mt-1 text-ink-3">No mock-draft pick slot is available for this prospect. Big-board rank is not treated as draft position.</p>}
           </div>
           <div>
-            <p className="font-bold text-ink-2">Combine neighbors{combineSeason ? ` · ${combineSeason} measurements` : ""}</p>
+            <p className="font-bold text-ink-2">Combine neighbors{combineSeason ? `, ${combineSeason} measurements` : ""}</p>
             {prospect.combine_comps?.length ? (
               <ul className="mt-1 space-y-1 text-ink-3">
-                {prospect.combine_comps.slice(0, 4).map(comp => <li key={comp.PLAYER_NAME}>{comp.PLAYER_NAME}, {comp.POSITION ?? "position unavailable"} · {formatHeightInches(comp.HEIGHT_WO_SHOES)} · {comp.WEIGHT ? `${Math.round(Number(comp.WEIGHT))} lb` : "weight unavailable"}</li>)}
+                {prospect.combine_comps.slice(0, 4).map(comp => <li key={comp.PLAYER_NAME}>{comp.PLAYER_NAME}, {comp.POSITION ?? "position unavailable"}, {formatHeightInches(comp.HEIGHT_WO_SHOES)}, {comp.WEIGHT ? `${Math.round(Number(comp.WEIGHT))} lb` : "weight unavailable"}</li>)}
               </ul>
             ) : <p className="mt-1 text-ink-3">No combine measurements are available for this class or body type.</p>}
           </div>
@@ -404,7 +404,7 @@ function ProspectBoardTable({
             <tr>
               {draftSortColumns.map(column => {
                 const active = sort.key === column.key;
-                const label = column.key === "board_order" ? orderLabel : column.key === "position" ? "Pos · size" : column.label;
+                const label = column.key === "board_order" ? orderLabel : column.key === "position" ? "Pos, size" : column.key === "school" ? "School / club" : column.label;
                 const hidden = column.hideBelow === "md" ? "hidden md:table-cell" : column.hideBelow === "sm" ? "hidden sm:table-cell" : "";
                 return (
                   <EvidenceTh numeric={column.numeric} key={column.key} scope="col" aria-sort={active ? sort.direction === "asc" ? "ascending" : "descending" : "none"} className={`sticky top-0 z-10 border-b border-line bg-page py-1 font-normal ${column.numeric ? "px-2" : "px-3"} ${boardColumnWidths[column.key] ?? ""} ${hidden}`}>
@@ -442,7 +442,7 @@ function ProspectBoardTable({
                         );
                       }
                       const value = column.key === "position"
-                        ? [row.position, row.height, row.weight_lbs ? `${Math.round(row.weight_lbs)} lb` : null].filter(Boolean).join(" · ") || "–"
+                        ? [row.position, row.height, row.weight_lbs ? `${Math.round(row.weight_lbs)} lb` : null].filter(Boolean).join(", ") || "–"
                         : formatDraftValue(row, column.key);
                       return (
                         <EvidenceTd numeric={column.numeric} key={column.key} className={`border-b border-line-soft px-3 py-1 align-middle ${column.key === "name" || column.numeric ? "text-ink" : "text-ink-2"} ${column.key === "name" && checked ? "font-semibold" : ""} ${hidden}`}>
