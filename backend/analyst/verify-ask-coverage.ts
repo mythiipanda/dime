@@ -44,7 +44,7 @@ const ASK_STOPWORDS = new Set([
     "regarding", "concerning", "onto", "upon", "amid", "amidst", "amongst",
     "there", "other", "others", "another", "either", "neither", "because", "though", "although", "while", "whilst",
     "however", "therefore", "thus", "hence", "moreover", "furthermore", "otherwise", "instead", "rather", "whether", "whose",
-    "really", "actually", "precisely", "specifically", "full", "fully", "clear", "clearly", "concise", "concisely",
+    "really", "actually", "precisely", "specifically", "accurate", "precise", "careful", "full", "fully", "clear", "clearly", "concise", "concisely",
     "simple", "simply", "just", "merely", "only", "even", "still", "very", "more", "less",
     "large", "larger", "largest", "small", "smaller", "smallest", "short", "shorter", "shortest", "brief", "briefly", "long", "longer", "longest",
     "broad", "narrow", "comprehensive", "complex", "complicated",
@@ -56,12 +56,12 @@ const ASK_STOPWORDS = new Set([
 ]);
 const ASK_SKIP_RE = /\b(?:cite|source|verify_answer|submit_answer|footnote|provenance)\b/i;
 const ASK_TIEBREAK_RE = /\bties\s+(?:go|goes|by|to|in|are\s+broken)|\btie-?breaks?\b|\btied\b[^.?!]*\branks?\s+ahead|\bascending\s+ties|\bties\s+(?:person_id|player_id|alphabetically)|\bties\s+on\s+\w+\s+go\b|\blexicographic\s+ties\b/i;
-const ASK_FORMAT_DIRECTIVE_RE = /\bone[- ]line\b|\bbottom[ -]line\b|\bsingle\s+sentence\b|\bin\s+one\s+sentence\b|\bone-liner\b|\bto\s+(?:one|two|three|\d)\s+decimals?\b|\bdecimals?\s+places?\b|\bround(?:ed)?\s+to\b/i;
+const ASK_FORMAT_DIRECTIVE_RE = /\bkeep\s+(?:it|this|the\s+(?:answer|response))\s+(?:short|brief|concise|simple\b)\b|\bin\s+plain\s+english\b|\bexplain\s+like\s+i\b|\beli5\b|\bin\s+bullet\s+points?\b|\bquick\s+(?:answer|summary|recap)\b|\bfor\s+a\s+beginner\b|\bthanks?\s+in\s+advance\b|\bmuch\s+appreciated\b|\basking\s+for\s+a\s+friend\b|^i\s+(?:need|want|require)\s+(?:this|these|it)\s+for\b|^it\s+is\s+for\s+(?:a|an|the|my)\b|\bone[- ]line\b|\bbottom[ -]line\b|\bsingle\s+sentence\b|\bin\s+one\s+sentence\b|\bone-liner\b|\bto\s+(?:one|two|three|\d)\s+decimals?\b|\bdecimals?\s+places?\b|\bround(?:ed)?\s+to\b/i;
 const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|applying|use|using|exclude|excluding|include|including|count|counting|weight|weighting|prorate|prorating|blend|blending|cap|capping|limit|limiting|restrict|restricting|filter|filtering|normalize|normalizing|scale|scaling|regress|shrink|smooth|project|projecting|stipulate|stipulating)\b/i;
 const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
 const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;
 const EVIDENCE_ANCHOR_RE = /\b[A-Z][A-Z0-9]{1,}\b|\b\d+(?:[.,]\d+)*%?\b/g;
-const ASK_MANNER_IMPERATIVE_RE = /^(?:confirm|ensure|double[- ]check|make\s+sure|be\s+(?:precise|exact|accurate|careful|thorough)|remember\s+to|verify|validate|cross[- ]check)\b/i;
+const ASK_MANNER_IMPERATIVE_RE = /^(?:please\s+)?(?:confirm|ensure|double[- ]check|make\s+sure|be\s+(?:precise|exact|accurate|careful|thorough)|remember\s+to|verify|validate|cross[- ]check)\b/i;
 const ASK_ENTITY_TOKEN_RE = /\b[A-Z][A-Za-z0-9]+\b|\b[a-z]+[A-Z][\w%]*\b/g;
 
 function mannerOnlyClause(clause: string): boolean {
