@@ -495,11 +495,12 @@ def product_morning(team: str, season: str = '') -> dict:
         next_as_of = None
         next_opp_full = ''
         if 'silver_schedule' in tables:
-            cutoff = last['date'] if last else '1900-01-01'
+            from datetime import datetime, timezone
+            cutoff = datetime.now(timezone.utc).date().isoformat()
             row = con.execute(
                 "SELECT date, name, short_name, season_type_name, _fetched_at FROM silver_schedule "
-                "WHERE _entity = ? AND date > ? ORDER BY date LIMIT 1",
-                [f'team:{sched_abbr}', cutoff]).fetchone()
+                "WHERE _entity = ? AND date >= ? ORDER BY date LIMIT 1",
+                [f'team:{abbr}', cutoff]).fetchone()
             if row:
                 next_as_of = str(row[4])
                 name = str(row[1] or '')
