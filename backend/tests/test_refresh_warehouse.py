@@ -1971,3 +1971,49 @@ def test_continue_seeded_passes_gate_with_ledger(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "seeding skipped" in out
     assert not rw.seeded_copy_path(work / "warehouse.duckdb").is_file()
+
+
+def test_repair_minutes_fractional_in_chain_after_incremental():
+    names = [s[0] for s in rw.SEEDERS]
+    assert "repair_minutes_fractional" in names
+    assert names.index("repair_minutes_fractional") > names.index("boxscores_incremental")
+    entry = [s for s in rw.SEEDERS if s[0] == "repair_minutes_fractional"][0]
+    assert entry[1] == "repair_minutes_fractional.py"
+    assert entry[3] is True
+    assert "boxscores_incremental" in rw.SEEDER_DEPENDS["repair_minutes_fractional"]
+
+
+def test_repair_minutes_fractional_exact_values(tmp_path):
+    import duckdb as _d
+    from scripts import repair_minutes_fractional as rmf
+    db = tmp_path / "w.duckdb"
+    con = _d.connect(str(db))
+    con.execute("CREATE TABLE silver_boxscores (PLAYER_ID INTEGER, GAME_ID VARCHAR, minutes VARCHAR)")
+    con.execute("CREATE TABLE silver_player_gamelogs (\"Player_ID\" INTEGER, \"Game_ID\" VARCHAR, GAME_DATE VARCHAR, \"MIN\" BIGINT)")
+    con.execute("CREATE TABLE silver_playoff_gamelogs (\"Player_ID\" INTEGER, \"Game_ID\" VARCHAR, GAME_DATE VARCHAR, \"MIN\" BIGINT)")
+    con.execute("INSERT INTO silver_boxscores VALUES (1, '0021', '32:48'), (2, '0021', '7:05'), (3, '0021', NULL)")
+    con.execute("INSERT INTO silver_player_gamelogs VALUES (1, '0021', 'Oct 1, 2026', 32), (2, '0021', 'Oct 1, 2026', 7), (3, '0021', 'Oct 1, 2026', 40)")
+    con.execute("INSERT INTO silver_playoff_gamelogs VALUES (1, '0021', 'Apr 20, 2026', 32)")
+    con.close()
+    out = rmf.repair(db)
+    con = _d.connect(str(db), read_only=True)
+    rows = {r[0]: r[1] for r in con.execute('SELECT "Player_ID", "MIN" FROM silver_player_gamelogs').fetchall()}
+    assert abs(rows[1] - (32 + 48 / 60.0)) < 0.0001
+    assert abs(rows[2] - (7 + 5 / 60.0)) < 0.0001
+    assert rows[3] == 40
+    types = con.execute("DESCRIBE silver_player_gamelogs").fetchall()
+    assert dict((r[0], r[1]) for r in types)["MIN"] == "DOUBLE"
+    playoff = con.execute('SELECT "MIN" FROM silver_playoff_gamelogs').fetchone()[0]
+    assert abs(playoff - (32 + 48 / 60.0)) < 0.0001
+    con.close()
+    assert out["silver_player_gamelogs"]["matchable"] == 2
+
+
+def test_playoff_minutes_hist_in_chain_after_repairs():
+    names = [s[0] for s in rw.SEEDERS]
+    assert "playoff_minutes_hist" in names
+    assert names.index("playoff_minutes_hist") > names.index("repair_minutes_fractional")
+    entry = [s for s in rw.SEEDERS if s[0] == "playoff_minutes_hist"][0]
+    assert entry[1] == "seed_playoff_minutes_hist.py"
+    assert entry[3] is True
+    assert "repair_minutes_fractional" in rw.SEEDER_DEPENDS["playoff_minutes_hist"]
