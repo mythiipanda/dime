@@ -16,6 +16,15 @@ const nextConfig: NextConfig = {
       { source: "/scout", destination: "/" },
       { source: "/compare", destination: "/" },
       { source: "/workflows", destination: "/" },
+      { source: "/league", destination: "/" },
+      { source: "/planner", destination: "/" },
+      { source: "/scenarios", destination: "/" },
+      { source: "/matchups", destination: "/" },
+      { source: "/history", destination: "/" },
+      { source: "/awards", destination: "/" },
+      { source: "/data", destination: "/" },
+      { source: "/library", destination: "/" },
+      { source: "/today", destination: "/" },
     ];
   },
 };
