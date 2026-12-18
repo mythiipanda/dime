@@ -1,6 +1,6 @@
 # Surfaces
 
-The product shell exposes the surfaces below. The navigation registry is `frontend/lib/shell-navigation.ts`; views live in `frontend/components/dime/views/`. Surfaces with a dedicated route render at that path; the rest render at `/?tab=<id>`. Team-scoped surfaces carry a `team` URL parameter.
+The product shell exposes the surfaces below. The navigation registry is `frontend/lib/shell-navigation.ts`; views live in `frontend/components/dime/views/`. Every surface renders at its own dedicated path; team-scoped surfaces carry a `team` URL parameter.
 
 ## Ask
 
@@ -12,7 +12,7 @@ Head-to-head player comparison across seasons, with pinned player-season slots, 
 
 ## Scout
 
-Prospect and player scouting: factor breakdowns, impact measurements, and edge-scale context for evaluation questions. Implementation: `ScoutView.tsx` plus the `scout-*` modules.
+Prospect and player scouting: factor breakdowns, impact measurements, and edge-scale context for evaluation questions. Route `/scout`; implementation: `ScoutView.tsx` plus the `scout-*` modules.
 
 ## Trades
 
@@ -24,15 +24,15 @@ One team's cap sheet: the payroll matrix across seasons, holds, exceptions, and 
 
 ## League cap
 
-The league-wide view of team cap positions for a season: payroll, cap space, and apron standing across all thirty teams. Implementation: `LeagueCapView.tsx`.
+The league-wide view of team cap positions for a season: payroll, cap space, and apron standing across all thirty teams. Route `/league`; implementation: `LeagueCapView.tsx`.
 
 ## Planner
 
-Multi-year roster and cap planning for one team, backed by the cap draft state in `lib/cap-draft`. Implementation: `PlannerView.tsx` plus the `planner-*` modules.
+Multi-year roster and cap planning for one team, backed by the cap draft state in `lib/cap-draft`. Route `/planner`; implementation: `PlannerView.tsx` plus the `planner-*` modules.
 
 ## Scenarios
 
-The scenario simulator: chained transactions and roster moves evaluated step by step, with payroll and projection panels per step. Implementation: `ScenarioSimulatorView.tsx` plus the `scenario-*` modules.
+The scenario simulator: chained transactions and roster moves evaluated step by step, with payroll and projection panels per step. Route `/scenarios`; implementation: `ScenarioSimulatorView.tsx` plus the `scenario-*` modules.
 
 ## Draft
 
@@ -40,15 +40,15 @@ Draft board and prospect evaluation, including draft-night pick tracking. Route 
 
 ## Matchups
 
-Opponent preparation: matchup dossiers per team pair, availability context, and game evidence panels. Implementation: `MatchupsView.tsx` plus the `Matchup*` modules; dossier state serializes into the `md` parameter.
+Opponent preparation: matchup dossiers per team pair, availability context, and game evidence panels. Route `/matchups`; implementation: `MatchupsView.tsx` plus the `Matchup*` modules; dossier state serializes into the `md` parameter.
 
 ## History
 
-Historical career exploration: player trajectories across eras, era-adjusted comparisons, leaderboards, and season shape charts. Implementation: `HistoryView.tsx` plus the `history-*` modules; player, season, and pin state serialize into URL parameters.
+Historical career exploration: player trajectories across eras, era-adjusted comparisons, leaderboards, and season shape charts. Route `/history`; implementation: `HistoryView.tsx` plus the `history-*` modules; player, season, and pin state serialize into URL parameters.
 
 ## Awards
 
-Award race standings and historical winners, sourced from the warehouse awards tables. Implementation: `AwardsView.tsx` plus the `awards-*` modules.
+Award race standings and historical winners, sourced from the warehouse awards tables. Route `/awards`; implementation: `AwardsView.tsx` plus the `awards-*` modules.
 
 ## Workflows
 
@@ -64,15 +64,15 @@ Multi-cell analysis notebooks mixing SQL execution with analyst assistance, save
 
 ## Data
 
-The warehouse browser: the table catalog, per-table provenance, and direct row inspection. Implementation: `WarehouseView.tsx` plus the `warehouse/` modules.
+The warehouse browser: the table catalog, per-table provenance, and direct row inspection. Route `/data`; implementation: `WarehouseView.tsx` plus the `warehouse/` modules.
 
 ## Home
 
-The morning page: the day's games, recent results, and standings context for a followed team. Implementation: `MorningPage.tsx`, backed by the `/morning` endpoint.
+The morning page: the day's games, recent results, and standings context for a followed team. Route `/today`; implementation: `MorningPage.tsx`, backed by the `/morning` endpoint.
 
 ## Library
 
-Saved briefs and reports generated from ask threads, organized per owner. Implementation: the `briefs` tab of the shell.
+Saved briefs and reports generated from ask threads, organized per owner. Route `/library`; implementation: the `briefs` tab of the shell.
 
 ## Shared views
 
