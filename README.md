@@ -60,6 +60,10 @@ Chain trades, signings, extensions, and waivers in the scenario simulator, then 
 
 <img src="assets/readme/clips/scenario.webp" alt="Dime scenario simulator evaluating a White-for-Jokic trade with CBA violation detail" width="100%">
 
+### Workflows
+
+Run repeatable analyst workflows — game prep, roster evaluation, player evaluation, cap planning, draft research — with structured inputs and a consistent deliverable shape, or author your own: analysts define the fields, sections, and instructions once and reuse them across teams, players, and seasons. Parameter presets save as shareable templates in the library.
+
 ## Data coverage
 
 The warehouse covers the 2026-27 season, player and team seasons back to 1946-47, draft history back to 1947, salaries back to 1984-85, game logs, shots, possessions, lineups and standings for 2009-10 through 2025-26, and play-by-play for 2020-21 through 2024-25. Answers state coverage gaps instead of filling them from model memory.
