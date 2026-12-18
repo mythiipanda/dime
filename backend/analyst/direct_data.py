@@ -1,7 +1,12 @@
 import json
 from langchain_core.tools import tool
 
-from analyst.direct_data_impact import attach_rotation_floorprint, compare_impact, floorprint_lookup
+from analyst.direct_data_impact import (_compare_arc, _compare_contract, _compare_name,
+    _compare_season_line, _compare_zones, attach_rotation_floorprint, compare_impact)
+
+def _default_product_season() -> str:
+    from shared.tools._core import coverage_end
+    return coverage_end() or '2025-26'
 
 @tool(description='List the supported warehouse-backed board metrics.')
 def product_board_metrics() -> dict:
@@ -24,9 +29,9 @@ def product_comparison_board_evaluate(payload: dict) -> dict:
     return _stamp_ok(evaluate(payload))
 
 @tool(description='Search cached regular-season advanced lineup rows for comparison board construction.')
-def product_lineup_search(query: str = '', season: str = '2025-26', team: str = '', limit: int = 8) -> dict:
+def product_lineup_search(query: str = '', season: str = '', team: str = '', limit: int = 8) -> dict:
     from analyst.comparison_boards import search_lineups
-    return _stamp_ok(search_lineups(query, season, team, limit))
+    return _stamp_ok(search_lineups(query, season or _default_product_season(), team, limit))
 
 @tool(description='Read a bounded public warehouse table schema and paginated sample.')
 def product_table_detail(table: str, season: str = '', offset: int = 0, limit: int = 50) -> dict:
@@ -107,9 +112,9 @@ def product_warehouse_health() -> dict:
     return {"ok": True} if count else {"ok": False, "reason": "ratings_table_empty"}
 
 @tool(description='Read or fetch a dataset using the existing Python season and source semantics.')
-def product_dataset(name: str, season: str = '2025-26', player_id: int = 0, team_id: int = 0, game_id: str = '', game_date: str = '', stat: str = 'PTS', ids: str = '', player_a: str = '', player_b: str = '', fmt: str = 'json') -> dict:
+def product_dataset(name: str, season: str = '', player_id: int = 0, team_id: int = 0, game_id: str = '', game_date: str = '', stat: str = 'PTS', ids: str = '', player_a: str = '', player_b: str = '', fmt: str = 'json') -> dict:
     from analyst.dataset_engine import dataset
-    return _stamp_ok(dataset(name, season, player_id, team_id, game_id, game_date, stat, ids, player_a, player_b, fmt))
+    return _stamp_ok(dataset(name, season or _default_product_season(), player_id, team_id, game_id, game_date, stat, ids, player_a, player_b, fmt))
 
 @tool(description='Read the cached existing dataset freshness report.')
 def product_freshness() -> dict:
@@ -129,10 +134,10 @@ def product_resolve(query: str) -> dict:
     return _stamp_ok(resolve_entity.invoke({'query': query}))
 
 @tool(description='Check a trade using the existing Python domain implementation.')
-def product_trade(team_a: str, players_a: str, team_b: str, players_b: str, season: str = '2025-26', evaluation_date: str = '') -> dict:
+def product_trade(team_a: str, players_a: str, team_b: str, players_b: str, season: str = '', evaluation_date: str = '') -> dict:
     from shared.tools import get_trade_check
     try:
-        return get_trade_check.invoke(dict(team_a=team_a,players_a=players_a,team_b=team_b,players_b=players_b,season=season,evaluation_date=evaluation_date))
+        return get_trade_check.invoke(dict(team_a=team_a,players_a=players_a,team_b=team_b,players_b=players_b,season=season or _default_product_season(),evaluation_date=evaluation_date))
     except ValueError as error:
         return {'ok': False, 'error': str(error)}
 
@@ -601,11 +606,11 @@ def product_morning(team: str, season: str = '') -> dict:
         con.close()
 
 @tool(description='Build the current debate card with the domain season clamp.')
-def product_debate(a: str, b: str, season: str = '2025-26') -> dict:
+def product_debate(a: str, b: str, season: str = '') -> dict:
     from shared.tools import get_debate_card
     from shared.tools._core import InvalidSeasonError, clamp_season
     try:
-        season = clamp_season(season)
+        season = clamp_season(season or _default_product_season())
     except InvalidSeasonError as error:
         return {"ok": False, "error": str(error)}
     try:
@@ -623,9 +628,9 @@ def _stamp_ok(result):
     return result
 
 @tool(description='Read the current today data.')
-def product_today(season: str = '2025-26') -> dict:
+def product_today(season: str = '') -> dict:
     from shared.tools.today import get_today
-    return _stamp_ok(_decoded(get_today.invoke({'season':season})))
+    return _stamp_ok(_decoded(get_today.invoke({'season':season or _default_product_season()})))
 
 def _live_scoreboard_games(timeout: float = 8.0) -> tuple[list, str | None]:
     try:
@@ -887,14 +892,14 @@ def product_scout_dossier(team: str, opponent: str, season: str = '') -> dict:
     }
 
 @tool(description='Read the current watchlist data.')
-def product_watchlist(season: str = '2025-26') -> dict:
+def product_watchlist(season: str = '') -> dict:
     from shared.tools.watchlist import get_watchlist
-    return _stamp_ok(_decoded(get_watchlist.invoke({'season':season})))
+    return _stamp_ok(_decoded(get_watchlist.invoke({'season':season or _default_product_season()})))
 
 @tool(description='Apply the current direct product watchlist addition.')
-def product_watchlist_add(entity_type: str, entity_id: str, season: str = '2025-26') -> dict:
+def product_watchlist_add(entity_type: str, entity_id: str, season: str = '') -> dict:
     from shared.tools.watchlist import add_watchlist_item
-    return _stamp_ok(_decoded(add_watchlist_item.invoke(dict(entity_type=entity_type,entity_id=entity_id,season=season))))
+    return _stamp_ok(_decoded(add_watchlist_item.invoke(dict(entity_type=entity_type,entity_id=entity_id,season=season or _default_product_season()))))
 
 @tool(description='Apply the current direct product watchlist removal.')
 def product_watchlist_remove(entity_type: str, entity_id: str) -> dict:
@@ -902,174 +907,30 @@ def product_watchlist_remove(entity_type: str, entity_id: str) -> dict:
     return _stamp_ok(_decoded(remove_watchlist_item.invoke(dict(entity_type=entity_type,entity_id=entity_id))))
 
 @tool(description='Read and normalize current leaderboard deltas.')
-def product_movers(season: str = '2025-26', days: int = 7) -> dict:
+def product_movers(season: str = '', days: int = 7) -> dict:
     from shared.tools.league import get_leaderboard_deltas
     from shared.tools.today import normalize_movers
+    season = season or _default_product_season()
     return _stamp_ok(normalize_movers(_decoded(get_leaderboard_deltas.invoke(dict(season=season,days=days))), season))
 
 @tool(description='Read the existing morning briefing.')
-def product_briefing(season: str = '2025-26') -> dict:
+def product_briefing(season: str = '') -> dict:
     from shared.tools.today import compose_morning_briefing
-    return compose_morning_briefing(season)
-
-def _compare_tables(con) -> set:
-    return {row[0] for row in con.execute("SHOW TABLES").fetchall()}
-
-def _compare_as_of(con, table: str):
-    try:
-        value = con.execute(f"SELECT MAX(_fetched_at) FROM {table}").fetchone()[0]
-        return str(value) if value is not None else None
-    except Exception:
-        return None
-
-def _compare_name(con, pid: int) -> str:
-    try:
-        row = con.execute("SELECT player_name FROM silver_hist_player_seasons WHERE player_id = ? ORDER BY season DESC LIMIT 1", [pid]).fetchone()
-        if row and row[0]:
-            return str(row[0])
-    except Exception:
-        pass
-    try:
-        row = con.execute("SELECT PLAYER FROM silver_player_season WHERE PLAYER_ID = ? LIMIT 1", [pid]).fetchone()
-        if row and row[0]:
-            return str(row[0])
-    except Exception:
-        pass
-    try:
-        from nba_api.stats.static import players as _sp
-        info = _sp.find_player_by_id(pid)
-        if info and info.get("full_name"):
-            return str(info["full_name"])
-    except Exception:
-        pass
-    return str(pid)
-
-def _hist_year(season: str) -> int:
-    try:
-        return int(str(season).split("-")[0])
-    except Exception:
-        return 0
-
-def _compare_season_line(con, pid: int, season: str) -> dict:
-    tables = _compare_tables(con)
-    if "silver_hist_player_seasons" not in tables:
-        return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
-    year = _hist_year(season) + 1
-    impact = floorprint_lookup(con, season, [pid]).get(pid, {})
-    row = con.execute(
-        """SELECT season, age, team_abbreviation, gp, min, pts, reb, ast, stl, blk,
-                  fg_pct, fg3_pct, ft_pct, ts_pct, efg_pct, usg_pct, off_rating, def_rating, net_rating
-           FROM silver_hist_player_seasons WHERE player_id = ? AND season = ? LIMIT 1""",
-        [pid, year]).fetchone()
-    keys = ["season", "age", "team", "gp", "mpg", "ppg", "rpg", "apg", "spg", "bpg", "fg_pct", "fg3_pct", "ft_pct", "ts_pct", "efg_pct", "usg_pct", "off_rating", "def_rating", "net_rating"]
-    if row:
-        line = dict(zip(keys, row))
-        line.update(impact)
-        table = "silver_hist_player_seasons + silver_player_impact" if impact else "silver_hist_player_seasons"
-        return {"ok": True, "row": line, "provenance": {"table": table, "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
-    if "silver_player_season" in tables:
-        current = con.execute(
-            """SELECT AGE, TEAM, GP, MPG, PPG, RPG, APG, SPG, BPG, FG_PCT, FG3_PCT, FT_PCT, TS_PCT
-               FROM silver_player_season WHERE PLAYER_ID = ? AND _season = ? LIMIT 1""",
-            [pid, season]).fetchone()
-        if current:
-            values = [year, *current, None, None, None, None, None]
-            line = dict(zip(keys, values))
-            line.update(impact)
-            table = "silver_player_season + silver_player_impact" if impact else "silver_player_season"
-            return {"ok": True, "row": line, "provenance": {"table": table, "as_of": _compare_as_of(con, "silver_player_season")}}
-    return {"ok": False, "error": f"no season line for {season}", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
-
-def _compare_zones(con, pid: int, season: str) -> dict:
-    if "silver_shots" not in _compare_tables(con):
-        return {"ok": False, "error": "silver_shots not in warehouse"}
-    cite = {"table": "silver_shots", "as_of": _compare_as_of(con, "silver_shots")}
-    region = "SHOT_ZONE_BASIC || '|' || (CASE WHEN SHOT_ZONE_AREA LIKE 'Left%' THEN 'L' WHEN SHOT_ZONE_AREA LIKE 'Right%' THEN 'R' ELSE 'C' END)"
-    rows = con.execute(
-        f"""SELECT {region} AS region, SHOT_ZONE_BASIC AS zone, AVG(LOC_X) / 10.0 AS x, AVG(LOC_Y) / 10.0 AS y,
-                  COUNT(*) AS att, SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END) AS makes
-           FROM silver_shots WHERE PLAYER_ID = ? AND _season = ? AND SHOT_ZONE_BASIC IS NOT NULL
-           AND substr(GAME_ID, 1, 3) = '002'
-           GROUP BY 1, 2""", [pid, season]).fetchall()
-    if not rows:
-        return {"ok": False, "error": f"no shots for {season}", "provenance": cite}
-    league = {r[0]: (r[1], r[2]) for r in con.execute(
-        f"""SELECT {region}, COUNT(*), SUM(CASE WHEN SHOT_MADE_FLAG = '1' THEN 1 ELSE 0 END)
-           FROM silver_shots WHERE _season = ? AND SHOT_ZONE_BASIC IS NOT NULL
-           AND substr(GAME_ID, 1, 3) = '002' GROUP BY 1""",
-        [season]).fetchall()}
-    zones = []
-    from shared.tools.shots.zones import ZONE_LABEL_MAP
-    for region_key, zone, x, y, att, makes in rows:
-        att = int(att); makes = int(makes or 0)
-        pct = round(100.0 * makes / att, 1)
-        lg_att, lg_makes = league.get(str(region_key), (0, 0))
-        league_pct = round(100.0 * int(lg_makes) / int(lg_att), 1) if int(lg_att) else None
-        area = str(region_key).partition("|")[2]
-        side = "L" if area == "L" or area.startswith("Left") else "R" if area == "R" or area.startswith("Right") else "C"
-        zone_key = ZONE_LABEL_MAP.get(str(zone), str(zone))
-        zones.append({"zone": zone_key, "label": f"{zone_key}-{side}", "x": round(float(x or 0), 1), "y": round(float(y or 0), 1),
-                      "att": att, "makes": makes, "pct": pct, "league_pct": league_pct,
-                      "delta_pp": round(pct - league_pct, 1) if league_pct is not None else None})
-    zones.sort(key=lambda row: -row["att"])
-    return {"ok": True, "zones": zones, "provenance": cite}
-
-def _compare_contract(con, pid: int, name: str) -> dict:
-    if "silver_cap_players" not in _compare_tables(con):
-        return {"ok": False, "error": "silver_cap_players not in warehouse"}
-    from shared.contracts import player_name_key_sql
-    cite = {"table": "silver_cap_players", "as_of": _compare_as_of(con, "silver_cap_players")}
-    row = con.execute(
-        f"""SELECT team, salary, contract_type, guaranteed, player_option, team_option
-           FROM silver_cap_players WHERE {player_name_key_sql('player')} = {player_name_key_sql('?')} ORDER BY _season DESC LIMIT 1""",
-        [name]).fetchone()
-    if not row:
-        return {"ok": False, "error": "no cap row for player", "provenance": cite}
-    return {"ok": True, "row": {"team": row[0], "salary": row[1], "contract_type": row[2], "guaranteed": row[3],
-                                "player_option": row[4], "team_option": row[5]},
-            "season": con.execute("SELECT MAX(_season) FROM silver_cap_players").fetchone()[0],
-            "provenance": cite}
-
-def _compare_arc(con, pid: int) -> dict:
-    tables = _compare_tables(con)
-    if "silver_hist_player_seasons" not in tables:
-        return {"ok": False, "error": "silver_hist_player_seasons not in warehouse"}
-    rows = con.execute(
-        """SELECT season, age, gp, pts, ts_pct, usg_pct FROM silver_hist_player_seasons
-           WHERE player_id = ? ORDER BY season""", [pid]).fetchall()
-    if not rows:
-        return {"ok": False, "error": "no career rows", "provenance": {"table": "silver_hist_player_seasons", "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
-    arc = [{"season": int(r[0]), "age": float(r[1]) if r[1] is not None else None, "gp": int(r[2]),
-            "pts": float(r[3]), "ts_pct": float(r[4]) if r[4] is not None else None, "usg_pct": float(r[5]) if r[5] is not None else None} for r in rows]
-    if "silver_player_season" in tables:
-        current_rows = con.execute(
-            """SELECT _season, AGE, GP, PPG, TS_PCT FROM silver_player_season
-               WHERE PLAYER_ID = ? ORDER BY _season""", [pid]).fetchall()
-        seen = {row["season"] for row in arc}
-        for season, age, gp, pts, ts_pct in current_rows:
-            end_year = _hist_year(str(season)) + 1
-            if end_year in seen:
-                continue
-            arc.append({"season": end_year, "age": float(age) if age is not None else None, "gp": int(gp or 0),
-                        "pts": float(pts) if pts is not None else None, "ts_pct": float(ts_pct) if ts_pct is not None else None, "usg_pct": None})
-        arc.sort(key=lambda row: row["season"])
-    provenance_table = "silver_hist_player_seasons + silver_player_season" if "silver_player_season" in tables else "silver_hist_player_seasons"
-    return {"ok": True, "rows": arc,
-            "provenance": {"table": provenance_table, "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
+    return compose_morning_briefing(season or _default_product_season())
 
 @tool(description='Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.')
-def product_shot_chart(player: str = '', team: str = '', season: str = '2025-26', playoffs: bool = False, opponent: str = '') -> dict:
+def product_shot_chart(player: str = '', team: str = '', season: str = '', playoffs: bool = False, opponent: str = '') -> dict:
     from shared.tools.shots import get_shot_chart
     return _decoded(get_shot_chart.invoke({
         'player': player,
         'team': team,
-        'season': season,
+        'season': season or _default_product_season(),
         'playoffs': playoffs,
         'opponent': opponent,
     }))
 
 @tool(description='Compare 2-4 players across season line, impact, shot zones, contract and age curve.')
-def product_compare(players: str = '', season: str = '2025-26') -> dict:
+def product_compare(players: str = '', season: str = '') -> dict:
     from shared import store
     specs = [part.strip() for part in (players or '').split(',') if part.strip()]
     if not 2 <= len(specs) <= 4:
@@ -1079,7 +940,7 @@ def product_compare(players: str = '', season: str = '2025-26') -> dict:
         pid_text, _, own = spec.partition(":")
         if not pid_text.isdigit():
             return {"ok": False, "error": f"unrecognized player spec {spec!r}"}
-        parsed.append((int(pid_text), own.strip() or season))
+        parsed.append((int(pid_text), own.strip() or season or _default_product_season()))
     try:
         con = store.connect(read_only=True)
     except Exception:

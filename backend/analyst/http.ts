@@ -198,7 +198,7 @@ export function createProductServer(options: {
     });
     route("GET", /^\/api\/datasets\/([^/]+)$/, async ({ res, url, params }) => {
         const q = (name: string, fallback = "") => url.searchParams.get(name) ?? fallback;
-        const result = await data.call("product_dataset", { name: params[0], season: q("season", "2025-26"), player_id: integer(url, "player_id", 0), team_id: integer(url, "team_id", 0), game_id: q("game_id"), game_date: q("game_date"), stat: q("stat", "PTS"), ids: q("ids"), player_a: q("player_a"), player_b: q("player_b"), fmt: q("fmt", "json") });
+        const result = await data.call("product_dataset", { name: params[0], season: q("season", ""), player_id: integer(url, "player_id", 0), team_id: integer(url, "team_id", 0), game_id: q("game_id"), game_date: q("game_date"), stat: q("stat", "PTS"), ids: q("ids"), player_a: q("player_a"), player_b: q("player_b"), fmt: q("fmt", "json") });
         if (result.encoding === "base64" && typeof result.body === "string" && typeof result.media_type === "string") {
             res.writeHead(200, { "content-type": result.media_type + (result.media_type.startsWith("text/") ? "; charset=utf-8" : "") });
             res.end(Buffer.from(result.body, "base64"));
@@ -847,7 +847,7 @@ export function createProductServer(options: {
             json(res, { ok: false, error: "two player names required" });
             return;
         }
-        const value = await data.call("product_debate", { a, b, season: seasonParam(url, "2025-26") });
+        const value = await data.call("product_debate", { a, b, season: seasonParam(url, "") });
         const result = objectValue(value.result);
         if (!result?.ok) {
             json(res, { ok: false, error: result?.error ?? value.error ?? "debate card failed" });
@@ -873,20 +873,20 @@ export function createProductServer(options: {
         res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=3600", "content-length": info.size, "last-modified": info.mtime.toUTCString(), "etag": createHash("md5").update(String(info.mtimeMs / 1000) + "-" + info.size).digest("hex") });
         res.end(await readFile(path));
     });
-    route("GET", /^\/api\/today$/, async ({ res, url }) => json(res, await data.call("product_today", { season: seasonParam(url, "2025-26") })));
+    route("GET", /^\/api\/today$/, async ({ res, url }) => json(res, await data.call("product_today", { season: seasonParam(url, "") })));
     route("GET", /^\/api\/matchups$/, async ({ res, url }) => json(res, await data.call("product_matchups", { season: seasonParam(url, "") })));
     route("GET", /^\/api\/awards$/, async ({ res, url }) => json(res, await data.call("product_awards", { season: seasonParam(url, "") })));
     route("GET", /^\/api\/scout-dossier$/, async ({ res, url }) => { const result = await data.call("product_scout_dossier", { team: (url.searchParams.get("team") ?? "").slice(0, 24), opponent: (url.searchParams.get("opponent") ?? "").slice(0, 24), season: seasonParam(url, "") }); json(res, result, result.ok === false ? 422 : 200); });
-    route("GET", /^\/api\/watchlist$/, async ({ res, url }) => json(res, await data.call("product_watchlist", { season: seasonParam(url, "2025-26") })));
-    route("POST", /^\/api\/watchlist$/, async ({ req, res }) => { const input = parseBody(watchSchema, await body(req)); json(res, await data.call("product_watchlist_add", { ...input, season: input.season ?? "2025-26" })); });
+    route("GET", /^\/api\/watchlist$/, async ({ res, url }) => json(res, await data.call("product_watchlist", { season: seasonParam(url, "") })));
+    route("POST", /^\/api\/watchlist$/, async ({ req, res }) => { const input = parseBody(watchSchema, await body(req)); json(res, await data.call("product_watchlist_add", { ...input, season: input.season ?? "" })); });
     route("DELETE", /^\/api\/watchlist$/, async ({ res, url }) => {
         const entity_type = url.searchParams.get("entity_type"), entity_id = url.searchParams.get("entity_id");
         if (entity_type === null || entity_id === null)
             throw new HttpError(422, [["entity_type", entity_type], ["entity_id", entity_id]].filter(([, value]) => value === null).map(([name]) => validationDetail("missing", ["query", String(name)], "Field required", null)));
         json(res, await data.call("product_watchlist_remove", { entity_type, entity_id }));
     });
-    route("GET", /^\/api\/movers$/, async ({ res, url }) => json(res, await data.call("product_movers", { season: seasonParam(url, "2025-26"), days: integer(url, "days", 7, 1, 30) })));
-    route("GET", /^\/api\/briefing$/, async ({ res, url }) => json(res, await data.call("product_briefing", { season: seasonParam(url, "2025-26") })));
+    route("GET", /^\/api\/movers$/, async ({ res, url }) => json(res, await data.call("product_movers", { season: seasonParam(url, ""), days: integer(url, "days", 7, 1, 30) })));
+    route("GET", /^\/api\/briefing$/, async ({ res, url }) => json(res, await data.call("product_briefing", { season: seasonParam(url, "") })));
     route("POST", /^\/api\/comparison-boards\/evaluate$/, async ({ req, res }) => {
         const payload = parseBody(comparisonBoardPayloadSchema, await body(req));
         const result = await data.call("product_comparison_board_evaluate", { payload });
@@ -895,21 +895,21 @@ export function createProductServer(options: {
     route("GET", /^\/api\/lineups\/search$/, async ({ res, url }) => {
         const result = await data.call("product_lineup_search", {
             query: (url.searchParams.get("query") ?? "").slice(0, 120),
-            season: seasonParam(url, "2025-26"),
+            season: seasonParam(url, ""),
             team: (url.searchParams.get("team") ?? "").slice(0, 4),
             limit: integer(url, "limit", 8, 1, 20),
         });
         json(res, result, result.ok === false ? (result.status === 422 ? 422 : 503) : 200);
     });
     route("GET", /^\/api\/compare$/, async ({ res, url }) => {
-        const result = await data.call("product_compare", { players: url.searchParams.get("players") ?? "", season: seasonParam(url, "2025-26") });
+        const result = await data.call("product_compare", { players: url.searchParams.get("players") ?? "", season: seasonParam(url, "") });
         json(res, result, result.ok === false ? 422 : 200);
     });
     route("GET", /^\/api\/shots\/chart$/, async ({ res, url }) => {
         const result = await data.call("product_shot_chart", {
             player: url.searchParams.get("player") ?? "",
             team: url.searchParams.get("team") ?? "",
-            season: seasonParam(url, "2025-26"),
+            season: seasonParam(url, ""),
             playoffs: queryBoolean(url, "playoffs"),
             opponent: url.searchParams.get("opponent") ?? "",
         });
