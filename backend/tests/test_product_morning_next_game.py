@@ -28,3 +28,16 @@ def test_next_game_opponent_is_not_the_team_itself():
     game = out.get("blocks", {}).get("next_game", {}).get("game")
     assert game is not None, "NYK has tonight/upcoming games in the refreshed warehouse"
     assert game["opponent"] != "NYK"
+
+
+def test_morning_standings_are_current_season():
+    from analyst import direct_data
+    out = direct_data.product_morning.invoke({"team": "NYK"})
+    row = out.get("blocks", {}).get("standings", {}).get("row")
+    assert row is not None
+    total = int(row["wins"]) + int(row["losses"])
+    assert 10 <= total <= 82, f"NYK {row['wins']}-{row['losses']} looks like a completed/historical season, not in-progress"
+    opp = out.get("blocks", {}).get("opponent", {}).get("row")
+    if opp is not None:
+        opp_total = int(opp["wins"]) + int(opp["losses"])
+        assert 10 <= opp_total <= 82
