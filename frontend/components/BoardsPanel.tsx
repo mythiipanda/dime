@@ -343,7 +343,7 @@ function CustomBoardStrip({ creatingType, onCreateComparison, onCreateBlank }: {
       {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant={type === "player" ? "accent" : "secondary"} className="h-auto min-h-16 w-full justify-start whitespace-normal rounded-2xl px-4 py-3 text-left" loading={creatingType === type} disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
         <span className="grid min-w-0 gap-0.5 text-left">
           <span className="text-ui font-semibold">{action}</span>
-          <span className={"text-meta font-normal " + (type === "player" ? "text-page/75" : "text-ink-3")}>{meta}</span>
+          <span className={"text-meta font-normal " + (type === "player" ? "text-page" : "text-ink-3")}>{meta}</span>
         </span>
       </Button>)}
     </div>

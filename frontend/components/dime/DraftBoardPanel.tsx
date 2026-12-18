@@ -590,12 +590,12 @@ export function DraftBoardPanel({
       {showAllRows ? (
         <div className="flex items-center gap-x-3 px-1 text-meta tabular-nums text-ink-3">
           <span>All {sortedRows.length} rows</span>
-          <button type="button" onClick={() => { setShowAllRows(false); scrollBoardToTop(tableScrollRef.current); }} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Collapse board</button>
+          <button type="button" onClick={() => { setShowAllRows(false); scrollBoardToTop(tableScrollRef.current); }} className="font-semibold text-accent-ink underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Collapse board</button>
         </div>
       ) : visibleRange && (visibleRange.first > 1 || visibleRange.last < sortedRows.length) ? (
         <div className="flex items-center gap-x-3 px-1 text-meta tabular-nums text-ink-3">
           <span>Rows {visibleRange.first}–{visibleRange.last} of {sortedRows.length}</span>
-          <button type="button" onClick={() => setShowAllRows(true)} className="font-semibold text-accent underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Show all {sortedRows.length} rows</button>
+          <button type="button" onClick={() => setShowAllRows(true)} className="font-semibold text-accent-ink underline-offset-2 transition-colors duration-150 hover:underline focus-visible:outline-2 focus-visible:outline-accent">Show all {sortedRows.length} rows</button>
         </div>
       ) : null}
 
