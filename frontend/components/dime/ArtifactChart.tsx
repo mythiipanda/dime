@@ -307,7 +307,7 @@ function renderObservationDots(rows: ChartDatum[], seriesKey: string, color: str
   };
 }
 
-function renderPercentileBar(props: PercentileShapeProps, marks: ChartMark[], seriesKey: string) {
+export function renderPercentileBar(props: PercentileShapeProps, marks: ChartMark[], seriesKey: string) {
   const background = props.background;
   const x = props.x ?? 0;
   const y = props.y ?? 0;
@@ -323,21 +323,21 @@ function renderPercentileBar(props: PercentileShapeProps, marks: ChartMark[], se
   const plotRight = plotX + plotWidth;
   const barWidth = isMissing ? 0 : Math.max(width, raw === 0 ? 2 : 0);
   const centerY = y + height / 2;
-  const labelText = exactValueText(exact as string | number | null | undefined);
+  const labelText = exactValueText((exact === null || exact === undefined || exact === "") && typeof raw === "number" ? raw : (exact as string | number | null | undefined));
   const estimatedLabelWidth = labelText.length * 6.8 + 4;
   const renderedWidth = Math.min(barWidth, plotWidth);
-  const insideBar = false;
   const outsideEnd = !isMissing && x + renderedWidth + 10 + estimatedLabelWidth <= plotRight - 2;
+  const trackH = 4;
+  const trackY = centerY - trackH / 2;
+  const tucked = !isMissing && !outsideEnd;
   const labelX = isMissing
     ? plotX + 32
     : outsideEnd
       ? x + renderedWidth + 10
       : x + renderedWidth - 8;
-  const labelY = centerY;
-  const labelAnchor = !outsideEnd && !isMissing ? "end" : "start";
-  const labelFill = isMissing ? "var(--ink-3)" : insideBar ? "var(--surface)" : "var(--ink)";
-  const trackH = 4;
-  const trackY = centerY - trackH / 2;
+  const labelY = tucked ? trackY - 8 : centerY;
+  const labelAnchor = tucked ? "end" : "start";
+  const labelFill = isMissing ? "var(--ink-3)" : "var(--ink)";
   const valueX = isMissing ? plotX : x + renderedWidth;
   return <g>
     <rect x={plotX} y={trackY} width={plotWidth} height={trackH} rx={trackH / 2} fill="var(--field)" />
@@ -351,7 +351,7 @@ function renderPercentileBar(props: PercentileShapeProps, marks: ChartMark[], se
           <rect x={x} y={trackY} width={renderedWidth} height={trackH} rx={trackH / 2} fill="var(--ink)" />
           <circle cx={Math.max(x + 5, Math.min(valueX, plotRight - 5))} cy={centerY} r={5} fill="var(--ink)" stroke="var(--surface)" strokeWidth={1.5} />
         </>}
-    <text x={labelX} y={labelY} textAnchor={labelAnchor} dominantBaseline="central" fontSize={12} fontWeight={isMissing ? 400 : 700} fill={labelFill} stroke={insideBar ? "none" : "var(--surface)"} strokeWidth={insideBar ? 0 : 3} paintOrder="stroke">
+    <text x={labelX} y={labelY} textAnchor={labelAnchor} dominantBaseline="central" fontSize={12} fontWeight={isMissing ? 400 : 700} fill={labelFill} stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
       {labelText}
     </text>
   </g>;
