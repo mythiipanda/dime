@@ -46,8 +46,8 @@ function DossierFailure({ team, opponent, error, onRetry }: { team: string; oppo
       <p className="mt-1.5 text-ui leading-6 text-ink-2">{failureCause(error)}</p>
       <p className="mt-1 text-meta tabular-nums text-ink-3">Failed at {failureTime(error.at)}</p>
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="sm" onClick={onRetry}>Try again</Button>
-        <Button variant="secondary" size="sm" onClick={focusOpponentSelect}>Choose another matchup</Button>
+        <Button variant="primary" size="sm" onClick={onRetry} className="any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11">Try again</Button>
+        <Button variant="secondary" size="sm" onClick={focusOpponentSelect} className="any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11">Choose another matchup</Button>
       </div>
     </section>
   );
@@ -104,6 +104,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               onAsk={onAsk}
               size="sm"
               variant="secondary"
+              className="min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8"
               label="Create game plan"
               text={`Create a game plan for ${shownTeam} against ${shownOpponent}. Cover where ${shownOpponent} is dangerous, where they are vulnerable, and what ${shownTeam} should attack.`}
               context={{
