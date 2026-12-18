@@ -93,6 +93,8 @@ function validateMoveDraft(moveType: MoveType, partner: string, team: string, ou
   if (moveType === "trade") {
     if (!outgoing.length) errors.outgoing = "Choose at least one player for the team to send.";
     if (!incoming.length) errors.incoming = "Choose at least one player for the partner to send.";
+    const overlap = outgoing.filter(name => incoming.includes(name));
+    if (overlap.length) errors.incoming = `${overlap.join(", ")} cannot appear on both sides of the trade.`;
     if (partner === team) errors.partner = "Choose a different partner team.";
     return errors;
   }
@@ -144,7 +146,7 @@ function TradeLane({ teamFieldLabel, directionFirst = false, teamSelect, names, 
     </div>
     <div className="pt-3">
       <FieldLabel>Players</FieldLabel>
-      {populated ? <div className="mb-2 flex flex-col gap-0.5">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div> : null}
+      {populated ? <div className="mb-2 flex flex-col gap-0.5 [&_button]:size-8 any-pointer-coarse:[&_button]:size-11">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div> : null}
       <div className={scenarioSearchClass}>{searchControl}</div>
     </div>
     <FieldError id={errorId} message={error} />
@@ -156,7 +158,7 @@ function ExchangeControl({ onSwap }: { onSwap: () => void }) {
     <span aria-hidden="true" className="invisible mb-1.5 hidden select-none text-meta font-semibold sm:block">Swap</span>
     <div className="flex justify-center">
       <Tooltip side="top" content="Swap teams">
-        <Button variant="quiet" size="icon" aria-label="Swap teams" onClick={onSwap} className="size-9 rounded-full border border-line-soft text-ink-2 shadow-none hover:text-ink"><ArrowLeftRight width={15} height={15} strokeWidth={2.2} aria-hidden="true" className="rotate-90 sm:rotate-0" /></Button>
+        <Button variant="quiet" size="icon" aria-label="Swap teams" onClick={onSwap} className="size-9 rounded-full border border-line-soft text-ink-2 shadow-none hover:text-ink any-pointer-coarse:size-11"><ArrowLeftRight width={15} height={15} strokeWidth={2.2} aria-hidden="true" className="rotate-90 sm:rotate-0" /></Button>
       </Tooltip>
     </div>
   </div>;
@@ -334,13 +336,16 @@ function RecentScenarioRail({ objects }: { objects: ObjectMetadata[] }) {
   </section>;
 }
 
-function SaveStatus({ state, hasObject }: { state: SaveState; hasObject: boolean }) {
+function SaveStatus({ state, hasObject, onRetry }: { state: SaveState; hasObject: boolean; onRetry: () => void }) {
   const saved = state === "saved" || (hasObject && state !== "saving" && state !== "error");
   const label = state === "saving" ? "Saving…" : state === "error" ? "Save failed" : saved ? "Saved" : "Draft";
   const live = state === "saving" || state === "error" || saved;
-  return <span className="flex items-center gap-1.5 whitespace-nowrap text-meta text-ink-3">
-    {live ? <span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${state === "error" ? "bg-red" : "bg-accent"}`} /> : null}
-    {label}
+  return <span className="flex items-center gap-2 whitespace-nowrap text-meta text-ink-3">
+    <span role="status" className="flex items-center gap-1.5">
+      {live ? <span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${state === "error" ? "bg-red" : "bg-accent"}`} /> : null}
+      {label}
+    </span>
+    {state === "error" ? <button type="button" className="min-h-8 rounded-control px-2 font-semibold text-ink-2 underline-offset-2 hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink any-pointer-coarse:min-h-11" onClick={onRetry}>Retry</button> : null}
   </span>;
 }
 
@@ -359,7 +364,9 @@ export default function ScenarioSimulatorView() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [simulation, setSimulation] = useState<ScenarioSimulation | null>(null);
   const [simulationState, setSimulationState] = useState<"idle" | "loading" | "error">("idle");
+  const [simulationAttempt, setSimulationAttempt] = useState(0);
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  const [saveRetry, setSaveRetry] = useState(0);
   const [share, setShare] = useState<ShareState>({ phase: "idle" });
   const [objectId, setObjectId] = useState<string | null>(null);
   const [evaluationDate, setEvaluationDate] = useState("");
@@ -385,6 +392,12 @@ export default function ScenarioSimulatorView() {
   const [recentScenarios, setRecentScenarios] = useState<ObjectMetadata[]>([]);
   const simulationSeq = useRef(0);
   const saveSeq = useRef(0);
+  const moveFocusIndex = useRef<number | null>(null);
+  const restoreBuilderFocus = useRef(false);
+  const focusBuilderOnOpen = useRef(false);
+  const focusAfterPlayerPick = useRef(false);
+  const focusPlayerSearchOnEmpty = useRef(false);
+  const focusTradeSearch = useRef<"outgoing" | "incoming" | null>(null);
   const unitCount = useMemo(() => scenarioUnitCount(moves), [moves]);
 
   const rememberPlayer = useCallback((picked: { id: number; full_name: string }) => {
@@ -440,6 +453,78 @@ export default function ScenarioSimulatorView() {
   }, [groups]);
 
   useEffect(() => {
+    const index = moveFocusIndex.current;
+    if (index == null) return;
+    moveFocusIndex.current = null;
+    const frame = requestAnimationFrame(() => {
+      const rows = [...document.querySelectorAll<HTMLElement>("[data-scenario-move-row]")];
+      rows[Math.min(index, rows.length - 1)]?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [moves]);
+
+  useEffect(() => {
+    if (!restoreBuilderFocus.current || moves.length) return;
+    restoreBuilderFocus.current = false;
+    const frame = requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>("[data-scenario-add-move]")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [moves.length]);
+
+  useEffect(() => {
+    if (!focusBuilderOnOpen.current || !formOpen) return;
+    focusBuilderOnOpen.current = false;
+    const frame = requestAnimationFrame(() => {
+      const candidates = moveType === "trade"
+        ? ["scenario-outgoing-search", "scenario-incoming-search"]
+        : player
+          ? ["scenario-amount-input", "scenario-service-input", "scenario-player-search"]
+          : ["scenario-player-search"];
+      for (const id of candidates) {
+        const control = document.getElementById(id);
+        if (control) {
+          control.focus({ preventScroll: true });
+          return;
+        }
+      }
+      document.querySelector<HTMLElement>("[data-scenario-add-move]")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [formOpen, moveType, player]);
+
+  useEffect(() => {
+    if (!focusAfterPlayerPick.current || !player) return;
+    focusAfterPlayerPick.current = false;
+    const frame = requestAnimationFrame(() => {
+      const control = moveType === "waive"
+        ? document.querySelector<HTMLElement>("[data-scenario-add-move]")
+        : document.getElementById("scenario-amount-input");
+      control?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [player, moveType]);
+
+  useEffect(() => {
+    if (!focusPlayerSearchOnEmpty.current || player) return;
+    focusPlayerSearchOnEmpty.current = false;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById("scenario-player-search")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [player]);
+
+  useEffect(() => {
+    const lane = focusTradeSearch.current;
+    if (!lane) return;
+    focusTradeSearch.current = null;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(lane === "outgoing" ? "scenario-outgoing-search" : "scenario-incoming-search")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [outgoing, incoming]);
+
+  useEffect(() => {
     if (!hydrated) return;
     const timer = window.setTimeout(() => {
       const payload = { team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator" as const, ...(evaluationDate ? { evaluation_date: evaluationDate } : {}) };
@@ -463,7 +548,7 @@ export default function ScenarioSimulatorView() {
       });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [hydrated, moves, groups, team, evaluationDate, writer]);
+  }, [hydrated, moves, groups, team, evaluationDate, writer, saveRetry]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -482,7 +567,7 @@ export default function ScenarioSimulatorView() {
       });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [hydrated, team, moves, groups, evaluationDate]);
+  }, [hydrated, team, moves, groups, evaluationDate, simulationAttempt]);
 
   useEffect(() => {
     if (!hydrated || moves.length) return;
@@ -532,6 +617,46 @@ export default function ScenarioSimulatorView() {
     setTradeDraftReset(current => current + 1);
   }
 
+  function removeOutgoing(name: string) {
+    focusTradeSearch.current = "outgoing";
+    setOutgoing(current => current.filter(item => item !== name));
+    clearFieldError("outgoing");
+  }
+
+  function removeIncoming(name: string) {
+    focusTradeSearch.current = "incoming";
+    setIncoming(current => current.filter(item => item !== name));
+    clearFieldError("incoming");
+  }
+
+  function pickOutgoing(picked: { id: number; full_name: string }) {
+    rememberPlayer(picked);
+    if (outgoing.includes(picked.full_name)) {
+      setFieldErrors(current => ({ ...current, outgoing: `${picked.full_name} is already selected for the team.` }));
+      return;
+    }
+    if (incoming.includes(picked.full_name)) {
+      setFieldErrors(current => ({ ...current, outgoing: `${picked.full_name} is already on the partner side.` }));
+      return;
+    }
+    setOutgoing(current => [...current, picked.full_name]);
+    clearFieldError("outgoing");
+  }
+
+  function pickIncoming(picked: { id: number; full_name: string }) {
+    rememberPlayer(picked);
+    if (incoming.includes(picked.full_name)) {
+      setFieldErrors(current => ({ ...current, incoming: `${picked.full_name} is already selected for the partner.` }));
+      return;
+    }
+    if (outgoing.includes(picked.full_name)) {
+      setFieldErrors(current => ({ ...current, incoming: `${picked.full_name} is already on the team side.` }));
+      return;
+    }
+    setIncoming(current => [...current, picked.full_name]);
+    clearFieldError("incoming");
+  }
+
   function addMove() {
     setFormError(null);
     if (unitCount >= 3) {
@@ -552,7 +677,9 @@ export default function ScenarioSimulatorView() {
         ...incoming.map(name => ({ kind: "trade_in" as const, player: name, group })),
       ];
       const nextGroups = { ...groups, [group]: { partner } };
-      applyMoves([...moves, ...tradeMoves], nextGroups);
+      const nextMoves = [...moves, ...tradeMoves];
+      moveFocusIndex.current = scenarioUnitCount(nextMoves) - 1;
+      applyMoves(nextMoves, nextGroups);
       setFormOpen(false);
       setOutgoing([]);
       setIncoming([]);
@@ -561,7 +688,9 @@ export default function ScenarioSimulatorView() {
     }
     const name = player.trim();
     if (moveType === "waive") {
-      applyMoves([...moves, { kind: "waive", player: name, stretch }]);
+      const nextMoves = [...moves, { kind: "waive" as const, player: name, stretch }];
+      moveFocusIndex.current = scenarioUnitCount(nextMoves) - 1;
+      applyMoves(nextMoves);
       setFormOpen(false);
       setPlayer("");
       return;
@@ -569,8 +698,11 @@ export default function ScenarioSimulatorView() {
     const dollars = Number(amount) * 1_000_000;
     const contractYears = Number(years);
     const serviceYears = Number(service);
-    if (moveType === "signing") applyMoves([...moves, { kind: "signing", player: name, amount: dollars, years: contractYears, exception: exception as ScenarioMove["exception"], years_of_service: serviceYears }]);
-    else applyMoves([...moves, { kind: "extend", player: name, first_year_amount: dollars, years: contractYears, extension_type: "veteran" }]);
+    const nextMoves = moveType === "signing"
+      ? [...moves, { kind: "signing" as const, player: name, amount: dollars, years: contractYears, exception: exception as ScenarioMove["exception"], years_of_service: serviceYears }]
+      : [...moves, { kind: "extend" as const, player: name, first_year_amount: dollars, years: contractYears, extension_type: "veteran" as const }];
+    moveFocusIndex.current = scenarioUnitCount(nextMoves) - 1;
+    applyMoves(nextMoves);
     setFormOpen(false);
     setPlayer("");
     setAmount("");
@@ -591,6 +723,7 @@ export default function ScenarioSimulatorView() {
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
   const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
+  const hasVisibleEvaluation = Boolean(simulation?.steps.length);
   const rosterPlayers = baseline && Array.isArray(baseline.players) ? baseline.players.filter(entry => entry && Number.isFinite(entry.salary)).sort((a, b) => b.salary - a.salary) : [];
   const capLine = baseLines && Number.isFinite(baseLines.cap) ? baseLines.cap : null;
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
@@ -674,17 +807,17 @@ export default function ScenarioSimulatorView() {
             </div>
             {moveType === "trade" ? <>
               <div data-trade-lanes className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-stretch sm:gap-x-3">
-                <TradeLane teamFieldLabel="Team sends" teamSelect={<LaneTeamSelect label="Team" value={team} onValueChange={changeTeam} />} names={outgoing} playerIds={playerIds} onRemove={name => setOutgoing(current => current.filter(item => item !== name))} searchId="scenario-outgoing-search" searchKey={`scenario-outgoing-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.outgoing != null} onPick={picked => { rememberPlayer(picked); setOutgoing(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("outgoing"); }} error={fieldErrors.outgoing} errorId="scenario-outgoing-error" />
+                <TradeLane teamFieldLabel="Team sends" teamSelect={<LaneTeamSelect label="Team" value={team} onValueChange={changeTeam} />} names={outgoing} playerIds={playerIds} onRemove={removeOutgoing} searchId="scenario-outgoing-search" searchKey={`scenario-outgoing-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.outgoing != null} onPick={pickOutgoing} error={fieldErrors.outgoing} errorId="scenario-outgoing-error" />
                 <ExchangeControl onSwap={swapTradeSides} />
-                <TradeLane teamFieldLabel="Partner sends" directionFirst teamSelect={<LaneTeamSelect label="Partner" id="scenario-partner-select" value={partner} excluded={team} invalid={fieldErrors.partner != null} describedBy={fieldErrors.partner ? "scenario-partner-error" : undefined} onValueChange={next => { setPartner(next); clearFieldError("partner"); }} />} names={incoming} playerIds={playerIds} onRemove={name => setIncoming(current => current.filter(item => item !== name))} searchId="scenario-incoming-search" searchKey={`scenario-incoming-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.incoming != null || fieldErrors.partner != null} onPick={picked => { rememberPlayer(picked); setIncoming(current => current.includes(picked.full_name) ? current : [...current, picked.full_name]); clearFieldError("incoming"); }} error={fieldErrors.incoming} errorId="scenario-incoming-error" />
+                <TradeLane teamFieldLabel="Partner sends" directionFirst teamSelect={<LaneTeamSelect label="Partner" id="scenario-partner-select" value={partner} excluded={team} invalid={fieldErrors.partner != null} describedBy={fieldErrors.partner ? "scenario-partner-error" : undefined} onValueChange={next => { setPartner(next); clearFieldError("partner"); }} />} names={incoming} playerIds={playerIds} onRemove={removeIncoming} searchId="scenario-incoming-search" searchKey={`scenario-incoming-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.incoming != null || fieldErrors.partner != null} onPick={pickIncoming} error={fieldErrors.incoming} errorId="scenario-incoming-error" />
               </div>
               <FieldError id="scenario-partner-error" message={fieldErrors.partner} />
             </> : <>
               <label className="block"><FieldLabel>Team</FieldLabel><Select aria-label="Team" className={scenarioQuietFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(teamOption)} /></label>
               <div>
                 <FieldLabel>Player</FieldLabel>
-                {player ? <div className="mb-1.5 flex flex-wrap gap-1.5"><PlayerChip name={player} id={playerIds[player]} onRemove={() => setPlayer("")} /></div> : null}
-                {!player ? <div className={scenarioSearchClass}><PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" triggerClassName={fieldErrors.player ? "border-red!" : undefined} inputClassName={scenarioSearchInputClass} onPick={picked => { rememberPlayer(picked); setPlayer(picked.full_name); clearFieldError("player"); }} /></div> : null}
+                {player ? <div className="mb-1.5 flex flex-wrap gap-1.5 [&_button]:grid [&_button]:size-8 [&_button]:place-items-center any-pointer-coarse:[&_button]:size-11"><PlayerChip name={player} id={playerIds[player]} onRemove={() => { focusPlayerSearchOnEmpty.current = true; setPlayer(""); }} /></div> : null}
+                {!player ? <div className={scenarioSearchClass}><PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" triggerClassName={fieldErrors.player ? "border-red!" : undefined} inputClassName={scenarioSearchInputClass} onPick={picked => { rememberPlayer(picked); focusAfterPlayerPick.current = true; setPlayer(picked.full_name); clearFieldError("player"); }} /></div> : null}
                 <FieldError id="scenario-player-error" message={fieldErrors.player} />
               </div>
               {player && moveType !== "waive" ? <div className="grid grid-cols-2 gap-2">
@@ -700,7 +833,7 @@ export default function ScenarioSimulatorView() {
             <div className="border-t border-line-soft pt-3.5">
               {formError && <p role="alert" className="mb-2 rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                {canAdd ? <Button variant="accent" className="h-10 px-5 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
+                {canAdd ? <Button variant="accent" data-scenario-add-move className="h-10 px-5 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
               </div>
             </div>
           </div>
@@ -725,20 +858,20 @@ export default function ScenarioSimulatorView() {
     </div>;
   }
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
-    <PageHeader title="Multi-move scenario simulator" actions={hasDraft ? <div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div> : undefined} />
+    <PageHeader title="Multi-move scenario simulator" actions={hasDraft ? <div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} onRetry={() => setSaveRetry(current => current + 1)} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div> : undefined} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
     <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <div className="min-w-0 space-y-4 xl:sticky xl:top-5 xl:self-start">
         {moves.length ? <Panel title="Ordered moves">
-          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => applyMoves(next)} reorderable numbered /></div>
+          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => { applyMoves(next); if (!next.length) restoreBuilderFocus.current = true; }} reorderable numbered /></div>
         </Panel> : null}
         {formCollapsed ? <div className="flex items-center gap-2.5 rounded-2xl border border-line-soft bg-surface px-4 py-2.5">
           <TeamDot team={team} />
           <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
           <span className="shrink-0 text-meta text-ink-3">{BASE_SEASON}</span>
-          {canAdd ? <Button variant="accent" size="sm" className="ml-auto font-semibold" onClick={() => setFormOpen(true)}>Add move</Button> : <span className="ml-auto text-meta font-semibold text-ink-3">Sequence full</span>}
+          {canAdd ? <Button variant="accent" size="sm" className="ml-auto font-semibold" onClick={() => { focusBuilderOnOpen.current = true; setFormOpen(true); }}>Add move</Button> : <span className="ml-auto text-meta font-semibold text-ink-3">Sequence full</span>}
         </div> : null}
         <div hidden={formCollapsed}>
         <Panel title="Build the sequence" description="Legality and payroll update after each transaction">
@@ -749,8 +882,8 @@ export default function ScenarioSimulatorView() {
       </div>
       <div className="min-w-0 space-y-3">
         {sequenceActive ? <>
-        {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating…</p>}
-        {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged; try again shortly.</p>}
+        {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating the sequence…{hasVisibleEvaluation ? " The last completed evaluation stays visible until this run finishes." : ""}</p>}
+        {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged.{hasVisibleEvaluation ? " Showing the last completed evaluation." : ""} <button type="button" className="ml-2 inline-flex min-h-8 items-center rounded-control px-2 font-bold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink any-pointer-coarse:min-h-11" onClick={() => setSimulationAttempt(current => current + 1)}>Try again</button></p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
         {disclosures.length ? <QuietDetails className="rounded-control bg-surface px-3 pb-1 text-meta text-ink-3 shadow-hairline" label="Evaluation basis and disclosures"><ul className="list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index}>{disclosure}</li>)}</ul></QuietDetails> : null}
