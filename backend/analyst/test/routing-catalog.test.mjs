@@ -56,7 +56,8 @@ test("routing catalog v2 owns the complete prompt and routing document surfaces"
     assert.equal(catalog.systemPrompt.length, 63);
     assert.equal(catalog.toolRoutingDetail.length, 10);
     assert.equal(catalog.warehouseGuide.length, 155);
-    assert.match(runtimeSource, /function systemPrompt\(\): string \{\n    return renderSystemPrompt\(currentSeason\(\)\);\n\}/);
+    assert.match(runtimeSource, /renderSystemPrompt\(currentSeason\(\)\)/);
+    assert.match(runtimeSource, /Warehouse availability correction/, "inventory-hydrated correction path is part of the owned surface");
     assert.ok(!runtimeSource.includes("- Invocation forms:"));
 });
 
