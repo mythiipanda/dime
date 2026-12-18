@@ -12,7 +12,7 @@ for (const width of [1440, 320]) {
     expect(firstPlayer).toBeTruthy();
     await page.setViewportSize({ width, height: width === 320 ? 844 : 900 });
     await installTheme(page, "light");
-    await page.goto("/?tab=cap");
+    await page.goto("/cap");
     await expect(page.getByText(firstPlayer ?? "")).toBeVisible({ timeout: 90_000 });
     await expect(page.locator("[inert]")).toHaveCount(0);
     const consoleBaseline = pageErrors.length;

@@ -11,7 +11,7 @@ test("compare send-to-ask stages an editable draft in the active chat and never 
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "dark");
   await installBackendStub(page);
-  await page.goto("/?tab=compare");
+  await page.goto("/compare");
   const example = page.getByRole("button", { name: /compare .+ vs .+/i }).first();
   await expect(example).toBeVisible({ timeout: 15_000 });
   await example.click();

@@ -38,7 +38,7 @@ for (const width of [1440, 320]) {
     test.setTimeout(90_000);
     await page.setViewportSize({ width, height: width === 320 ? 844 : 900 });
     await installTheme(page, "light");
-    await page.goto("/?tab=cap&fixture=cap");
+    await page.goto("/cap?fixture=cap");
     const { toggle, objectId } = await mintFutureOptionDraft(page);
     await expect(page.getByText(/Evaluation season 2028-29/)).toBeVisible();
     if (width === 320) {
@@ -72,7 +72,7 @@ test("clearing a future-season draft does not archive the current-season object"
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
-  await page.goto("/?tab=cap&fixture=cap");
+  await page.goto("/cap?fixture=cap");
   const { toggle, objectId: futureObjectId } = await mintFutureOptionDraft(page);
   const currentObjectId = await page.evaluate(async backend => {
     const client = window.localStorage.getItem("dime_client");
@@ -136,7 +136,7 @@ test("a slow draft bootstrap cannot resurrect moves after the user clears them",
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
-  await page.goto("/?tab=cap&fixture=cap");
+  await page.goto("/cap?fixture=cap");
   const { toggle, objectId } = await mintFutureOptionDraft(page);
   let releaseBootstrap = () => {};
   const bootstrapGate = new Promise<void>(resolve => {
