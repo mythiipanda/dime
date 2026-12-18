@@ -316,7 +316,7 @@ export default function ArtifactShotChart({
 
   return (
     <div ref={containerRef} className="artifact-shot-chart px-3 py-2">
-      <style>{`.artifact-shot-chart .artifact-shot-zone-scroll th:first-child, .artifact-shot-chart .artifact-shot-zone-scroll td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: inset -1px 0 0 var(--line-soft); } .artifact-shot-chart .artifact-shot-zone-scroll thead th:first-child { z-index: 2; }`}</style>
+      <style>{`.artifact-shot-chart .artifact-shot-zone-scroll th:first-child, .artifact-shot-chart .artifact-shot-zone-scroll td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); border-right: 1px solid var(--line-soft); } .artifact-shot-chart .artifact-shot-zone-scroll thead th:first-child { z-index: 2; }`}</style>
       {available.size > 1 && (
         <SegmentedControl
           className="mb-3"

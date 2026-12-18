@@ -63,20 +63,13 @@ const toneColor: Record<ChartTone, string> = { ink: "var(--ink)", muted: "var(--
 const axisTick = { fill: "var(--ink-3)", fontSize: 12 };
 const seriesLineDashes = [undefined, "4 3", "2 2", "8 3 2 3"] as const;
 
-export function seriesLineDash(index: number): string | undefined {
-  return seriesLineDashes[index % seriesLineDashes.length];
-}
+export function seriesLineDash(index: number): string | undefined { return seriesLineDashes[index % seriesLineDashes.length]; }
 const tooltipStyle = { background: "var(--surface)", borderColor: "var(--line)", borderRadius: 8, fontSize: 12, color: "var(--ink)", maxWidth: 240, overflowWrap: "anywhere" as const };
 const compactAxisNumberFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const standardAxisNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 const exactNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 20 });
 
-export function formatArtifactAxisTick(value: number): string {
-  if (!Number.isFinite(value)) return "";
-  if (Math.abs(value) >= 10000) return compactAxisNumberFormat.format(value);
-  if (Math.abs(value) > 0 && Math.abs(value) < 0.01) return value.toExponential(1);
-  return standardAxisNumberFormat.format(value);
-}
+export function formatArtifactAxisTick(value: number): string { const magnitude = Math.abs(value); return !Number.isFinite(value) ? "" : magnitude >= 10000 ? compactAxisNumberFormat.format(value) : magnitude > 0 && magnitude < 0.01 ? value.toExponential(1) : standardAxisNumberFormat.format(value); }
 
 function formatChartValue(value: number | null): string | number {
   if (value === null) return "";
@@ -150,9 +143,7 @@ function planZeroBaselineLineScale(values: number[]): { domain: [number, number]
   return { domain: [cleanScaleValue(lower), cleanScaleValue(upper)], ticks };
 }
 
-export function lineDotsVisible(count: number, labelValues?: boolean): boolean {
-  return count <= 12 || labelValues === true;
-}
+export function lineDotsVisible(count: number, labelValues?: boolean): boolean { return count <= 12 || labelValues === true; }
 
 export function rollingAverageValues(values: (number | null)[], window: number): (number | null)[] {
   if (!Number.isInteger(window) || window < 2) return values.map(() => null);
@@ -242,9 +233,7 @@ function wrapAxisLabel(label: string, maxChars = 15, maxLines = 3): string[] {
 
 export function ellipsizedWrappedLabel(label: string, maxChars: number, maxLines: number): string[] {
   const lines = wrapAxisLabel(label, maxChars, maxLines);
-  const normalized = label.split(/\s+/).filter(Boolean).join(" ");
-  const visible = lines.join(" ");
-  if (normalized.length <= visible.length || !lines.length) return lines;
+  if (label.split(/\s+/).filter(Boolean).join(" ").length <= lines.join(" ").length || !lines.length) return lines;
   const last = lines[lines.length - 1];
   lines[lines.length - 1] = `${last.slice(0, Math.max(1, maxChars - 1)).trimEnd()}…`;
   return lines;
@@ -254,11 +243,7 @@ function renderBarCategoryTick(width: number) {
   return function BarCategoryTick({ x = 0, y = 0, payload }: { x?: string | number; y?: string | number; payload?: { value?: string } }) {
     const maxChars = Math.max(8, Math.floor(width / 7));
     const lines = ellipsizedWrappedLabel(String(payload?.value ?? ""), maxChars, 2);
-    return <g transform={`translate(${Number(x)},${Number(y)})`}>
-      <text x={0} y={0} textAnchor="end" fill="var(--ink)" fontSize={12}>
-        {lines.map((line, index) => <tspan key={index} x={0} dy={index === 0 ? 4 - (lines.length - 1) * 6 : 12}>{line}</tspan>)}
-      </text>
-    </g>;
+    return <g transform={`translate(${Number(x)},${Number(y)})`}><text x={0} y={0} textAnchor="end" fill="var(--ink)" fontSize={12}>{lines.map((line, index) => <tspan key={index} x={0} dy={index === 0 ? 4 - (lines.length - 1) * 6 : 12}>{line}</tspan>)}</text></g>;
   };
 }
 
@@ -281,10 +266,7 @@ function renderZeroBarValueLabel(text: string) {
   return function ZeroBarValueLabel(props: DotProps) {
     const cx = finiteNumber(props.cx);
     const cy = finiteNumber(props.cy);
-    if (cx === undefined || cy === undefined) return <g />;
-    return <text x={cx + 6} y={cy} textAnchor="start" dominantBaseline="central" fontSize={12} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" pointerEvents="none">
-      {text}
-    </text>;
+    return cx === undefined || cy === undefined ? <g /> : <text x={cx + 6} y={cy} textAnchor="start" dominantBaseline="central" fontSize={12} fill="var(--ink-2)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" pointerEvents="none">{text}</text>;
   };
 }
 
