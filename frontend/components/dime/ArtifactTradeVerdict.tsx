@@ -148,9 +148,9 @@ function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {
   return (
     <div className="min-w-0 flex-1 rounded-lg bg-inset p-3 sm:min-w-[260px]">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="break-words text-body font-bold tracking-tight text-ink">{team.team}</h4>
+        <h4 className="min-w-0 break-words text-body font-bold tracking-tight text-ink [overflow-wrap:anywhere]">{team.team}</h4>
         {team.hardCap ? (
-          <StatusPill tone="orange" dot={false}>{`hard-cap: ${team.hardCap}`}</StatusPill>
+          <StatusPill tone="orange" dot={false} className="h-auto min-h-6 min-w-0 max-w-full leading-normal"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{`hard-cap: ${team.hardCap}`}</span></StatusPill>
         ) : null}
       </div>
       {flags.length > 0 && <p className="mt-1 text-meta text-ink-3">{flags.join(" · ")}</p>}
@@ -199,7 +199,7 @@ function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {
       {team.hardCapLines?.map((line, index) => (
         <HardCapLineBlock key={`${line.apron}-${index}`} team={team} line={line} />
       ))}
-      {team.matchRule && <p className="mt-3 pt-2 text-meta leading-relaxed text-ink-3">{team.matchRule}</p>}
+      {team.matchRule && <p className="mt-3 break-words pt-2 text-meta leading-relaxed text-ink-3 [overflow-wrap:anywhere]">{team.matchRule}</p>}
       {team.tpeCreation && (
         <p className="mt-2 break-words text-meta leading-relaxed text-ink-2">
           {`Creates a ${money(team.tpeCreation.amount)} trade exception`}{team.tpeCreation.condition ? " if executed non-simultaneously" : ""}
@@ -242,7 +242,7 @@ export default function ArtifactTradeVerdict({ artifact }: { artifact: TradeVerd
         <dl className="mt-4 space-y-1.5 pt-3">
           {artifact.checks.map((check, index) => (
             <div key={index} className="flex flex-wrap items-baseline gap-x-2 text-meta">
-              <dt className="shrink-0 font-bold text-ink-2">{check.rule}</dt>
+              <dt className="min-w-0 break-words font-bold text-ink-2 [overflow-wrap:anywhere]">{check.rule}</dt>
               {check.note && <dd className="min-w-0 flex-1 break-words text-ink-3">{check.note}</dd>}
             </div>
           ))}

@@ -28,6 +28,8 @@ type LabelPlacement = {
   anchor: "start" | "middle" | "end";
   textX: number;
   width: number;
+  labelText: string;
+  metricText: string;
 };
 
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
@@ -78,9 +80,13 @@ function buildDateTicks(minTime: number, maxTime: number, width: number): { time
   return ticks;
 }
 
-function labelWidth(event: PositionedEvent): number {
-  const metric = eventMetric(event);
-  return Math.max(event.label.length, metric.length) * 6.6 + 12;
+function labelTextWidth(text: string): number {
+  return text.length * 6.6 + 12;
+}
+
+function fitSvgText(text: string, width: number): string {
+  const capacity = Math.max(4, Math.floor((width - 12) / 6.6));
+  return text.length <= capacity ? text : `${text.slice(0, capacity - 1).trimEnd()}…`;
 }
 
 function chooseLabelEvents(events: PositionedEvent[], cap: number): PositionedEvent[] {
@@ -108,7 +114,10 @@ function planLabels(events: PositionedEvent[], width: number, height: number, pl
   const occupied = lanes.map(() => [] as { left: number; right: number }[]);
   const placements: LabelPlacement[] = [];
   for (const event of candidates) {
-    const widthEstimate = labelWidth(event);
+    const metric = eventMetric(event);
+    const widthEstimate = Math.min(Math.max(labelTextWidth(event.label), labelTextWidth(metric)), plotRight - plotLeft - 4);
+    const labelText = fitSvgText(event.label, widthEstimate);
+    const metricText = fitSvgText(metric, widthEstimate);
     const centeredLeft = event.x - widthEstimate / 2;
     const centeredRight = event.x + widthEstimate / 2;
     const anchor: "start" | "middle" | "end" = centeredLeft < plotLeft + 4 ? "start" : centeredRight > plotRight - 4 ? "end" : "middle";
@@ -120,7 +129,7 @@ function planLabels(events: PositionedEvent[], width: number, height: number, pl
       const clear = occupied[laneIndex].every(box => right + 8 < box.left || left - 8 > box.right);
       if (!clear) continue;
       occupied[laneIndex].push({ left, right });
-      placements.push({ event, laneY: lanes[laneIndex], anchor, textX, width: widthEstimate });
+      placements.push({ event, laneY: lanes[laneIndex], anchor, textX, width: widthEstimate, labelText, metricText });
       break;
     }
   }
@@ -205,13 +214,13 @@ export default function ArtifactTimeline({
       <text x={model.right} y={axisLabelY + 5} textAnchor="end" fontSize={12} fill="var(--ink-2)">{xLabel}</text>
       {labels.map(placement => {
         const event = placement.event;
-        const metric = eventMetric(event);
+        const metric = placement.metricText;
         const above = placement.laneY < event.y;
         const lineEnd = above ? placement.laneY + 17 : placement.laneY - 7;
         return <g key={`label-${event.index}`}>
           <line x1={event.x} x2={event.x} y1={event.y + (above ? -6 : 6)} y2={lineEnd} stroke="var(--line-strong)" strokeWidth={1} opacity={0.72} />
-          <text x={placement.textX} y={placement.laneY} textAnchor={placement.anchor} fontSize={12} fontWeight={event.highlight ? 700 : 400} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
-            {event.label}
+          <text x={placement.textX} y={placement.laneY} textAnchor={placement.anchor} fontSize={12} fontWeight={event.highlight ? 700 : 400} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" aria-label={`${event.label}${eventMetric(event) ? ` ${eventMetric(event)}` : ""}`}>
+            {placement.labelText}
             {metric && <tspan x={placement.textX} dy={13} fontSize={12} fontWeight={400} fill="var(--ink-2)">{metric}</tspan>}
           </text>
         </g>;

@@ -24,7 +24,7 @@ export default function ArtifactMemo({ artifact }: { artifact: MemoArtifactPaylo
     save(memoToPdfBlob(artifact), "pdf");
   };
   return <div className="p-3">
-    {artifact.subtitle && <p className="mb-4 text-meta text-ink-3">{artifact.subtitle}</p>}
+    {artifact.subtitle && <p className="mb-4 min-w-0 break-words text-meta text-ink-3 [overflow-wrap:anywhere]">{artifact.subtitle}</p>}
     <div className="flex flex-col gap-3">
       {(artifact.sections ?? []).map((section, i) => <section key={i} className="min-w-0">
         <h3 className="break-words text-body font-bold tracking-tight text-ink">{section.heading}</h3>
