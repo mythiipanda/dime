@@ -65,6 +65,10 @@ Chain trades, signings, extensions, and waivers in the scenario simulator, then 
 
 Run repeatable analyst workflows — game prep, roster evaluation, player evaluation, cap planning, draft research — with structured inputs and a consistent deliverable shape, or author your own: analysts define the fields, sections, and instructions once and reuse them across teams, players, and seasons. Parameter presets save as shareable templates in the library.
 
+### And the rest of the front office
+
+Head-to-head player **Compare** with shooting profiles and impact metrics, opponent **Scout** reports, the league-wide **cap explorer**, **History** career arcs and era-adjusted comparisons, live **awards** races, **boards** for your own metric tables, SQL **notebooks** with an AI assistant, a **data explorer** over every warehouse table, and a morning **briefing** page — every surface deep-links, so any view can be shared or bookmarked by URL.
+
 ## Data coverage
 
 The warehouse covers the 2026-27 season, player and team seasons back to 1946-47, draft history back to 1947, salaries back to 1984-85, game logs, shots, possessions, lineups and standings for 2009-10 through 2025-26, and play-by-play for 2020-21 through 2024-25. Answers state coverage gaps instead of filling them from model memory.
