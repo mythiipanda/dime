@@ -10,8 +10,8 @@ import { compareBlockError } from "./compare-errors";
 function PlayerZoneChart({ player, playerIndex }: { player: ComparePlayer; playerIndex: number }) {
   const team = player.season_line.row?.team ?? "";
   return (
-    <div>
-      <div className="flex items-center gap-2 border-b border-line/70 px-3 pb-2">
+    <div className="min-w-0">
+      <div className="flex min-w-0 items-center gap-2 border-b border-line/70 px-3 pb-2">
         <CompareHeadshot id={player.player_id} name={player.name} team={team} slotIndex={playerIndex} className="h-8 w-11 rounded-md" />
         <p className="flex min-w-0 items-center gap-1.5 text-meta font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="min-w-0 truncate">{player.name}</span></p>
         {team && (
@@ -63,7 +63,7 @@ export function CompareZonesPanel({ players }: { players: ComparePlayer[] }) {
               <caption className="sr-only">Shot zone accuracy and volume compared across players</caption>
               <thead>
                 <tr className="border-b border-line/70 text-left text-ink-3">
-                  <th className="py-1.5 pr-3 font-bold">Zone</th>
+                  <th className="sticky left-0 z-10 border-r border-line bg-page py-1.5 pr-3 font-bold">Zone</th>
                   {sharedZoneLeague && <th className="py-1.5 pr-4 text-right font-bold">League</th>}
                   {players.map((player, playerIndex) => (
                     <th key={player.player_id} colSpan={3} className="py-1.5 pr-3 text-right font-bold last:pr-0">
@@ -72,7 +72,7 @@ export function CompareZonesPanel({ players }: { players: ComparePlayer[] }) {
                   ))}
                 </tr>
                 <tr className="border-b border-line/70 text-ink-3">
-                  <th className="pb-1 pr-3 text-left text-meta font-normal">{" "}</th>
+                  <th className="sticky left-0 z-10 border-r border-line bg-page pb-1 pr-3 text-left text-meta font-normal">{" "}</th>
                   {sharedZoneLeague && <th className="pb-1 pr-4" />}
                   {players.map(player => (
                     <Fragment key={player.player_id}>
@@ -86,13 +86,13 @@ export function CompareZonesPanel({ players }: { players: ComparePlayer[] }) {
               <tbody>
                 {sharedZoneRows.map(row => (
                   <tr key={row.name} className="border-b border-line/50 last:border-b-0">
-                    <td className="py-1.5 pr-3 text-ink">{row.name}</td>
+                    <th scope="row" className="sticky left-0 z-[1] whitespace-nowrap border-r border-line bg-page py-1.5 pr-3 text-left font-normal text-ink">{row.name}</th>
                     {sharedZoneLeague && <td className="py-1.5 pr-4 text-right tabular-nums text-ink-3">{row.leaguePct != null ? `${row.leaguePct.toFixed(1)}%` : "—"}</td>}
                     {row.cells.map((cell, cellIndex) => (
                       <Fragment key={players[cellIndex]?.player_id ?? cellIndex}>
-                        <td className={`py-1.5 pr-2 text-right tabular-nums ${cell ? "font-bold text-ink" : "text-ink-3"}`}>{cell ? `${cell.pct.toFixed(1)}` : "—"}</td>
-                        <td className={`py-1.5 pr-2 text-right tabular-nums ${cell && typeof cell.delta_pp === "number" && Math.abs(cell.delta_pp) >= 2 ? "font-bold text-ink" : "text-ink-2"}`}>{cell && typeof cell.delta_pp === "number" ? formatSignedNumber(cell.delta_pp, 1) : ""}</td>
-                        <td className="py-1.5 pr-6 text-right tabular-nums text-ink-2 last:pr-0">{cell ? (cell.makes !== undefined ? `${cell.makes}/${cell.att}` : cell.att) : ""}</td>
+                        <td className={`py-1.5 pr-2 text-right tabular-nums ${cell ? "font-bold text-ink" : "text-ink-3"}`}>{cell ? `${cell.pct.toFixed(1)}%` : "—"}</td>
+                        <td className={`py-1.5 pr-2 text-right tabular-nums ${cell && typeof cell.delta_pp === "number" && Math.abs(cell.delta_pp) >= 2 ? "font-bold text-ink" : "text-ink-2"}`}>{cell && typeof cell.delta_pp === "number" ? `${formatSignedNumber(cell.delta_pp, 1)}pp` : "—"}</td>
+                        <td className="py-1.5 pr-6 text-right tabular-nums text-ink-2 last:pr-0">{cell ? (cell.makes !== undefined ? `${cell.makes}/${cell.att}` : cell.att) : "—"}</td>
                       </Fragment>
                     ))}
                   </tr>

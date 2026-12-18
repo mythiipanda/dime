@@ -10,9 +10,9 @@ export function CompareArcPanel({ players }: { players: ComparePlayer[] }) {
     return [...ages].sort((a, b) => a - b);
   }, [players]);
 
-  const arcSeries = players.map(player => {
+  const arcSeries = players.map((player, index) => {
     const byAge = new Map((player.arc.rows ?? []).filter(row => row.age != null).map(row => [row.age as number, row.pts]));
-    return { name: player.name, values: ageLabels.map(age => byAge.get(age) ?? null) };
+    return { key: `${player.player_id}-${player.season}-${index}`, name: player.name, values: ageLabels.map(age => byAge.get(age) ?? null) };
   });
 
   if (!arcSeries.some(series => series.values.some(value => value != null))) {
@@ -24,7 +24,7 @@ export function CompareArcPanel({ players }: { players: ComparePlayer[] }) {
       <span className="sr-only">Points per game by age</span>
       <div className="mb-2 flex flex-wrap gap-x-5 gap-y-1.5 text-meta">
         {arcSeries.map((series, index) => (
-          <span key={series.name} className="flex min-w-0 items-center gap-1.5">
+          <span key={series.key} className="flex min-w-0 items-center gap-1.5">
             <span aria-hidden="true" className="inline-block h-[3px] w-4 shrink-0" style={{ backgroundColor: playerSlotColor(index) }} />
             <span className="min-w-0 truncate font-bold text-ink">{series.name}</span>
           </span>
@@ -43,7 +43,7 @@ export function CompareArcPanel({ players }: { players: ComparePlayer[] }) {
               labelFormatter={label => `Age ${label}`}
             />
             {arcSeries.map((series, index) => (
-              <Line key={series.name} type="linear" dataKey={`p${index}`} name={series.name} stroke={playerSlotColor(index)} strokeWidth={2} dot={{ r: 2.5, strokeWidth: 0, fill: playerSlotColor(index) }} activeDot={{ r: 3.5 }} connectNulls={false} isAnimationActive={false} />
+              <Line key={series.key} type="linear" dataKey={`p${index}`} name={series.name} stroke={playerSlotColor(index)} strokeWidth={2} dot={{ r: 2.5, strokeWidth: 0, fill: playerSlotColor(index) }} activeDot={{ r: 3.5 }} connectNulls={false} isAnimationActive={false} />
             ))}
           </LineChart>
         </ResponsiveContainer>
