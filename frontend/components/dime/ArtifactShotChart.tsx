@@ -5,6 +5,7 @@ import type { ShotZone } from "@/lib/dime-data";
 import { SegmentedControl } from "../ds/SegmentedControl";
 import { EvidenceFootnote } from "../ds/EvidenceFootnote";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
+import { useContainerWidth } from "@/lib/hooks/use-container-width";
 
 type MappedZone = ShotZone & { cx: number; cy: number; family: ZoneFamily; side: "L" | "R" | "C" };
 type ZoneFamily = "rim" | "paint" | "midrange" | "threes" | "other";
@@ -102,6 +103,12 @@ function zoneCode(zone: MappedZone) {
   return zone.side === "C" ? "TOP3" : `W3${side}`;
 }
 
+const countFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+function formatCount(value: number) {
+  return countFormat.format(value);
+}
+
 function formatPct(value: number) {
   return value.toFixed(1).replace(/\.0$/, "");
 }
@@ -116,7 +123,7 @@ function deltaText(delta?: number | null) {
 }
 
 function zoneDescription(zone: MappedZone, index: number) {
-  const makes = zone.makes !== undefined ? `${zone.makes}/${zone.att}` : `${zone.att} attempts`;
+  const makes = zone.makes !== undefined ? `${formatCount(zone.makes)}/${formatCount(zone.att)}` : `${formatCount(zone.att)} attempts`;
   return `${zoneName(zone, index)}: ${makes}, ${zone.pct.toFixed(1)} percent, ${deltaText(zone.delta)}`;
 }
 
@@ -141,17 +148,25 @@ function centeredBox(cx: number, cy: number, width: number, fontSize: number): L
   return { x0: cx - width / 2, y0: cy - fontSize * 0.75, x1: cx + width / 2, y1: cy + fontSize * 0.25 };
 }
 
+function anchoredBox(x: number, cy: number, width: number, fontSize: number, anchor: "middle" | "start" | "end"): LabelBox {
+  const x0 = anchor === "middle" ? x - width / 2 : anchor === "end" ? x - width : x;
+  return { x0, y0: cy - fontSize * 0.75, x1: x0 + width, y1: cy + fontSize * 0.25 };
+}
+
 type ZoneLabelPlan = {
   pct?: { x: number; y: number; anchor: "middle" | "start" | "end" };
   code?: { x: number; y: number };
   delta?: { x: number; y: number };
 };
 
-function planZoneLabels(zones: (MappedZone & { r: number })[]): Map<number, ZoneLabelPlan> {
+export function planZoneLabels(zones: (MappedZone & { r: number })[], courtWidth = 500, courtHeight = 470): Map<number, ZoneLabelPlan> {
   const plans = new Map<number, ZoneLabelPlan>();
   const placed: LabelBox[] = [];
   const fontSize = 12;
+  const zoneBoxes = zones.map((z) => ({ x0: z.cx - z.r * 0.9, y0: z.cy - z.r * 0.9, x1: z.cx + z.r * 0.9, y1: z.cy + z.r * 0.9 }));
+  const blockedByZone = (box: LabelBox, selfIndex: number) => zones.some((_, otherIndex) => otherIndex !== selfIndex && boxesOverlap(box, zoneBoxes[otherIndex], 2));
   const claim = (box: LabelBox) => {
+    if (box.x0 < 4 || box.x1 > courtWidth - 4 || box.y0 < 4 || box.y1 > courtHeight - 4) return false;
     if (placed.some(other => boxesOverlap(box, other, 7))) return false;
     placed.push(box);
     return true;
@@ -167,6 +182,23 @@ function planZoneLabels(zones: (MappedZone & { r: number })[]): Map<number, Zone
       const box = centeredBox(z.cx, z.cy + 4, pctWidth, fontSize);
       if (claim(box)) plan.pct = { x: z.cx, y: z.cy + 4, anchor: "middle" };
     }
+    if (!plan.pct) {
+      const candidates: { x: number; y: number; anchor: "middle" | "start" | "end" }[] = [
+        { x: z.cx, y: z.cy - z.r - 8, anchor: "middle" },
+        { x: z.cx, y: z.cy + z.r + 12, anchor: "middle" },
+        { x: z.cx + z.r + 8, y: z.cy + 4, anchor: "start" },
+        { x: z.cx - z.r - 8, y: z.cy + 4, anchor: "end" },
+        { x: z.cx + z.r + 5, y: z.cy - z.r - 4, anchor: "start" },
+        { x: z.cx - z.r - 5, y: z.cy - z.r - 4, anchor: "end" },
+      ];
+      for (const candidate of candidates) {
+        const box = anchoredBox(candidate.x, candidate.y, pctWidth, fontSize, candidate.anchor);
+        if (!blockedByZone(box, index) && claim(box)) {
+          plan.pct = candidate;
+          break;
+        }
+      }
+    }
     if (inside && z.r >= 22) {
       const code = zoneCode(z);
       const codeWidth = measureLabel(code, fontSize);
@@ -180,9 +212,9 @@ function planZoneLabels(zones: (MappedZone & { r: number })[]): Map<number, Zone
       const deltaTextValue = signedDelta(z.delta);
       const deltaWidth = measureLabel(deltaTextValue, fontSize);
       const y = z.cy + z.r + 13;
-      if (y + fontSize * 0.25 <= 466) {
+      if (y + fontSize * 0.25 <= courtHeight - 4) {
         const box = centeredBox(z.cx, y, deltaWidth, fontSize);
-        if (claim(box)) plan.delta = { x: z.cx, y };
+        if (!blockedByZone(box, index) && claim(box)) plan.delta = { x: z.cx, y };
       }
     }
     plans.set(index, plan);
@@ -246,13 +278,17 @@ export default function ArtifactShotChart({
   hideLegend?: boolean;
   hideTable?: boolean;
 }) {
+  const [containerRef, containerWidth] = useContainerWidth<HTMLDivElement>(260);
   const [family, setFamily] = useState<ZoneFamily | "all">("all");
   const [hovered, setHovered] = useState<number | null>(null);
   const mapped = useMemo(() => mapCoordinates(zones || []), [zones]);
   const available = useMemo(() => new Set(mapped.map((z) => z.family)), [mapped]);
   const activeFamily = family !== "all" && !available.has(family) ? "all" : family;
   const visible = activeFamily === "all" ? mapped : mapped.filter((z) => z.family === activeFamily);
-  if (!zones || zones.length === 0) return null;
+  if (!zones || zones.length === 0) return <div ref={containerRef} className="artifact-shot-chart px-3 py-2">
+    <p className="py-8 text-center text-meta text-ink-3" role="status">No shot zones are available.</p>
+    {footnote && <EvidenceFootnote text={footnote} />}
+  </div>;
   const maxAtt = Math.max(...mapped.map((z) => z.att), 1);
   const totalAtt = Math.max(1, mapped.reduce((sum, z) => sum + z.att, 0));
   const filterOptions = FILTERS.filter((filter) => filter.id === "all" || available.has(filter.id)).map((filter) => filter.id);
@@ -260,11 +296,27 @@ export default function ArtifactShotChart({
   const smallSampleExcluded = visible.some((z) => typeof z.delta === "number" && z.att < 10);
   const best = reliable.length ? reliable.reduce((winner, z) => (z.delta ?? -Infinity) > (winner.delta ?? -Infinity) ? z : winner, reliable[0]) : null;
   const worst = reliable.length ? reliable.reduce((winner, z) => (z.delta ?? Infinity) < (winner.delta ?? Infinity) ? z : winner, reliable[0]) : null;
-  const zoneRadii = new Map(visible.map(z => [z, 13 + Math.sqrt(z.att / maxAtt) * 16]));
-  const labelPlans = planZoneLabels(visible.map(z => ({ ...z, r: zoneRadii.get(z) ?? 13 })));
+  const renderWidth = Math.max(260, Math.min(540, containerWidth - 24));
+  const courtScale = renderWidth / 500;
+  const renderHeight = 470 * courtScale;
+  const compactCourt = renderWidth < 420 && visible.length > 16;
+  const logicalRadius = (z: MappedZone) => (compactCourt ? 9 : 13) + Math.sqrt(z.att / maxAtt) * (compactCourt ? 11 : 16);
+  const laidOutZones = visible.map((z, index) => {
+    const r = logicalRadius(z) * courtScale;
+    return {
+      z,
+      index,
+      r,
+      cx: Math.min(Math.max(z.cx * courtScale, r + 2), renderWidth - r - 2),
+      cy: Math.min(Math.max(z.cy * courtScale, r + 2), renderHeight - r - 2),
+    };
+  });
+  const renderedZones = [...laidOutZones].sort((a, b) => b.r - a.r);
+  const labelPlans = planZoneLabels(laidOutZones.map(({ z, r, cx, cy }) => ({ ...z, cx, cy, r })), renderWidth, renderHeight);
 
   return (
-    <div className="px-3 py-2">
+    <div ref={containerRef} className="artifact-shot-chart px-3 py-2">
+      <style>{`.artifact-shot-chart .artifact-shot-zone-scroll th:first-child, .artifact-shot-chart .artifact-shot-zone-scroll td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); border-right: 1px solid var(--line-soft); } .artifact-shot-chart .artifact-shot-zone-scroll thead th:first-child { z-index: 2; }`}</style>
       {available.size > 1 && (
         <SegmentedControl
           className="mb-3"
@@ -275,12 +327,11 @@ export default function ArtifactShotChart({
           labels={FILTER_LABELS}
         />
       )}
-      <svg viewBox="0 0 500 470" className="mx-auto w-full max-w-[540px]" role="img" aria-label={`Shot chart. ${visible.map(zoneDescription).join(" ")}`}>
-        <rect x={0} y={0} width={500} height={470} fill="var(--surface)" />
-        <Court />
-        {visible.map((z, i) => {
+      <svg viewBox={`0 0 ${renderWidth} ${renderHeight}`} className="mx-auto w-full max-w-[540px]" role="img" aria-label={`Shot chart. ${visible.map(zoneDescription).join(" ")}`}>
+        <rect x={0} y={0} width={renderWidth} height={renderHeight} fill="var(--surface)" />
+        <g transform={`scale(${courtScale})`}><Court /></g>
+        {renderedZones.map(({ z, index: i, r, cx, cy }) => {
           const originalIndex = mapped.indexOf(z);
-          const r = zoneRadii.get(z) ?? 13;
           const plan = labelPlans.get(i);
           const fill = efficiencyFill(z.delta);
           const dimmed = hovered !== null && hovered !== i;
@@ -296,7 +347,7 @@ export default function ArtifactShotChart({
             >
               <title>{zoneDescription(z, originalIndex)}</title>
               <polygon
-                points={hexPoints(z.cx, z.cy, r)}
+                points={hexPoints(cx, cy, r)}
                 fill={fill}
                 opacity={opacity}
                 stroke={fill}
@@ -329,7 +380,7 @@ export default function ArtifactShotChart({
         </p>
       )}
       {!hideLegend && <div className="mt-3"><ShotChartLegend /></div>}
-      {!hideTable && <div className="mt-3 overflow-x-auto" role="region" aria-label="Shot zone data" tabIndex={0}>
+      {!hideTable && <div className="artifact-shot-zone-scroll mt-3 overflow-x-auto" role="region" aria-label="Shot zone data" tabIndex={0}>
         <table className="w-full min-w-[540px] whitespace-nowrap text-meta">
           <caption className="sr-only">Shot zone accuracy, volume share and league comparison</caption>
           <thead>
@@ -348,7 +399,7 @@ export default function ArtifactShotChart({
               return (
                 <tr key={`${zoneName(z, originalIndex)}-row-${i}`}>
                   <td className="py-1.5 pr-3 text-ink">{zoneName(z, originalIndex)}</td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{z.makes !== undefined ? `${z.makes}/${z.att}` : z.att}</td>
+                  <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{z.makes !== undefined ? `${formatCount(z.makes)}/${formatCount(z.att)}` : formatCount(z.att)}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{(100 * z.att / totalAtt).toFixed(1)}%</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{z.pct.toFixed(1)}%</td>
                   {visible.some(zone => typeof zone.league_pct === "number") && <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{typeof z.league_pct === "number" ? `${z.league_pct.toFixed(1)}%` : "—"}</td>}
