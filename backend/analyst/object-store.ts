@@ -28,8 +28,12 @@ export function validateObjectPayload(kind: string, payload: unknown): string | 
     if (!OBJECT_KINDS.includes(kind as ObjectKind))
         return "unknown object kind";
     const schema = payloadValidators[kind as ObjectKind];
-    if (!Value.Check(schema, payload))
-        return "invalid payload for kind";
+    if (!Value.Check(schema, payload)) {
+        const first = [...Value.Errors(schema, payload)][0] as { instancePath?: string; message?: string } | undefined;
+        const where = first?.instancePath ? first.instancePath.replace(/^\//, "").replaceAll("/", ".") : "payload";
+        const detail = first?.message ? ` (${where}: ${String(first.message).slice(0, 120)})` : "";
+        return `invalid payload for kind${detail}`;
+    }
     if (kind === "comparison_board" && payload && typeof payload === "object") {
         const board = payload as { entity_type?: unknown; entities?: unknown };
         if (Array.isArray(board.entities) && board.entities.some(entity => !!entity && typeof entity === "object" && (entity as { kind?: unknown }).kind !== board.entity_type))

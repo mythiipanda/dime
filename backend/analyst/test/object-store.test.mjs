@@ -44,10 +44,17 @@ test("create rejects malformed payloads at the store boundary", () => {
     }
 });
 
+test("invalid payload error names the failing field and reason", () => {
+    const message = validateObjectPayload("ranked_board", { population: "free_agency", season: "2026-27", entries: [{ name: "x", rank: 1 }] });
+    assert.ok(message?.startsWith("invalid payload for kind"));
+    assert.ok(message.includes("entries.0"));
+    assert.ok(message.includes("tier"));
+});
+
 test("cap scenario evaluation_date rejects impossible calendar dates at the payload boundary", () => {
-    assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-02-31" }), "invalid payload for kind");
-    assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-13-01" }), "invalid payload for kind");
-    assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-02-29" }), "invalid payload for kind");
+    assert.ok(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-02-31" })?.startsWith("invalid payload for kind"));
+    assert.ok(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-13-01" })?.startsWith("invalid payload for kind"));
+    assert.ok(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-02-29" })?.startsWith("invalid payload for kind"));
     assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2024-02-29" }), null);
     assert.equal(validateObjectPayload("cap_scenario", { ...capPayload(), evaluation_date: "2026-12-15" }), null);
 });
