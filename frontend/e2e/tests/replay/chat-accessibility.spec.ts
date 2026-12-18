@@ -166,7 +166,7 @@ test("next view follows the path even without a tab parameter", async ({ page })
   await page.goto("/cap?team=BOS&fixture=cap");
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
   await page.keyboard.press("Control+Alt+ArrowRight");
-  await expect(page).toHaveURL(/tab=league/);
+  await expect(page).toHaveURL(/\/league\?/);
   await page.keyboard.press("Control+Alt+ArrowLeft");
   await expect(page).toHaveURL(/\/cap\?/);
   await expect(page.getByText("Jayson Tatum")).toBeVisible();
