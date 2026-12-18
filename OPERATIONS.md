@@ -165,3 +165,39 @@ boundary, not a parsing gap.
 The real root fix is migrating `silver_contracts` to derive from the same
 live basketball-reference ingestion that powers `silver_salaries` — a schema
 migration (options, two-way flags, per-season rows), not a re-pull.
+
+## Landing media
+
+The landing's product crops (`site/public/media/crop-*.png`) and link-preview
+card (`site/public/og.png`) are photographs of the running product, not
+illustrations. Any change to a crop-visible surface — layout restructuring,
+token or type shifts, icon-set migrations, copy inside the captured region —
+staleness-checks them; a crop showing a product that no longer exists is worse
+than none.
+
+Recapture procedure (verified 2026-12-18): boot the backend host and frontend
+dev server per the quickstart, drive a Chromium session over CDP with
+Playwright, hide scrollbars (`*::-webkit-scrollbar{display:none}` plus
+`scrollbar-width:none`) in an init script.
+
+- Desktop crops: viewport 1160x580 at deviceScaleFactor 2, screenshot clipped
+  to the `main` bounding box (928x580 logical) — output 1856x1160.
+- Mobile crops: viewport 390x2400 at deviceScaleFactor 2 full-page, then
+  PIL-crop a 768x480 device-pixel window positioned on the numbers region of
+  each surface, matching the existing compositions (hero card for cap, verdict
+  banner for trades, net-edge block for scout, outcome numbers for scenarios,
+  results table for notebooks, metric rows for compare).
+- State reproduction: `/cap?team=DAL` and scout auto-populate; trades clicks
+  the Kyrie Irving and Jalen Brunson rows; scenarios types into the two
+  `Player to send` fields and commits each with Enter (plain fill does not
+  stick — the typeahead selection is required), then Add move; compare takes
+  `players=203999:2025-26,203954:2025-26` in the URL. Notebooks are
+  thread-scoped: create, fill, run, expand source, and capture in a single
+  browser session, because a fresh context sees an empty notebook list.
+- og.png: serve the static export with its base path intact (symlink `out`
+  as `dime` inside a scratch directory and serve that), then capture the hero
+  at viewport 1200x630.
+
+Values in crops must stay consistent with the numbers the landing copy quotes
+(cap room, trade-matching shortfall, net rating edges, compare stat lines) —
+the copy and the evidence should never disagree.
