@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useOverflowEdges } from "./use-overflow";
 
-export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0, compact = false, bottomReserve = 20, children }: { label: string; maxHeight: string; version?: unknown; fadeStart?: number; compact?: boolean; bottomReserve?: number; children: React.ReactNode }) {
+export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0, compact = false, bottomReserve = 20, children }: { label: string; maxHeight: number; version?: unknown; fadeStart?: number; compact?: boolean; bottomReserve?: number; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [fillHeight, setFillHeight] = useState(0);
   const edges = useOverflowEdges(ref, version);
@@ -28,8 +28,8 @@ export function TableScrollRegion({ label, maxHeight, version = 0, fadeStart = 0
     <div className="relative">
       <div
         ref={ref}
-        style={{ maxHeight: fillHeight ? `${fillHeight}px` : undefined }}
-        className={`${fillHeight ? "" : maxHeight} overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent`}
+        style={{ maxHeight: `${fillHeight ? Math.min(fillHeight, maxHeight) : maxHeight}px` }}
+        className="overflow-auto border-t border-line focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
         role="region"
         aria-label={label}
         tabIndex={0}
