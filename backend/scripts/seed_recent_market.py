@@ -1,6 +1,8 @@
 
 import argparse
 import io
+import re
+from datetime import date
 import os
 import sys
 from pathlib import Path
@@ -310,14 +312,105 @@ def run_transactions(force: bool, dry_run: bool) -> int:
     return written
 
 
+def bbref_contract_rows(frame: pl.DataFrame, access_date: str) -> list[dict]:
+    from shared.tools._core import _STATIC_TEAMS
+    team_names = {abbr: full for abbr, full, _ in _STATIC_TEAMS}
+    stamp = f"basketball-reference contracts pages, accessed {access_date}"
+    rows = []
+    for row in frame.to_dicts():
+        team = str(row.get("TEAM") or "")
+        for key, amount in row.items():
+            match = re.fullmatch(r"SALARY_(\d{4})_(\d{2})", key)
+            if not match or amount is None:
+                continue
+            start_year = int(match.group(1))
+            season = f"{start_year}-{match.group(2)}"
+            if season not in SEASONS:
+                continue
+            option = str(row.get("OPTION_" + match.group(1) + "_" + match.group(2)) or "")
+            rows.append({
+                "PLAYER_NAME": str(row.get("PLAYER_NAME") or "").strip(),
+                "TEAM": team,
+                "TEAM_NAME": team_names.get(team, team),
+                "SALARY": int(amount),
+                "PLAYER_OPTION": option == "player",
+                "TEAM_OPTION": option == "team",
+                "QUALIFYING_OFFER": False,
+                "TWO_WAY": False,
+                "TERMINATED": False,
+                "SOURCE_PLAYER_ID": None,
+                "SOURCE_TEAM_ID": None,
+                "SEASON_YEAR": start_year,
+                "NOTES": None,
+                "CONTRACT_SOURCE": stamp,
+                "_season": season,
+            })
+    return rows
+
+
+def merge_bbref_overlay(frame: pl.DataFrame, bbref_rows: list[dict]) -> pl.DataFrame:
+    if not bbref_rows:
+        return frame
+    from shared.contracts import normalize_name
+    existing_pids: dict[int, set] = {}
+    existing_names: dict[str, set] = {}
+    for row in frame.to_dicts():
+        season_year = row.get("SEASON_YEAR")
+        pid = row.get("PLAYER_ID")
+        if pid is not None:
+            existing_pids.setdefault(int(pid), set()).add(season_year)
+        existing_names.setdefault(normalize_name(row.get("PLAYER_NAME")), set()).add(season_year)
+    additions = []
+    for row in bbref_rows:
+        season_year = row["SEASON_YEAR"]
+        pid = row.get("PLAYER_ID")
+        if pid is not None and season_year in existing_pids.get(int(pid), set()):
+            continue
+        if season_year in existing_names.get(normalize_name(row["PLAYER_NAME"]), set()):
+            continue
+        additions.append(row)
+    if not additions:
+        return frame
+    overlay = pl.DataFrame(additions, infer_schema_length=None)
+    if "PLAYER_ID" not in overlay.columns:
+        overlay = overlay.with_columns(pl.lit(None, dtype=pl.Int64).alias("PLAYER_ID"))
+    overlay = overlay.select(CONTRACT_COLUMNS + ["_season"])
+    return pl.concat([frame, overlay], how="diagonal_relaxed").select(
+        list(frame.columns))
+
+
 def run_contracts(force: bool, dry_run: bool) -> int:
     text = fetch_text(CONTRACTS_URL)
     frame = transform_contracts(pl.read_csv(io.StringIO(text), infer_schema_length=None))
     if frame.height == 0:
         raise ValueError("no contract rows for requested seasons")
-    if not dry_run:
+    from shared.sources.salaries import get_contracts
+    bbref = get_contracts()
+    if bbref.ok and bbref.frame is not None and bbref.frame.height:
+        overlay = bbref_contract_rows(bbref.frame, date.today().isoformat())
         with store.connect(read_only=True) as con:
-            frame = resolve_player_ids(frame, con, extra_players=live_player_supplement())
+            supplement = live_player_supplement()
+            frame = resolve_player_ids(frame, con, extra_players=supplement)
+            overlay_frame = resolve_player_ids(
+                pl.DataFrame(overlay, infer_schema_length=None), con,
+                extra_players=supplement)
+        id_map = {}
+        for resolved in overlay_frame.to_dicts():
+            if resolved.get("PLAYER_ID") is not None:
+                id_map[(resolved["PLAYER_NAME"], resolved["SEASON_YEAR"])] = resolved["PLAYER_ID"]
+        for row in overlay:
+            row["PLAYER_ID"] = id_map.get((row["PLAYER_NAME"], row["SEASON_YEAR"]))
+        merged = merge_bbref_overlay(frame, overlay)
+        print(f"contracts: bbref live overlay filled {merged.height - frame.height} "
+              f"uncovered rows ({len(overlay) - (merged.height - frame.height)} "
+              f"already covered, existing rows unrevised)", flush=True)
+        frame = merged
+    else:
+        print(f"WARNING: bbref contracts fetch failed ({(bbref.error or '')[:120]}) — "
+              "silver_contracts stays on the frozen snapshot", flush=True)
+        if not dry_run:
+            with store.connect(read_only=True) as con:
+                frame = resolve_player_ids(frame, con, extra_players=live_player_supplement())
     return _write_partitioned(
         "silver_contracts", frame, "_season", CONTRACTS_SOURCE, "season:{season}",
         force, dry_run,
