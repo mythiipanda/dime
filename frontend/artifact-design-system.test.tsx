@@ -8,7 +8,8 @@ import ArtifactMemo from "./components/dime/ArtifactMemo";
 import ArtifactCapSummary from "./components/dime/ArtifactCapSummary";
 import ArtifactTradeVerdict from "./components/dime/ArtifactTradeVerdict";
 import ArtifactPlayerCard from "./components/dime/ArtifactPlayerCard";
-import { artifactChartExportSurface, renderPercentileBar } from "./components/dime/ArtifactChart";
+import { renderPercentileBar } from "./components/dime/ArtifactChart";
+import { artifactChartExportSurface } from "./components/dime/ArtifactChartExport";
 import { scatterPointFill } from "./components/dime/ArtifactScatter";
 
 test("comparison data bars, tracks, and legend swatches render square", () => {

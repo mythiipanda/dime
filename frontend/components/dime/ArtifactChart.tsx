@@ -6,6 +6,7 @@ import { useId, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEv
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, usePlotArea, useXAxisScale, type DotItemDotProps, type DotProps } from "recharts";
 import type { ChartAnnotation, ChartMark, ChartSeriesPayload, ChartTone, HistogramBinPayload } from "@/lib/dime-stream";
 import ArtifactTable from "./ArtifactTable";
+import { downloadArtifactChartPng } from "./ArtifactChartExport";
 import { Button } from "@/components/ds/Button";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
@@ -72,10 +73,6 @@ const standardAxisNumberFormat = new Intl.NumberFormat("en-US", { maximumFractio
 const exactNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 20 });
 
 export function formatArtifactAxisTick(value: number): string { const magnitude = Math.abs(value); return !Number.isFinite(value) ? "" : magnitude >= 10000 ? compactAxisNumberFormat.format(value) : magnitude > 0 && magnitude < 0.01 ? value.toExponential(1) : standardAxisNumberFormat.format(value); }
-
-export function artifactChartExportSurface(container: HTMLElement | null): SVGElement | null {
-  return container?.querySelector<SVGElement>("svg.recharts-surface") ?? null;
-}
 
 function formatChartValue(value: number | null): string | number {
   if (value === null) return "";
@@ -852,53 +849,6 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   const dataRows = percentile
     ? data.map(row => [row.label, row.series0Raw as number | null, exactValueText(row.series0Exact as string | number | null | undefined)])
     : data.map(row => [String(row.label), ...series.flatMap((_, i) => rollingValues[i] ? [row[`series${i}Raw`] as number | null, row[`rolling${i}`] as number | null] : [row[`series${i}Raw`] as number | null])]);
-  const exportPng = () => {
-    const svg = artifactChartExportSurface(containerRef.current);
-    if (!svg) return;
-    const clone = svg.cloneNode(true) as SVGElement;
-    const box = svg.getBoundingClientRect();
-    const content = (svg as unknown as SVGGraphicsElement).getBBox();
-    const contentRight = content.x + content.width;
-    const contentBottom = content.y + content.height;
-    const exportPadding = 16;
-    const x0 = Math.min(0, content.x) - (content.x < 0 ? exportPadding : 0);
-    const y0 = Math.min(0, content.y) - (content.y < 0 ? exportPadding : 0);
-    const x1 = Math.max(box.width, contentRight) + (contentRight > box.width ? exportPadding : 0);
-    const y1 = Math.max(box.height, contentBottom) + (contentBottom > box.height ? exportPadding : 0);
-    const exportWidth = Math.max(1, x1 - x0);
-    const exportHeight = Math.max(1, y1 - y0);
-    clone.setAttribute("width", String(exportWidth));
-    clone.setAttribute("height", String(exportHeight));
-    clone.setAttribute("viewBox", `${x0} ${y0} ${exportWidth} ${exportHeight}`);
-    const computed = getComputedStyle(containerRef.current!);
-    for (const value of ["--ink", "--ink-2", "--ink-3", "--surface", "--line", "--line-soft", "--line-strong", "--field", "--green", "--orange", "--accent-ink", "--type-meta"]) {
-      const resolved = computed.getPropertyValue(value).trim();
-      if (resolved) clone.style.setProperty(value, resolved);
-    }
-    clone.style.fontFamily = computed.fontFamily;
-    clone.style.fontFeatureSettings = computed.fontFeatureSettings;
-    clone.style.letterSpacing = computed.letterSpacing;
-    clone.style.wordSpacing = computed.wordSpacing;
-    const xml = new XMLSerializer().serializeToString(clone);
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = exportWidth * 2;
-      canvas.height = exportHeight * 2;
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = getComputedStyle(containerRef.current!).getPropertyValue("--surface").trim() || "#000";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const link = document.createElement("a");
-      link.href = canvas.toDataURL("image/png");
-      link.download = `${(title || "chart").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-    };
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
-  };
-
   const selectPointFromEvent = (event: ReactMouseEvent<HTMLElement>) => {
     if (!onPointClick) return;
     const target = event.target;
@@ -935,7 +885,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
       {series.map((s, i) => rollingValues[i] && s.rollingAverageWindow ? <span key={`rolling-legend-${i}`} className={`${denseLegend ? "col-span-2 " : ""}inline-flex min-w-0 items-center gap-2 break-words text-ink-2`}><span aria-hidden="true" className="w-4 shrink-0 border-t-[3px]" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")] }} />{s.name} rolling average ({s.rollingAverageWindow})</span> : null)}
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
       {!marksLabeledInChart && (marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className={`${denseLegend ? "col-span-2 " : ""}inline-flex min-w-0 items-center gap-2 break-words text-ink-3`}><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: "var(--ink-3)", borderTopStyle: "dashed" }} />{m.label}</span>)}
-      {exportable && <Button size="icon" variant="quiet" className={denseLegend ? "col-span-2 -my-1.5 justify-self-end" : "-my-1.5 ml-auto"} aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={exportPng}><Download size={14} aria-hidden="true" /></Button>}
+      {exportable && <Button size="icon" variant="quiet" className={denseLegend ? "col-span-2 -my-1.5 justify-self-end" : "-my-1.5 ml-auto"} aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={() => downloadArtifactChartPng(containerRef.current, title)}><Download size={14} aria-hidden="true" /></Button>}
     </figcaption>}
     {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
     {!hasNumericValues ? <div className="flex min-h-36 items-center justify-center px-3 py-8 text-center text-meta text-ink-3" role="status">
