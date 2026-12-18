@@ -340,7 +340,7 @@ function CustomBoardStrip({ creatingType, onCreateComparison, onCreateBlank }: {
       <Button size="sm" variant="quiet" className="text-ink-2 hover:text-ink" onClick={onCreateBlank}>Blank player board</Button>
     </div>
     <div className="mt-4 grid gap-2 sm:grid-cols-3">
-      {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant="secondary" className="h-auto min-h-16 w-full justify-start whitespace-normal rounded-2xl px-4 py-3 text-left" loading={creatingType === type} disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
+      {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant={type === "player" ? "accent" : "secondary"} className="h-auto min-h-16 w-full justify-start whitespace-normal rounded-2xl px-4 py-3 text-left" loading={creatingType === type} disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
         <span className="grid min-w-0 gap-0.5 text-left">
           <span className="text-ui font-semibold">{action}</span>
           <span className={"text-meta font-normal " + (type === "player" ? "text-page/75" : "text-ink-3")}>{meta}</span>
