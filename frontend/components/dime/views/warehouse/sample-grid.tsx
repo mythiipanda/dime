@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ArrowLeftRight, Pin } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowLeftRight, MoreHorizontal, Pin } from "lucide-react";
 import { columnSizingFeature, createColumnHelper, metaHelper, rowSortingFeature, tableFeatures, useTable, type SortingState } from "@tanstack/react-table";
 import type { WarehouseColumn } from "@/lib/warehouse";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Button } from "@/components/ds/Button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useTouchCapable } from "@/lib/hooks/use-touch-capable";
 import { analyticalColumnGroup, analyticalColumnGroupRank, columnDecimalPrecision, columnLabel, columnScaleHint, fmtCell, isFractionUnit, isIdColumn, isNumericType, type WarehouseColumnGroup } from "./format";
 import { TableScrollRegion } from "./scroll-region";
 import { addPlayerToCompare, openPlayerDetail, playerReferenceForRow, playerReferenceKey, type PlayerReference } from "./row-actions";
@@ -160,7 +162,7 @@ function columnNeed(column: WarehouseColumn, rows: WarehouseRow[], precision: nu
 
 const NUMERIC_WIDTH_CAP = 116;
 const IDENTITY_WIDTH_CAP = 176;
-const IDENTITY_WIDTH_MIN = 152;
+const IDENTITY_WIDTH_MIN = 112;
 const TEXT_WIDTH_CAP = 208;
 const TEXT_WIDTH_MIN = 72;
 const ORDINAL_WIDTH = 48;
@@ -242,7 +244,7 @@ function fittedWidths(columns: WarehouseColumn[], rows: WarehouseRow[], availabl
   }
   const widths = columns.map(column => content.get(column.name) ?? 96);
   const totalNeed = widths.reduce((sum, need) => sum + need, 0);
-  const available = Math.max(320, availableWidth - ORDINAL_WIDTH - 1);
+  const available = availableWidth - ORDINAL_WIDTH - 1;
   if (totalNeed <= available) return content;
   return shrunkWidths(columns, content, available);
 }
@@ -255,7 +257,7 @@ function numericPrecision(column: WarehouseColumn, rows: WarehouseRow[]): number
 
 export function countFittingColumns(columns: WarehouseColumn[], rows: WarehouseRow[], width: number, minimum = 1): number {
   if (width < 100) return Math.min(minimum, columns.length);
-  const budget = Math.max(320, width - ORDINAL_WIDTH - 4);
+  const budget = width - ORDINAL_WIDTH - 4;
   const precisionByColumn = new Map<string, number | null>(columns.map(column => [column.name, numericPrecision(column, rows)]));
   const widths = contentWidths(columns, rows, precisionByColumn);
   let used = 0;
@@ -532,8 +534,19 @@ function SortCaret({ direction }: { direction: "asc" | "desc" }) {
   return <ArrowDown aria-hidden="true" width={11} height={11} strokeWidth={2.4} className="shrink-0 text-accent-ink" />;
 }
 
-function PlayerRowActions({ player, pinned, pending, onPin, onCompare }: { player: PlayerReference; pinned: boolean; pending: boolean; onPin: () => void; onCompare: () => void }) {
-  return <div className="pointer-events-none invisible absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:visible group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto group-focus-within:opacity-100 any-pointer-coarse:visible any-pointer-coarse:pointer-events-auto any-pointer-coarse:opacity-100 motion-reduce:transition-none">
+function PlayerRowActions({ player, pinned, pending, touch, onPin, onCompare }: { player: PlayerReference; pinned: boolean; pending: boolean; touch: boolean; onPin: () => void; onCompare: () => void }) {
+  const [open, setOpen] = useState(false);
+  if (touch) return <div className="absolute inset-0 flex items-center justify-center">
+    <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button type="button" variant="quiet" size="xs" aria-label={`Actions for ${player.name}`} title={`Actions for ${player.name}`} className={`h-full min-h-11 w-full min-w-11 justify-center px-0 ${pinned ? "text-accent-ink" : "text-ink-3 hover:text-ink"}`} onClick={event => event.stopPropagation()}>
+      {pinned ? <Pin aria-hidden="true" width={15} height={15} /> : <MoreHorizontal aria-hidden="true" width={15} height={15} />}
+    </Button></PopoverTrigger>
+      <PopoverContent align="start" side="right" aria-label={`Actions for ${player.name}`} className="w-48 gap-0.5 p-1.5">
+        <Button type="button" variant="quiet" size="sm" loading={pending} aria-label={`Compare ${player.name}`} className="min-h-11 w-full justify-start" onClick={() => { setOpen(false); onCompare(); }}><ArrowLeftRight aria-hidden="true" width={13} height={13} />Compare</Button>
+        <Button type="button" variant="quiet" size="sm" aria-pressed={pinned} aria-label={pinned ? `Unpin ${player.name}` : `Pin ${player.name}`} className="min-h-11 w-full justify-start" onClick={() => { setOpen(false); onPin(); }}><Pin aria-hidden="true" width={13} height={13} />{pinned ? "Unpin" : "Pin"}</Button>
+      </PopoverContent>
+    </Popover>
+  </div>;
+  return <div className="pointer-events-none invisible absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 group-hover:visible group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:visible group-focus-within:pointer-events-auto group-focus-within:opacity-100 motion-reduce:transition-none">
     <Button type="button" variant="quiet" size="xs" loading={pending} aria-label={`Compare ${player.name}`} title={`Compare ${player.name}`} className="h-8 w-6 justify-center px-0 text-ink-3 hover:text-ink" style={{ minWidth: 24, minHeight: 32 }} onClick={event => { event.stopPropagation(); onCompare(); }}>
       <ArrowLeftRight aria-hidden="true" width={12} height={12} />
     </Button>
@@ -541,10 +554,6 @@ function PlayerRowActions({ player, pinned, pending, onPin, onCompare }: { playe
       <Pin aria-hidden="true" width={12} height={12} />
     </Button>
   </div>;
-}
-
-function minimumFittedWidth(columns: WarehouseColumn[]): number {
-  return ORDINAL_WIDTH + columns.reduce((sum, column, index) => sum + columnWidthFloor(column, index), 0);
 }
 
 const COLUMN_GROUP_LABELS: Partial<Record<WarehouseColumnGroup, string>> = {
@@ -590,9 +599,9 @@ function ColumnGroupHeader({ columns, pinnedFirst }: { columns: WarehouseColumn[
 }
 
 export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, version, sorting, onSortingChange, sortable, stabilizedDefault, sampleBasisColumns = columns }: { columns: WarehouseColumn[]; rows: WarehouseRow[]; shape: SampleShape; fitted: boolean; width: number; version: unknown; sorting: SortingState; onSortingChange: React.Dispatch<React.SetStateAction<SortingState>>; sortable: boolean; stabilizedDefault?: boolean; sampleBasisColumns?: WarehouseColumn[] }) {
+  const touchCapable = useTouchCapable();
   const fitWidth = width;
-  const forcedOverflow = fitted && width > 0 && fitWidth < minimumFittedWidth(columns);
-  const useFitted = fitted && !forcedOverflow;
+  const useFitted = fitted;
   const precisionByColumn = useMemo(() => new Map<string, number | null>(columns.map(column => [column.name, numericPrecision(column, rows)])), [columns, rows]);
   const fractionMultiplierByColumn = useMemo(() => new Map<string, number>(columns.map(column => [column.name, fractionDisplayMultiplier(column, rows)])), [columns, rows]);
   const widths = useMemo(() => {
@@ -653,7 +662,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
   const fittedTableWidth = useMemo(() => ORDINAL_WIDTH + [...widths.values()].reduce((sum, columnWidth) => sum + columnWidth, 0), [widths]);
   return <>
   {actionError ? <p role="alert" className="mb-1 text-meta text-red">{actionError}</p> : null}
-  <TableScrollRegion label="Table rows" maxHeight="max-h-[30rem]" version={version} fadeStart={firstColumnWidth} compact bottomReserve={0}>
+  <TableScrollRegion label="Table rows" maxHeight={480} version={version} fadeStart={firstColumnWidth} compact bottomReserve={0}>
       <table style={useFitted ? { width: `${fittedTableWidth}px` } : undefined} className={`border-separate border-spacing-0 text-left text-ui ${useFitted ? "table-fixed" : "w-max"}`}>
       <colgroup><col style={widthStyle(ORDINAL_WIDTH)} />{columns.map(column => {
         const sortedColumn = sortable && sorting.some(entry => entry.id === column.name);
@@ -682,7 +691,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const accessibleLabel = expansion ?? columnLabel(column);
         const rawHint = columnScaleHint(column);
         const buttonLabel = rawHint && !scaleIsInExpansion(expansion, rawHint) ? `${accessibleLabel}, ${scaleDescription(rawHint)}` : expansion ? accessibleLabel : undefined;
-        const sortControl = <button type="button" aria-label={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex min-h-0 w-full min-w-0 cursor-pointer touch-manipulation rounded-sm py-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        const sortControl = <button type="button" aria-label={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex min-h-0 w-full min-w-0 cursor-pointer touch-manipulation rounded-sm py-0.5 any-pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           {labelContent}
         </button>;
         const headRule = sorted ? "border-accent-ink" : "border-line-strong";
@@ -711,9 +720,9 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
             openPlayerDetail(player);
           }
         } : undefined} className={`group transition-colors motion-reduce:transition-none hover:bg-hover ${player ? "cursor-pointer focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" : ""}`}>
-          <td style={widthStyle(ORDINAL_WIDTH)} className="relative border-b border-line px-1 py-2 text-center text-meta tabular-nums text-ink-3 transition-colors motion-reduce:transition-none">
+          <td style={widthStyle(ORDINAL_WIDTH)} className="relative border-b border-line px-1 py-2 any-pointer-coarse:py-3.5 text-center text-meta tabular-nums text-ink-3 transition-colors motion-reduce:transition-none">
             <span className="transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0 any-pointer-coarse:opacity-0 motion-reduce:transition-none">{playerPinned ? <Pin aria-label={`${player?.name ?? "Player"} pinned`} width={10} height={10} className="mx-auto text-accent-ink" /> : rowIndex + 1}</span>
-            {player ? <PlayerRowActions player={player} pinned={playerPinned} pending={comparePending === playerKey} onPin={() => setPinnedPlayer(current => current && playerReferenceKey(current) === playerKey ? null : player)} onCompare={() => comparePlayer(player)} /> : null}
+            {player ? <PlayerRowActions player={player} pinned={playerPinned} pending={comparePending === playerKey} touch={touchCapable} onPin={() => setPinnedPlayer(current => current && playerReferenceKey(current) === playerKey ? null : player)} onCompare={() => comparePlayer(player)} /> : null}
           </td>
           {row.getAllCells().map((cell, columnIndex) => {
         const meta = cell.column.columnDef.meta;
@@ -727,7 +736,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const display = numeric && typeof raw === "number" ? displayNumber(raw, column, precision, fractionMultiplier) : null;
         const titled = display ? fmtCell(display.value, display.precision) : fmtCell(raw);
         const sortedColumn = sortable && sorting.some(entry => entry.id === column.name);
-        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinnedColumn ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 transition-colors motion-reduce:transition-none ${sortedColumn && numeric ? "font-medium" : ""} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
+        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinnedColumn ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 any-pointer-coarse:py-3.5 transition-colors motion-reduce:transition-none ${sortedColumn && numeric ? "font-medium" : ""} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample, fractionMultiplier)}</span>
         </td>;
       })}</tr>;

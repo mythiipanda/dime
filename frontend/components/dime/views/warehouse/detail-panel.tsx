@@ -122,6 +122,13 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
   const [showAllColumns, setShowAllColumns] = useState(false);
   const [showVariants, setShowVariants] = useState(false);
   const [userSorting, setUserSorting] = useState<SortingState | null>(null);
+  const selectedTable = selectedSummary?.name ?? null;
+  useEffect(() => {
+    setShowTechnical(false);
+    setShowAllColumns(false);
+    setShowVariants(false);
+    setUserSorting(null);
+  }, [selectedTable]);
   const detail = detailState.status === "ready" ? detailState.detail : null;
   const settled = detailState.status === "ready" ? detailState.settled : false;
   const schemaColumns = useMemo(() => {
@@ -182,7 +189,7 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
     {detail ? <div className="px-4 py-1 lg:px-5">
-      <SampleSection detail={detail} season={season} onSeasonChange={onSeasonChange} query={query} onQueryChange={onQueryChange} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} settled={settled} sorting={sorting} onSortingChange={onSortingChange} stabilizedDefault={userSorting == null} />
+      <SampleSection key={detail.table} detail={detail} season={season} onSeasonChange={onSeasonChange} query={query} onQueryChange={onQueryChange} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} settled={settled} sorting={sorting} onSortingChange={onSortingChange} stabilizedDefault={userSorting == null} />
     </div> : null}
   </>;
 }
