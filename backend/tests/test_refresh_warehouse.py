@@ -2007,3 +2007,13 @@ def test_repair_minutes_fractional_exact_values(tmp_path):
     assert abs(playoff - (32 + 48 / 60.0)) < 0.0001
     con.close()
     assert out["silver_player_gamelogs"]["matchable"] == 2
+
+
+def test_playoff_minutes_hist_in_chain_after_repairs():
+    names = [s[0] for s in rw.SEEDERS]
+    assert "playoff_minutes_hist" in names
+    assert names.index("playoff_minutes_hist") > names.index("repair_minutes_fractional")
+    entry = [s for s in rw.SEEDERS if s[0] == "playoff_minutes_hist"][0]
+    assert entry[1] == "seed_playoff_minutes_hist.py"
+    assert entry[3] is True
+    assert "repair_minutes_fractional" in rw.SEEDER_DEPENDS["playoff_minutes_hist"]
