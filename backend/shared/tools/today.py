@@ -180,6 +180,7 @@ def get_today(season: str | None = None) -> dict[str, Any]:
                      "movers": _movers_from_delta(delta, season),
                      "streaks": _streaks(season)},
             "meta": {"date": today, "source": "nba_api+warehouse",
+                     "season": season,
                      "scoreboard_ok": scoreboard_ok}}
 
 

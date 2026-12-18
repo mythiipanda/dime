@@ -3,6 +3,10 @@ from langchain_core.tools import tool
 
 from analyst.direct_data_impact import attach_rotation_floorprint, compare_impact, floorprint_lookup
 
+def _default_product_season() -> str:
+    from shared.tools._core import coverage_end
+    return coverage_end() or '2025-26'
+
 @tool(description='List the supported warehouse-backed board metrics.')
 def product_board_metrics() -> dict:
     from analyst.boards import metrics
@@ -24,7 +28,8 @@ def product_comparison_board_evaluate(payload: dict) -> dict:
     return _stamp_ok(evaluate(payload))
 
 @tool(description='Search cached regular-season advanced lineup rows for comparison board construction.')
-def product_lineup_search(query: str = '', season: str = '2025-26', team: str = '', limit: int = 8) -> dict:
+def product_lineup_search(query: str = '', season: str = '', team: str = '', limit: int = 8) -> dict:
+    season = (season or "").strip() or _default_product_season()
     from analyst.comparison_boards import search_lineups
     return _stamp_ok(search_lineups(query, season, team, limit))
 
@@ -107,7 +112,8 @@ def product_warehouse_health() -> dict:
     return {"ok": True} if count else {"ok": False, "reason": "ratings_table_empty"}
 
 @tool(description='Read or fetch a dataset using the existing Python season and source semantics.')
-def product_dataset(name: str, season: str = '2025-26', player_id: int = 0, team_id: int = 0, game_id: str = '', game_date: str = '', stat: str = 'PTS', ids: str = '', player_a: str = '', player_b: str = '', fmt: str = 'json') -> dict:
+def product_dataset(name: str, season: str = '', player_id: int = 0, team_id: int = 0, game_id: str = '', game_date: str = '', stat: str = 'PTS', ids: str = '', player_a: str = '', player_b: str = '', fmt: str = 'json') -> dict:
+    season = (season or "").strip() or _default_product_season()
     from analyst.dataset_engine import dataset
     return _stamp_ok(dataset(name, season, player_id, team_id, game_id, game_date, stat, ids, player_a, player_b, fmt))
 
@@ -129,7 +135,8 @@ def product_resolve(query: str) -> dict:
     return _stamp_ok(resolve_entity.invoke({'query': query}))
 
 @tool(description='Check a trade using the existing Python domain implementation.')
-def product_trade(team_a: str, players_a: str, team_b: str, players_b: str, season: str = '2025-26', evaluation_date: str = '') -> dict:
+def product_trade(team_a: str, players_a: str, team_b: str, players_b: str, season: str = '', evaluation_date: str = '') -> dict:
+    season = (season or "").strip() or _default_product_season()
     from shared.tools import get_trade_check
     try:
         return get_trade_check.invoke(dict(team_a=team_a,players_a=players_a,team_b=team_b,players_b=players_b,season=season,evaluation_date=evaluation_date))
@@ -601,7 +608,8 @@ def product_morning(team: str, season: str = '') -> dict:
         con.close()
 
 @tool(description='Build the current debate card with the domain season clamp.')
-def product_debate(a: str, b: str, season: str = '2025-26') -> dict:
+def product_debate(a: str, b: str, season: str = '') -> dict:
+    season = (season or "").strip() or _default_product_season()
     from shared.tools import get_debate_card
     from shared.tools._core import InvalidSeasonError, clamp_season
     try:
@@ -623,7 +631,8 @@ def _stamp_ok(result):
     return result
 
 @tool(description='Read the current today data.')
-def product_today(season: str = '2025-26') -> dict:
+def product_today(season: str = '') -> dict:
+    season = (season or "").strip() or _default_product_season()
     from shared.tools.today import get_today
     return _stamp_ok(_decoded(get_today.invoke({'season':season})))
 
@@ -887,12 +896,14 @@ def product_scout_dossier(team: str, opponent: str, season: str = '') -> dict:
     }
 
 @tool(description='Read the current watchlist data.')
-def product_watchlist(season: str = '2025-26') -> dict:
+def product_watchlist(season: str = '') -> dict:
+    season = (season or "").strip() or _default_product_season()
     from shared.tools.watchlist import get_watchlist
     return _stamp_ok(_decoded(get_watchlist.invoke({'season':season})))
 
 @tool(description='Apply the current direct product watchlist addition.')
-def product_watchlist_add(entity_type: str, entity_id: str, season: str = '2025-26') -> dict:
+def product_watchlist_add(entity_type: str, entity_id: str, season: str = '') -> dict:
+    season = (season or "").strip() or _default_product_season()
     from shared.tools.watchlist import add_watchlist_item
     return _stamp_ok(_decoded(add_watchlist_item.invoke(dict(entity_type=entity_type,entity_id=entity_id,season=season))))
 
@@ -902,13 +913,15 @@ def product_watchlist_remove(entity_type: str, entity_id: str) -> dict:
     return _stamp_ok(_decoded(remove_watchlist_item.invoke(dict(entity_type=entity_type,entity_id=entity_id))))
 
 @tool(description='Read and normalize current leaderboard deltas.')
-def product_movers(season: str = '2025-26', days: int = 7) -> dict:
+def product_movers(season: str = '', days: int = 7) -> dict:
+    season = (season or "").strip() or _default_product_season()
     from shared.tools.league import get_leaderboard_deltas
     from shared.tools.today import normalize_movers
     return _stamp_ok(normalize_movers(_decoded(get_leaderboard_deltas.invoke(dict(season=season,days=days))), season))
 
 @tool(description='Read the existing morning briefing.')
-def product_briefing(season: str = '2025-26') -> dict:
+def product_briefing(season: str = '') -> dict:
+    season = (season or "").strip() or _default_product_season()
     from shared.tools.today import compose_morning_briefing
     return compose_morning_briefing(season)
 
@@ -1058,7 +1071,8 @@ def _compare_arc(con, pid: int) -> dict:
             "provenance": {"table": provenance_table, "as_of": _compare_as_of(con, "silver_hist_player_seasons")}}
 
 @tool(description='Warehouse-backed half-court shot chart for one player or team with season, playoff and opponent filters.')
-def product_shot_chart(player: str = '', team: str = '', season: str = '2025-26', playoffs: bool = False, opponent: str = '') -> dict:
+def product_shot_chart(player: str = '', team: str = '', season: str = '', playoffs: bool = False, opponent: str = '') -> dict:
+    season = (season or "").strip() or _default_product_season()
     from shared.tools.shots import get_shot_chart
     return _decoded(get_shot_chart.invoke({
         'player': player,
@@ -1069,7 +1083,8 @@ def product_shot_chart(player: str = '', team: str = '', season: str = '2025-26'
     }))
 
 @tool(description='Compare 2-4 players across season line, impact, shot zones, contract and age curve.')
-def product_compare(players: str = '', season: str = '2025-26') -> dict:
+def product_compare(players: str = '', season: str = '') -> dict:
+    season = (season or "").strip() or _default_product_season()
     from shared import store
     specs = [part.strip() for part in (players or '').split(',') if part.strip()]
     if not 2 <= len(specs) <= 4:
