@@ -235,9 +235,9 @@ function PayrollMathContent({
             afterDeadMoney={
               (totals.base.dead_money_detail ?? []).length > 0 && (
             <div className="mt-1 space-y-1 pl-2">
-              {(totals.base.dead_money_detail ?? []).map((row) => (
+              {(totals.base.dead_money_detail ?? []).map((row, rowIndex) => (
                     <div
-                      key={`${row.player}-${row.salary}`}
+                      key={`${rowIndex}-${row.player}-${row.salary}`}
                       className="flex items-baseline justify-between gap-4 text-meta"
                     >
                       <span

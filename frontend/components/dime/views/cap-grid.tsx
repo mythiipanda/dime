@@ -868,9 +868,9 @@ export function CapGrid({
           <ColumnGroup sheet={sheet} seasons={seasons} />
           <SeasonHeader sheet={sheet} seasons={seasons} />
           <tbody>
-            {sheet.players.map((player) => (
+            {sheet.players.map((player, playerIndex) => (
               <PlayerRow
-                key={player.player_id ?? `unsigned-${player.player}`}
+                key={player.player_id ?? `unsigned-${playerIndex}-${player.player}`}
                 player={player}
                 seasons={seasons}
                 optionDecision={optionDecision}

@@ -93,7 +93,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
         <ArrowLeftRight size={14} /> Open in Trade machine
       </Button>
     </div>
-    <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 xl:grid-cols-4">
+    <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 xl:grid-cols-2">
       {metric("Payroll", moneyExact(team.payroll))}
       {metric("Cap space", moneySignedCompact(team.cap_room), roomTone(team.cap_room))}
       {metric("Tax room", moneySignedCompact(team.tax_room), roomTone(team.tax_room))}
@@ -129,7 +129,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
       </section>
       <section>
         <h3 className="text-ui font-bold text-ink">Active TPEs</h3>
-        <DataState tone="absent" label="TPE inventory unavailable" detail={team.active_tpes.detail} />
+        <DataState tone="absent" label="TPE inventory unavailable" detail={team.active_tpes.detail && team.active_tpes.detail !== "TPE inventory unavailable" ? team.active_tpes.detail : undefined} />
       </section>
       <section>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -142,8 +142,8 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
               <tr><th className="px-3 py-2 font-medium">Player</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 text-right font-medium">Prior salary</th><th className="px-3 py-2 text-right font-medium">Cap hold est.</th></tr>
             </thead>
             <tbody>
-              {expiring.rows.map(row => <tr key={`${row.player}-${row.fa_type}`} className="border-t border-line">
-                <td className="px-3 py-2 text-ui text-ink">{row.player}</td>
+              {expiring.rows.map((row, rowIndex) => <tr key={`${rowIndex}-${row.player}-${row.fa_type}`} className="border-t border-line">
+                <td className="max-w-[12rem] px-3 py-2 text-ui text-ink"><span className="line-clamp-2 leading-snug">{row.player}</span></td>
                 <td className="px-3 py-2 text-ui text-ink-2">{row.fa_type || "—"}</td>
                 <td className="px-3 py-2 text-right text-ui tabular-nums text-ink">{moneyExact(row.prior_salary)}</td>
                 <td className="px-3 py-2 text-right text-ui tabular-nums text-ink">{moneyExact(row.cap_hold_estimate)}</td>
