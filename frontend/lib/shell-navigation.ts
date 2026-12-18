@@ -33,6 +33,15 @@ const pathTabMap: Record<string, ShellTab> = {
   "/scout": "scout",
   "/compare": "compare",
   "/workflows": "workflows",
+  "/league": "league",
+  "/planner": "planner",
+  "/scenarios": "scenarios",
+  "/matchups": "matchups",
+  "/history": "history",
+  "/awards": "awards",
+  "/data": "data",
+  "/library": "briefs",
+  "/today": "today",
 };
 const tabPathMap: Partial<Record<ShellTab, string>> = Object.fromEntries(Object.entries(pathTabMap).map(([path, tab]) => [tab, path]));
 export function tabFromPath(pathname: string): ShellTab | null {
