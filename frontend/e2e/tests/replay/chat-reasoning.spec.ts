@@ -4,7 +4,7 @@ test("reasoning streams, settles when the answer starts, and expands on demand",
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "dark");
   await installBackendStub(page);
-  await page.goto("/?tab=chat&replay=scouting");
+  await page.goto("/ask?replay=scouting");
   const stream = page.locator(".reasoning-trace-stream");
   await expect(stream).toBeVisible({ timeout: 15_000 });
   await stream.evaluate(element => element.focus());
@@ -33,7 +33,7 @@ test("reasoning disclosure keeps keyboard focus visible and honors reduced motio
   await page.emulateMedia({ reducedMotion: "reduce" });
   await installTheme(page, "dark");
   await installBackendStub(page);
-  await page.goto("/?tab=chat&replay=scouting");
+  await page.goto("/ask?replay=scouting");
   const summary = page.getByRole("button", { name: /Reasoning|Thought for/ });
   await expect(summary).toBeVisible({ timeout: 15_000 });
   await summary.evaluate(element => element.focus());
@@ -62,7 +62,7 @@ test("reasoning disclosure keeps a touch target and viewport containment at narr
   await page.setViewportSize({ width: 390, height: 844 });
   await installTheme(page, "dark");
   await installBackendStub(page);
-  await page.goto("/?tab=chat&replay=scouting");
+  await page.goto("/ask?replay=scouting");
   const summary = page.getByRole("button", { name: /Reasoning|Thought for/ });
   await expect(summary).toBeVisible({ timeout: 15_000 });
   const box = await summary.boundingBox();

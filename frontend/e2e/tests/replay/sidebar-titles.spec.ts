@@ -136,7 +136,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await page.clock.setFixedTime(new Date(2026, 11, 12, 12, 0, 0));
     await installTitlesBackend(page);
-    await page.goto(`/?tab=chat&thread=thread-lakers-reaves`);
+    await page.goto(`/ask?thread=thread-lakers-reaves`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await openSidebarIfPhone(page, entry.width);
     await settle(page, 400);

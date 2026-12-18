@@ -55,7 +55,7 @@ for (const entry of [{ name: "phone", width: 390, height: 844 }, { name: "deskto
     await installTheme(page, "dark");
     const thread = `integration-${entry.name}`;
     const backend = await installIntegrationBackend(page, thread);
-    await page.goto(`/?tab=chat&thread=${thread}`);
+    await page.goto(`/ask?thread=${thread}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 

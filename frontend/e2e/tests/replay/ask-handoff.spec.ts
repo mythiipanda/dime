@@ -39,7 +39,7 @@ test("the handoff appends to an existing draft and preserves the caret inside th
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "dark");
   await installBackendStub(page);
-  await page.goto("/?tab=chat");
+  await page.goto("/ask");
   const composer = page.locator("textarea").first();
   await expect(composer).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(1_000);

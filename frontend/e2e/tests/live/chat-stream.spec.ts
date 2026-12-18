@@ -5,7 +5,7 @@ test("live free-provider chat answer streams and renders artifacts", async ({ pa
   test.setTimeout(420_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
-  await page.goto("/?tab=chat");
+  await page.goto("/ask");
   await expect(page.getByLabel("Message Dime")).toBeVisible();
   await page.getByLabel("Message Dime").fill("Which team does Luka Doncic play for? One sentence.");
   await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled({ timeout: 15_000 });

@@ -56,7 +56,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const probe = await probeStreams(page);
     await seedHandoffOnce(page);
     const thread = `${THREAD}-reload-${entry.name}`;
-    await page.goto(`/?tab=chat&thread=${thread}`);
+    await page.goto(`/ask?thread=${thread}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer, "handoff comparison text staged").toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
@@ -74,13 +74,13 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await settle(page, 300);
     await evidenceShot(page, testInfo, `handoff-restored-${entry.name}`);
 
-    await page.goto(`/?tab=chat&thread=${thread}-sibling`);
+    await page.goto(`/ask?thread=${thread}-sibling`);
     const sibling = page.getByRole("textbox", { name: "Message Dime" });
     await expect(sibling).toBeVisible({ timeout: 15_000 });
     await settle(page, 500);
     await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "no spillover into a sibling chat").toHaveCount(0);
 
-    await page.goto(`/?tab=chat&thread=${thread}`);
+    await page.goto(`/ask?thread=${thread}`);
     const returned = page.getByRole("textbox", { name: "Message Dime" });
     await expect(returned).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("compare Nikola Jokić vs Joel Embiid"), "chip still intact back in its own chat").toBeVisible({ timeout: 10_000 });
@@ -122,7 +122,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
         },
       }));
     }, { key, seedText, draftText });
-    await page.goto(`/?tab=chat&thread=${key}`);
+    await page.goto(`/ask?thread=${key}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer, "the draft text itself survives").toHaveValue(draftText, { timeout: 10_000 });
@@ -144,7 +144,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const probe = await probeStreams(page);
     await seedHandoffOnce(page);
     const thread = `${THREAD}-dismiss-${entry.name}`;
-    await page.goto(`/?tab=chat&thread=${thread}`);
+    await page.goto(`/ask?thread=${thread}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer).toHaveValue(/Nikola Jokić/, { timeout: 10_000 });

@@ -4,7 +4,7 @@ async function openGenerativeReplay(page: import("playwright/test").Page, width:
   await page.setViewportSize({ width, height });
   await installBackendStub(page);
   await installTheme(page, "light");
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Copy answer" })).toBeVisible({ timeout: 30_000 });
   const link = page.locator(".assistant-turn .evidence-figure-link").first();
@@ -140,7 +140,7 @@ test("focus restoration survives the live-to-committed turn replacement", async 
       state.waiters.splice(0).forEach(resolve => resolve());
     };
   });
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   const liveTurn = page.locator(".assistant-turn[aria-label='Dime response']");
   const liveRepeats = liveTurn.locator(".evidence-figure-link", { hasText: "24.6" });
   await expect(liveRepeats).toHaveCount(2, { timeout: 20_000 });

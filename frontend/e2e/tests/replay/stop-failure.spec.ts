@@ -42,7 +42,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.addInitScript(() => {
       (window as unknown as { __dimeReplayHold: () => Promise<void> }).__dimeReplayHold = () => new Promise<void>(() => {});
     });
-    await page.goto(`/?tab=chat&replay=scouting&thread=stop-quiet-${entry.name}`);
+    await page.goto(`/ask?replay=scouting&thread=stop-quiet-${entry.name}`);
     const stopButton = page.getByRole("button", { name: "Stop response" });
     await expect(stopButton).toBeVisible({ timeout: 15_000 });
     const liveAnswer = page.locator(".assistant-turn .agent-response-content").last();
@@ -66,7 +66,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackendStub(page);
     const probe = await installFailureStream(page);
-    await page.goto(`/?tab=chat&thread=fail-alert-${entry.name}`);
+    await page.goto(`/ask?thread=fail-alert-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await composer.click();
@@ -98,7 +98,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackendStub(page);
     const probe = await installHeldStreams(page);
-    await page.goto(`/?tab=chat&thread=stop-latest-${entry.name}`);
+    await page.goto(`/ask?thread=stop-latest-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 

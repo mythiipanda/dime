@@ -55,7 +55,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installBackend(page);
     const probe = await probeStreams(page);
     await seedComparisonHandoff(page);
-    await page.goto(`/?tab=chat&thread=${THREAD}-${entry.name}`);
+    await page.goto(`/ask?thread=${THREAD}-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer, "handoff comparison text lands in the draft").toHaveValue(/comparison hold up/, { timeout: 10_000 });
@@ -100,7 +100,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const probe = await probeStreams(page);
-    await page.goto(`/?tab=chat&thread=${THREAD}-leak-${entry.name}`);
+    await page.goto(`/ask?thread=${THREAD}-leak-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await composer.fill("text-only draft in progress");
@@ -128,7 +128,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installBackend(page);
     const probe = await probeStreams(page);
     await seedComparisonHandoff(page);
-    await page.goto(`/?tab=chat&thread=${THREAD}-remount-${entry.name}`);
+    await page.goto(`/ask?thread=${THREAD}-remount-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer).toHaveValue(/comparison hold up/, { timeout: 10_000 });
@@ -140,7 +140,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       await expect(composer).toHaveValue("How deep is Boston over the cap?");
       if (leaveKind === "tab-switch") {
         await page.goto(`/data`);
-        await page.goto(`/?tab=chat&thread=${THREAD}-remount-${entry.name}`);
+        await page.goto(`/ask?thread=${THREAD}-remount-${entry.name}`);
       } else {
         await page.reload();
       }
@@ -159,7 +159,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const probe = await probeStreams(page);
-    await page.goto(`/?tab=chat&thread=${THREAD}-reloadsel-${entry.name}`);
+    await page.goto(`/ask?thread=${THREAD}-reloadsel-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("How deep is Boston over the cap?").first()).toBeVisible({ timeout: 15_000 });
@@ -197,7 +197,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installBackend(page);
     const probe = await probeStreams(page);
     await seedComparisonHandoff(page);
-    await page.goto(`/?tab=chat&thread=${THREAD}-cancel-${entry.name}`);
+    await page.goto(`/ask?thread=${THREAD}-cancel-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer).toHaveValue(/comparison hold up/, { timeout: 10_000 });
@@ -217,7 +217,7 @@ test("reload mid-edit restores the long draft textarea scroll 390px", async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   await installTheme(page, "dark");
   await installBackend(page);
-  await page.goto(`/?tab=chat&thread=${THREAD}-reloadscroll`);
+  await page.goto(`/ask?thread=${THREAD}-reloadscroll`);
   const composer = page.getByRole("textbox", { name: "Message Dime" });
   await expect(composer).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("How deep is Boston over the cap?").first()).toBeVisible({ timeout: 15_000 });
@@ -256,7 +256,7 @@ test("slow history reload restores the long draft scroll once, never fighting th
   await page.setViewportSize({ width: 390, height: 844 });
   await installTheme(page, "dark");
   await installBackend(page, { runsDelayMs: 1000 });
-  await page.goto(`/?tab=chat&thread=${THREAD}-slowhist`);
+  await page.goto(`/ask?thread=${THREAD}-slowhist`);
   const composer = page.getByRole("textbox", { name: "Message Dime" });
   await expect(composer).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("How deep is Boston over the cap?").first()).toBeVisible({ timeout: 15_000 });
@@ -294,7 +294,7 @@ test("immediate ctrl+home after reload never snaps back 390px", async ({ page })
   await page.setViewportSize({ width: 390, height: 844 });
   await installTheme(page, "dark");
   await installBackend(page);
-  await page.goto(`/?tab=chat&thread=${THREAD}-homerace`);
+  await page.goto(`/ask?thread=${THREAD}-homerace`);
   const composer = page.getByRole("textbox", { name: "Message Dime" });
   await expect(composer).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("How deep is Boston over the cap?").first()).toBeVisible({ timeout: 15_000 });

@@ -56,7 +56,7 @@ async function openSidebarNav(page: Page, width: number): Promise<void> {
 }
 
 async function openSearchPage(page: Page, width: number) {
-  await page.goto("/?tab=chat&thread=thread-newest");
+  await page.goto("/ask?thread=thread-newest");
   const composer = page.getByRole("textbox", { name: "Message Dime" });
   await expect(composer).toBeVisible({ timeout: 15_000 });
   await composer.click();
@@ -149,7 +149,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       await fulfillJson(route, { threads: [] });
     }, []);
 
-    await page.goto("/?tab=chat");
+    await page.goto("/ask");
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await composer.click();

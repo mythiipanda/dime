@@ -11,7 +11,7 @@ function colorLightness(color: string): number {
   throw new Error(`unsupported computed color ${color}`);
 }
 
-async function openStubbed(page: Page, url = "/?tab=chat", threadCount = 0) {
+async function openStubbed(page: Page, url = "/ask", threadCount = 0) {
   await installBackendStub(page);
   if (threadCount) await page.route("**/api/threads**", async route => {
     await route.fulfill({
@@ -59,7 +59,7 @@ test("keyboard focus renders a visible computed focus ring", async ({ page }) =>
 test("desktop sidebar preserves populated chat search while grouped destinations fit the primary nav", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "light");
-  await openStubbed(page, "/?tab=chat", 20);
+  await openStubbed(page, "/ask", 20);
   await expect(page.getByRole("textbox", { name: "Search chats" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Main navigation" });
   await expect(nav.getByRole("button", { name: "Trades", exact: true })).toBeInViewport();
@@ -115,7 +115,7 @@ test("reduced motion removes sidebar motion at mobile width", async ({ page }) =
 test("390px chat layout stays narrow without page-level horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await installTheme(page, "light");
-  await openStubbed(page, "/?tab=chat&replay=generative");
+  await openStubbed(page, "/ask?replay=generative");
   await expect(page.getByText("Development replay · illustrative data, not live analysis")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
   await expect(page.locator(".dime-sidebar")).toBeHidden();
@@ -140,7 +140,7 @@ test("390px chat layout stays narrow without page-level horizontal overflow", as
 test("dark theme renders dark computed surfaces with light foreground text", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installTheme(page, "dark");
-  await openStubbed(page, "/?tab=chat&replay=generative");
+  await openStubbed(page, "/ask?replay=generative");
   await expect(page.getByText("Development replay · illustrative data, not live analysis")).toBeVisible();
   await expect(artifactByTitle(page, "Illustrative player snapshot")).toBeVisible({ timeout: 15_000 });
   const colors = await page.evaluate(() => {

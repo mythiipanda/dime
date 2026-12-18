@@ -50,7 +50,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
     await installSeededBackend(page);
-    await page.goto(`/?tab=chat&thread=thread-newest`);
+    await page.goto(`/ask?thread=thread-newest`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await openSidebarNav(page, entry.width);
@@ -105,7 +105,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.route("**/api/threads**", async route => {
       await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ threads: manyThreads }) });
     });
-    await page.goto(`/?tab=chat&thread=thread-0`);
+    await page.goto(`/ask?thread=thread-0`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     const sidebar = page.locator(".dime-sidebar");
     const region = sidebar.getByRole("region", { name: "Recent conversations" });
@@ -140,7 +140,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       await page.route("**/api/threads**", async route => {
         await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ threads: manyThreads }) });
       });
-      await page.goto(`/?tab=chat&thread=thread-13`);
+      await page.goto(`/ask?thread=thread-13`);
       await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
       await openSidebarNav(page, entry.width);
       const sidebar = page.locator(".dime-sidebar");
@@ -181,7 +181,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       if (url.searchParams.get("query")) queryRequests.push(url.searchParams.get("query") ?? "");
       await route.fallback();
     });
-    await page.goto(`/?tab=chat&thread=thread-newest`);
+    await page.goto(`/ask?thread=thread-newest`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await openSidebarNav(page, entry.width);
     const sidebar = page.locator(".dime-sidebar");
@@ -212,7 +212,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       if ((url.searchParams.get("query") ?? "").includes("stealth")) await stealthGate;
       await route.fallback();
     });
-    await page.goto(`/?tab=chat&thread=thread-newest`);
+    await page.goto(`/ask?thread=thread-newest`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await openSidebarNav(page, entry.width);
     const sidebar = page.locator(".dime-sidebar");

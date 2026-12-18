@@ -32,13 +32,13 @@ for (const width of widths) {
       await page.setViewportSize({ width, height: 844 });
       await installTheme(page, theme);
       await installBackendStub(page);
-      await page.goto("/?tab=chat");
+      await page.goto("/ask");
       const composer = page.locator(".composer-input").first();
       await expect(composer).toBeVisible({ timeout: 20_000 });
       const emptyWidth = await composer.evaluate(el => el.getBoundingClientRect().width);
       expect(emptyWidth, `empty composer nearly full width at ${width}px`).toBeGreaterThan(width - 60);
 
-      await page.goto(`/?tab=chat&replay=generative&thread=width-${width}-${theme}`);
+      await page.goto(`/ask?replay=generative&thread=width-${width}-${theme}`);
       await expect(page.getByRole("button", { name: "Copy answer" }).first(), "turn committed").toBeVisible({ timeout: 30_000 });
       await settle(page, 500);
       const headerTrigger = page.locator(".artifact-header-slot .rail-strip-open");
@@ -58,7 +58,7 @@ test("drawer interactions preserve draft, caret and scroll — escape returns to
   await installBackendStub(page);
   await installTheme(page, "dark");
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
   await waitStreamHeld(page);
   const composer = page.locator(".composer-input").first();
