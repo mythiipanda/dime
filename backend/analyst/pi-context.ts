@@ -356,11 +356,27 @@ function providerStallMs() {
     const n = Number(process.env.PROVIDER_STALL_MS ?? 90000);
     return Number.isFinite(n) && n >= 100 ? n : 90000;
 }
+export function withLowReasoningEffortForModelPrefix(init: RequestInit | undefined, prefix: string): RequestInit | undefined {
+    if (!init || typeof init.body !== "string")
+        return init;
+    let parsed: Record<string, unknown>;
+    try {
+        parsed = JSON.parse(init.body);
+    } catch {
+        return init;
+    }
+    if (!parsed || typeof parsed !== "object" || typeof parsed.model !== "string" || !parsed.model.startsWith(prefix))
+        return init;
+    return withLowReasoningEffort(init);
+}
+
 export function stallGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fetch, lane = "provider"): typeof globalThis.fetch {
     return async (input, init) => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         if (!url.startsWith(baseUrl))
             return realFetch(input, init);
+        if (lane === "amd")
+            init = withLowReasoningEffortForModelPrefix(init, "GLM");
         const res = await realFetch(input, init);
         if (!res.ok || !res.body)
             return res;
