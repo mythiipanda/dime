@@ -8,6 +8,7 @@ import { deleteWorkflowTemplate, listWorkflowTemplates, loadWorkflowTemplate, re
 import { fetchOwnedObject, pinShare, readTokenFor, shareLink } from "../lib/objects-client";
 import { copyToClipboard } from "./dime/MintedLink";
 import { workflows, type Workflow, type WorkflowValues } from "../lib/workflows";
+import { customObjectId, loadCustomWorkflow, workflowFromCustom } from "../lib/custom-workflows";
 
 const loadError = "Could not load saved templates. Check your connection and try again.";
 
@@ -53,7 +54,14 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
       setActionError(`Could not load '${template.title}'. It may belong to another browser, or the saved data is unavailable.`);
       return;
     }
-    const workflow = workflows.find(item => item.id === loaded.payload?.workflow_id);
+    let workflow = workflows.find(item => item.id === loaded.payload?.workflow_id) ?? null;
+    if (!workflow && loaded.payload?.workflow_id) {
+      const objectId = customObjectId(loaded.payload.workflow_id);
+      if (objectId) {
+        const record = await loadCustomWorkflow(objectId);
+        workflow = record ? workflowFromCustom(record) : null;
+      }
+    }
     if (!workflow) {
       setBusyId("");
       setActionError(`'${template.title}' uses a workflow that is no longer available.`);
