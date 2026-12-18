@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpRight, Menu, X } from "lucide-react";
+import { ArrowUpRightIcon, ListIcon, XIcon } from "@phosphor-icons/react";
 import { MotionConfig } from "motion/react";
 import { Button, ButtonLink } from "@/components/motion/button/base";
 import {
@@ -62,7 +62,7 @@ export function SiteNav() {
               className="h-11 rounded-none px-0 text-sm font-normal text-ink-2 hover:bg-transparent hover:text-ink"
             >
               GitHub
-              <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              <ArrowUpRightIcon className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
             </ButtonLink>
 
             <div className="md:hidden">
@@ -81,9 +81,9 @@ export function SiteNav() {
                     className="h-11 w-11 rounded-full text-ink"
                   >
                     {menuOpen ? (
-                      <X className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+                      <XIcon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
                     ) : (
-                      <Menu className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
+                      <ListIcon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
                     )}
                   </Button>
                 </PopoverTrigger>

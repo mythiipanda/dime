@@ -2,7 +2,7 @@
 // beui.dev/components/agents/code-block
 
 import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
-import { Check, Copy, FileCode2, LoaderCircle, X } from "lucide-react";
+import { CheckIcon, CopyIcon, FileCodeIcon, SpinnerGapIcon, XIcon } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import {
@@ -160,7 +160,7 @@ function CodeBlockView(state: ReturnType<typeof useCodeBlockContent>) {
       )}
     >
       <div className="flex h-10 items-center gap-2.5 px-3">
-        <FileCode2
+        <FileCodeIcon
           aria-hidden="true"
           className="size-3.5 shrink-0 text-muted-foreground/70"
         />
@@ -183,9 +183,9 @@ function CodeBlockView(state: ReturnType<typeof useCodeBlockContent>) {
           >
             <IconSwap id={streaming ? "writing" : "ready"}>
               {streaming ? (
-                <LoaderCircle className={cn("size-3", !reduce && "animate-spin")} />
+                <SpinnerGapIcon className={cn("size-3", !reduce && "animate-spin")} />
               ) : (
-                <Check className="size-3" />
+                <CheckIcon className="size-3" />
               )}
             </IconSwap>
             <ActionSwapRollText value={status}>
@@ -207,11 +207,11 @@ function CodeBlockView(state: ReturnType<typeof useCodeBlockContent>) {
             >
               <IconSwap id={copyState}>
                 {copyState === "error" ? (
-                  <X className="size-3.5" />
+                  <XIcon className="size-3.5" />
                 ) : copied ? (
-                  <Check className="size-3.5" />
+                  <CheckIcon className="size-3.5" />
                 ) : (
-                  <Copy className="size-3.5" />
+                  <CopyIcon className="size-3.5" />
                 )}
               </IconSwap>
             </motion.button>
