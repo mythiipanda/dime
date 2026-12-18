@@ -248,12 +248,14 @@ def recent_transaction_parts(frame: pl.DataFrame) -> dict[str, pl.DataFrame]:
 def _write_partitioned(table: str, frame: pl.DataFrame, season_col: str,
                        source: str, entity: str, force: bool, dry_run: bool) -> int:
     written = 0
-    for season in sorted(frame[season_col].unique().to_list()):
+    seasons = sorted(frame[season_col].unique().to_list())
+    live = seasons[-1] if seasons else None
+    for season in seasons:
         part = frame.filter(pl.col(season_col) == season)
         if part.height == 0:
             continue
         entity_value = entity.format(season=season)
-        if not force and not dry_run and unit_done(table, season, entity_value):
+        if season != live and not force and not dry_run and unit_done(table, season, entity_value):
             continue
         if dry_run:
             print(f"{table} {season}: dry-run {part.height} rows")
@@ -285,6 +287,7 @@ def fetch_text(url: str) -> str:
 def run_transactions(force: bool, dry_run: bool) -> int:
     frame = txn_seed.map_transactions(txn_seed.fetch_transactions())
     parts = recent_transaction_parts(frame)
+    live = max(parts) if parts else None
     written = 0
     for season, part in sorted(parts.items()):
         part = part.with_columns([
@@ -292,7 +295,7 @@ def run_transactions(force: bool, dry_run: bool) -> int:
             pl.col("team_id").cast(pl.Int64, strict=False),
         ])
         entity = f"season:{season}"
-        if not force and not dry_run and unit_done("silver_transactions", season, entity):
+        if season != live and not force and not dry_run and unit_done("silver_transactions", season, entity):
             continue
         if dry_run:
             print(f"silver_transactions {season}: dry-run {part.height} rows")

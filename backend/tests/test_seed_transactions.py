@@ -101,15 +101,15 @@ def _log_count(path):
         con.close()
 
 
-def test_seed_all_resumes_per_season(tmp_path, monkeypatch):
+def test_seed_all_resumes_completed_seasons_but_rewrites_the_live_one(tmp_path, monkeypatch):
     _scratch(monkeypatch, tmp_path)
     path = tmp_path / "warehouse.duckdb"
     assert seed.seed_all(fetch_fn=lambda: _payload()) == {
         "2023-24": 2, "2024-25": 2}
     assert _log_count(path) == 2
     assert seed.seed_all(fetch_fn=lambda: _payload()) == {
-        "2023-24": 0, "2024-25": 0}
-    assert _log_count(path) == 2
+        "2023-24": 0, "2024-25": 2}
+    assert _log_count(path) == 3
     assert store.read_frame("silver_transactions").height == 4
 
 
@@ -152,3 +152,18 @@ def test_main_returns_nonzero_on_failure(tmp_path, monkeypatch):
         raise RuntimeError("HTTP 500: upstream down")
 
     assert seed.main([], fetch_fn=boom) == 1
+
+def test_seed_all_late_rows_in_the_live_season_land_on_reseed(tmp_path, monkeypatch):
+    _scratch(monkeypatch, tmp_path)
+    seed.seed_all(fetch_fn=lambda: _payload())
+    assert store.read_frame("silver_transactions").height == 4
+
+    grown = {"NBA_Player_Movement": {"rows":
+        _payload()["NBA_Player_Movement"]["rows"] + [
+            _row("2025-02-01", "Signing", "Boston Celtics signed guard W to a 10-day contract.")]}}
+    result = seed.seed_all(fetch_fn=lambda: grown)
+
+    assert result == {"2023-24": 0, "2024-25": 3}
+    back = store.read_frame("silver_transactions")
+    assert back.height == 5
+    assert back.filter(back["detail"].str.contains("10-day")).height == 1

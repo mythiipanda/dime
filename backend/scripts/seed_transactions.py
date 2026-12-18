@@ -84,9 +84,11 @@ def seed_all(fetch_fn=fetch_transactions) -> dict:
     if frame.height == 0:
         return {}
     result = {}
-    for season, part in partition_by_season(frame).items():
+    parts = partition_by_season(frame)
+    live = max(parts) if parts else None
+    for season, part in parts.items():
         entity = f"season:{season}"
-        if _seeded(season, entity):
+        if season != live and _seeded(season, entity):
             result[season] = 0
             continue
         result[season] = store.write_unit(
