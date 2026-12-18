@@ -1,5 +1,6 @@
 import { McpClient, StdioTransport } from "@earendil-works/pi-mcp";
 import { fileURLToPath } from "node:url";
+import { closeBridgeProcess } from "./pi-terminal.js";
 import { objectValue, type PythonToolsOptions } from "./python-tools.js";
 export type DirectOperations = {
     product_board_metrics: Record<string, never>;
@@ -188,7 +189,7 @@ export type DirectOperations = {
         opponent: string;
     };
 };
-export async function connectDirectData(options: PythonToolsOptions) {
+async function connectBridgeOnce(options: PythonToolsOptions) {
     const transport = new StdioTransport({ command: options.python, args: ["-B", fileURLToPath(new URL("../python_tools.py", import.meta.url))], cwd: options.cwd, env: options.env, inheritEnv: false, maxStderrBytes: 65536 });
     const client = new McpClient({ name: "dime-product", version: "1", requestTimeoutMs: 360000 });
     try {
@@ -211,6 +212,47 @@ export async function connectDirectData(options: PythonToolsOptions) {
             return object;
         },
         close: () => client.close(),
+        pid: transport.pid,
+    };
+}
+function isBridgeDeath(error: unknown): boolean {
+    if (!(error instanceof Error))
+        return false;
+    if (error.constructor.name === "McpConnectionClosedError")
+        return true;
+    const message = error.message.toLowerCase();
+    return message.includes("mcp client is closed") || message.includes("connection closed") || message.includes("channel closed");
+}
+export async function connectDirectData(options: PythonToolsOptions) {
+    let bridge = await connectBridgeOnce(options);
+    let reconnecting: Promise<void> | null = null;
+    const reconnect = () => {
+        if (!reconnecting) {
+            reconnecting = (async () => {
+                const stale = bridge;
+                await closeBridgeProcess({ close: () => stale.close(), pid: stale.pid });
+                bridge = await connectBridgeOnce(options);
+            })().finally(() => {
+                reconnecting = null;
+            });
+        }
+        return reconnecting;
+    };
+    return {
+        async call<N extends keyof DirectOperations>(name: N, args: DirectOperations[N], signal?: AbortSignal) {
+            try {
+                return await bridge.call(name, args, signal);
+            }
+            catch (error) {
+                if (!isBridgeDeath(error))
+                    throw error;
+                await reconnect();
+                return await bridge.call(name, args, signal);
+            }
+        },
+        close: async () => {
+            await bridge.close();
+        },
     };
 }
 export type DirectData = Awaited<ReturnType<typeof connectDirectData>>;
