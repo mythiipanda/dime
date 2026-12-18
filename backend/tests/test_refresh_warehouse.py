@@ -2052,3 +2052,31 @@ def test_prune_stale_refresh_dirs_survives_gettempdir_failure(monkeypatch):
     monkeypatch.setattr("tempfile.gettempdir", boom)
     out = prune_stale_refresh_dirs()
     assert isinstance(out, list)
+
+
+def test_expand_seeder_selection_pulls_contracts_derivations():
+    from refresh_warehouse import expand_seeder_selection
+    selected, auto = expand_seeder_selection({"recent_market", "transactions"})
+    assert "contract_overrides" in selected
+    assert "contracts_cap_hit" in selected
+    assert auto["contract_overrides"] == "recent_market"
+
+
+def test_expand_seeder_selection_is_transitive():
+    from refresh_warehouse import expand_seeder_selection
+    selected, auto = expand_seeder_selection({"boxscores_incremental"})
+    assert "repair_minutes_fractional" in selected
+    assert "playoff_minutes_hist" in selected
+    assert auto["playoff_minutes_hist"] == "repair_minutes_fractional"
+
+
+def test_expand_seeder_selection_leaves_unrelated_runs_alone():
+    from refresh_warehouse import expand_seeder_selection
+    selected, auto = expand_seeder_selection({"transactions"})
+    assert selected == {"transactions"}
+    assert auto == {}
+
+
+def test_expand_seeder_selection_none_passthrough():
+    from refresh_warehouse import expand_seeder_selection
+    assert expand_seeder_selection(None) == (None, {})
