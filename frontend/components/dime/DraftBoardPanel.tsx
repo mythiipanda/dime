@@ -223,16 +223,21 @@ function scrollBoardToTop(node: HTMLDivElement | null) {
   else node.scrollTop = 0;
 }
 
+function scrollBehavior(): ScrollBehavior {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+}
+
 function scrollToProspectComparison() {
   const el = document.getElementById("prospect-comparison");
   if (!el) return;
+  const behavior = scrollBehavior();
   const scroller = nearestScroller(el);
   if (!scroller) {
-    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.scrollIntoView({ behavior, block: "start" });
     return;
   }
   const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 8;
-  scroller.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  scroller.scrollTo({ top: Math.max(0, top), behavior });
 }
 
 function useCompareFetch(
