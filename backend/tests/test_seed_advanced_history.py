@@ -212,3 +212,27 @@ def test_season_range_is_a_closed_interval():
             seed.season_slugs(bad, "2024-25")
     with pytest.raises(ValueError):
         seed.season_slugs("2024-25", "2019-20")
+
+def test_season_flag_force_reseeds_an_already_loaded_season(tmp_path, monkeypatch):
+    path = _scratch(tmp_path, monkeypatch)
+    seed.run(["2024-25"], fetch=_transport(), delay_s=0)
+    assert _query(path, "SELECT COUNT(*) FROM fetch_log WHERE season = '2024-25'") == [(1,)]
+
+    monkeypatch.setattr(seed, "fetch_season", _transport())
+    rc = seed.main(["--season", "2024-25"])
+
+    assert rc == 0
+    assert _query(path, "SELECT COUNT(*) FROM fetch_log WHERE season = '2024-25'") == [(2,)]
+    assert _query(path, f"SELECT COUNT(*) FROM {seed.TABLE} WHERE _season = '2024-25'") == [(ROWS,)]
+
+def test_season_flag_failure_writes_nothing_and_returns_nonzero(tmp_path, monkeypatch):
+    path = _scratch(tmp_path, monkeypatch)
+    seed.run(["2024-25"], fetch=_transport(), delay_s=0)
+
+    monkeypatch.setattr(seed, "fetch_season",
+                        lambda s: _result(pl.DataFrame(), s, ok=False, error="boom"))
+    rc = seed.main(["--season", "2024-25"])
+
+    assert rc == 1
+    assert _query(path, "SELECT COUNT(*) FROM fetch_log WHERE season = '2024-25'") == [(1,)]
+    assert _query(path, f"SELECT COUNT(*) FROM {seed.TABLE} WHERE _season = '2024-25'") == [(ROWS,)]

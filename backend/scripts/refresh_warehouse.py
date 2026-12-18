@@ -75,6 +75,7 @@ SEEDERS = [
     ("rosters", "seed_rosters.py", ["--season"], False),
     ("hustle_player", "seed_hustle_player.py", ["--season"], False),
     ("clutch", "seed_clutch.py", ["--season"], False),
+    ("advanced_in_season", "seed_advanced_history.py", ["--season"], False),
     ("wowy", "seed_wowy.py", ["--season"], True),
     ("on_off_derived", "seed_on_off_derived.py", [], False),
     ("player_impact", "seed_player_impact.py", [], False),
