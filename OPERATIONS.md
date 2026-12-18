@@ -138,10 +138,14 @@ a run started with different arguments.
 `silver_contracts` comes from a HuggingFace mirror of the HoopsHype salaries
 endpoint captured 2026-07-07 — the first week of free agency. HoopsHype is
 now paywalled end to end (HTTP 402 on both the HTML pages and the GraphQL
-endpoint, verified 2026-12-18), so the mirror can never refresh. Players who
-signed or re-signed after the snapshot have no rows: as of December 2026 that
-is 87 of 517 active players (17%), including max-contract names. The dataset
-catalog honestly reports `data_through: 2026-07-07` for the table.
+endpoint, verified 2026-12-18), so the mirror can never refresh. Coverage of
+post-snapshot signings is gap-filled live: `seed_recent_market.py` overlays
+rows from basketball-reference's per-team contracts pages for players the
+snapshot lacks entirely, stamped with their access date. Frozen rows are
+never revised — bbref reports post-trade team-paid amounts while cap sheets
+track cap hits, so overlaying corrections would be unverifiable judgment
+calls. Dedupe is by resolved player id, since the two sources use different
+name forms.
 
 What this does NOT affect: the cap sheet, payroll, and trade-matching paths
 read `silver_salaries` (scraped live from basketball-reference by
