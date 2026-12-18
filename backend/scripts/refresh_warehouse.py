@@ -402,8 +402,41 @@ SEEDER_DEPENDS = {
     "repair_minutes_fractional": ["boxscores_incremental"],
     "playoff_minutes_hist": ["repair_minutes_fractional", "playoff_gamelogs"],
     "draft_capital": ["draft"],
+    "contract_overrides": ["recent_market"],
+    "contracts_cap_hit": ["recent_market"],
 }
 SLICE_PARALLEL_SEEDERS = {"stints": 4}
+
+
+def expand_seeder_selection(only: set[str] | None) -> tuple[set[str] | None, dict[str, str]]:
+    if not only:
+        return None, {}
+    downstream: dict[str, list[str]] = {}
+    for name, deps in SEEDER_DEPENDS.items():
+        for dep in deps:
+            downstream.setdefault(dep, []).append(name)
+    expanded = set(only)
+    reasons: dict[str, str] = {}
+    queue = sorted(only)
+    while queue:
+        current = queue.pop(0)
+        for dependent in downstream.get(current, []):
+            if dependent not in expanded:
+                expanded.add(dependent)
+                reasons[dependent] = current
+                queue.append(dependent)
+    return expanded, reasons
+
+
+def resolve_seeder_selection(seeders_arg: str) -> set[str] | None:
+    selected = {s.strip() for s in seeders_arg.split(",") if s.strip()} or None
+    only, auto_included = expand_seeder_selection(selected)
+    for derived, cause in sorted(auto_included.items()):
+        print(f"seeder selection: auto-including {derived} "
+              f"(derives from selected {cause}; rewrites would clobber it)", flush=True)
+    return only
+
+
 
 
 def _stints_season_plan(warehouse: Path) -> list[str]:
@@ -879,7 +912,7 @@ def main(argv: list[str] | None = None) -> int:
     work_dir.mkdir(parents=True, exist_ok=True)
     prune_best_effort(exclude=work_dir)
     token = os.environ.get("HF_TOKEN")
-    only = {s.strip() for s in args.seeders.split(",") if s.strip()} or None
+    only = resolve_seeder_selection(getattr(args, "seeders", ""))
     fingerprint = checkpoint_fingerprint(args.dataset, args.season, only,
                                          args.from_local)
 
