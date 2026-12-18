@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from warehouse_invariants import *
-from refresh_prune import prune_best_effort, prune_stale_refresh_dirs
+from refresh_prune import prune_best_effort
 from warehouse_invariant_runner import *
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
