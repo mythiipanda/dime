@@ -50,7 +50,6 @@ ORDER BY net_rating DESC
 |---|---|---|
 | `get_lineups` / `get_lineup_stats` | One team's five-man units by minutes and their ratings. | Rotation-structure questions — closing unit, starters, most-used combinations. `get_lineups` takes `season_type`, `measure_type`, `per_mode`; `get_lineup_stats` takes `min_possessions`. |
 | `get_lineup_leaders` | Best/worst qualifying units league-wide. | "Their best five" or league context for one unit's rating. Respect `min_minutes` — the floor already prunes noise. |
-| `get_lineup_matchup_matrix` | Two teams' five-man units head-to-head on shared minutes. | "How does our best lineup fare against theirs" — cells carry sample flags. |
 | `get_wowy` | Two players' four-state with/without-you splits. | The 2-man matrix in §2 — it returns all four quadrants directly. |
 | `get_on_off` | One player's on/off possession-level splits on a team. | Individual impact within a rotation; attribute carefully (teammate context matters). |
 | `get_lineup_on_off` | On/off splits for an arbitrary 2-5 player unit — together vs all other team possessions; with exactly two players it also carries the four-way split. | "How does the team do when these three share the floor" — the generalized version of pair WOWY for any unit size. |
