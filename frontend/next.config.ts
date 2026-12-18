@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
       { source: "/draft", destination: "/" },
       { source: "/scout", destination: "/" },
       { source: "/compare", destination: "/" },
+      { source: "/workflows", destination: "/" },
     ];
   },
 };
