@@ -3,7 +3,7 @@
 Distilled from direct study of dunksandthrees.com/epm, cleaningtheglass.com,
 bball-index.com, and basketball-reference.com (December 2025 captures). Each
 pattern is rewritten in Dime's design language: semantic tokens from
-`app/globals.css`, beui/Inter/Jakarta/JetBrains Mono type, quiet chrome,
+`app/globals.css`, beui/Plus Jakarta Sans/IBM Plex Sans type, quiet chrome,
 monochrome-plus-one-accent. Nothing here is decoration — every pattern earns
 its place only when it answers a question words or plain numbers cannot.
 
@@ -88,8 +88,8 @@ Not earned in counting stats where raw magnitude is the whole story.
 
 **How it renders in Dime:**
 
-- Value line: `tabular-nums`, right-aligned, `--font-ui` (mono is reserved
-  for code and changing numbers per DESIGN.md; table numerals ride Inter
+- Value line: `tabular-nums`, right-aligned, `--font-ui` (the mono role
+  aliases the UI family per DESIGN.md; table numerals ride IBM Plex Sans
   tabular).
 - Percentile line: `ink-3`, caption size, plain integer, no "th" suffix, no
   percent sign — density depends on the reader learning the grammar once from
@@ -212,9 +212,10 @@ the reasons):**
 - Dense means dense: padding comes out of cell padding, not font size. Body
   numerals stay at `--type-ui`; dropping below caption size for data is a
   rejection.
-- JetBrains Mono stays in its lane: code, SQL, live-updating numbers. Table
-  numerals are Inter tabular — bbref reads "mono-ish" because of alignment
-  and density, not because of the typeface.
+- There is no separate mono face: code, SQL, and live-updating numbers all
+  set in IBM Plex Sans, since `--font-mono` aliases `--font-ui`. Table
+  numerals are the same family with `tabular-nums` — bbref reads "mono-ish"
+  because of alignment and density, not because of the typeface.
 - Surfaces: all of them; this is the floor every numeric table stands on.
 
 ## 8. Distribution strip (beeswarm alongside the leaderboard)
