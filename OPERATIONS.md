@@ -83,7 +83,11 @@ cd backend && .venv/bin/python scripts/refresh_warehouse.py
 
 Seeder names are the first element of each tuple in the `SEEDERS` list at the
 top of `refresh_warehouse.py` — e.g. `current_season`, `boxscores_incremental`,
-`player_impact`, `wowy`.
+`player_impact`, `wowy`. A targeted selection auto-expands with the downstream
+derivations declared in `SEEDER_DEPENDS`, so a surgical run cannot rewrite a
+table while leaving its derivations stale: each auto-included seeder is named
+in the output with what it derives from, and the expansion is part of the
+checkpoint fingerprint.
 
 ## Interruptions and failures
 
