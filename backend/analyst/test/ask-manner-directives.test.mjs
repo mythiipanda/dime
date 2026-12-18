@@ -27,3 +27,14 @@ test("brevity style instructions are not coverage requirements — 'answer brief
     const submission = { blocks: [{ type: "text", text: "The Celtics payroll is 204.5 million for 2026-27." }], artifacts: [] };
     assert.deepEqual(auditAskCoverage("What is the Celtics payroll? Answer briefly.", submission), []);
 });
+
+test("keep-it-short style directives are not coverage requirements", () => {
+    const submission = { blocks: [{ type: "text", text: "The Celtics payroll is 204.5 million for 2026-27." }], artifacts: [] };
+    for (const style of ["Keep it short.", "Keep it brief.", "Keep the answer short.", "Keep this concise.", "Keep it simple."])
+        assert.deepEqual(auditAskCoverage(`What is the Celtics payroll? ${style}`, submission), [], style);
+});
+
+test("substantive keep asks survive — roster-retention questions are real asks", () => {
+    const submission = { blocks: [{ type: "text", text: "The Celtics payroll is 204.5 million." }], artifacts: [] };
+    assert.ok(auditAskCoverage("Which Celtics players can they keep under the second apron?", submission).length > 0);
+});
