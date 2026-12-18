@@ -535,7 +535,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   if (!notebookId) {
     return (
       <div className="notebook-page mx-auto px-6 py-8 max-md:px-4">
-        <header className="ds-page-header">
+        <header className="ds-page-header max-md:items-center">
           <div>
             <h1 className="ds-page-title font-head">Notebooks</h1>
           </div>
@@ -552,12 +552,12 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           ) : (
             <ul className="mt-3 border-t border-line-soft">
               {list.map(item => (
-                <li key={item.object_id} className="grid gap-3 border-b border-line-soft px-1 py-2.5 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <li key={item.object_id} className="grid gap-1.5 border-b border-line-soft px-1 py-2.5 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3">
                   <button type="button" className="min-w-0 text-left" onClick={() => onOpen(item.object_id)}>
                     <span className="block truncate text-ui font-medium text-ink">{item.title}</span>
                     <span className="mt-0.5 block text-meta text-ink-3">Updated {new Date(item.updated_at).toLocaleString()}</span>
                   </button>
-                  <Button variant="quiet" size="sm" onClick={() => onOpen(item.object_id)}>Open</Button>
+                  <Button variant="quiet" size="sm" className="justify-self-start sm:justify-self-end" onClick={() => onOpen(item.object_id)}>Open</Button>
                 </li>
               ))}
             </ul>
@@ -578,7 +578,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
   return (
     <div className="notebook-page mx-auto px-6 py-8 max-md:px-4">
       <header className="ds-page-header">
-        <div className="min-w-0 flex-1 basis-[26rem]">
+        <div className="min-w-0 flex-1 sm:basis-[26rem]">
           <div className="mb-1"><Button variant="quiet" size="sm" className="-ml-3 text-ink-2" onClick={() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }}><ChevronLeft size={14} aria-hidden="true" />Back to notebooks</Button></div>
           <textarea
             aria-label="Notebook title"
@@ -672,8 +672,8 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                 {cell.error && (
                   <div role="alert" className="rounded-[var(--radius-control)] border border-red bg-red-tint px-3 py-2">
                     <p className="text-meta font-bold text-red">{errorTitle(cell.error_kind)}</p>
-                    <p className="mt-1 whitespace-pre-wrap text-meta leading-5 text-red">{cell.error}</p>
-                    {cell.error_line && <p className="mt-2 text-meta text-red">Line {cell.error_line}{cell.error_column ? `, column ${cell.error_column}` : ""}: {cell.source.split("\n")[cell.error_line - 1] ?? ""}</p>}
+                    <p className="mt-1 whitespace-pre-wrap break-words text-meta leading-5 text-red">{cell.error}</p>
+                    {cell.error_line && <p className="mt-2 break-words text-meta text-red">Line {cell.error_line}{cell.error_column ? `, column ${cell.error_column}` : ""}: {cell.source.split("\n")[cell.error_line - 1] ?? ""}</p>}
                     {cell.error_kind === "read_only" && <p className="mt-2 text-meta text-ink-2">SQL cells are read-only. Use SELECT or WITH and rerun the cell.</p>}
                   </div>
                 )}
