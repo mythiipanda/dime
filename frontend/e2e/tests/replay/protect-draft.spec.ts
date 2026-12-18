@@ -38,7 +38,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const streamCount = await countStreamRequests(page);
-    await page.goto(`/?tab=chat&thread=protect-starters-${entry.name}`);
+    await page.goto(`/ask?thread=protect-starters-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
@@ -94,7 +94,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const streamCount = await countStreamRequests(page);
-    await page.goto(`/?tab=chat&thread=${THREAD}`);
+    await page.goto(`/ask?thread=${THREAD}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
@@ -136,7 +136,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
         context: { kind: "compare", summary: "Staged comparison: Example A vs Example B", entities: { players: ["Example A", "Example B"] } },
       }));
     });
-    await page.goto(`/?tab=chat&thread=protect-context-${entry.name}`);
+    await page.goto(`/ask?thread=protect-context-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer, "handoff text lands in the draft").toHaveValue(/comparison hold up/, { timeout: 10_000 });
@@ -151,7 +151,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const streamCount = await countStreamRequests(page);
-    await page.goto(`/?tab=chat&thread=protect-trade-focus-${entry.name}`);
+    await page.goto(`/ask?thread=protect-trade-focus-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 

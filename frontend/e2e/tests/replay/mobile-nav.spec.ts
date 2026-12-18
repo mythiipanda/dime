@@ -5,7 +5,7 @@ for (const width of [320, 390, 640]) {
     await page.setViewportSize({ width, height: 844 });
     await installBackendStub(page);
     await installTheme(page, "dark");
-    await page.goto("/?tab=chat&replay=generative");
+    await page.goto("/ask?replay=generative");
     await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
 
     const menuButton = page.getByRole("button", { name: "Open navigation" });
@@ -67,7 +67,7 @@ test("choosing compare in the drawer closes both layers and focuses the destinat
   await page.setViewportSize({ width: 390, height: 844 });
   await installBackendStub(page);
   await installTheme(page, "dark");
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole("button", { name: "Open navigation" }).click();
@@ -84,7 +84,7 @@ test("entering compare through commands closes both layers and focuses the desti
   await page.setViewportSize({ width: 390, height: 844 });
   await installBackendStub(page);
   await installTheme(page, "dark");
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole("button", { name: "Open navigation" }).click();
@@ -113,7 +113,7 @@ test("tapping a saved chat closes both layers and focuses the destination 390px"
       body: JSON.stringify({ threads: [{ id: "saved-one", title: "Lakers cap", updated: "2026-12-12T10:10:00Z", turns: 3 }] }),
     });
   });
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole("button", { name: "Open navigation" }).click();
@@ -137,7 +137,7 @@ test("selecting a player through commands closes both layers and focuses the des
       body: JSON.stringify({ rows: { players: [{ id: 2544, full_name: "Jayson Tatum" }], teams: [] } }),
     });
   });
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole("button", { name: "Open navigation" }).click();
@@ -161,7 +161,7 @@ test("header commands then escape returns focus to open navigation 390px", async
   await page.setViewportSize({ width: 390, height: 844 });
   await installBackendStub(page);
   await installTheme(page, "dark");
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
 
   await page.locator('button[aria-label="Open command palette"]').first().click();
@@ -185,7 +185,7 @@ test("resize across the breakpoint dismisses the drawer cleanly", async ({ page 
   await page.setViewportSize({ width: 640, height: 844 });
   await installBackendStub(page);
   await installTheme(page, "dark");
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Open navigation" }).click();
   const drawer = page.locator(".nav-drawer");
@@ -212,7 +212,7 @@ test("touch tap on the scrim closes the drawer 390px", async ({ page, hasTouch }
   await page.setViewportSize({ width: 390, height: 844 });
   await installBackendStub(page);
   await installTheme(page, "dark");
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Open navigation" }).tap();
   const drawer = page.locator(".nav-drawer");

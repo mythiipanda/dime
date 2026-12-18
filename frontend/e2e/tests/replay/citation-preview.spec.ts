@@ -6,7 +6,7 @@ async function openGenerative(page: import("playwright/test").Page, width: numbe
   await page.setViewportSize({ width, height });
   await installBackendStub(page);
   await installTheme(page, "light");
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Copy answer" })).toBeVisible({ timeout: 30_000 });
   await expect(page.locator(".citation-chip").first()).toBeVisible({ timeout: 10_000 });
@@ -176,7 +176,7 @@ test("desktop without touch keeps the source details toggle compact", async ({ b
   try {
     await installBackendStub(page);
     await installTheme(page, "light");
-    await page.goto("/?tab=chat&replay=generative");
+    await page.goto("/ask?replay=generative");
     await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
     await expect(page.locator(".citation-chip").first()).toBeVisible({ timeout: 10_000 });
     expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches), "the mouse desktop is not a coarse pointer").toBe(false);

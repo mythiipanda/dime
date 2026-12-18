@@ -47,7 +47,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const probe = await gateFirstStream(page);
-    await page.goto(`/?tab=chat&thread=protect-queue-${entry.name}`);
+    await page.goto(`/ask?thread=protect-queue-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
@@ -100,7 +100,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const probe = await gateFirstStream(page);
-    await page.goto(`/?tab=chat&thread=protect-queue-cancel-${entry.name}`);
+    await page.goto(`/ask?thread=protect-queue-cancel-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await composer.click();
@@ -127,7 +127,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const probe = await gateFirstStream(page);
-    await page.goto(`/?tab=chat&thread=queue-button-${entry.name}`);
+    await page.goto(`/ask?thread=queue-button-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 

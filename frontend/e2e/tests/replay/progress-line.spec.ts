@@ -32,7 +32,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const probe = await gateFirstStream(page);
-    await page.goto(`/?tab=chat&thread=progress-line-${entry.name}`);
+    await page.goto(`/ask?thread=progress-line-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
@@ -69,7 +69,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
         if (holdResolve) holdResolve();
       };
     });
-    await page.goto(`/?tab=chat&replay=scouting&thread=progress-live-${entry.name}`);
+    await page.goto(`/ask?replay=scouting&thread=progress-live-${entry.name}`);
     const liveRegion = page.locator(".tool-chips").first();
     const trigger = liveRegion.locator("[aria-expanded]").first();
     await expect(trigger, "expander appears once a real lookup starts").toBeVisible({ timeout: 20_000 });
@@ -102,7 +102,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     await installBackendStub(page);
-    await page.goto(`/?tab=chat&replay=generative&thread=progress-partial-${entry.name}`);
+    await page.goto(`/ask?replay=generative&thread=progress-partial-${entry.name}`);
     const trigger = page.locator(".tool-chips [aria-expanded]").first();
     await expect(trigger, "partial-failure summary line").toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Copy answer" }).first(), "turn committed before the settled headline is checked").toBeVisible({ timeout: 30_000 });

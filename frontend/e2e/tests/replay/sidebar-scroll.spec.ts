@@ -88,7 +88,7 @@ async function bootScrollPage(browser: Browser, width: number, height: number, m
 }
 
 async function gotoActiveThread(page: Page, width: number): Promise<void> {
-  await page.goto(`/?tab=chat&thread=${ACTIVE_ID}`);
+  await page.goto(`/ask?thread=${ACTIVE_ID}`);
   await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
   await openSidebarNav(page, width);
   const region = page.locator(".dime-sidebar").getByRole("region", { name: "Pinned conversations" });

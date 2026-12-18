@@ -53,7 +53,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const probe = await holdFirstStream(page);
-    await page.goto(`/?tab=chat&thread=${THREAD}-reload-${entry.name}`);
+    await page.goto(`/ask?thread=${THREAD}-reload-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
@@ -122,20 +122,20 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       window.localStorage.setItem(`dime.chat-continuity:${args.key}-cancel`, JSON.stringify(bundle));
     }, { key: seedKey });
 
-    await page.goto(`/?tab=chat&thread=${seedKey}`);
+    await page.goto(`/ask?thread=${seedKey}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     const sendNow = page.getByRole("button", { name: "Send queued message now" });
     await expect(sendNow, "the queued comparison restores paused in its own chat").toBeVisible({ timeout: 10_000 });
     expect(probe.count(), "restoring fires no request").toBe(0);
 
-    await page.goto(`/?tab=chat&thread=${seedKey}-other`);
+    await page.goto(`/ask?thread=${seedKey}-other`);
     const otherComposer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(otherComposer).toBeVisible({ timeout: 15_000 });
     await settle(page, 500);
     await expect(page.getByRole("button", { name: "Send queued message now" }), "no queued message leaks into another chat").toHaveCount(0);
 
-    await page.goto(`/?tab=chat&thread=${seedKey}`);
+    await page.goto(`/ask?thread=${seedKey}`);
     const backComposer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(backComposer).toBeVisible({ timeout: 15_000 });
     const sendNowBack = page.getByRole("button", { name: "Send queued message now" });
@@ -152,7 +152,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(sent.context?.entities?.players ?? [], "the comparison players survive the reload").toEqual(["Example A", "Example B"]);
     expect((sent.context?.entities?.user_files ?? []).some(file => file.name === "rotations.csv"), "the csv survives the reload").toBe(true);
 
-    await page.goto(`/?tab=chat&thread=${seedKey}-cancel`);
+    await page.goto(`/ask?thread=${seedKey}-cancel`);
     const cancelComposer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(cancelComposer).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "Cancel queued message" }), "cancel thread restores its queue").toBeVisible({ timeout: 10_000 });
@@ -190,7 +190,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
         queuedMessage: { text: "paused recovered follow-up", paused: true },
       }));
     }, { key });
-    await page.goto(`/?tab=chat&thread=${key}`);
+    await page.goto(`/ask?thread=${key}`);
 
     const sendNow = page.getByRole("button", { name: "Send queued message now" });
     await expect(sendNow, "the paused queue restores even while history loads").toBeVisible({ timeout: 15_000 });
@@ -235,7 +235,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
         },
       }));
     }, { key });
-    await page.goto(`/?tab=chat&thread=${key}`);
+    await page.goto(`/ask?thread=${key}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "Cancel queued message" }), "the queue restores paused").toBeVisible({ timeout: 10_000 });

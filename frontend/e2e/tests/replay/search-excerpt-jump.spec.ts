@@ -136,7 +136,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installSeededBackend(page);
     await seedContinuityAtBottom(page);
-    await page.goto("/?tab=chat");
+    await page.goto("/ask");
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 
@@ -165,7 +165,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installSeededBackend(page);
     await seedContinuityAtBottom(page);
-    await page.goto(`/?tab=chat&thread=${THREAD}`);
+    await page.goto(`/ask?thread=${THREAD}`);
     const conversation = page.locator(".conversation");
     await expect(conversation.getByText("Turn 20 answer.")).toBeVisible({ timeout: 15_000 });
     await expect(async () => {
@@ -186,7 +186,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installSeededBackend(page);
     await seedContinuityAtBottom(page);
-    await page.goto(`/?tab=chat&thread=${OTHER_THREAD}`);
+    await page.goto(`/ask?thread=${OTHER_THREAD}`);
     const conversation = page.locator(".conversation");
     await expect(conversation.getByText("Turn 20 answer.")).toBeVisible({ timeout: 15_000 });
 

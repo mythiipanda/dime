@@ -66,7 +66,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const probe = await probeStreams(page);
     await seedFirstHandoff(page);
     const thread = `${THREAD}-${entry.name}`;
-    await page.goto(`/?tab=chat&thread=${thread}`);
+    await page.goto(`/ask?thread=${thread}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer, "A/B comparison staged").toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
@@ -139,7 +139,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
         },
       }));
     }, { capKey, capSeedText });
-    await page.goto(`/?tab=chat&thread=${capKey}`);
+    await page.goto(`/ask?thread=${capKey}`);
     const capComposer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(capComposer).toBeVisible({ timeout: 15_000 });
     await expect(capComposer).toHaveValue(capSeedText, { timeout: 10_000 });
@@ -155,7 +155,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(capValue.indexOf("waive the end of the bench") < capValue.indexOf("Stephen Curry"), "append order preserved").toBe(true);
 
     const tradeKey = `${THREAD}-tradefirst-${entry.name}`;
-    await page.goto(`/?tab=chat&thread=${tradeKey}`);
+    await page.goto(`/ask?thread=${tradeKey}`);
     const tradeComposer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(tradeComposer).toBeVisible({ timeout: 15_000 });
     await page.evaluate((payload: string) => {
@@ -190,7 +190,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await probeStreams(page);
     await seedFirstHandoff(page);
     const thread = `${THREAD}-caret-${entry.name}`;
-    await page.goto(`/?tab=chat&thread=${thread}`);
+    await page.goto(`/ask?thread=${thread}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer).toHaveValue(/Nikola Jokić/, { timeout: 10_000 });
@@ -227,7 +227,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await probeStreams(page);
     await seedFirstHandoff(page);
     const thread = `${THREAD}-edited-${entry.name}`;
-    await page.goto(`/?tab=chat&thread=${thread}`);
+    await page.goto(`/ask?thread=${thread}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(composer).toHaveValue(/Nikola Jokić/, { timeout: 10_000 });

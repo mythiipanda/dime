@@ -56,7 +56,7 @@ async function openSidebarNav(page: Page, width: number): Promise<void> {
 }
 
 async function openSearchPage(page: Page, width: number) {
-  await page.goto("/?tab=chat&thread=thread-newest");
+  await page.goto("/ask?thread=thread-newest");
   const composer = page.getByRole("textbox", { name: "Message Dime" });
   await expect(composer).toBeVisible({ timeout: 15_000 });
   await composer.click();
@@ -149,7 +149,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
       await fulfillJson(route, { threads: [] });
     }, []);
 
-    await page.goto("/?tab=chat");
+    await page.goto("/ask");
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await composer.click();
@@ -163,7 +163,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const expectEmptyContinuity = async (query: string) => {
       await expect(page.locator(".composer-input").first(), "draft survives behind the modal drawer").toHaveValue(DRAFT);
       await expect(page).toHaveURL(new RegExp(`sq=${encodeURIComponent(query)}`));
-      await expect(page).toHaveURL(/tab=chat/);
+      await expect(page).toHaveURL(/\/ask/);
       await expect(searchBox).toBeFocused();
     };
 

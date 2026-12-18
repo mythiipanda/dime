@@ -13,7 +13,7 @@ for (const entry of matrix) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await installBackendStub(page);
     await installTheme(page, entry.theme);
-    await page.goto("/?tab=chat&replay=histogram");
+    await page.goto("/ask?replay=histogram");
     await expect(page.getByText("Histogram fixture").first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("No verified claims · Origin: not declared.")).toBeVisible({ timeout: 15_000 });
     const card = page.locator(".artifact-shell-flat").filter({ has: page.getByRole("heading", { name: "Illustrative wing scoring distribution", exact: true }) }).first();

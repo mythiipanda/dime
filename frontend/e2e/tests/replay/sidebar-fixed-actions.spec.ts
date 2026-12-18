@@ -120,7 +120,7 @@ for (const entry of [
   test(`New chat and Search chats stay fixed and usable at the bottom of Tools ${entry.name}`, async ({ browser }, testInfo) => {
     const { context, page } = await bootPage(browser, entry.width, entry.height);
     try {
-      await page.goto(`/?tab=chat&thread=${ACTIVE_ID}`);
+      await page.goto(`/ask?thread=${ACTIVE_ID}`);
       await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
       await openSidebarNav(page, entry.width);
       const sidebar = page.locator(".dime-sidebar");

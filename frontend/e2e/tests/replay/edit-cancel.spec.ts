@@ -56,7 +56,7 @@ for (const entry of [
       await page.setViewportSize({ width: entry.width, height: entry.height });
       await installTheme(page, "dark");
       const backend = await installEditBackend(page);
-      await page.goto("/?tab=chat&thread=edit-mid");
+      await page.goto("/ask?thread=edit-mid");
       const composer = page.getByRole("textbox", { name: "Message Dime" });
       await expect(composer).toBeVisible({ timeout: 15_000 });
       await expect(page.getByText(MIDDLE).first(), "the middle question renders mid-thread").toBeVisible({ timeout: 15_000 });
@@ -120,7 +120,7 @@ test("a long draft keeps its textarea scroll and selection through escape-cancel
   await page.setViewportSize({ width: 390, height: 844 });
   await installTheme(page, "dark");
   await installEditBackend(page);
-  await page.goto("/?tab=chat&thread=edit-mid");
+  await page.goto("/ask?thread=edit-mid");
   const composer = page.getByRole("textbox", { name: "Message Dime" });
   await expect(composer).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText(MIDDLE).first()).toBeVisible({ timeout: 15_000 });
