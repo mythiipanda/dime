@@ -16,6 +16,7 @@ import { avatarInitials } from "@/lib/player-initials";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 import { ImpactEvidence, scoreSigma } from "./awards-impact";
 import { WinnerHistory, type WinnerReference } from "./awards-winners";
+import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 
 type Driver = { stat: string; value: number; z: number };
 export type Candidate = {
@@ -465,7 +466,7 @@ function LadderRow({ candidate, leader, displayRank, tied, grid, caseColumn, cas
   const evidence = candidateEvidenceDrivers(candidate);
   return (
     <div
-      className={`grid grid-cols-[1.75rem_3rem_minmax(0,1fr)_4.75rem] items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-5 lg:py-7" : "border-b border-line py-3 lg:py-5"}`}
+      className={`grid ${leader ? "grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_4.75rem]" : "grid-cols-[1.75rem_3rem_minmax(0,1fr)_4.75rem]"} items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-5 lg:py-7" : "border-b border-line py-3 lg:py-5"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
@@ -532,7 +533,7 @@ function LadderInfoPopover() {
     <Popover>
       <PopoverTrigger
         aria-label="About the evidence bars and index"
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent any-pointer-coarse:size-11"
       >
         <Info size={13} strokeWidth={2} aria-hidden="true" />
       </PopoverTrigger>
@@ -601,9 +602,9 @@ function Board({ board }: { board: AwardBoard }) {
             floorprintMode={floorprintMode}
           />
           <section aria-label="Chase pack">
-            {chase.map((candidate) => (
+            {chase.map((candidate, index) => (
               <LadderRow
-                key={candidate.player}
+                key={`${candidate.player}-${candidate.team}-${candidate.rank}-${index}`}
                 candidate={candidate}
                 leader={candidate.score === leader.score}
                 displayRank={presentation.rankFor(candidate)}
@@ -694,11 +695,12 @@ function AwardsHeader({ visible, boards, active, tab, season, raceAction, onTabC
   raceAction: ReactNode;
   onTabChange: (award: string) => void;
 }) {
+  const tabsContinuation = useScrollContinuation();
   return (
-    <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1">
+    <div className="relative flex min-h-11 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1">
       {visible ? (
         <>
-        <div role="region" aria-label="Award race selector" tabIndex={0} className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+        <div ref={tabsContinuation.ref} role="region" aria-label="Award race selector" tabIndex={0} className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
           <RadioGroup.Root
             aria-label="Award race"
             value={active?.award ?? tab}
@@ -717,6 +719,9 @@ function AwardsHeader({ visible, boards, active, tab, season, raceAction, onTabC
             ))}
           </RadioGroup.Root>
         </div>
+        <span aria-hidden="true" className="pointer-events-none absolute right-4 top-1 h-9 w-10 overflow-hidden">
+          <ContinuationFade edge="right" visible={tabsContinuation.edges.right} tone="page" />
+        </span>
         <span className="flex-1" />
         {season ? (
           <span className="shrink-0 self-center whitespace-nowrap text-meta tabular-nums text-ink-3">{season} season</span>
@@ -826,7 +831,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
       onAsk={onAsk}
       label="Analyze race"
       variant="secondary"
-      className="shrink-0"
+      className="shrink-0 min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8"
       text={
         active.candidates.length > 0
           ? `Break down the ${data?.season ?? ""} ${active.award} race: who leads, who is closing, and what the case against the favorite is.`

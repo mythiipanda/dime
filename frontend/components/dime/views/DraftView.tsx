@@ -20,6 +20,7 @@ import { initialTeamParam } from "@/lib/open-in-view";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
 import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { Select } from "../../ds/Select";
+import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 
 import { formatMoneyCompact } from "@/lib/money";
 
@@ -46,7 +47,7 @@ const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.t
 const oneDecimal = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);
 const TEAM_KEY = "dime_draft_team_v1";
 const teamOptions = nbaTeams.map(item => ({ value: item.abbr, label: `${item.abbr} · ${item.name}` }));
-const fitTeamSelectClass = "h-7 w-fit min-w-0 gap-1.5 rounded-full border-transparent bg-transparent px-2 py-0 text-meta font-semibold text-ink shadow-none hover:bg-inset";
+const fitTeamSelectClass = "h-7 w-fit min-w-0 gap-1.5 rounded-full border-transparent bg-transparent px-2 py-0 text-meta font-semibold text-ink shadow-none hover:bg-inset any-pointer-coarse:h-11";
 
 function ordinal(value: number) {
   const teens = value % 100;
@@ -411,8 +412,8 @@ function FitGroupTable({ group, capPathFor }: { group: FitDisplayGroup; capPathF
         </tr>
       </thead>
       <tbody>
-        {adequate.map(row => (
-          <FitTargetRow key={row.name} row={row} group={group} contextStats={contextStats} dimmed={false} capPath={capPathFor(row)} />
+        {adequate.map((row, index) => (
+          <FitTargetRow key={`adequate-${row.name}-${row.team}-${index}`} row={row} group={group} contextStats={contextStats} dimmed={false} capPath={capPathFor(row)} />
         ))}
         {small.length ? (
           <tr>
@@ -421,8 +422,8 @@ function FitGroupTable({ group, capPathFor }: { group: FitDisplayGroup; capPathF
             </th>
           </tr>
         ) : null}
-        {small.map(row => (
-          <FitTargetRow key={row.name} row={row} group={group} contextStats={contextStats} dimmed capPath={capPathFor(row)} />
+        {small.map((row, index) => (
+          <FitTargetRow key={`small-${row.name}-${row.team}-${index}`} row={row} group={group} contextStats={contextStats} dimmed capPath={capPathFor(row)} />
         ))}
       </tbody>
     </table>
@@ -449,25 +450,29 @@ function FitTargets({ teamName, targets, grouping, room }: { teamName: string; t
   });
   const expandable = visibleGroups.some(group => group.rows.length > previewLimit);
   const fillSingleGroup = displayGroups.length === 1 && displayGroups[0].rows.length >= FIT_TARGET_PREVIEW_ROWS;
+  const fitContinuation = useScrollContinuation();
   return (
-    <div className={fillSingleGroup ? "draft-fit-fill flex min-h-0 flex-1 flex-col" : ""}>
-      <div role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className={`draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${fillSingleGroup ? "flex-1" : ""}`}>
-        {!displayGroups.length ? <p className="py-3 text-meta text-ink-3">No ranked targets.</p> : null}
-        {displayGroups.length ? (
-          <div className="draft-fit-groups">
-            {displayGroups.map(group => (
-              <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
-                {displayGroups.length > 1 ? (
-                  <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
-                    <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
-                    <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.totalCount} target{group.totalCount === 1 ? "" : "s"} · ranked by {group.keyLabel}</p>
-                  </header>
-                ) : null}
-                <FitGroupTable group={group} capPathFor={capPathFor} />
-              </article>
-            ))}
-          </div>
-        ) : null}
+    <div className={fillSingleGroup ? "flex min-h-0 flex-1 flex-col" : ""}>
+      <div className={`relative ${fillSingleGroup ? "draft-fit-fill flex min-h-0 flex-1 flex-col" : ""}`}>
+        <div ref={fitContinuation.ref} role="region" aria-label={`${teamName} fit targets`} tabIndex={0} className={`draft-fit-scroll w-full max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${fillSingleGroup ? "flex-1" : ""}`}>
+          {!displayGroups.length ? <p className="py-3 text-meta text-ink-3">No ranked targets.</p> : null}
+          {displayGroups.length ? (
+            <div className="draft-fit-groups">
+              {displayGroups.map(group => (
+                <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
+                  {displayGroups.length > 1 ? (
+                    <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
+                      <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
+                      <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.totalCount} target{group.totalCount === 1 ? "" : "s"} · ranked by {group.keyLabel}</p>
+                    </header>
+                  ) : null}
+                  <FitGroupTable group={group} capPathFor={capPathFor} />
+                </article>
+              ))}
+            </div>
+          ) : null}
+        </div>
+        <ContinuationFade edge="right" visible={fitContinuation.edges.right} tone="surface" />
       </div>
       {expandable ? (
         <div className="mt-1 flex justify-end px-1">
@@ -567,7 +572,11 @@ const draftWorkspaceCss = `
 .draft-fit-table td.draft-fit-player,
 .draft-fit-table th.draft-fit-player { max-width: 15rem; }
 .draft-fit-table .draft-fit-type { max-width: 13rem; }
-.draft-fit-player { position: sticky; left: 0; z-index: 1; background: var(--material-panel); }
+.draft-fit-player { position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--material-line); background: var(--material-panel); }
+@media (max-width: 640px) {
+  .draft-fit-table td.draft-fit-player,
+  .draft-fit-table th.draft-fit-player { max-width: 11rem; }
+}
 .draft-fit-fill .draft-fit-groups,
 .draft-fit-fill .draft-fit-group {
   height: 100%;
@@ -708,6 +717,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   const roomDomain = barDomain(roomRows.map(row => row.projected_room));
   const classChoices = Array.from(new Set([blocks?.board?.season ?? draftClass, ...(blocks?.board?.available_seasons ?? [])].filter(Boolean))).sort((a, b) => Number(b) - Number(a));
   const sortedBoardRows = useMemo(() => sortDraftRows(boardRows, boardSort), [boardRows, boardSort]);
+  const agentsContinuation = useScrollContinuation();
+  const roomContinuation = useScrollContinuation();
 
   async function createRankedBoard() {
     if (!sortedBoardRows.length || creatingBoard) return;
@@ -829,17 +840,17 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
         {classChoices.length > 1 && (
           <span className="flex items-center gap-1.5">
             <label htmlFor="draft-class" className="text-meta text-ink-3">Class</label>
-            <Select id="draft-class" aria-label="Draft class" value={blocks?.board?.season ?? draftClass} onValueChange={setDraftClass} options={classChoices.map(option => ({ value: option, label: option }))} className="h-7 w-fit min-w-0 gap-1 rounded-md border-transparent bg-transparent px-1.5 py-0 text-meta font-semibold text-ink tabular-nums shadow-none hover:bg-inset" contentClassName="w-28 min-w-0" />
+            <Select id="draft-class" aria-label="Draft class" value={blocks?.board?.season ?? draftClass} onValueChange={setDraftClass} options={classChoices.map(option => ({ value: option, label: option }))} className="h-7 w-fit min-w-0 gap-1 rounded-md border-transparent bg-transparent px-1.5 py-0 text-meta font-semibold text-ink tabular-nums shadow-none hover:bg-inset any-pointer-coarse:h-11" contentClassName="w-28 min-w-0" />
           </span>
         )}
         <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
           {data && (
             <span className="flex items-center gap-1">
-              <OverflowMenu label="Export report actions" trigger={<>Report<ChevronDown size={13} aria-hidden="true" className="text-ink-3" /></>}>
+              <OverflowMenu label="Export report actions" triggerClassName="min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8" trigger={<>Report<ChevronDown size={13} aria-hidden="true" className="text-ink-3" /></>}>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
               </OverflowMenu>
-              <AskAction onAsk={onAsk} variant="quiet" className="h-8 text-ink-2" label="Scouting brief" text={askText()} context={{ kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } }} />
+              <AskAction onAsk={onAsk} variant="quiet" className="min-h-11 text-ink-2 any-pointer-coarse:min-h-11 sm:h-8 sm:min-h-8" label="Scouting brief" text={askText()} context={{ kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } }} />
             </span>
           )}
         </div>
@@ -906,7 +917,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
             sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)}
             className="sm:col-span-2"
             actions={sortedBoardRows.length > 0 ? (
-              <Button size="sm" variant="secondary" disabled={creatingBoard} onClick={() => void createRankedBoard()}>
+              <Button size="sm" variant="secondary" disabled={creatingBoard} onClick={() => void createRankedBoard()} className="min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8">
                 {creatingBoard ? "Creating board…" : "Create ranked board"}
               </Button>
             ) : undefined}
@@ -926,60 +937,58 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
           <Section title="2027 free agents" cite={blocks.free_agents?.provenance} pin={blocks.free_agents?.ok ? agentsPin() : undefined}>
             {agentRows.length ? (
-              <div role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                <table className="w-full text-left text-ui">
-                  <thead className=" text-meta text-ink-3">
-                    <tr>{[
-                      { label: "Player" },
-                      { label: "Team" },
-                      { label: "Type" },
-                      { label: "Prior salary", numeric: true },
-                      { label: "Cap hold", numeric: true },
-                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
-                  </thead>
-                  <tbody className="">
-                    {agentRows.map(row => (
-                      <tr key={`${row.name}-${row.team}`} className="group transition-colors duration-150 hover:bg-inset/70">
-                        <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.name}</EvidenceTd>
-                        <EvidenceTd className="py-2 pr-3 text-ink-2">{row.team}</EvidenceTd>
-                        <EvidenceTd className="py-2 pr-3 text-ink-2">{faTypeLabel(row.fa_type)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.cap_hold)}</EvidenceTd>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="relative">
+                <div ref={agentsContinuation.ref} role="region" aria-label="2027 free agents" tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+                  <table className="w-full min-w-[34rem] table-fixed text-left text-ui sm:min-w-[38rem]">
+                    <colgroup><col className="w-36 sm:w-48" /><col className="w-12" /><col className="w-24 sm:w-28" /><col className="w-36" /><col className="w-28" /></colgroup>
+                    <thead className="text-meta text-ink-3">
+                      <tr>{[
+                        { label: "Player" }, { label: "Team" }, { label: "Type" }, { label: "Prior salary", numeric: true }, { label: "Cap hold", numeric: true },
+                      ].map((column, columnIndex) => <EvidenceTh numeric={column.numeric} key={column.label} className={`pb-2 pr-3 font-normal ${columnIndex === 0 ? "sticky left-0 z-[2] border-r border-line-soft bg-page" : ""}`}>{column.label}</EvidenceTh>)}</tr>
+                    </thead>
+                    <tbody>
+                      {agentRows.map((row, index) => (
+                        <tr key={`${row.name}-${row.team}-${index}`} className="group transition-colors duration-150 hover:bg-inset/70">
+                          <EvidenceTd className="sticky left-0 z-[1] border-r border-line-soft bg-page py-2 pr-3 font-medium text-ink group-hover:bg-inset" title={row.name}><span className="block max-w-40 truncate whitespace-nowrap sm:max-w-64">{row.name}</span></EvidenceTd>
+                          <EvidenceTd className="whitespace-nowrap py-2 pr-3 text-ink-2">{row.team}</EvidenceTd>
+                          <EvidenceTd className="whitespace-nowrap py-2 pr-3 text-ink-2" title={faTypeLabel(row.fa_type)}><span className="block truncate">{faTypeLabel(row.fa_type)}</span></EvidenceTd>
+                          <EvidenceTd numeric className="whitespace-nowrap py-2 pr-3"><BarCell value={row.prior_salary} domain={salaryDomain}>{money(row.prior_salary)}</BarCell></EvidenceTd>
+                          <EvidenceTd numeric className="whitespace-nowrap py-2 pr-3 tabular-nums">{money(row.cap_hold)}</EvidenceTd>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <ContinuationFade edge="right" visible={agentsContinuation.edges.right} tone="page" />
               </div>
             ) : <BlockError block={blocks.free_agents} empty="No free-agent coverage is available." />}
           </Section>
 
           <Section title={capRoomTitle} cite={blocks.cap_room?.provenance} pin={blocks.cap_room?.ok ? roomPin() : undefined}>
             {roomRows.length ? (
-              <div role="region" aria-label={capRoomTitle} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-                <table className="w-full text-left text-ui">
-                  <thead className=" text-meta text-ink-3">
-                    <tr>{[
-                      { label: "Team" },
-                      { label: "Committed", numeric: true },
-                      { label: "Options", numeric: true },
-                      { label: "Holds", numeric: true },
-                      { label: "Charges", numeric: true },
-                      { label: "Room", numeric: true },
-                    ].map(column => <EvidenceTh numeric={column.numeric} key={column.label} className="pb-2 pr-3 font-normal">{column.label}</EvidenceTh>)}</tr>
-                  </thead>
-                  <tbody className="">
-                    {roomRows.map(row => (
-                      <tr key={row.team} className={`group transition-colors duration-150 hover:bg-inset/70 ${row.team === shownTeam ? "bg-inset" : ""}`}>
-                        <EvidenceTd className="py-2 pr-3 font-medium text-ink">{row.team}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.committed)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.option_salary)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.fa_holds)}</EvidenceTd>
-                        <EvidenceTd numeric className="py-2 pr-3 tabular-nums">{money(row.roster_charges)}</EvidenceTd>
-                        <EvidenceTd numeric className={`py-2 pr-3 ${row.projected_room != null && row.projected_room < 0 ? "text-red" : ""}`}><BarCell value={row.projected_room} domain={roomDomain}>{money(row.projected_room)}</BarCell></EvidenceTd>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="relative">
+                <div ref={roomContinuation.ref} role="region" aria-label={capRoomTitle} tabIndex={0} className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+                  <table className="w-full min-w-[35rem] text-left text-ui">
+                    <thead className="text-meta text-ink-3">
+                      <tr>{[
+                        { label: "Team" }, { label: "Committed", numeric: true }, { label: "Options", numeric: true }, { label: "Holds", numeric: true }, { label: "Charges", numeric: true }, { label: "Room", numeric: true },
+                      ].map((column, columnIndex) => <EvidenceTh numeric={column.numeric} key={column.label} className={`pb-2 pr-3 font-normal ${columnIndex === 0 ? "sticky left-0 z-[2] border-r border-line-soft bg-page" : ""}`}>{column.label}</EvidenceTh>)}</tr>
+                    </thead>
+                    <tbody>
+                      {roomRows.map((row, index) => (
+                        <tr key={`${row.team}-${index}`} className={`group transition-colors duration-150 hover:bg-inset/70 ${row.team === shownTeam ? "bg-inset" : ""}`}>
+                          <EvidenceTd className={`sticky left-0 z-[1] whitespace-nowrap border-r border-line-soft py-2 pr-3 font-medium text-ink group-hover:bg-inset ${row.team === shownTeam ? "bg-inset" : "bg-page"}`}>{row.team}</EvidenceTd>
+                          <EvidenceTd numeric className="whitespace-nowrap py-2 pr-3 tabular-nums">{money(row.committed)}</EvidenceTd>
+                          <EvidenceTd numeric className="whitespace-nowrap py-2 pr-3 tabular-nums">{money(row.option_salary)}</EvidenceTd>
+                          <EvidenceTd numeric className="whitespace-nowrap py-2 pr-3 tabular-nums">{money(row.fa_holds)}</EvidenceTd>
+                          <EvidenceTd numeric className="whitespace-nowrap py-2 pr-3 tabular-nums">{money(row.roster_charges)}</EvidenceTd>
+                          <EvidenceTd numeric className={`whitespace-nowrap py-2 pr-3 ${row.projected_room != null && row.projected_room < 0 ? "text-red" : ""}`}><BarCell value={row.projected_room} domain={roomDomain}>{money(row.projected_room)}</BarCell></EvidenceTd>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <ContinuationFade edge="right" visible={roomContinuation.edges.right} tone="page" />
               </div>
             ) : <BlockError block={blocks.cap_room} empty="No cap-room coverage is available." />}
           </Section>
