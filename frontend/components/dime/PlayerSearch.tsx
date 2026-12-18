@@ -136,7 +136,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
           }}
           className={cn(
             "relative z-20 flex h-10 w-full min-w-52 cursor-text items-center justify-between gap-3 rounded-control border border-line bg-field px-4 text-sm text-ink shadow-inset-field transition-[border-color] hover:border-(--color-line-strong)",
-            "focus-within:ring-2 focus-within:ring-ink/20",
+            "focus-within:outline focus-within:outline-2 focus-within:outline-accent-ink",
             disabled && "pointer-events-none opacity-50",
             triggerClassName,
           )}
