@@ -18,4 +18,5 @@ def test_heading_slugs_track_markdown_headings():
     spec.loader.exec_module(module)
     assert module.slugify("Story video") == "story-video"
     assert module.slugify("Hebrew") == "hebrew"
-    assert "hebrew" in module.headings(SCRIPT.parents[2] / ".devin/skills/unslop/references/rtl.md")
+    fixture = SCRIPT.parents[1] / "tests" / "fixtures" / "rtl_headings.md"
+    assert "hebrew" in module.headings(fixture)
