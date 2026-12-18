@@ -22,7 +22,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 }
 .sidebar-row:active { transform: scale(0.98); }
 .sidebar-row[aria-current=page] { background: var(--hover); color: var(--ink); font-weight: 650; }
-.sidebar-row[aria-current=page]::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 2px; border-radius: 999px; background: var(--accent-ink); }
 .dime-sidebar .sidebar-row:focus-visible { outline-offset: -2px; }
 
 .sidebar-recent-row { position: relative; display: flex; align-items: center; }
@@ -102,7 +101,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sidebar-views-toggle { margin-top: 6px; }
 .dime-sidebar.is-collapsed .sidebar-row { width: 40px; justify-content: center; margin-inline: auto; padding-inline: 0; color: var(--ink); }
 .dime-sidebar.is-collapsed .sidebar-row[aria-current=page] { border: 1px solid var(--line); background: var(--hover-2); color: var(--ink); }
-.dime-sidebar.is-collapsed .sidebar-row[aria-current=page]::before { content: none; }
 .dime-sidebar.is-collapsed .sidebar-brand-row, .dime-sidebar.is-collapsed .sidebar-brand-row > .flex { flex-direction: column; height: auto; gap: 6px; justify-content: center; padding-inline: 0; }
 .sidebar-search { display: flex; height: 32px; align-items: center; gap: 8px; margin-inline: 2px; padding-inline: 10px; border: 1px solid transparent; border-radius: 999px; background: var(--hover); color: var(--ink-3); transition: background-color 120ms var(--ease-out-strong), border-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong); }
 .sidebar-search:focus-within { border-color: var(--accent-ink); background: var(--surface); box-shadow: 0 0 0 1px var(--accent-ink); color: var(--ink-2); }
