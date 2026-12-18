@@ -287,12 +287,12 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
         role="region"
         aria-label="Cap planner payroll projection"
         tabIndex={0}
-        className="overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="overflow-x-auto overscroll-x-contain [contain:paint] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
         <table className="w-full table-fixed border-collapse text-ui" style={{ minWidth: `${tableWidth}px` }}>
           <thead>
             <tr className="text-left">
-              <th scope="col" className={`ds-table-header sticky left-0 top-0 z-30 w-[15rem] border-b border-r ${edgeLine} bg-page px-3 py-2 text-left`}>Player</th>
+              <th scope="col" className={`ds-table-header sticky left-0 top-0 z-30 w-[10.625rem] border-b border-r sm:w-[15rem] ${edgeLine} bg-page px-3 py-2 text-left`}>Player</th>
               {seasons.map((block) => (
                 <th key={block.season} scope="col" className="ds-table-header sticky top-0 z-20 border-b border-line/70 bg-page px-[var(--table-cell-x)] py-2 text-right">
                   {formatSeasonLabel(block.season)}
