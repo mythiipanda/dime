@@ -187,7 +187,8 @@ def _compare_zones(con, pid: int, season: str) -> dict:
     zones = []
     from shared.tools.shots.zones import ZONE_LABEL_MAP
     for region_key, zone, x, y, att, makes in rows:
-        att = int(att); makes = int(makes or 0)
+        att = int(att)
+        makes = int(makes or 0)
         pct = round(100.0 * makes / att, 1)
         lg_att, lg_makes = league.get(str(region_key), (0, 0))
         league_pct = round(100.0 * int(lg_makes) / int(lg_att), 1) if int(lg_att) else None
