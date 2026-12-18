@@ -25,16 +25,20 @@ import { undeclaredProvenance, type DimeArtifact } from "../../lib/dime-stream";
 import { formatSignedNumber } from "../../lib/numeric-semantics";
 
 export function HomeContent({ data }: { data: HomeSnapshot }) {
-  const { schedule, snapshot } = data;
+  const schedule = data.schedule ?? { available: false, table: "", games: [], next_date: null, seasons: [], last_fetch: null };
+  const snapshot = data.snapshot ?? { table: "", season: null, rows: [], last_fetch: null };
   const [sortKey, setSortKey] = useState<"NET_RATING" | "GP" | "TEAM_NAME">("NET_RATING");
   const [sortAsc, setSortAsc] = useState(false);
-  const rows = [...snapshot.rows].sort((a, b) => {
+  const snapshotRows = snapshot.rows ?? [];
+  const games = schedule.games ?? [];
+  const seasons = schedule.seasons ?? [];
+  const rows = [...snapshotRows].sort((a, b) => {
     const av = a[sortKey] ?? (sortAsc ? Infinity : -Infinity);
     const bv = b[sortKey] ?? (sortAsc ? Infinity : -Infinity);
     if (typeof av === "string" || typeof bv === "string") return sortAsc ? String(av).localeCompare(String(bv)) : String(bv).localeCompare(String(av));
     return sortAsc ? (av as number) - (bv as number) : (bv as number) - (av as number);
   });
-  const chartRows = [...snapshot.rows].filter(row => row.NET_RATING != null).slice(0, 10);
+  const chartRows = [...snapshotRows].filter(row => row.NET_RATING != null).slice(0, 10);
   const leader = chartRows.reduce<{ TEAM_NAME: string; NET_RATING: number | null } | null>((best, row) => best == null || (row.NET_RATING ?? -Infinity) > (best.NET_RATING ?? -Infinity) ? row : best, null);
   const toggleSort = (key: "NET_RATING" | "GP" | "TEAM_NAME") => {
     if (sortKey === key) setSortAsc(value => !value);
@@ -43,7 +47,7 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
   const sortLabel = (key: "NET_RATING" | "GP" | "TEAM_NAME") => sortKey === key ? (sortAsc ? "ascending" : "descending") : "not sorted";
   return <div className="home-dashboard">
     <section className="home-metrics" aria-label="League snapshot metrics">
-      <div className="home-metric"><p className="home-metric-value tabular-nums">{schedule.games.length}</p><p className="home-metric-label">Games today · {data.date} ET</p></div>
+      <div className="home-metric"><p className="home-metric-value tabular-nums">{games.length}</p><p className="home-metric-label">Games today · {data.date} ET</p></div>
       <div className="home-metric"><p className="home-metric-value">{leader ? leader.TEAM_NAME : "—"}</p><p className="home-metric-label">Net rating leader{leader?.NET_RATING != null ? ` · ${formatSignedNumber(leader.NET_RATING, 1)}` : ""}</p></div>
       <div className="home-metric"><p className="home-metric-value">{snapshot.season || "—"}</p><p className="home-metric-label">Season</p></div>
     </section>
@@ -68,8 +72,8 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
       </section>
       <section aria-label="Today's schedule">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1"><h2 className="text-meta font-medium text-ink-3">Today’s schedule</h2><span className="text-meta text-ink-3">{humanizeSourceName(schedule.table)}</span></div>
-        {schedule.games.length ? <ul>{schedule.games.map((game, index) => <li key={String(game.GAME_ID ?? game.id ?? index)} className="border-t border-line-soft px-0.5 py-2 first:border-t-0"><p className="text-ui font-medium text-ink">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-0.5 text-meta tabular-nums text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? ` · ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-1 text-meta text-ink-3">{humanizeSourceName(schedule.table)} · {String(game._season ?? "Season unavailable")}</p></li>)}</ul> : <div className="py-4"><h3 className="text-ui font-bold text-ink">No games today</h3><p className="mt-1 text-meta leading-relaxed text-ink-2">{!schedule.available ? "Schedule data is unavailable." : "No games are listed for today."}</p>{schedule.next_date ? <p className="mt-1 text-meta text-ink-3">Next scheduled date: {schedule.next_date}.</p> : null}</div>}
-        <SourceLine table={schedule.table} asOf={schedule.last_fetch || undefined} extra={humanizeProvenanceText(schedule.seasons.join(", ") || "No season rows for today")} />
+        {games.length ? <ul>{games.map((game, index) => <li key={String(game.GAME_ID ?? game.id ?? index)} className="border-t border-line-soft px-0.5 py-2 first:border-t-0"><p className="text-ui font-medium text-ink">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-0.5 text-meta tabular-nums text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? ` · ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-1 text-meta text-ink-3">{humanizeSourceName(schedule.table)} · {String(game._season ?? "Season unavailable")}</p></li>)}</ul> : <div className="py-4"><h3 className="text-ui font-bold text-ink">No games today</h3><p className="mt-1 text-meta leading-relaxed text-ink-2">{!schedule.available ? "Schedule data is unavailable." : "No games are listed for today."}</p>{schedule.next_date ? <p className="mt-1 text-meta text-ink-3">Next scheduled date: {schedule.next_date}.</p> : null}</div>}
+        <SourceLine table={schedule.table} asOf={schedule.last_fetch || undefined} extra={humanizeProvenanceText(seasons.join(", ") || "No season rows for today")} />
       </section>
     </div>
   </div>;

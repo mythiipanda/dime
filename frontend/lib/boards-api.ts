@@ -10,7 +10,10 @@ async function boardsRequest<T>(path: string, body?: unknown, signal?: AbortSign
   if (!response.ok || data?.ok !== true) throw new Error(typeof data?.detail === "string" ? data.detail : `Boards request failed (${response.status}).`);
   return data as T;
 }
-export async function getBoardMetrics(signal?: AbortSignal): Promise<BoardMetric[]> { return (await boardsRequest<{ ok: true; metrics: BoardMetric[] }>("metrics", undefined, signal)).metrics; }
+export async function getBoardMetrics(signal?: AbortSignal): Promise<BoardMetric[]> {
+  const result = await boardsRequest<{ ok: true; metrics?: BoardMetric[] }>("metrics", undefined, signal);
+  return Array.isArray(result.metrics) ? result.metrics : [];
+}
 export function fillBoardCells(season: string, player_ids: number[], metric_ids: string[], signal?: AbortSignal): Promise<BoardFill> { return boardsRequest("fill", { season, player_ids, metric_ids }, signal); }
 function seedBoardRows(season: string, seed: NonNullable<BoardTemplate["seed"]>, signal?: AbortSignal): Promise<BoardSeed> { return boardsRequest("seed", { season, ...seed }, signal); }
 
