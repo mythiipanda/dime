@@ -74,3 +74,25 @@ def test_date_typed_all_null_returns_none(warehouse):
         )
         is None
     )
+
+
+def test_static_snapshot_access_date_surfaces_as_data_through():
+    import duckdb
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE snap (PLAYER_NAME VARCHAR, SALARY BIGINT, "
+        "CONTRACT_SOURCE VARCHAR)")
+    con.execute(
+        "INSERT INTO snap VALUES ('a', 1, "
+        "'HoopsHype salaries GraphQL endpoint, accessed 2026-07-07')")
+    cols = [r[0] for r in con.execute("DESCRIBE snap").fetchall()]
+    assert table_data_through(con, "snap", cols) == "2026-07-07"
+
+
+def test_tables_without_dates_or_access_marks_stay_unknown():
+    import duckdb
+    con = duckdb.connect()
+    con.execute("CREATE TABLE plain (a VARCHAR, b BIGINT)")
+    con.execute("INSERT INTO plain VALUES ('x', 1)")
+    cols = [r[0] for r in con.execute("DESCRIBE plain").fetchall()]
+    assert table_data_through(con, "plain", cols) is None
