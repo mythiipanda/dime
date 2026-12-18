@@ -66,14 +66,22 @@ if [ -z "$APP_EXISTS" ]; then
     --min-replicas 0 --max-replicas 2 \
     --cpu 0.5 --memory 1.0Gi \
     --workload-profile-name Consumption \
-    --secrets gemini-key="$GEMINI_API_KEY" nvidia-key="${NVIDIA_NIM_API_KEY:-none}" \
+    --secrets gemini-key="$GEMINI_API_KEY" nvidia-key="${NVIDIA_NIM_API_KEY:-none}" amd-key="${AMD_API_KEY:-none}" \
     --env-vars GEMINI_API_KEY=secretref:gemini-key \
       NVIDIA_NIM_API_KEY=secretref:nvidia-key \
+      AMD_API_KEY=secretref:amd-key \
       CORS_ALLOWED_ORIGINS="http://localhost:3000,http://127.0.0.1:3000" \
     -o none
 else
+  az containerapp secret set -g "$RG" -n "$APP" \
+    --secrets gemini-key="$GEMINI_API_KEY" nvidia-key="${NVIDIA_NIM_API_KEY:-none}" amd-key="${AMD_API_KEY:-none}" \
+    -o none
   az containerapp update -g "$RG" -n "$APP" \
-    --image "$IMAGE" -o none
+    --image "$IMAGE" \
+    --set-env-vars GEMINI_API_KEY=secretref:gemini-key \
+      NVIDIA_NIM_API_KEY=secretref:nvidia-key \
+      AMD_API_KEY=secretref:amd-key \
+    -o none
 fi
 
 echo "deployed immutable image: $IMAGE"
