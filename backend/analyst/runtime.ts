@@ -14,6 +14,7 @@ import { createAssistantMessageEventStream, isRetryableAssistantError, type Assi
 import { compactAgedToolResults, type CompactionOptions } from "./context-compaction.js";
 import { loadSkillTool } from "./pi-context.js";
 import { renderSystemPrompt } from "./routing-prompt.generated.js";
+import { loadWarehouseInventory } from "./verify-answer.js";
 
 type SessionOptions = Pick<Parameters<typeof createAgentSession>[0] & {}, "cwd" | "agentDir" | "model" | "modelRuntime" | "customTools">;
 type GenerationStream = AsyncIterable<AssistantMessageEvent> & { result(): Promise<AssistantMessage> };
@@ -193,8 +194,16 @@ function currentSeason(): string {
     return `${startYear}-${String((startYear + 1) % 100).padStart(2, "0")}`;
 }
 
-function systemPrompt(): string {
-    return renderSystemPrompt(currentSeason());
+export function systemPrompt(): string {
+    const rendered = renderSystemPrompt(currentSeason());
+    const inventory = loadWarehouseInventory();
+    if (!inventory?.tables)
+        return rendered;
+    const documented = new Set(rendered.match(/\b(?:silver|gold)_[a-z0-9_]+/g) ?? []);
+    const missing = [...documented].filter(table => !table.endsWith("_") && !(table in inventory.tables)).sort();
+    if (!missing.length)
+        return rendered;
+    return `${rendered}\n\nWarehouse availability correction: these documented tables are NOT present in this warehouse — never query them: ${missing.join(", ")}. When a question routes there, use the closest available table and disclose the substitution.`;
 }
 
 function discoverSkillDirs(cwd: string, agentDir: string): string[] {
