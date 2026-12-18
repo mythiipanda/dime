@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type CSSProperties } from "react";
+import { memo, useCallback, useEffect, useRef, type CSSProperties } from "react";
 import { ArrowRight, Info } from "lucide-react";
 import { formatMoneyCompact } from "@/lib/money";
 import { contractLabel, contractNounLabel } from "@/lib/contract-labels";
@@ -769,7 +769,7 @@ function CapProvenance({
   );
 }
 
-export function CapGrid({
+function CapGridImpl({
   sheet,
   seasons,
   includePending,
@@ -915,3 +915,5 @@ export function CapGrid({
     </>
   );
 }
+
+export const CapGrid = memo(CapGridImpl);

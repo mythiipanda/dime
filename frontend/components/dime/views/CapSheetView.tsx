@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Plus } from "lucide-react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath } from "@/lib/api";
@@ -464,47 +464,59 @@ export default function CapSheetView({
   const { moves } = vm;
   const seasons = useMemo(() => seasonsFor(sheet), [sheet]);
 
-  function optionToggled(player: CapPlayer, season: string) {
-    vm.setMoves((current) => toggleOptionMove(current, player, season));
-  }
+  const setMoves = vm.setMoves;
+  const optionToggled = useCallback(
+    (player: CapPlayer, season: string) => {
+      setMoves((current) => toggleOptionMove(current, player, season));
+    },
+    [setMoves],
+  );
 
-  function optionDecision(player: CapPlayer, season: string): ScenarioMove | undefined {
-    return findOptionDecision(moves, player, season);
-  }
+  const optionDecision = useCallback(
+    (player: CapPlayer, season: string): ScenarioMove | undefined =>
+      findOptionDecision(moves, player, season),
+    [moves],
+  );
 
-  function removedFromSeason(player: CapPlayer): string | null {
-    return removalSeason(moves, player, seasons[0]);
-  }
+  const removedFromSeason = useCallback(
+    (player: CapPlayer): string | null => removalSeason(moves, player, seasons[0]),
+    [moves, seasons],
+  );
 
-  function playerMoveAdded(move: ScenarioMove) {
-    vm.setMoves((current) => {
-      const replacedGroups = new Set(
-        current
-          .filter(
-            (existing) =>
+  const playerMoveAdded = useCallback(
+    (move: ScenarioMove) => {
+      setMoves((current) => {
+        const replacedGroups = new Set(
+          current
+            .filter(
+              (existing) =>
+                (existing.kind === "waive" || existing.kind === "trade_out") &&
+                existing.player === move.player &&
+                existing.group,
+            )
+            .map((existing) => existing.group as string),
+        );
+        return [
+          ...current.filter((existing) => {
+            const samePlayerRemoval =
               (existing.kind === "waive" || existing.kind === "trade_out") &&
-              existing.player === move.player &&
-              existing.group,
-          )
-          .map((existing) => existing.group as string),
-      );
-      return [
-        ...current.filter((existing) => {
-          const samePlayerRemoval =
-            (existing.kind === "waive" || existing.kind === "trade_out") &&
-            existing.player === move.player;
-          const incompleteTrade =
-            existing.group != null && replacedGroups.has(existing.group);
-          return !samePlayerRemoval && !incompleteTrade;
-        }),
-        move,
-      ];
-    });
-  }
+              existing.player === move.player;
+            const incompleteTrade =
+              existing.group != null && replacedGroups.has(existing.group);
+            return !samePlayerRemoval && !incompleteTrade;
+          }),
+          move,
+        ];
+      });
+    },
+    [setMoves],
+  );
 
-  function yearTotals(season: string): YearTotals | null {
-    return computeYearTotals(sheet, moves, includePending, season);
-  }
+  const yearTotals = useCallback(
+    (season: string): YearTotals | null =>
+      computeYearTotals(sheet, moves, includePending, season),
+    [sheet, moves, includePending],
+  );
 
   const state = vm.scenario?.state ?? sheet?.state;
 
