@@ -7,11 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 pytestmark = [pytest.mark.canonical_warehouse]
 
-KNOWN_VIOLATIONS = {
-    "silver_advanced": {"stale"},
-    "silver_contracts": {"stale"},
-    "silver_transactions": {"stale"},
-}
+KNOWN_VIOLATIONS: dict[str, set[str]] = {}
 
 CORE_TABLES = (
     "silver_boxscores",
