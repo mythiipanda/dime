@@ -466,11 +466,7 @@ def product_morning(team: str, season: str = '') -> dict:
     try:
         tables = {r[0] for r in con.execute('SHOW TABLES').fetchall()}
         if not season:
-            season = '2025-26'
-            if 'silver_scoreboard' in tables:
-                latest = con.execute("SELECT MAX(_season) FROM silver_scoreboard").fetchone()
-                if latest and latest[0]:
-                    season = str(latest[0])
+            season = _default_product_season()
         last = None
         last_as_of = None
         if 'silver_scoreboard' in tables:
@@ -495,11 +491,11 @@ def product_morning(team: str, season: str = '') -> dict:
         next_as_of = None
         next_opp_full = ''
         if 'silver_schedule' in tables:
-            cutoff = last['date'] if last else '1900-01-01'
+            from datetime import datetime, timezone
             row = con.execute(
                 "SELECT date, name, short_name, season_type_name, _fetched_at FROM silver_schedule "
-                "WHERE _entity = ? AND date > ? ORDER BY date LIMIT 1",
-                [f'team:{sched_abbr}', cutoff]).fetchone()
+                "WHERE _entity = ? AND date >= ? ORDER BY date LIMIT 1",
+                [f'team:{abbr}', datetime.now(timezone.utc).date().isoformat()]).fetchone()
             if row:
                 next_as_of = str(row[4])
                 name = str(row[1] or '')
