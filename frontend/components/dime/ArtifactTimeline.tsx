@@ -32,6 +32,7 @@ type LabelPlacement = {
   metricText: string;
 };
 
+const chartFontSize = "var(--type-meta)";
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
 const monthYearFormat = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 const dayFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -194,12 +195,12 @@ export default function ArtifactTimeline({
   const axisLabelY = height - 18;
   return <div ref={containerRef} className="min-w-0 px-3 py-2">
     <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${title}. ${events.length} events plotted by date.`} className="block overflow-visible">
-      {model.varied && <text x={model.left} y={14} fontSize={12} fill="var(--ink-3)">{yLabel ?? "Metric"}</text>}
+      {model.varied && <text x={model.left} y={14} fontSize={chartFontSize} fill="var(--ink-3)">{yLabel ?? "Metric"}</text>}
       {model.yTicks.map((tick, index) => {
         const y = model.bottom - ((tick - model.yTicks[0]) / ((model.yTicks[model.yTicks.length - 1] - model.yTicks[0]) || 1)) * (model.bottom - model.top);
         return <g key={`y-${index}`}>
           <line x1={model.left} x2={model.right} y1={y} y2={y} stroke="var(--line)" strokeWidth={1} opacity={index === 0 ? 0.9 : 0.55} />
-          <text x={model.left - 8} y={y + 4} textAnchor="end" fontSize={12} fill="var(--ink-3)" className="tabular-nums">{formatMetric(tick)}</text>
+          <text x={model.left - 8} y={y + 4} textAnchor="end" fontSize={chartFontSize} fill="var(--ink-3)" className="tabular-nums">{formatMetric(tick)}</text>
         </g>;
       })}
       {!model.varied && <line x1={model.left} x2={model.right} y1={(model.top + model.bottom) / 2} y2={(model.top + model.bottom) / 2} stroke="var(--line-strong)" strokeWidth={1} />}
@@ -208,10 +209,10 @@ export default function ArtifactTimeline({
         if (x < model.left - 4 || x > model.right + 4) return null;
         return <g key={tick.time}>
           <line x1={x} x2={x} y1={model.top - 6} y2={model.bottom + 8} stroke="var(--line)" strokeWidth={1} opacity={0.65} />
-          <text x={x} y={axisLabelY - 12} textAnchor="middle" fontSize={12} fill="var(--ink-3)">{tick.label}</text>
+          <text x={x} y={axisLabelY - 12} textAnchor="middle" fontSize={chartFontSize} fill="var(--ink-3)">{tick.label}</text>
         </g>;
       })}
-      <text x={model.right} y={axisLabelY + 5} textAnchor="end" fontSize={12} fill="var(--ink-2)">{xLabel}</text>
+      <text x={model.right} y={axisLabelY + 5} textAnchor="end" fontSize={chartFontSize} fill="var(--ink-2)">{xLabel}</text>
       {labels.map(placement => {
         const event = placement.event;
         const metric = placement.metricText;
@@ -219,9 +220,9 @@ export default function ArtifactTimeline({
         const lineEnd = above ? placement.laneY + 17 : placement.laneY - 7;
         return <g key={`label-${event.index}`}>
           <line x1={event.x} x2={event.x} y1={event.y + (above ? -6 : 6)} y2={lineEnd} stroke="var(--line-strong)" strokeWidth={1} opacity={0.72} />
-          <text x={placement.textX} y={placement.laneY} textAnchor={placement.anchor} fontSize={12} fontWeight={event.highlight ? 700 : 400} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" aria-label={`${event.label}${eventMetric(event) ? ` ${eventMetric(event)}` : ""}`}>
+          <text x={placement.textX} y={placement.laneY} textAnchor={placement.anchor} fontSize={chartFontSize} fontWeight={event.highlight ? 700 : 400} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" aria-label={`${event.label}${eventMetric(event) ? ` ${eventMetric(event)}` : ""}`}>
             {placement.labelText}
-            {metric && <tspan x={placement.textX} dy={13} fontSize={12} fontWeight={400} fill="var(--ink-2)">{metric}</tspan>}
+            {metric && <tspan x={placement.textX} dy={14} fontSize={chartFontSize} fontWeight={400} fill="var(--ink-2)">{metric}</tspan>}
           </text>
         </g>;
       })}

@@ -1,5 +1,7 @@
 "use client";
 
+import { DataBarScale } from "@/components/ds/DataBar";
+
 export type CompareRow = {
   label: string;
   a: number;
@@ -18,7 +20,7 @@ export default function ArtifactCompare({
 }) {
   return (
     <div className="px-3 py-1">
-      <div className="">
+      <div>
         {rows.map((r) => {
           const max = Math.max(r.a, r.b) || 1;
           const aLead = r.a >= r.b;
@@ -33,7 +35,7 @@ export default function ArtifactCompare({
                 </span>
               </div>
               {r.a < 0 || r.b < 0 ? (
-                <div className="relative mt-1.5 h-2 overflow-hidden rounded-md bg-field" aria-hidden>
+                <div className="relative mt-1.5 h-2 overflow-hidden bg-field" aria-hidden>
                   {(() => {
                     const lo = Math.min(0, r.a, r.b);
                     const hi = Math.max(0, r.a, r.b);
@@ -52,7 +54,7 @@ export default function ArtifactCompare({
                             <div
                               key={bar.player}
                               className={`absolute inset-y-0 rounded-sm ${bar.tone}`}
-                              style={{ left: `${left}%`, width: `${magnitude}%` }}
+                              style={{ left: `${left}%`, width: `${magnitude}%`, borderRadius: 0 }}
                             />
                           );
                         })}
@@ -61,7 +63,7 @@ export default function ArtifactCompare({
                   })()}
                 </div>
               ) : (
-                <div className="relative mt-1.5 h-2 overflow-hidden rounded-md bg-field" aria-hidden>
+                <div className="relative mt-1.5 h-2 overflow-hidden border-l border-line-strong bg-field" aria-hidden>
                   {[
                     { v: r.a, tone: "bg-ink", player: "a" as const },
                     { v: r.b, tone: "bg-ink-3", player: "b" as const },
@@ -71,18 +73,24 @@ export default function ArtifactCompare({
                       <div
                         key={bar.player}
                         className={`absolute inset-y-0 left-0 rounded-sm ${bar.tone}`}
-                        style={{ width: `${(Math.max(bar.v, 0) / max) * 100}%` }}
+                        style={{ width: `${(Math.max(bar.v, 0) / max) * 100}%`, borderRadius: 0 }}
                       />
                     ))}
                 </div>
               )}
+              {(() => {
+                const signed = r.a < 0 || r.b < 0;
+                const lo = signed ? Math.min(0, r.a, r.b) : 0;
+                const hi = signed ? Math.max(0, r.a, r.b) : Math.max(r.a, r.b);
+                return hi > lo ? <DataBarScale domain={[lo, hi]} signed={signed} format={r.fmt} showMidpoint={false} staggerZero={signed} className="mt-0.5" /> : null;
+              })()}
             </div>
           );
         })}
       </div>
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-2.5 text-meta text-ink-3">
-        <span className="flex min-w-0 items-center gap-1.5"><span className="inline-block size-2 shrink-0 rounded-sm bg-ink" /><span className="min-w-0 break-words">{aName}</span></span>
-        <span className="flex min-w-0 items-center gap-1.5"><span className="inline-block size-2 shrink-0 rounded-sm bg-ink-3" /><span className="min-w-0 break-words">{bName}</span></span>
+        <span className="flex min-w-0 items-center gap-1.5"><span className="inline-block size-2 shrink-0 bg-ink" /><span className="min-w-0 break-words">{aName}</span></span>
+        <span className="flex min-w-0 items-center gap-1.5"><span className="inline-block size-2 shrink-0 bg-ink-3" /><span className="min-w-0 break-words">{bName}</span></span>
         <span className="min-w-0 flex-1 basis-48 break-words">{rows.some((r) => r.a < 0 || r.b < 0) ? "signed rows diverge from the zero line; elsewhere bars share one baseline; the protruding tip is the gap" : "bars share one baseline; the protruding tip is the gap"}</span>
       </div>
     </div>

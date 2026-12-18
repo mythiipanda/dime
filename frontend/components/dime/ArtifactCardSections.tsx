@@ -63,9 +63,9 @@ export function CardSection({ section, sharedCitation, omitSeason, cardOrigin }:
   const fields = section.fields ?? [];
   const metrics = section.metrics ?? [];
   const mixed = fields.length > 0 && metrics.length > 0;
-  return <div className=" pt-4" data-testid="card-section">
+  return <div className="pt-4" data-testid="card-section">
     <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-      <p className="text-body font-bold text-ink">{section.label}</p>
+      <h5 className="text-body font-bold text-ink">{section.label}</h5>
       <span className="flex items-baseline gap-2">{showOrigin && <span className="text-meta text-ink-3">{originLabel}</span>}{showCitation && <span className="text-meta text-ink-3">{citation}</span>}</span>
     </div>
     {!mixed && fields.length > 0 && <dl className="mb-3 space-y-1.5">

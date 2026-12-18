@@ -103,6 +103,7 @@ function zoneCode(zone: MappedZone) {
   return zone.side === "C" ? "TOP3" : `W3${side}`;
 }
 
+const chartFontSize = "var(--type-meta)";
 const countFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 function formatCount(value: number) {
@@ -162,7 +163,7 @@ type ZoneLabelPlan = {
 export function planZoneLabels(zones: (MappedZone & { r: number })[], courtWidth = 500, courtHeight = 470): Map<number, ZoneLabelPlan> {
   const plans = new Map<number, ZoneLabelPlan>();
   const placed: LabelBox[] = [];
-  const fontSize = 12;
+  const fontSize = 13;
   const zoneBoxes = zones.map((z) => ({ x0: z.cx - z.r * 0.9, y0: z.cy - z.r * 0.9, x1: z.cx + z.r * 0.9, y1: z.cy + z.r * 0.9 }));
   const blockedByZone = (box: LabelBox, selfIndex: number) => zones.some((_, otherIndex) => otherIndex !== selfIndex && boxesOverlap(box, zoneBoxes[otherIndex], 2));
   const claim = (box: LabelBox) => {
@@ -356,17 +357,17 @@ export default function ArtifactShotChart({
                 strokeLinejoin="round"
               />
               {plan?.code && (
-                <text x={plan.code.x} y={plan.code.y} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
+                <text x={plan.code.x} y={plan.code.y} textAnchor="middle" fontSize={chartFontSize} fontWeight={700} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
                   {zoneCode(z)}
                 </text>
               )}
               {plan?.pct && (
-                <text x={plan.pct.x} y={plan.pct.y} textAnchor={plan.pct.anchor} fontSize={12} fontWeight={700} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
+                <text x={plan.pct.x} y={plan.pct.y} textAnchor={plan.pct.anchor} fontSize={chartFontSize} fontWeight={700} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
                   {formatPct(z.pct)}
                 </text>
               )}
               {plan?.delta && typeof z.delta === "number" && (
-                <text x={plan.delta.x} y={plan.delta.y} textAnchor="middle" fontSize={12} fontWeight={Math.abs(z.delta) >= 2 ? 700 : 400} fill={Math.abs(z.delta) >= 2 ? "var(--ink)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
+                <text x={plan.delta.x} y={plan.delta.y} textAnchor="middle" fontSize={chartFontSize} fontWeight={Math.abs(z.delta) >= 2 ? 700 : 400} fill={Math.abs(z.delta) >= 2 ? "var(--ink)" : "var(--ink-2)"} stroke="var(--surface)" strokeWidth={3.5} paintOrder="stroke" style={{ pointerEvents: "none", userSelect: "none" }}>
                   {signedDelta(z.delta)}
                 </text>
               )}
