@@ -56,7 +56,7 @@ const ASK_STOPWORDS = new Set([
 ]);
 const ASK_SKIP_RE = /\b(?:cite|source|verify_answer|submit_answer|footnote|provenance)\b/i;
 const ASK_TIEBREAK_RE = /\bties\s+(?:go|goes|by|to|in|are\s+broken)|\btie-?breaks?\b|\btied\b[^.?!]*\branks?\s+ahead|\bascending\s+ties|\bties\s+(?:person_id|player_id|alphabetically)|\bties\s+on\s+\w+\s+go\b|\blexicographic\s+ties\b/i;
-const ASK_FORMAT_DIRECTIVE_RE = /\bkeep\s+(?:it|this|the\s+(?:answer|response))\s+(?:short|brief|concise|simple\b)\b|\bone[- ]line\b|\bbottom[ -]line\b|\bsingle\s+sentence\b|\bin\s+one\s+sentence\b|\bone-liner\b|\bto\s+(?:one|two|three|\d)\s+decimals?\b|\bdecimals?\s+places?\b|\bround(?:ed)?\s+to\b/i;
+const ASK_FORMAT_DIRECTIVE_RE = /\bkeep\s+(?:it|this|the\s+(?:answer|response))\s+(?:short|brief|concise|simple\b)\b|\bin\s+plain\s+english\b|\bexplain\s+like\s+i\b|\beli5\b|\bin\s+bullet\s+points?\b|\bquick\s+(?:answer|summary|recap)\b|\bfor\s+a\s+beginner\b|\bone[- ]line\b|\bbottom[ -]line\b|\bsingle\s+sentence\b|\bin\s+one\s+sentence\b|\bone-liner\b|\bto\s+(?:one|two|three|\d)\s+decimals?\b|\bdecimals?\s+places?\b|\bround(?:ed)?\s+to\b/i;
 const ASK_CONSTRAINT_RE = /^(?:treat|assume|assuming|ignore|ignoring|apply|applying|use|using|exclude|excluding|include|including|count|counting|weight|weighting|prorate|prorating|blend|blending|cap|capping|limit|limiting|restrict|restricting|filter|filtering|normalize|normalizing|scale|scaling|regress|shrink|smooth|project|projecting|stipulate|stipulating)\b/i;
 const ASK_STIPULATION_RE = /^(?:don\'t|do not)\b|^(?:pool|cohort|population|sample|denominator|scope)\s*:|\bis\s+(?:projected|assumed|given|stipulated|fixed|held)\s+(?:at|to|as)\b/i;
 const ASK_FORMAT_DIRECTIVE_MAX_CHARS = 70;

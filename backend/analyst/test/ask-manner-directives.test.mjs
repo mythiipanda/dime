@@ -38,3 +38,14 @@ test("substantive keep asks survive — roster-retention questions are real asks
     const submission = { blocks: [{ type: "text", text: "The Celtics payroll is 204.5 million." }], artifacts: [] };
     assert.ok(auditAskCoverage("Which Celtics players can they keep under the second apron?", submission).length > 0);
 });
+
+test("plain-english / eli5 / bullet-points / beginner style directives never fatal", () => {
+    const submission = { blocks: [{ type: "text", text: "The Celtics payroll is 204.5 million for 2026-27." }], artifacts: [] };
+    for (const style of ["In plain English.", "Explain like I am five.", "ELI5.", "In bullet points.", "Quick answer.", "For a beginner."])
+        assert.deepEqual(auditAskCoverage(`What is the Celtics payroll? ${style}`, submission), [], style);
+});
+
+test("entity-named asks survive the plain-english pattern — Alex English is a player", () => {
+    const submission = { blocks: [{ type: "text", text: "The Celtics payroll is 204.5 million." }], artifacts: [] };
+    assert.ok(auditAskCoverage("Did Alex English ever score 50 in a game?", submission).length > 0);
+});
