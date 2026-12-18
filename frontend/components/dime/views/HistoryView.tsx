@@ -4,11 +4,21 @@ import { useEffect, useState } from "react";
 import { resolvePlayers } from "@/lib/api";
 import type { ViewContext } from "@/lib/view-context";
 import { historyApiUrl, useHistoryPopstate, useHistoryResource, useHistoryUrlMirror, usePinShape } from "./history-data";
-import type { CareerResponse, CompsResponse } from "./history-shared";
+import type { ArcSeason, CareerResponse, CompsResponse } from "./history-shared";
 import { careerPeak } from "./history-shared";
 import { CareerSection } from "./history-career";
 import { EraCompsSection } from "./history-comps";
 import { EraLeaderboard } from "./history-leaderboard";
+
+export function uniqueCareerRows(rows: ArcSeason[]): ArcSeason[] {
+  const bySeason = new Map<string, ArcSeason>();
+  for (const row of rows) {
+    if (!row.season) continue;
+    const existing = bySeason.get(row.season);
+    if (!existing || (existing.source !== "current" && row.source === "current")) bySeason.set(row.season, row);
+  }
+  return [...bySeason.values()];
+}
 
 export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?: ViewContext) => void }) {
   const initialParams = typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
@@ -43,7 +53,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
     "Career arc unavailable",
     (value) => {
       const pending = pendingSeason?.player === player ? pendingSeason.season : null;
-      setSelectedSeason(pending ?? careerPeak(value?.rows ?? [])?.season ?? null);
+      setSelectedSeason(pending ?? careerPeak(uniqueCareerRows(value?.rows ?? []))?.season ?? null);
       setPendingSeason(null);
       setComps(null);
     },
@@ -86,14 +96,16 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const pinDiffers = pin != null && (pin.player !== player || pin.season !== selectedSeason);
   const { pinZ, pinId } = usePinShape(pin, pinDiffers);
 
-  const peakSeason = careerPeak(career?.rows ?? [])?.season ?? null;
+  const careerRows = uniqueCareerRows(career?.rows ?? []);
+  const viewCareer = career ? { ...career, rows: careerRows } : career;
+  const peakSeason = careerPeak(careerRows)?.season ?? null;
 
   return (
     <div className="w-full">
       <div className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-8">
         <CareerSection
           player={player}
-          career={career}
+          career={viewCareer}
           careerLoading={careerLoading}
           careerError={careerError}
           resolvedPlayerId={resolvedPlayerId}
@@ -108,7 +120,7 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
             player={player}
             season={selectedSeason}
             seasonOptions={(() => {
-              const arcSeasons = [...(career?.rows ?? [])].reverse().map((row) => row.season).filter(Boolean);
+              const arcSeasons = [...careerRows].reverse().map((row) => row.season).filter(Boolean);
               const seasons = arcSeasons.includes(selectedSeason) ? arcSeasons : [selectedSeason, ...arcSeasons];
               return seasons.map((value) => ({ value, label: value }));
             })()}
