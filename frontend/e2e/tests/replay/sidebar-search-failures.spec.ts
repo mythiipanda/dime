@@ -163,7 +163,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const expectEmptyContinuity = async (query: string) => {
       await expect(page.locator(".composer-input").first(), "draft survives behind the modal drawer").toHaveValue(DRAFT);
       await expect(page).toHaveURL(new RegExp(`sq=${encodeURIComponent(query)}`));
-      await expect(page).toHaveURL(/tab=chat/);
+      await expect(page).toHaveURL(/\/ask/);
       await expect(searchBox).toBeFocused();
     };
 
