@@ -88,7 +88,7 @@ function failureLead(name: string): string {
 }
 
 function StatusIcon({ status, guard }: { status: ToolState["status"]; guard?: string }) {
-  if (status === "running") return <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" />;
+  if (status === "running") return <span aria-hidden="true" className="tool-chip-pulse" />;
   if (status === "ok") return <CheckCircle2 aria-hidden="true" className="size-3.5" />;
   if (guard) return <CircleMinus aria-hidden="true" className="size-3.5" />;
   return <CircleAlert aria-hidden="true" className="size-3.5" />;
@@ -204,7 +204,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
         <ol className="tool-chips-list" ref={listRef}>
             {(tools.length === 0 ? thinking : []).map((row, index) => (
               <li key={`thinking-${index}`} className="tool-chip-row" data-status="running">
-                <span className="tool-chip-icon"><span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" /></span>
+                <span className="tool-chip-icon"><span aria-hidden="true" className="tool-chip-pulse" /></span>
                 <span className="tool-chip-copy">
                   <span className="tool-chip-name">{row.label}</span>
                   {row.detail && <span className="tool-chip-args">{row.detail}</span>}

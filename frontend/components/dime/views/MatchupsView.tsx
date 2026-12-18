@@ -341,7 +341,7 @@ function MastheadScoreline({ game }: { game: MatchupGame }) {
         <span className={homeWin ? "text-ink" : "font-normal text-ink-3"}>{homeMissing ? "—" : game.home_score}</span>
       </span>
       <span className="mt-1.5 flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
-        <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:inline-block"><span aria-hidden className="mx-1">·</span>{game.network}</span> : null}</span>
+        <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:ml-2 sm:inline-block">{game.network}</span> : null}</span>
       </span>
     </>
   );

@@ -47,8 +47,8 @@ export function SharedNotebookView({ object, token }: { object: SharedNotebookOb
                   </div>
                   {(cell.result.rows?.length ?? 0) > 0 ? (
                     <table className="w-full text-left text-meta">
-                      <thead><tr>{cell.result.columns.map((column, columnIndex) => <th key={column} className={`bg-surface px-3 pb-[5px] pt-2 text-meta font-semibold text-ink-3 ${numericColumn(cell.result?.rows ?? [], columnIndex) ? "text-right" : "text-left"}`}>{column}</th>)}</tr></thead>
-                      <tbody>{cell.result.rows?.map((row, rowIndex) => <tr key={rowIndex}>{row.map((value, columnIndex) => <td key={columnIndex} className={`border-t border-line-soft px-3 py-[5px] text-ink-2 ${numericColumn(cell.result?.rows ?? [], columnIndex) ? "text-right tabular-nums" : "text-left"}`}>{cellValue(value)}</td>)}</tr>)}</tbody>
+                      <thead><tr>{cell.result.columns.map((column, columnIndex) => <th key={column} className={`bg-surface px-3 pb-1 pt-2 text-meta font-semibold text-ink-3 ${numericColumn(cell.result?.rows ?? [], columnIndex) ? "text-right" : "text-left"}`}>{column}</th>)}</tr></thead>
+                      <tbody>{cell.result.rows?.map((row, rowIndex) => <tr key={rowIndex}>{row.map((value, columnIndex) => <td key={columnIndex} className={`border-t border-line-soft px-3 py-1 text-ink-2 ${numericColumn(cell.result?.rows ?? [], columnIndex) ? "text-right tabular-nums" : "text-left"}`}>{cellValue(value)}</td>)}</tr>)}</tbody>
                     </table>
                   ) : <p className="px-3 py-4 text-ui text-ink-2">The query returned no rows.</p>}
                 </div>

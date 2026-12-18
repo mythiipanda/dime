@@ -93,7 +93,7 @@ function SplitMetricValue({ primary, secondary }: { primary: string; secondary: 
   return (
     <span className="flex flex-col items-end leading-tight sm:block">
       <span>{primary}</span>
-      <span className="text-meta text-ink-3 sm:text-body sm:text-ink"><span aria-hidden className="hidden sm:inline">{" · "}</span>{secondary}</span>
+      <span className="text-meta text-ink-3 sm:ml-2">{secondary}</span>
     </span>
   );
 }

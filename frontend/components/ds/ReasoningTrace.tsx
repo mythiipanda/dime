@@ -28,7 +28,7 @@ export function ReasoningTrace({ text, streaming, durationMs }: { text: string; 
     return (
       <section className="reasoning-trace" aria-label="Reasoning in progress" aria-live="off">
         <div className="reasoning-trace-live">
-          <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none" />
+          <span aria-hidden="true" className="tool-chip-pulse" />
           <span>Thinking…</span>
         </div>
         <div

@@ -34,7 +34,7 @@ export function ComparePlayerStrip({ players, slots, picksFull, onSetSeason, onR
               <CompareHeadshot id={pick.id} name={displayName} team={seasonDetails?.team ?? ""} slotIndex={index} className="h-10 w-12 rounded-control" />
               <div className="min-w-0 flex-1 pr-12 sm:pr-9">
                 <p className="flex min-w-0 items-center gap-1.5 text-ui font-bold leading-tight text-ink"><PlayerSlotDot index={index} /><span className="min-w-0 truncate">{displayName}</span></p>
-                <p className="mt-1 flex min-w-0 items-center gap-1.5 overflow-x-clip whitespace-nowrap text-meta leading-none text-ink-3">
+                <p className="mt-1 flex min-w-0 items-center gap-2 overflow-x-clip whitespace-nowrap text-meta leading-none text-ink-3">
                   <span className="relative inline-flex shrink-0 items-center">
                     <select data-compare-season={pick.id} aria-label={`${displayName} season`} value={pick.season} disabled={seasonChoiceCount < 2} title={seasonChoiceCount > 1 ? undefined : player ? "No alternate seasons are available." : "Season choices load with the comparison"} onChange={event => onSetSeason(pick.id, event.target.value)} className="cursor-pointer appearance-none bg-transparent py-0.5 pl-0 pr-3.5 text-meta leading-none text-ink-3 transition-colors duration-150 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink disabled:cursor-not-allowed disabled:opacity-45 any-pointer-coarse:-my-2 any-pointer-coarse:py-3">
                       {!seasons.includes(pick.season) && <option value={pick.season}>{pick.season}</option>}
@@ -42,8 +42,7 @@ export function ComparePlayerStrip({ players, slots, picksFull, onSetSeason, onR
                     </select>
                     <ChevronDown aria-hidden="true" size={11} className={`pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-ink-3 ${seasonChoiceCount < 2 ? "opacity-45" : ""}`} />
                   </span>
-                  {seasonDetails && <span aria-hidden="true">{" · "}</span>}
-                  {seasonDetails && <span className="min-w-0 truncate">{seasonDetails.team} · age {seasonDetails.age}</span>}
+                  {seasonDetails && <><span className="min-w-0 truncate">{seasonDetails.team}</span><span className="shrink-0">age {seasonDetails.age}</span></>}
                 </p>
               </div>
             </div>

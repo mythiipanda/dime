@@ -84,7 +84,6 @@
 .ds-panel-title { color: var(--ink); font-size: var(--type-ui); font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
 .ds-panel-description { max-width: 48ch; margin-top: 0.375rem; color: var(--ink-2); font-size: var(--type-meta); line-height: 1.6; }
 .ds-page-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-bottom: var(--space-section); }
-.ds-eyebrow { margin-bottom: 0.75rem; color: var(--ink-3); font-size: var(--type-meta); font-weight: 700; }
 .ds-page-title { color: var(--ink); font-size: 1.1875rem; font-weight: 600; line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .ds-page-description { max-width: 64ch; margin-top: 0.75rem; color: var(--ink-2); font-size: var(--type-ui); line-height: 1.7; }
 .ds-player-cell { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; }

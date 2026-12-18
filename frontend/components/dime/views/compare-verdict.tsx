@@ -1,4 +1,3 @@
-import { Fragment } from "react";
 import type { ComparePlayer } from "./compare-types";
 import { metricCountNoun } from "./compare-metrics";
 import { PlayerSlotDot, shortPlayerName } from "./compare-slots";
@@ -40,17 +39,14 @@ export function CompareVerdict({ players, metricLeadCounts, comparableMetricCoun
         {uniqueLeader ? <PlayerSlotDot index={uniqueLeader.index} className="relative top-[-1px]" /> : null}
         <span>{leadPhrase(leaderNames, highestLeadCount, comparableMetricCount)}</span>
       </span>
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1 text-meta leading-snug text-ink-3">
-        {ranked.map((entry, entryIndex) => (
-          <Fragment key={entry.player.player_id}>
-            {entryIndex > 0 && <span aria-hidden="true" className="text-ink-3">{" · "}</span>}
-            <span className="flex min-w-0 items-baseline gap-1.5">
-              <PlayerSlotDot index={entry.index} className="relative top-[-1px]" />
-              <span className="truncate text-ink-2">{shortPlayerName(entry.player.name)} <span className="tabular-nums">{entry.count}</span></span>
-            </span>
-          </Fragment>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-meta leading-snug text-ink-3">
+        {ranked.map((entry) => (
+          <span key={entry.player.player_id} className="flex min-w-0 items-baseline gap-1.5">
+            <PlayerSlotDot index={entry.index} className="relative top-[-1px]" />
+            <span className="truncate text-ink-2">{shortPlayerName(entry.player.name)} <span className="tabular-nums">{entry.count}</span></span>
+          </span>
         ))}
-        {tiedMetricCount > 0 && <span className="whitespace-nowrap"><span aria-hidden="true">{" · "}</span><span className="tabular-nums">{tiedMetricCount}</span> {metricCountNoun(tiedMetricCount)} tied</span>}
+        {tiedMetricCount > 0 && <span className="whitespace-nowrap"><span className="tabular-nums">{tiedMetricCount}</span> {metricCountNoun(tiedMetricCount)} tied</span>}
       </span>
     </p>
   );
