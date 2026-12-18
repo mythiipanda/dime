@@ -37,17 +37,32 @@ type ScatterShapeRenderProps = {
 };
 
 const axisTick = { fill: "var(--ink-3)", fontSize: 12 };
-const tooltipStyle = { background: "var(--surface)", borderColor: "var(--line)", borderRadius: 8, fontSize: 12, color: "var(--ink)" };
+const tooltipStyle = { background: "var(--surface)", borderColor: "var(--line)", borderRadius: 8, fontSize: 12, color: "var(--ink)", maxWidth: 240, overflowWrap: "anywhere" as const };
 const axisNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 8 });
+const compactAxisNumberFormat = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const tooltipNumberFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
 function formatTick(value: number): string {
-  if (Number.isInteger(value)) return String(value);
+  if (Number.isInteger(value)) return tooltipNumberFormat.format(value);
   const rounded = Math.round(value * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return tooltipNumberFormat.format(rounded);
 }
 
 function formatAxisTick(value: number): string {
+  if (!Number.isFinite(value)) return "";
+  if (Math.abs(value) >= 10000) return compactAxisNumberFormat.format(value);
+  if (Math.abs(value) > 0 && Math.abs(value) < 0.01) return value.toExponential(1);
   return axisNumberFormat.format(value);
+}
+
+export function fitSvgLabel(text: string, widthPx: number): string {
+  const maxChars = Math.max(8, Math.floor(widthPx / 6.2));
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars - 1).trimEnd()}…`;
+}
+
+export function fittedLabelText(label: string, plotWidth: number): string {
+  const maxChars = Math.max(8, Math.floor((plotWidth - 10) / 6.4));
+  return label.length <= maxChars ? label : `${label.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
 export function niceAxisTicks(min: number, max: number, count = 4): number[] {
@@ -83,7 +98,7 @@ function overlaps(a: LabelBox, b: LabelBox): boolean {
 }
 
 function fittedLabel(x: number, y: number, label: string, placement: LabelPlacement, plotWidth: number, plotHeight: number): { box: LabelBox; placement: LabelPlacement } | null {
-  const width = label.length * 6.4 + 6;
+  const width = fittedLabelText(label, plotWidth).length * 6.4 + 6;
   const height = 19;
   if (width > plotWidth - 4) return null;
   const rawLeft = placement.anchor === "start" ? x + placement.dx : placement.anchor === "end" ? x + placement.dx - width : x - width / 2 + placement.dx;
@@ -164,7 +179,7 @@ export function planScatterLabelPlacements(points: ScatterPoint[], minX: number,
   return placements;
 }
 
-function renderScatterPoint(props: ScatterShapeRenderProps, placements: Map<number, LabelPlacement>) {
+function renderScatterPoint(props: ScatterShapeRenderProps, placements: Map<number, LabelPlacement>, plotWidth: number) {
   const point = props.payload;
   const cx = props.cx;
   const cy = props.cy;
@@ -173,10 +188,11 @@ function renderScatterPoint(props: ScatterShapeRenderProps, placements: Map<numb
   const radius = highlighted ? 4.5 : 3.5;
   const fill = highlighted || point.tone === "accent" || point.tone === "ink" ? "var(--ink)" : "var(--ink-3)";
   const placement = props.index !== undefined ? placements.get(props.index) : undefined;
+  const labelText = fittedLabelText(point.label, plotWidth);
   return <g>
     <circle cx={cx} cy={cy} r={radius} fill={fill} stroke="var(--surface)" strokeWidth={1.5} opacity={highlighted ? 1 : 0.82} />
     {placement && <text x={cx + placement.dx} y={cy + placement.dy} textAnchor={placement.anchor} fontSize={12} fontWeight={highlighted ? 700 : 400} fill="var(--ink)" stroke="var(--surface)" strokeWidth={3} paintOrder="stroke">
-      {point.label}
+      {labelText}
     </text>}
   </g>;
 }
@@ -232,8 +248,11 @@ export default function ArtifactScatter({
     () => planScatterLabelPlacements(points, domain.minX, domain.maxX, domain.minY, domain.maxY, plotWidth, plotHeight),
     [points, domain.minX, domain.maxX, domain.minY, domain.maxY, plotWidth, plotHeight],
   );
-  if (!points.length) return null;
   const hiddenLabels = Math.max(0, points.length - placements.size);
+  if (!points.length) return <div ref={containerRef} className="min-w-0 px-3 py-2">
+    <p className="py-8 text-center text-meta text-ink-3" role="status">No plotted points are available.</p>
+    {footnote && <EvidenceFootnote text={footnote} />}
+  </div>;
   return <div ref={containerRef} className="min-w-0 px-3 py-2">
     {points.some(point => point.highlight) && <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2">
       <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: "var(--ink)" }} />Highlighted</span>
@@ -243,12 +262,12 @@ export default function ArtifactScatter({
     <ResponsiveContainer width="100%" height={height} minWidth={0} initialDimension={{ width: 640, height }}>
       <ScatterChart margin={{ top: 8, right: 18, bottom: 30, left: 4 }} accessibilityLayer>
         <CartesianGrid vertical={false} stroke="var(--line-soft)" />
-        <XAxis type="number" dataKey="x" domain={[domain.minX, domain.maxX]} ticks={axisTicks.x} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={{ value: xLabel, position: "insideBottom", offset: -18, fill: "var(--ink-2)", fontSize: 12 }} />
-        <YAxis type="number" dataKey="y" domain={[domain.minY, domain.maxY]} ticks={axisTicks.y} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} width={44} />
+        <XAxis type="number" dataKey="x" domain={[domain.minX, domain.maxX]} ticks={axisTicks.x} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} label={{ value: fitSvgLabel(xLabel, plotWidth), position: "insideBottom", offset: -18, fill: "var(--ink-2)", fontSize: 12 }} />
+        <YAxis type="number" dataKey="y" domain={[domain.minY, domain.maxY]} ticks={axisTicks.y} tickFormatter={formatAxisTick} tick={axisTick} tickLine={false} axisLine={{ stroke: "var(--line-strong)" }} width={Math.min(64, Math.max(44, ...axisTicks.y.map(tick => formatAxisTick(tick).length * 7 + 10)))} />
         <Tooltip content={<ScatterTooltip xLabel={xLabel} yLabel={yLabel} />} cursor={{ stroke: "var(--line-strong)", strokeDasharray: "3 3" }} isAnimationActive={false} />
         {xMid !== undefined && <ReferenceLine x={xMid} stroke="var(--ink-3)" strokeWidth={1.25} strokeDasharray="4 3" />}
         {yMid !== undefined && <ReferenceLine y={yMid} stroke="var(--ink-3)" strokeWidth={1.25} strokeDasharray="4 3" />}
-        <Scatter data={points} isAnimationActive={false} shape={(props) => renderScatterPoint(props, placements)} />
+        <Scatter data={points} isAnimationActive={false} shape={(props) => renderScatterPoint(props, placements, plotWidth)} />
       </ScatterChart>
     </ResponsiveContainer>
     {hiddenLabels > 0 && <p className="mt-2 break-words text-meta leading-relaxed text-ink-3">Showing {placements.size} of {points.length} labels. Inspect points or open chart data for the full set.</p>}

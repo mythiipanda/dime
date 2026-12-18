@@ -59,6 +59,35 @@ export const worstcaseFixtures: DimeArtifact[] = [
   { kind: "chart", title: "Worst-case scoring trend", unit: "points/game", xLabels: ["Oct", "Nov", "Dec", "Jan", "Feb", "Mar"], series: [
     { name: "Nikola Jokić", values: [0, null, 48.2, 0, 100, 3.1], tone: "accent" },
   ], footnote: "Extreme values probe: zero is real zero, and missing stays missing." },
+  { kind: "chart", title: "Worst-case dense multi-series trend", unit: "dollars", xLabels: Array.from({ length: 30 }, (_, i) => `20${29 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-15`), series: Array.from({ length: 8 }, (_, seriesIndex) => ({
+    name: `Fixture player ${seriesIndex + 1} with an extremely long series name`,
+    values: Array.from({ length: 30 }, (_, i) => i % 7 === seriesIndex % 7 ? null : (seriesIndex + 1) * 1250000 + i * 93750 + (i % 3) * 123456),
+    tone: seriesIndex === 0 ? "accent" as const : seriesIndex % 3 === 0 ? "good" as const : seriesIndex % 3 === 1 ? "muted" as const : "warn" as const,
+  })), footnote: "Fictional density and magnitude probe. Nulls stay open." },
+  { kind: "chart", title: "Worst-case dense bar leaderboard", variant: "bar", unit: "dollars", xLabel: "Committed salary", xLabels: Array.from({ length: 16 }, (_, i) => i % 3 === 0 ? "Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo" : `Fixture player with a very long name ${i + 1}`), series: [{ name: "Committed salary", values: Array.from({ length: 16 }, (_, i) => 267440997 - i * 12345678), tone: "accent" }], labelValues: true, footnote: "Long-label and large-axis-value probe." },
+  { kind: "chart", title: "Worst-case signed bar deltas", variant: "bar", unit: "points per 100", xLabels: ["Fixture negative long-label alpha", "Fixture negative long-label beta", "Fixture zero", "Fixture positive long-label gamma"], series: [{ name: "Net rating delta", values: [-74.2, -20.4, 0, 55.9], tone: "accent" }], labelValues: true, footnote: "Signed horizontal bars must keep negative values visible." },
+  { kind: "scatter", title: "Worst-case extreme-axis scatter", xLabel: "A very long usage-rate axis label that keeps going", yLabel: "A very long true-shooting axis label that keeps going", points: [
+    { label: "Dikembe Mutombo Mpolondo Mukamba Jean-Jacques Wamutombo", x: -123456789.123, y: -987654321.987, highlight: true },
+    { label: "Fixture extreme upper-right with an extremely long label", x: 987654321.987, y: 123456789.123 },
+    { label: "Fixture clustered", x: 0.000001, y: 0.000001 },
+    { label: "Fixture clustered twin", x: 0.000002, y: 0.000002 },
+  ], footnote: "Extreme axis values probe tick formatting and label fitting." },
+  { kind: "shot_chart", title: "Worst-case dense shot profile", zones: Array.from({ length: 28 }, (_, i) => {
+    const att = i === 0 ? 800 : (i * 37) % 180 + 1;
+    const pct = (i * 13) % 101;
+    const leaguePct = 35 + (i % 9);
+    return {
+      x: [-22, -11, 0, 11, 22][i % 5] + (i % 2) * 0.3,
+      y: [0, 4, 8, 12, 16, 24][i % 6],
+      att,
+      makes: Math.round(att * pct / 100),
+      pct,
+      league_pct: leaguePct,
+      delta: Number((pct - leaguePct).toFixed(1)),
+      zone: i % 4 === 0 ? "rim" : i % 4 === 1 ? "short_mid" : i % 4 === 2 ? "long_mid" : "atb_3",
+      label: `${i % 2 ? "Left" : "Right"} fixture zone ${i + 1}`,
+    };
+  }), footnote: "Dense overlapping-zone probe. Fictional attempts." },
   { kind: "shot_chart", title: "Worst-case shot profile", zones: [
     { x: 0, y: 0, att: 1, makes: 1, pct: 100, label: "Rim", delta: 34.2 },
     { x: -220, y: 230, att: 9, makes: 0, pct: 0, label: "Left three", delta: -38.9 },
