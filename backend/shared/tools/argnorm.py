@@ -144,10 +144,7 @@ def _normalize_player(value: object, field: str) -> object:
         return value
     tail = re.sub(r"^[A-Z]{3}:", "", raw)
     if tail.isdigit():
-        try:
-            return int(tail)
-        except ValueError:
-            pass
+        return tail
     try:
         coerce_player_id(tail)
     except ValueError:
