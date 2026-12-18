@@ -4,7 +4,7 @@ async function openGenerative(page: import("playwright/test").Page, width: numbe
   await page.setViewportSize({ width, height });
   await installBackendStub(page);
   await installTheme(page, "light");
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Copy answer" })).toBeVisible({ timeout: 30_000 });
 }
@@ -143,7 +143,7 @@ test("rail rows keyed by identity keep focus visible through commit 1440px", asy
   await installBackendStub(page);
   await installTheme(page, "dark");
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
   const panel = page.locator(".artifact-rail");
   await expect(panel).toBeVisible({ timeout: 10_000 });
@@ -267,7 +267,7 @@ test("back to reading restores the original line after two jumps and a streamed 
   await installBackendStub(page);
   await installTheme(page, "light");
   await installReplayHold(page);
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   const strip = page.getByRole("button", { name: /Show artifacts panel/ });
   await expect(strip, "the strip appears while the stream is still running").toBeVisible({ timeout: 20_000 });
   const drawer = page.locator(".rail-drawer");
@@ -328,7 +328,7 @@ test("back to reading restores the original line across a streamed update 1440px
   await installBackendStub(page);
   await installTheme(page, "light");
   await installReplayHold(page);
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   const panel = page.locator(".artifact-rail");
   const timeline = panel.locator(".rail-item-main", { hasText: "Fictional 40+ point, 5+ block games since 2020" });
   await expect(timeline, "both jump targets stream in before the hold").toBeVisible({ timeout: 20_000 });

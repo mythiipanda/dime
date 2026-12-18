@@ -37,7 +37,7 @@ test("chat replay removes artifact motion under reduced motion", async ({ page }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await installTheme(page, "dark");
   await installBackendStub(page);
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
   await expect(artifactByTitle(page, "Illustrative player snapshot")).toBeVisible({ timeout: 10_000 });
   const actions = page.locator(".artifact-actions").first();
@@ -51,7 +51,7 @@ for (const entry of matrix) {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installBackendStub(page);
     await installTheme(page, entry.theme);
-    await page.goto("/?tab=chat&replay=generative");
+    await page.goto("/ask?replay=generative");
     await expect(page.getByText("Development replay · illustrative data, not live analysis")).toBeVisible();
     await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Fictional players and values/).first()).toBeVisible();

@@ -48,7 +48,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     const state = { failNext: true };
     await installRenameBackend(page, state);
-    await page.goto(`/?tab=chat&thread=${INITIAL.id}`);
+    await page.goto(`/ask?thread=${INITIAL.id}`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     if (entry.width < 760) await page.getByRole("button", { name: "Open navigation" }).click();
     const sidebar = page.locator(".dime-sidebar");
@@ -170,7 +170,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     const state = { failNext: false };
     await installRenameBackend(page, state);
-    await page.goto(`/?tab=chat&thread=${INITIAL.id}`);
+    await page.goto(`/ask?thread=${INITIAL.id}`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     if (entry.width < 760) await page.getByRole("button", { name: "Open navigation" }).click();
     const sidebar = page.locator(".dime-sidebar");
@@ -248,7 +248,7 @@ test("sidebar rename cancel button discards edits on phone", async ({ page }) =>
   await installTheme(page, "dark");
   const state = { failNext: false };
   await installRenameBackend(page, state);
-  await page.goto(`/?tab=chat&thread=${INITIAL.id}`);
+  await page.goto(`/ask?thread=${INITIAL.id}`);
   await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Open navigation" }).click();
   const sidebar = page.locator(".dime-sidebar");

@@ -6,7 +6,7 @@ async function openGenerative(page: import("playwright/test").Page, width: numbe
   await page.setViewportSize({ width, height });
   await installBackendStub(page);
   await installTheme(page, "light");
-  await page.goto("/?tab=chat&replay=generative");
+  await page.goto("/ask?replay=generative");
   await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("button", { name: "Copy answer" })).toBeVisible({ timeout: 30_000 });
 }

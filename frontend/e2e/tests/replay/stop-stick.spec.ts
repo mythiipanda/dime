@@ -47,7 +47,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await installBackend(page);
     const probe = await gateFirstStream(page);
-    await page.goto(`/?tab=chat&thread=stop-stick-${entry.name}`);
+    await page.goto(`/ask?thread=stop-stick-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
 

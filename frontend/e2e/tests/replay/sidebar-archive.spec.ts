@@ -120,7 +120,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await seedPin(page);
     await installArchiveBackend(page);
-    await page.goto(`/?tab=chat&thread=thread-pinned`);
+    await page.goto(`/ask?thread=thread-pinned`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(ANSWER).first(), "the open chat renders its answer").toBeVisible({ timeout: 10_000 });
 
@@ -151,7 +151,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await seedPin(page);
     const backend = await installArchiveBackend(page);
-    await page.goto(`/?tab=chat&thread=thread-pinned`);
+    await page.goto(`/ask?thread=thread-pinned`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(ANSWER).first()).toBeVisible({ timeout: 10_000 });
     const initialScopes = backend.threadRequests.map(value => new URL(value).searchParams.get("archived"));
@@ -191,7 +191,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(page.getByText("No matching archived conversations")).toBeVisible({ timeout: 5_000 });
     await evidenceShot(page, testInfo, "archived-restored");
 
-    await page.goto(`/?tab=chat&thread=thread-pinned`);
+    await page.goto(`/ask?thread=thread-pinned`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await openSidebarIfPhone(page, entry.width);
     const storedPins = await page.evaluate(() => window.localStorage.getItem("dime_pinned_threads_anon:e2e-archive"));
@@ -213,7 +213,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await installTheme(page, "dark");
     await seedPin(page);
     await installArchiveBackend(page);
-    await page.goto(`/?tab=chat&thread=thread-pinned`);
+    await page.goto(`/ask?thread=thread-pinned`);
     await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
     await openSidebarIfPhone(page, entry.width);
     const sidebar = page.locator(".dime-sidebar");

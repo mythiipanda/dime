@@ -34,7 +34,7 @@ for (const entry of [
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
     await installBackend(page);
-    await page.goto("/?tab=chat&thread=vis-thread");
+    await page.goto("/ask?thread=vis-thread");
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(RUNS[1].question).first()).toBeVisible({ timeout: 15_000 });
@@ -71,7 +71,7 @@ for (const entry of [
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
     await installBackend(page);
-    await page.goto("/?tab=chat&thread=vis-thread");
+    await page.goto("/ask?thread=vis-thread");
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(RUNS[1].question).first()).toBeVisible({ timeout: 15_000 });

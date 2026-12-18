@@ -53,7 +53,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
     await installSeededBackend(page);
-    await page.goto(`/?tab=chat&thread=${THREAD}&fixture=cap`);
+    await page.goto(`/ask?thread=${THREAD}&fixture=cap`);
     const conversation = page.locator(".conversation");
     await expect(conversation.getByText("Turn 10 answer.")).toBeVisible({ timeout: 15_000 });
     await settle(page, 500);
