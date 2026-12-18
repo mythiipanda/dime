@@ -160,7 +160,13 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
           <th
             key={season}
             scope="col"
-            className={`sticky top-0 z-30 whitespace-nowrap px-[var(--table-cell-x)] pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? `${currentSeasonTint} border-b-2 border-accent` : "border-b border-line-strong bg-page"}`}
+            className={`sticky top-0 z-30 whitespace-nowrap border-b border-line-strong px-[var(--table-cell-x)] pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? currentSeasonTint : "bg-page"}`}
+            style={season === sheet.season ? {
+              backgroundImage: "linear-gradient(var(--accent), var(--accent))",
+              backgroundSize: "100% 2px",
+              backgroundPosition: "bottom left",
+              backgroundRepeat: "no-repeat",
+            } : undefined}
           >
             <span
               className={`block text-ui font-bold leading-4 ${season === sheet.season ? "text-ink" : "text-ink-2"}`}

@@ -10,6 +10,7 @@ import { QuietDetails } from "../../ds/QuietDetails";
 import { Skeleton } from "../../ds/Skeleton";
 import { initialTeamParam, navigateToView } from "../../../lib/open-in-view";
 import { humanizeMachineIdentifier, humanizeProvenanceText } from "../../../lib/provenance";
+import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 import {
   capStatusLabel,
   exceptionShortLabel,
@@ -68,6 +69,7 @@ function LeagueCapLoading() {
 }
 
 function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
+  const expiringContinuation = useScrollContinuation();
   if (!team) {
     return <aside className="border border-line bg-surface p-4">
       <h2 className="text-lg font-medium text-ink">Team detail</h2>
@@ -136,7 +138,8 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
           <h3 className="text-ui font-bold text-ink">Expiring contracts</h3>
           <span className="text-meta text-ink-3">{expiring.fa_year ?? "—"} class · {expiring.count} players</span>
         </div>
-        {expiring.rows.length ? <div className="mt-3 overflow-x-auto border border-line" tabIndex={0} aria-label={`Expiring contracts for ${team.team_name}`}>
+        {expiring.rows.length ? <div className="relative mt-3">
+          <div ref={expiringContinuation.ref} className="overflow-x-auto border border-line" tabIndex={0} aria-label={`Expiring contracts for ${team.team_name}`}>
           <table className="w-full min-w-[420px] border-collapse text-left">
             <thead className="bg-inset text-meta text-ink-3">
               <tr><th className="px-3 py-2 font-medium">Player</th><th className="px-3 py-2 font-medium">Type</th><th className="px-3 py-2 text-right font-medium">Prior salary</th><th className="px-3 py-2 text-right font-medium">Cap hold est.</th></tr>
@@ -150,6 +153,8 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
               </tr>)}
             </tbody>
           </table>
+          </div>
+          <ContinuationFade edge="right" visible={expiringContinuation.edges.right} tone="surface" />
         </div> : expiring.status === "available" ? <DataState tone="absent" label="No expiring contracts declared" detail={`${team.team} has no rows in the warehouse for the ${expiring.fa_year} free-agent class.`} /> : <DataState tone="absent" label="Expiring-contract coverage unavailable" detail={expiring.detail || "No free-agent inventory is available for this season."} />}
         {expiring.unknown_salary_count ? <p className="mt-2 text-meta text-ink-3">{expiring.unknown_salary_count} row(s) have missing prior-salary amounts.</p> : null}
       </section>
@@ -167,6 +172,7 @@ export default function LeagueCapView() {
   const [loading, setLoading] = useState(true);
   const [selectedTeam, setSelectedTeam] = useState<string | null>(() => initialTeamParam());
   const detailRef = useRef<HTMLDivElement | null>(null);
+  const tableContinuation = useScrollContinuation();
   async function load() {
     setLoading(true);
     setError(null);
@@ -225,7 +231,8 @@ export default function LeagueCapView() {
           </div>
           <span className="text-meta text-ink-3">{rows.length} teams</span>
         </div>
-        <div className="overflow-x-auto" tabIndex={0} aria-label="League cap explorer table">
+        <div className="relative">
+        <div ref={tableContinuation.ref} className="overflow-x-auto" tabIndex={0} aria-label="League cap explorer table">
           <table className="w-full min-w-[680px] border-collapse text-left">
             <thead className="bg-inset text-meta text-ink-3">
               <tr>
@@ -263,6 +270,8 @@ export default function LeagueCapView() {
               })}
             </tbody>
           </table>
+        </div>
+        <ContinuationFade edge="right" visible={tableContinuation.edges.right} tone="surface" />
         </div>
       </section>
       <div ref={detailRef} className="min-w-0 scroll-mt-4"><TeamDetail team={selected} /></div>
