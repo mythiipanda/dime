@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useId, useRef } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { humanDate } from "@/lib/provenance";
 
@@ -12,7 +13,9 @@ export type MoveListLabels = {
   waiverBasis?: (move: ScenarioMove) => string | undefined;
 };
 
-const action = "rounded-control px-1 py-0.5 text-meta font-medium text-ink-2 underline-offset-2 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink";
+const action = "min-h-8 rounded-control px-2.5 py-1 text-meta font-medium text-ink-2 underline-offset-2 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink any-pointer-coarse:min-h-11";
+const rowFocus = "rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink";
+const reorderButton = "grid size-7 place-items-center rounded-control text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink disabled:opacity-30 any-pointer-coarse:size-11";
 
 export default function ScenarioMoveList({
   moves,
@@ -33,24 +36,59 @@ export default function ScenarioMoveList({
 }) {
   const units = unitizeMoves(moves);
   const unitKeys = stableUnitKeys(units);
+  const listId = useId();
+  const pendingFocus = useRef<{ type: "remove" | "split"; index: number } | { type: "reorder"; key: string | undefined; direction: "earlier" | "later" } | null>(null);
+  useEffect(() => {
+    const pending = pendingFocus.current;
+    if (!pending) return;
+    pendingFocus.current = null;
+    const frame = requestAnimationFrame(() => {
+      const rows = [...document.querySelectorAll<HTMLElement>(`[data-move-list-id="${listId}"]`)];
+      if (!rows.length) return;
+      if (pending.type !== "reorder") {
+        rows[Math.min(pending.index, rows.length - 1)]?.focus({ preventScroll: true });
+        return;
+      }
+      const row = rows.find(candidate => candidate.dataset.unitKey === pending.key);
+      if (!row) return;
+      const directions = pending.direction === "earlier" ? ["earlier", "later"] : ["later", "earlier"];
+      const button = directions.map(direction => row.querySelector<HTMLButtonElement>(`[data-move-action="${direction}"]`)).find(candidate => candidate && !candidate.disabled);
+      (button ?? row).focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [moves, listId]);
+  const queueReorderFocus = (unitIndex: number, direction: "earlier" | "later") => {
+    pendingFocus.current = { type: "reorder", key: unitKeys[unitIndex], direction };
+    onChange?.(moveUnit(moves, unitIndex, direction === "earlier" ? -1 : 1));
+  };
+  const queueRemoveFocus = (unitIndex: number) => {
+    pendingFocus.current = { type: "remove", index: unitIndex };
+    onChange?.(removeUnitAt(moves, unitIndex));
+  };
+  const queueSplitFocus = (unitIndex: number) => {
+    pendingFocus.current = { type: "split", index: unitIndex };
+    onChange?.(ungroupAt(moves, unitIndex));
+  };
   return (
     <>
       {units.map((unit, unitIndex) => {
-        const reorder = reorderable && (
-          <span className="flex shrink-0 flex-col leading-none">
+        const reorder = reorderable && units.length > 1 && (
+          <span className="flex shrink-0 flex-col leading-none max-sm:flex-row any-pointer-coarse:flex-row max-sm:gap-2 any-pointer-coarse:gap-2">
             <button
               aria-label="Move earlier"
+              data-move-action="earlier"
               disabled={unitIndex === 0}
-              className="grid size-6 place-items-center rounded-control text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink disabled:opacity-30"
-              onClick={() => onChange?.(moveUnit(moves, unitIndex, -1))}
+              className={reorderButton}
+              onClick={() => queueReorderFocus(unitIndex, "earlier")}
             >
               <ChevronUp size={13} aria-hidden="true" />
             </button>
             <button
               aria-label="Move later"
+              data-move-action="later"
               disabled={unitIndex === units.length - 1}
-              className="grid size-6 place-items-center rounded-control text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink disabled:opacity-30"
-              onClick={() => onChange?.(moveUnit(moves, unitIndex, 1))}
+              className={reorderButton}
+              onClick={() => queueReorderFocus(unitIndex, "later")}
             >
               <ChevronDown size={13} aria-hidden="true" />
             </button>
@@ -61,22 +99,22 @@ export default function ScenarioMoveList({
           const outCount = unit.entries.filter((entry) => entry.move.kind === "trade_out").length;
           const inCount = unit.entries.filter((entry) => entry.move.kind === "trade_in").length;
           return (
-            <div key={unitKeys[unitIndex]} className="rounded-lg border border-line px-2.5 py-2">
-              <div className="flex items-baseline justify-between gap-2">
+            <div key={unitKeys[unitIndex]} data-scenario-move-row data-move-list-id={listId} data-unit-key={unitKeys.at(unitIndex)} tabIndex={-1} className={`${rowFocus} border border-line px-2.5 py-2`}>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                 <span className="text-meta font-bold tracking-[0.05em] text-ink-3">
                   {numbered && <span className="mr-1.5 normal-case tracking-normal">{unitIndex + 1}</span>}Trade{meta?.partner ? ` with ${meta.partner}` : ""} · {outCount} out / {inCount} in
                 </span>
                 {!readOnly && (
-                  <span className="flex shrink-0 items-center gap-2">
+                  <span className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
                     {reorder}
                     <button
                       className={action}
                       title="The moves stay, but the result may no longer represent a legal trade"
-                      onClick={() => onChange?.(ungroupAt(moves, unitIndex))}
+                      onClick={() => queueSplitFocus(unitIndex)}
                     >
                       Split
                     </button>
-                    <button className={action} onClick={() => onChange?.(removeUnitAt(moves, unitIndex))}>
+                    <button className={action} onClick={() => queueRemoveFocus(unitIndex)}>
                       Remove
                     </button>
                   </span>
@@ -104,7 +142,7 @@ export default function ScenarioMoveList({
         const entry = unit.entries[0];
         const basis = labels.waiverBasis?.(entry.move);
         return (
-          <div key={unitKeys[unitIndex]} className="flex items-baseline justify-between gap-2 text-meta">
+          <div key={unitKeys[unitIndex]} data-scenario-move-row data-move-list-id={listId} data-unit-key={unitKeys.at(unitIndex)} tabIndex={-1} className={`${rowFocus} flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-meta`}>
             <div className="min-w-0">
               <span className="text-ink-2">{numbered && <span className="mr-2 text-meta text-ink-3">{unitIndex + 1}</span>}{labels.describe(entry.move)}</span>
               {basis && (
@@ -112,9 +150,9 @@ export default function ScenarioMoveList({
               )}
             </div>
             {!readOnly && (
-              <span className="flex shrink-0 items-center gap-2">
+              <span className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
                 {reorder}
-                <button className={action} onClick={() => onChange?.(removeUnitAt(moves, unitIndex))}>
+                <button className={action} onClick={() => queueRemoveFocus(unitIndex)}>
                   Remove
                 </button>
               </span>
