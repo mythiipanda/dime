@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowDownIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, CopyIcon, DownloadIcon, PushPinIcon, PlayIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, SquareIcon, TrashIcon, CheckIcon, XIcon } from "@phosphor-icons/react";
 import { getWarehouseCatalog , postChatStream, rerunSql, SqlExecutionError, type WarehouseCatalogTable } from "@/lib/api";
-import { addCell, askCellPrompt, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind, type NotebookErrorKind } from "@/lib/notebooks";
+import { addCell, askCellPrompt, cellArtifact, cellLabel, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind, type NotebookErrorKind } from "@/lib/notebooks";
 import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, loadStoredNotebook, rotateStoredNotebookShare, saveStoredNotebook, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { listValidatedObjects } from "./object-listing";
@@ -18,8 +18,9 @@ const PAGE_SIZE = 25;
 const ACTIVE_KEY = "dime_active_notebook";
 
 function chromeCellLabel(index: number, kind: NotebookCellKind): string {
-  const kindLabel = kind === "sql" ? "SQL" : kind === "markdown" ? "Note" : "Ask";
-  return `${kindLabel} cell ${index + 1}`;
+  const canonical = cellLabel(index, kind);
+  const match = /^Cell (\d+) · (.+)$/.exec(canonical);
+  return match ? `${match[2]} cell ${match[1]}` : canonical;
 }
 
 type Completion = { value: string; detail: string; kind: "table" | "column" };

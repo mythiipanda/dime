@@ -18,7 +18,7 @@ test("cap share link mints and renders a read-only recipient view", async ({ pag
   await installTheme(page, "dark");
   await page.goto(link);
   await expect(page.getByText("shared cap scenario")).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText("BOS · 2026-27", { exact: false })).toBeVisible();
+  await expect(page.getByText("BOS, 2026-27", { exact: false })).toBeVisible();
   await expect(page.getByText(/sign Recipient Smoke/).first()).toBeVisible();
   await expect(page.getByText(/Evaluated live against the current warehouse snapshot/)).toBeVisible();
   await expect(page.getByText(/read-only view/)).toBeVisible();
