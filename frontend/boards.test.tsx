@@ -107,11 +107,11 @@ test("empty libraries put custom creation first and templates second", async () 
     const candidateSeeds = requests.filter(r => r.path.endsWith("/seed") && r.body.n === 25).map(r => r.body.metric_id).sort();
     assert.deepEqual(candidateSeeds, ["pie", "salary_2026_27"], "the value template seeds a cost-adjusted candidate pool, not raw production");
     const valueTemplateCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
-    assert.match(m.host.textContent!, /10-player pools · top three rows shown · 2025–26/, "shared pool, row-count and season provenance consolidate at the gallery level");
+    assert.match(m.host.textContent!, /10-player pools, top three rows shown, 2025–26/, "shared pool, row-count and season provenance consolidate at the gallery level");
     assert.match(valueTemplateCard.textContent!, /15\+ MPG/, "each template carries only its pool-specific qualification");
-    assert.doesNotMatch(valueTemplateCard.textContent!, /Top 3 of 10 · 15\+ MPG · 2025–26/, "cards no longer repeat the full provenance string pattern");
+    assert.doesNotMatch(valueTemplateCard.textContent!, /Top 3 of 10, 15\+ MPG, 2025–26/, "cards no longer repeat the full provenance string pattern");
     assert.doesNotMatch(valueTemplateCard.textContent!, /ranked by/i, "the ranking method stays inside metric definitions");
-    assert.doesNotMatch(valueTemplateCard.textContent!, /2026–27 salary · Net rating · PIE · Games played · Minutes/, "the card drops the spec-sheet line; definitions attach to their column headers");
+    assert.doesNotMatch(valueTemplateCard.textContent!, /2026–27 salary, Net rating, PIE, Games played, Minutes/, "the card drops the spec-sheet line; definitions attach to their column headers");
     assert.ok(!valueTemplateCard.querySelector("ul"), "the schema is quiet text, not a pill cloud");
     assert.doesNotMatch(m.host.textContent!, /Preview: top/);
     const stephenName = [...m.host.querySelectorAll("article span")].find(el => el.textContent === "Stephen Curry");
@@ -237,7 +237,7 @@ test("creates a template, fills real row ids, saves its cache and opens a source
     assert.equal(m.host.querySelector("thead th")!.textContent, "Player");
     assert.ok([...m.host.querySelectorAll("thead th")].every(el => !el.textContent!.includes("▲") && !el.textContent!.includes("▼")), "the sortable board reserves directional arrows for actual sort state");
     assert.ok(m.host.querySelector("thead")!.textContent!.includes("higher"), "the sortable board keeps better-direction context visible in its metric headers");
-    assert.ok(m.host.querySelector("thead")!.textContent!.includes("USD · lower"), "cost columns pair their unit with visible lower-is-better direction");
+    assert.ok(m.host.querySelector("thead")!.textContent!.includes("USD, lower"), "cost columns pair their unit with visible lower-is-better direction");
     assert.ok(m.host.querySelector('tbody th img[src*="/headshot/"]'));
     assert.doesNotMatch(m.host.querySelector("tbody th")!.textContent!, /^1SC/);
     assert.doesNotMatch(m.host.textContent!, /Warehouse only|No model required/);
@@ -245,7 +245,7 @@ test("creates a template, fills real row ids, saves its cache and opens a source
     assert.deepEqual(fill.body.player_ids, [201939, 203999, 1629029, 1628983]);
     assert.equal(fill.body.season, "2025-26");
     const saved = listBoards()[0]; assert.equal(getBoard(saved.id)?.cells["201939"].ppg.value, 25.5);
-    await click(m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry · Points"]')!);
+    await click(m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry, Points"]')!);
     assert.match(m.dom.window.document.body.textContent!, /warehouse-test/);
     assert.match(m.dom.window.document.body.textContent!, /SELECT \* FROM silver_player_season/);
     assert.match(m.dom.window.document.body.textContent!, /2026-09-01/);
@@ -257,7 +257,7 @@ test("live board headers use human unit copy rather than catalog enum strings", 
   try {
     await click(templateButton(m.host, "Rim protectors"));
     const unitText = [...m.host.querySelectorAll("thead th")].slice(1).map(el => el.querySelector(":scope > div > :last-child")?.textContent ?? "");
-    assert.ok(unitText.some(text => text.includes("per 100 · lower")), "live board headers combine unit and direction in concise visible copy");
+    assert.ok(unitText.some(text => text.includes("per 100, lower")), "live board headers combine unit and direction in concise visible copy");
     assert.ok(unitText.every(text => !text.includes("Unit not declared") && !text.startsWith("rating") && !text.startsWith("count")), "catalog enum strings never appear as header unit copy");
     await click(m.host.querySelector<HTMLButtonElement>('button[aria-label^="Defensive rating,"]')!);
     assert.match(m.dom.window.document.body.textContent!, /Defensive rating[\s\S]*Lower is better\.[\s\S]*def_rating definition/, "live board headers open their metric definition in place");
@@ -394,7 +394,7 @@ for (const nullReason of [undefined, "no_metric_row"]) {
       const { BoardsPanel } = await import("./components/BoardsPanel");
       await act(async () => { m.root.render(<BoardsPanel boardId={saved.id} onOpen={() => {}} onAsk={() => {}} />); });
       assert.match(m.host.querySelector('[role="alert"]')!.textContent!, /Metric catalog unavailable/);
-      const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label^="Source: Stephen Curry · Points"]')!;
+      const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label^="Source: Stephen Curry, Points"]')!;
       assert.ok(trigger);
       assert.equal(trigger.textContent, nullReason ? "-" : "25.5");
       assert.doesNotMatch(m.host.querySelector("tbody")!.textContent!, /Not filled/);
@@ -425,7 +425,7 @@ test("saved column metadata preserves labels, currency and percent units through
     assert.doesNotMatch(m.host.querySelector("thead")!.textContent!, /Percent/);
     assert.match(m.host.querySelector("thead")!.textContent!, /USD/);
     for (const [label, formatted, evidenceValue] of [["TS%", "62.5%", "62.5%"], ["2026–27 salary", "$2.5M", "2,500,000 USD"]]) {
-      const trigger = m.host.querySelector<HTMLButtonElement>(`[aria-label="Source: Stephen Curry · ${label}"]`)!;
+      const trigger = m.host.querySelector<HTMLButtonElement>(`[aria-label="Source: Stephen Curry, ${label}"]`)!;
       assert.equal(trigger.textContent, formatted);
       await click(trigger);
       const evidence = m.dom.window.document.querySelector('[role="dialog"]')!;
@@ -440,7 +440,7 @@ for (const [reason, words] of [["unmatched_salary_name", "No 2026-27 salary row 
     const m = await mount({ nullReason: reason });
     try {
       await click(templateButton(m.host, "Scoring guards"));
-      const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label^="Source: Stephen Curry · Points"]')!;
+      const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label^="Source: Stephen Curry, Points"]')!;
       assert.ok(trigger.getAttribute("aria-label")?.includes(words));
       assert.ok(trigger.title.includes(words));
       await act(async () => { trigger.focus(); });
@@ -486,7 +486,7 @@ test("citation activation moves focus inside and makes the saved row key reachab
   const m = await mount();
   try {
     await click(templateButton(m.host, "Scoring guards"));
-    const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry · Points"]')!;
+    const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry, Points"]')!;
     await act(async () => trigger.focus());
     await click(trigger);
     const evidence = m.dom.window.document.querySelector('[role="dialog"]')!;

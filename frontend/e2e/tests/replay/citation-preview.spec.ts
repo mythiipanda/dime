@@ -24,7 +24,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 
     const popover = page.locator(".citation-card");
     await expect(popover).toBeVisible({ timeout: 8_000 });
-    await expect(popover.getByTestId("citation-headline")).toHaveText("Rowan Example · Impact · 6.4 points/100");
+    await expect(popover.getByTestId("citation-headline")).toHaveText("Rowan Example, Impact, 6.4 points/100");
     expect(await popover.getByTestId("citation-headline").textContent(), "the ambiguous points/100 unit keeps its column label").toContain("Impact");
     await expect(popover.getByText("Illustrative impact").first()).toBeVisible();
     await expect(popover.getByText("Illustrative season")).toBeVisible();
@@ -141,7 +141,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.keyboard.press("Enter");
     const popover = page.locator(".citation-card");
     await expect(popover).toBeVisible({ timeout: 8_000 });
-    await expect(popover.getByTestId("citation-headline"), "chip 1 opens the points evidence with the redundant Pts label omitted").toHaveText("Alex Example · 24.6 points/game");
+    await expect(popover.getByTestId("citation-headline"), "chip 1 opens the points evidence with the redundant Pts label omitted").toHaveText("Alex Example, 24.6 points/game");
     await page.keyboard.press("Escape");
     await expect(popover).toBeHidden({ timeout: 8_000 });
     await expect(ptsChip, "focus returns to the points number").toBeFocused();
@@ -149,7 +149,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     if (entry.name === "phone") await astChip.tap();
     else await astChip.click();
     await expect(popover).toBeVisible({ timeout: 8_000 });
-    await expect(popover.getByTestId("citation-headline"), "chip 2 opens the assists evidence with the redundant Ast label omitted").toHaveText("Alex Example · 7.2 assists/game");
+    await expect(popover.getByTestId("citation-headline"), "chip 2 opens the assists evidence with the redundant Ast label omitted").toHaveText("Alex Example, 7.2 assists/game");
     await page.keyboard.press("Escape");
     await expect(popover).toBeHidden({ timeout: 8_000 });
     await expect(astChip, "focus returns to the assists number").toBeFocused();
@@ -164,7 +164,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     else await chip.click();
     const popover = page.locator(".citation-card");
     await expect(popover).toBeVisible({ timeout: 8_000 });
-    await expect(popover.getByTestId("citation-headline")).toHaveText("Marlowe Example-Extralongname · Stl · —");
+    await expect(popover.getByTestId("citation-headline")).toHaveText("Marlowe Example-Extralongname, Stl, —");
     await page.keyboard.press("Escape");
     await expect(popover).toBeHidden({ timeout: 8_000 });
   });

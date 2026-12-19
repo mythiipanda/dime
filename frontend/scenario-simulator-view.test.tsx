@@ -596,7 +596,7 @@ test("scenario simulator labels unknown dead money amounts and duplicate roster 
     assert.match(host.textContent!, /\$54\.0M/);
     assert.match(host.textContent!, /\$3\.2M/);
     assert.match(host.textContent!, /Dead money/);
-    assert.match(host.textContent!, /amount unknown · partial guarantee/);
+    assert.match(host.textContent!, /amount unknown, partial guarantee/);
     assert.match(host.textContent!, /also on active roster/);
     assert.match(host.textContent!, /Old Stretch/);
   } finally {
@@ -786,8 +786,8 @@ test("resting scenarios surface lists saved scenarios as a way back into prior w
     if (url.includes("/api/objects?")) {
       return Response.json({
         objects: [
-          { object_id: "obj-live", kind: "cap_scenario", title: "BOS multi-move scenario · 2026-27", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z", archived: false },
-          { object_id: "obj-archived", kind: "cap_scenario", title: "DEN multi-move scenario · 2026-27", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", archived: true },
+          { object_id: "obj-live", kind: "cap_scenario", title: "BOS multi-move scenario, 2026-27", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z", archived: false },
+          { object_id: "obj-archived", kind: "cap_scenario", title: "DEN multi-move scenario, 2026-27", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", archived: true },
           { object_id: "obj-custom", kind: "cap_scenario", title: "forked scenario copy", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-03T00:00:00Z", archived: false },
         ],
       });

@@ -331,7 +331,7 @@ function WorkspaceHeader({ payload, mode, loading, dirty, objectId, baselineSeas
         <h2 id="matchup-dossier-heading" className="font-head text-lg font-bold leading-tight tracking-tight text-ink">{DOSSIER_HEADING}</h2>
         {actions}
       </div>
-      <p className="mt-1 text-meta leading-snug text-ink-3">{payload.team_a} vs {payload.team_b} · {payload.season}</p>
+      <p className="mt-1 text-meta leading-snug text-ink-3">{payload.team_a} vs {payload.team_b}, {payload.season}</p>
       <QuietDetails className="mt-2" label="Customize matchup">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pt-1">
           {controls}

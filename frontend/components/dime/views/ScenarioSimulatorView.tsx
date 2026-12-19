@@ -200,11 +200,11 @@ function optionNote(option: string | null | undefined): string | undefined {
 }
 
 function describeMove(move: ScenarioMove): string {
-  if (move.kind === "extend") return `extend ${move.player ?? "player"} · ${move.years ?? 1}yr from ${formatMoneyCompact(move.first_year_amount ?? 0)}`;
-  if (move.kind === "signing") return `sign ${move.player ?? "free agent"} · ${formatMoneyCompact(move.amount ?? 0)} · ${String(move.exception ?? "cap room").replace(/_/g, " ")}`;
+  if (move.kind === "extend") return `extend ${move.player ?? "player"}, ${move.years ?? 1}yr from ${formatMoneyCompact(move.first_year_amount ?? 0)}`;
+  if (move.kind === "signing") return `sign ${move.player ?? "free agent"}, ${formatMoneyCompact(move.amount ?? 0)}, ${String(move.exception ?? "cap room").replace(/_/g, " ")}`;
   if (move.kind === "trade_out") return `send ${move.player ?? "player"}`;
   if (move.kind === "trade_in") return `receive ${move.player ?? "player"}`;
-  if (move.kind === "waive") return `waive ${move.player ?? "player"}${move.stretch ? " · stretch provision" : ""}`;
+  if (move.kind === "waive") return `waive ${move.player ?? "player"}${move.stretch ? ", stretch provision" : ""}`;
   return `${move.kind} ${move.player ?? move.label ?? ""}`.trim();
 }
 
@@ -282,7 +282,7 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
           {trajectory.length ? <section aria-label="Payroll trajectory before moves" className="min-w-0">
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <h3 className="text-ui font-semibold text-ink">Following seasons</h3>
-              <p className="text-meta text-ink-3">{[trajectory.some(season => season.lines && season.lines_projected) ? "projected figures are estimates" : null, trajectory.some(season => !season.lines) ? "some seasons lack cap lines" : null].filter(Boolean).join(" · ")}</p>
+              <p className="text-meta text-ink-3">{[trajectory.some(season => season.lines && season.lines_projected) ? "projected figures are estimates" : null, trajectory.some(season => !season.lines) ? "some seasons lack cap lines" : null].filter(Boolean).join(", ")}</p>
             </div>
             <TrajectoryPreview seasons={trajectory} />
           </section> : null}
@@ -300,7 +300,7 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
 }
 
 function parseScenarioTitle(title: string): { abbr: string; season: string } | null {
-  const match = /^([A-Z]{3}) multi-move scenario \u00b7 (\d{4}-\d{2})$/.exec(title.trim());
+  const match = /^([A-Z]{3}) multi-move scenario\s*[·,]\s+(\d{4}-\d{2})$/.exec(title.trim());
   if (!match || !(NBA_TEAM_ABBRS as readonly string[]).includes(match[1])) return null;
   return { abbr: match[1], season: match[2] };
 }
@@ -319,7 +319,7 @@ function RecentScenarioRow({ object }: { object: ObjectMetadata }) {
     <a href={`/?tab=scenarios&object=${encodeURIComponent(object.object_id)}`} className="group flex min-w-0 items-center gap-x-2.5 px-1 py-2.5 outline-none">
       {parsed ? <TeamDot team={parsed.abbr} /> : null}
       <span className="min-w-0 flex-1 truncate text-ui font-medium text-ink underline-offset-4 group-hover:underline group-focus-visible:underline">
-        {parsed ? `${teamDisplayName(parsed.abbr)} \u00b7 ${parsed.season}` : object.title}
+        {parsed ? `${teamDisplayName(parsed.abbr)}, ${parsed.season}` : object.title}
       </span>
       {updated ? <span className="shrink-0 text-meta tabular-nums text-ink-3">{updated}</span> : null}
     </a>
@@ -734,9 +734,9 @@ export default function ScenarioSimulatorView() {
   const deadMoneyLedgerRows = deadMoneyPlayers.map(entry => {
     const known = Number.isFinite(entry.salary);
     const notes = [
-      !known ? (entry.basis ? `amount unknown · ${entry.basis}` : "amount unknown") : null,
+      !known ? (entry.basis ? `amount unknown, ${entry.basis}` : "amount unknown") : null,
       rosterNames.has(entry.player) ? "also on active roster" : null,
-    ].filter(Boolean).join(" · ");
+    ].filter(Boolean).join(", ");
     return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} cap={capLine} note={notes || undefined} muted />;
   });
   const capHoldLedger = capHoldLedgerRows.length ? <><PayrollSection label="Cap holds" />{capHoldLedgerRows}</> : null;
@@ -786,7 +786,7 @@ export default function ScenarioSimulatorView() {
     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
       <CaretDownIcon width={14} height={14} aria-hidden="true" className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" />
       <span className="text-ui font-semibold text-ink-2">Baseline payroll</span>
-      <span className="text-meta text-ink-3">{teamDisplayName(team)} · {BASE_SEASON}{basePayroll != null ? ` · ${formatMoneyCompact(basePayroll)} before moves` : ""}</span>
+      <span className="text-meta text-ink-3">{teamDisplayName(team)}, {BASE_SEASON}{basePayroll != null ? `, ${formatMoneyCompact(basePayroll)} before moves` : ""}</span>
     </summary>
     <div className="border-t border-line-soft px-4 pb-4 pt-2">{payrollBreakdown}</div>
   </details> : null;

@@ -246,7 +246,7 @@ function templateQualification(template: BoardTemplate): string {
   const parts: string[] = [];
   if (template.seed?.min_mpg) parts.push(`${template.seed.min_mpg}+ MPG`);
   if (template.seed?.min_gp) parts.push(`${template.seed.min_gp}+ games`);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 function TemplateCard({ template, metrics, onCreate, className = "" }: { template: BoardTemplate; metrics: BoardMetric[]; onCreate: () => void; className?: string }) {
@@ -361,7 +361,7 @@ function TemplatesSection({ metrics, onCreate }: { metrics: BoardMetric[]; onCre
       <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-4">
         <div className="min-w-0">
           <h2 id="board-templates-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Player templates</h2>
-          <p className="mt-1 text-meta leading-4 text-ink-3">10-player pools · top three rows shown · {statsSeasonLabel}</p>
+          <p className="mt-1 text-meta leading-4 text-ink-3">10-player pools, top three rows shown, {statsSeasonLabel}</p>
         </div>
       </div>
       <div className="mt-4 grid items-stretch lg:grid-cols-2">{orderedBoardTemplates().map((template, index) => <TemplateCard key={template.id} template={template} metrics={metrics} onCreate={() => onCreate(template)} className={"border-t border-line-soft" + (index % 2 === 0 ? " lg:border-r" : "")} />)}</div>
@@ -386,6 +386,12 @@ function exportCsv(board: Board, metrics: BoardMetric[]) {
   a.download = `${board.title.replace(/[^a-z0-9-]/gi, "-")}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function duplicateBoardForOpen(board: Board, onOpen: (id: string | null) => void) {
+  const copy = duplicateBoard(board);
+  copy.title = `${board.title.slice(0, 150)} copy`;
+  onOpen(saveBoard(copy).id);
 }
 
 export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null; onOpen: (id: string | null) => void; onAsk: (prompt: string, context?: import("../lib/view-context").ViewContext) => void }) {
@@ -582,7 +588,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     <header className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
       <div className="min-w-0 flex-1 max-sm:w-full max-sm:flex-none">
         <textarea id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} rows={1} ref={el => { if (!el) return; el.style.height = "0px"; el.style.height = `${el.scrollHeight}px`; }} onChange={event => { setTitleDraft(event.target.value.replace(/\n+/g, " ")); const el = event.target; requestAnimationFrame(() => { el.style.height = "0px"; el.style.height = `${el.scrollHeight}px`; }); }} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} className="ds-page-title font-head text-title font-bold w-full max-w-3xl resize-none overflow-hidden border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
-        <p className="mt-0.5 text-meta text-ink-3">{board.rows.length} player{board.rows.length === 1 ? "" : "s"} · {board.columns.length} metric{board.columns.length === 1 ? "" : "s"}</p>
+        <p className="mt-0.5 text-meta text-ink-3">{board.rows.length} player{board.rows.length === 1 ? "" : "s"}, {board.columns.length} metric{board.columns.length === 1 ? "" : "s"}</p>
       </div>
       <div className="flex items-center gap-2"><span className="text-meta text-ink-3">Season</span><SegmentedControl label="Board season" options={[...new Set([board.season, boardStatsSeason, "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
     </header>
@@ -592,7 +598,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         {" "}compiled from this board&apos;s pins.
       </p>
     )}
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1.5"><div className="flex flex-wrap gap-2">{playerControl}{metricControl}</div><div className="flex flex-wrap items-center gap-2"><AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title} · ${board.rows.length} players · ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} /><OverflowMenu label="Board actions">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}><ShareNetworkIcon size={14} />{share.phase === "minting" ? "Sharing…" : "Share"}</OverflowMenuItem>}<OverflowMenuItem onSelect={refresh} disabled={busy || seeding}><ArrowsClockwiseIcon size={14} />Refresh</OverflowMenuItem><OverflowMenuItem onSelect={() => exportCsv(board, metrics)}><DownloadIcon size={14} />Export CSV</OverflowMenuItem><OverflowMenuItem onSelect={() => void compileReport()}>Compile report</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(false)} disabled={exporting}>Report (.md)</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(true)} disabled={exporting}>Report (PDF)</OverflowMenuItem><OverflowMenuItem onSelect={() => onOpen(saveBoard(duplicateBoard(board)).id)}><CopyIcon size={14} />Duplicate</OverflowMenuItem></OverflowMenu></div></div>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1.5"><div className="flex flex-wrap gap-2">{playerControl}{metricControl}</div><div className="flex flex-wrap items-center gap-2"><AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title}, ${board.rows.length} players, ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} /><OverflowMenu label="Board actions">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}><ShareNetworkIcon size={14} />{share.phase === "minting" ? "Sharing…" : "Share"}</OverflowMenuItem>}<OverflowMenuItem onSelect={refresh} disabled={busy || seeding}><ArrowsClockwiseIcon size={14} />Refresh</OverflowMenuItem><OverflowMenuItem onSelect={() => exportCsv(board, metrics)}><DownloadIcon size={14} />Export CSV</OverflowMenuItem><OverflowMenuItem onSelect={() => void compileReport()}>Compile report</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(false)} disabled={exporting}>Report (.md)</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(true)} disabled={exporting}>Report (PDF)</OverflowMenuItem><OverflowMenuItem onSelect={() => duplicateBoardForOpen(board, onOpen)}><CopyIcon size={14} />Duplicate</OverflowMenuItem></OverflowMenu></div></div>
     {share.phase === "minted" && (
       <div className="mb-5 max-w-xl">
         <MintedLink

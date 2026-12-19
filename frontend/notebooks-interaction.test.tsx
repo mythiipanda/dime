@@ -150,7 +150,7 @@ test("deleting a running cell aborts its query and removes it cleanly", async ()
   const previousConfirm = testDom.window.confirm;
   testDom.window.confirm = (message?: string) => { confirms.push(String(message)); return true; };
   try {
-    const menuTrigger = mounted.host.querySelector("button[aria-label='Cell 1 · SQL actions']")!;
+    const menuTrigger = mounted.host.querySelector("button[aria-label='SQL cell 1 actions']")!;
     await click(menuTrigger, 60);
     const deleteItem = [...testDom.window.document.querySelectorAll("[role='menuitem'],button")].find(candidate => candidate.textContent?.includes("Delete cell"));
     assert.ok(deleteItem, "delete menu item should exist");

@@ -30,7 +30,7 @@ export function buildTradeContext(
   const issues = checkIssues(check);
   return {
     kind: "trade",
-    summary: `${teams.join(" ↔ ")} trade · ${TRADE_SEASON}`,
+    summary: `${teams.join(" ↔ ")} trade, ${TRADE_SEASON}`,
     entities: {
       teams,
       season: TRADE_SEASON,
@@ -109,7 +109,7 @@ export function buildPinArtifact(
   ]);
   return {
     kind: "table",
-    title: `${teams.join(" ↔ ")} trade · ${TRADE_SEASON}`,
+    title: `${teams.join(" ↔ ")} trade, ${TRADE_SEASON}`,
     columns: [
       { key: "side", label: "side" },
       { key: "asset", label: "asset" },
@@ -140,7 +140,7 @@ export function buildScenarioArtifact(
   const legal = legalVerdict(check);
   return {
     kind: "trade_scenario",
-    title: `${teams.join(" ↔ ")} scenario · ${TRADE_SEASON}`,
+    title: `${teams.join(" ↔ ")} scenario, ${TRADE_SEASON}`,
     teams: teams.slice(),
     packages: pkgs.map((pkg) => ({
       players: pkg.players.slice(),

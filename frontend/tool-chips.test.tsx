@@ -139,7 +139,7 @@ test("one partial failure reads exactly like the spec line and a stopped stream 
   const { host, root } = await renderChips(tools, false);
   try {
     const trigger = chipTrigger(host)!;
-    assert.match(trigger.textContent ?? "", /Web search failed · 5 other lookups completed/, "exact partial-failure line");
+    assert.match(trigger.textContent ?? "", /Web search failed, 5 other lookups completed/, "exact partial-failure line");
     assert.doesNotMatch(trigger.textContent ?? "", /provider timeout/, "no raw error detail in the summary");
     assert.doesNotMatch(trigger.textContent ?? "", /sql=|SELECT/i, "no SQL or raw arguments in the summary");
   } finally {
@@ -180,7 +180,7 @@ test("durations fold into the summary line in compact form", async () => {
   await act(async () => root2.render(<ToolChips busy={false} tools={tools} startedAt={undefined} durationMs={7000} />));
   try {
     const trigger = chipTrigger(host2)!;
-    assert.match(trigger.textContent ?? "", /2 lookups · 7s/, "count and compact duration on one line");
+    assert.match(trigger.textContent ?? "", /2 lookups, 7s/, "count and compact duration on one line");
   } finally {
     await act(async () => root2.unmount());
     host2.remove();

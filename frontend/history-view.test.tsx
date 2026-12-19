@@ -273,7 +273,7 @@ test("browser back restores the surface from the URL spine", async () => {
       (globalThis as any).window.dispatchEvent(new (globalThis as any).window.Event("popstate"));
     });
     await flush();
-    assert.match(host.textContent ?? "", /Era-relative neighbors · Michael Jordan/, "popstate recenters the surface on the URL position");
+    assert.match(host.textContent ?? "", /Era-relative neighbors, Michael Jordan/, "popstate recenters the surface on the URL position");
     const compsPicker = host.querySelector("button[aria-label='Select a season to compare eras']");
     assert.match(compsPicker?.textContent ?? "", /1996-97/, "the era-comps picker carries the recentered season");
   } finally {
@@ -294,7 +294,7 @@ test("walking a comp recenters the surface on that player-season and updates the
     act(() => { (walk as HTMLElement).click(); });
     await flush();
     const text = host.textContent ?? "";
-    assert.match(text, /Era-relative neighbors · Kobe Bryant/, "surface recenters on the comp player-season");
+    assert.match(text, /Era-relative neighbors, Kobe Bryant/, "surface recenters on the comp player-season");
     const walkedPicker = host.querySelector("button[aria-label='Select a season to compare eras']");
     assert.match(walkedPicker?.textContent ?? "", /2008-09/, "the era-comps picker carries the walked season");
     const url = (globalThis as any).window.location.href;
@@ -445,11 +445,11 @@ test("career header leads with identity facts — no aggregate KPI tile duplicat
     assert.match(band?.className ?? "", /flex/, "the header composes as one flex band");
     assert.doesNotMatch(band?.className ?? "", /xl:grid-cols-12/, "identity and controls no longer scatter across a wide grid");
     assert.ok(band?.textContent?.includes("Michael Jordan"), "the header leads with the player's identity");
-    assert.match(header?.textContent ?? "", /2 seasons · 81 games · 1996-97/, "self-explanatory career facts compose the tenure line");
+    assert.match(header?.textContent ?? "", /2 seasons, 81 games, 1996-97/, "self-explanatory career facts compose the tenure line");
     assert.doesNotMatch(header?.textContent ?? "", /peak RAPTOR season/, "the header carries no second-telling hero stat — the chart annotation owns the peak story");
     const heroImage = header?.querySelector("img");
     assert.equal(heroImage?.getAttribute("loading"), "eager", "the primary identity image loads eagerly");
-    assert.doesNotMatch(text, /career high · 96-97/, "the header does not duplicate the chart callout");
+    assert.doesNotMatch(text, /career high, 96-97/, "the header does not duplicate the chart callout");
     assert.match(text, /Career average 14\.1/, "the career scoring average lives in the scoring chart as a reference mark, where the seasons are visible");
   } finally {
     await act(async () => root.unmount());
@@ -467,8 +467,8 @@ test("a one-season career states singular facts once without a self-spanning ten
     await act(async () => root.render(<HistoryView />));
     await flush();
     const header = host.querySelector("header")?.textContent ?? "";
-    assert.match(header, /1 season · 80 games · 1996-97/);
-    assert.doesNotMatch(header, /1 seasons|80 games · 1996-97 → 1996-97/);
+    assert.match(header, /1 season, 80 games, 1996-97/);
+    assert.doesNotMatch(header, /1 seasons|80 games, 1996-97 → 1996-97/);
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -495,8 +495,8 @@ test("era leaderboard defaults to the player's own peak season and follows the s
     assert.ok(leaderSeasons.includes("1996-97"), `the leaderboard defaults to the player's peak season, got: ${leaderSeasons.join(",")}`);
     const text = host.textContent ?? "";
     assert.match(text, /League-wide context for Michael Jordan\u2019s 1996-97 season|League-wide context for Michael Jordan’s 1996-97 season/, "a one-line tie-in frames the module as part of the subject");
-    assert.match(text, /Historical player seasons · 200 players/, "the source line is translated rather than leaking the warehouse identifier");
-    assert.doesNotMatch(text, /Warehouse:silver|silver_hist_player_seasons · 200/, "the visible source line carries no machine identifier");
+    assert.match(text, /Historical player seasons, 200 players/, "the source line is translated rather than leaking the warehouse identifier");
+    assert.doesNotMatch(text, /Warehouse:silver|silver_hist_player_seasons, 200/, "the visible source line carries no machine identifier");
     const seasonTrigger = host.querySelector("button[aria-label='Leaderboard season']");
     assert.match(seasonTrigger?.textContent ?? "", /1996-97/, "the season control reflects the tied default");
     const rows = Array.from(host.querySelectorAll("section div")).filter((node) => node.textContent?.includes("Michael Jordan") && node.textContent?.includes("28.2"));
@@ -635,7 +635,7 @@ test("trajectory charts share one inline reference-label idiom and each chart ca
     assert.ok(scoring, "scoring chart renders");
     const scoringPanel = scoring.parentElement;
     assert.equal(scoringPanel?.querySelectorAll("h3, h4").length, 1, "scoring carries exactly one visible title");
-    assert.match(scoringPanel?.querySelector("h3")?.textContent ?? "", /Scoring · points per game/);
+    assert.match(scoringPanel?.querySelector("h3")?.textContent ?? "", /Scoring\s+points per game/);
     assert.equal(scoring.querySelector("figcaption"), null, "the scoring chart does not carry a floating pseudo-legend");
     const scoringSvg = scoring.querySelector("svg")?.textContent ?? "";
     assert.equal(scoring.querySelector(".recharts-line-curve")?.getAttribute("stroke-width"), "2.25", "the scoring trajectory carries the strongest stroke");

@@ -83,8 +83,8 @@ function ProvenanceControl({ detail, settled, visibleCount }: { detail: TableDet
     <div className="ml-auto flex h-8 min-w-0 max-w-full shrink items-center max-[760px]:h-11 gap-1 text-meta leading-4 text-ink-3">
       <span className="block min-w-0 truncate px-1">
         <span className="tabular-nums">{rows.text}</span>
-        {sourceSummary ? <span>{` · ${sourceSummary}`}</span> : null}
-        {freshnessText ? <span className={stale ? "text-orange" : "max-sm:hidden"}>{` · ${freshnessText}`}</span> : null}
+        {sourceSummary ? <span>{`, ${sourceSummary}`}</span> : null}
+        {freshnessText ? <span className={stale ? "text-orange" : "max-sm:hidden"}>{`, ${freshnessText}`}</span> : null}
       </span>
       <Popover>
         <PopoverTrigger asChild><Button variant="quiet" size="xs" aria-label={`${accessibleSummary}. Show source and freshness details`} className="size-8 rounded-control max-[760px]:size-11 border border-transparent px-0 text-ink-3 hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink">
@@ -179,7 +179,7 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
             <MagnifyingGlassIcon aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
             <TextField type="search" aria-label="Filter columns in this table" placeholder="Filter columns" value={query} onChange={event => onQueryChange(event.target.value)} className="h-8 w-full px-2.5 pl-8 font-medium" />
           </div>
-          {!filtering ? <p className="px-1 pb-1 text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns{hiddenColumnCount ? ` · ${hiddenColumnCount} lower priority` : ""}{defaultHiddenCount ? ` · ${defaultHiddenCount} hidden by default` : ""}</p> : null}
+          {!filtering ? <p className="px-1 pb-1 text-meta tabular-nums text-ink-3">{gridColumns.length} of {detail.columns.length} columns{hiddenColumnCount ? `, ${hiddenColumnCount} lower priority` : ""}{defaultHiddenCount ? `, ${defaultHiddenCount} hidden by default` : ""}</p> : null}
           {sampleColumns.length > PRIORITY_COLUMN_COUNT + 2 || sampleNoise.size || variantCount ? <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 pb-1">
             {allColumnsControlVisible ? <ColumnToggle checked={showAllColumns} label={`All columns (${sampleColumns.length})`} onToggle={onToggleAllColumns} /> : null}
             {variantCount ? <ColumnToggle checked={showVariants} label={`Alternate metrics (${variantCount})`} onToggle={onToggleVariants} /> : null}

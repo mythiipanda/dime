@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const metadataBase = siteUrl ? { metadataBase: new URL(siteUrl) } : {};
   if (state.status === "ok" || state.status === "ok-report" || state.status === "ok-trade" || state.status === "ok-thread" || state.status === "ok-board" || state.status === "ok-ranked-board" || state.status === "ok-notebook" || state.status === "ok-comparison-board" || state.status === "ok-matchup-dossier" || state.status === "ok-workflow-template" || state.status === "ok-artifact" || state.status === "archived") {
     const label = state.status === "ok-report" ? "report" : state.status === "ok-trade" ? "trade construction" : state.status === "ok-thread" ? "analysis thread" : state.status === "ok-board" || state.status === "ok-ranked-board" ? "board" : state.status === "ok-notebook" ? "notebook" : state.status === "ok-comparison-board" ? "comparison board" : state.status === "ok-matchup-dossier" ? "matchup dossier" : state.status === "ok-workflow-template" ? "workflow template" : state.status === "ok-artifact" ? "artifact" : "cap scenario";
-    const title = `${state.object.title} · Dime shared ${label}`;
+    const title = `${state.object.title}, Dime shared ${label}`;
     const description = OG_DESCRIPTIONS[label] ?? "Shared NBA analysis from Dime.";
     return {
       ...metadataBase,
@@ -52,7 +52,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       },
     };
   }
-  return { ...metadataBase, title: "Shared analysis · Dime" };
+  return { ...metadataBase, title: "Dime shared analysis" };
 }
 
 export default async function SharedScenarioPage({ params }: Params) {

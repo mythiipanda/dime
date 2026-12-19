@@ -24,7 +24,7 @@ function provenanceText(cell: ComparisonCell | undefined): string | null {
   const provenance = cell?.provenance;
   if (!provenance) return null;
   const parts = [typeof provenance.table === "string" ? provenance.table : null, typeof provenance.season === "string" ? provenance.season : null, typeof provenance.fetched_at === "string" ? `fetched ${new Date(provenance.fetched_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : null].filter(Boolean);
-  return parts.length ? parts.join(" · ") : null;
+  return parts.length ? parts.join(", ") : null;
 }
 
 export function ComparisonTable({ rows, entities, controls, caption }: {
@@ -43,7 +43,7 @@ export function ComparisonTable({ rows, entities, controls, caption }: {
             <th scope="col" className="sticky top-0 left-0 z-20 min-w-40 border-b border-r border-line-strong bg-page px-3 py-3 text-meta font-normal text-ink sm:px-4">Metric</th>
             {entities.map((entity, index) => <th key={entity.id} scope="col" className="sticky top-0 z-10 min-w-48 border-b border-line-strong bg-page px-3 py-3 align-top sm:px-4">
               <div className="max-w-40 break-words font-head text-ui font-bold tracking-[-0.01em] text-ink sm:max-w-64">{entity.label}</div>
-              <div className="mt-1 max-w-40 break-words text-meta font-normal tabular-nums text-ink-3 sm:max-w-64">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · ")}</div>
+              <div className="mt-1 max-w-40 break-words text-meta font-normal tabular-nums text-ink-3 sm:max-w-64">{[entity.meta?.team, entity.meta?.season].filter(Boolean).join(", ")}</div>
               {entity.meta?.warning ? <div className="mt-1 max-w-40 break-words text-meta font-normal text-amber sm:max-w-64">{entity.meta.warning}</div> : null}
               {controls ? <div className="mt-2 flex flex-wrap gap-1">{controls(entity, index)}</div> : null}
             </th>)}

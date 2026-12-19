@@ -41,7 +41,7 @@ test("a failed turn composes one failure block instead of stacked notes", () => 
   assert.match(html, /The analysis ran past the time limit/, "what happened renders as one honest sentence");
   assert.equal((html.match(/Try again/g) ?? []).length, 1, "one retry action, not repeated copy and furniture");
   assert.match(html, /Technical details/, "diagnostics behind a single disclosure");
-  const activityAt = html.indexOf("2 data lookups · 1 failed · 47 s");
+  const activityAt = html.indexOf("2 data lookups, 1 failed, 47 s");
   assert.ok(activityAt > html.indexOf("Technical details"), "tool telemetry is demoted into technical details");
   const blockAt = html.indexOf("turn-issue");
   const noiseNoteAt = html.indexOf("payload-noise-note");
@@ -98,7 +98,7 @@ test("tool activity counts lookups, not sources", () => {
       prefix="fc-t-" thread="t" onFollowUp={() => {}}
     />,
   );
-  assert.match(html, /Standings failed · 1 other lookup completed/, "mixed results surface the failure headline in one line");
+  assert.match(html, /Standings failed, 1 other lookup completed/, "mixed results surface the failure headline in one line");
   assert.equal(html.includes("Made 2 data lookups"), false, "narration copy gone");
   assert.equal(html.includes("sources, 1 with errors"), false);
 });
@@ -125,7 +125,7 @@ test("completed turns confine duration and lookup count to the collapsed tool ro
     />,
   );
   assert.equal(html.includes("turn-meta"), false, "no process-telemetry header");
-  assert.match(html, /2 lookups · 47s/, "count and compact duration on one line");
+  assert.match(html, /2 lookups, 47s/, "count and compact duration on one line");
   assert.equal(html.includes("tool call"), false);
 });
 

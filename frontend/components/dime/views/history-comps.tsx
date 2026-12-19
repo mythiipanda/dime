@@ -107,7 +107,7 @@ function UnqualifiedNotice({ player, season, comps, onSelectSeason }:
           Qualifying seasons:{" "}
           {comps.qualifying_seasons.map((qualifyingSeason, i) => (
             <span key={qualifyingSeason}>
-              {i > 0 && " · "}
+              {i > 0 && ", "}
               <button
                 type="button"
                 className="rounded-sm text-meta text-ink-2 underline decoration-line underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -186,9 +186,9 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
           <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center">
             <span className="min-w-0 truncate">{comp.PLAYER}</span>
             <span className="flex min-w-0 items-center gap-1.5 text-meta text-ink-3 sm:ml-1.5">
-              <span className="shrink-0">{comp.season} {comp.TEAM}{comp.age != null ? ` · age ${comp.age}` : ""}</span>
+              <span className="shrink-0">{comp.season} {comp.TEAM}{comp.age != null ? `, age ${comp.age}` : ""}</span>
               {comp.shared_archetype && comp.archetype && (
-                <span className="min-w-0 truncate"><span aria-hidden="true">· </span>{comp.archetype}</span>
+                <span className="min-w-0 truncate">{comp.archetype}</span>
               )}
             </span>
           </span>
@@ -275,7 +275,7 @@ export function EraCompsSection({ player, season, comps, compsLoading, compsErro
     <section id="era-comps" className="mt-5 scroll-mt-4 rounded-2xl bg-surface p-4 shadow-hairline sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 break-words text-ui font-bold text-ink">
-          Era-relative neighbors · {player}
+          Era-relative neighbors, {player}
         </h3>
         <Select
           value={season}

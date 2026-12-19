@@ -44,7 +44,7 @@ async function expectWholeColumns(drawer: import("playwright/test").Locator, tar
 test("at 320px the 7.2 reveal keeps the points column whole", async ({ page }, testInfo) => {
   await openGenerative(page, 320, 700);
   const drawer = await openFigureDrawer(page, "7.2");
-  await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Alex Example · 7.2 assists/game");
+  await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Alex Example, 7.2 assists/game");
   await expectWholeColumns(drawer, "7.2");
   await expect.poll(async () => drawer.locator(".evidence-drawer-tablewrap").evaluate(el => {
     const rowEl = el.querySelector("tr.evidence-row-target");
@@ -66,7 +66,7 @@ test("at 320px the 7.2 reveal keeps the points column whole", async ({ page }, t
 test("at 430px the 6.4 reveal keeps the assists column whole", async ({ page }, testInfo) => {
   await openGenerative(page, 430, 760);
   const drawer = await openFigureDrawer(page, "6.4");
-  await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Rowan Example · 6.4 points/100");
+  await expect(drawer.locator(".evidence-drawer-title")).toHaveText("Rowan Example, 6.4 points/100");
   await expectWholeColumns(drawer, "6.4");
   await expect.poll(async () => drawer.locator(".evidence-drawer-tablewrap").evaluate(el => {
     const rowEl = el.querySelector("tr.evidence-row-target");

@@ -17,6 +17,12 @@ import { SyncStatus } from "./ds/SyncStatus";
 const PAGE_SIZE = 25;
 const ACTIVE_KEY = "dime_active_notebook";
 
+function chromeCellLabel(index: number, kind: NotebookCellKind): string {
+  const canonical = cellLabel(index, kind);
+  const match = /^Cell (\d+) · (.+)$/.exec(canonical);
+  return match ? `${match[2]} cell ${match[1]}` : canonical;
+}
+
 type Completion = { value: string; detail: string; kind: "table" | "column" };
 
 const CLAMP_HEIGHT = 520;
@@ -84,7 +90,7 @@ function sqlCompletions(value: string, caret: number, schema: WarehouseCatalogTa
     for (const table of schema) {
       for (const column of table.columns ?? []) {
         if (!column.name.toLowerCase().startsWith(lower) || column.name.toLowerCase() === lower || columns.has(column.name)) continue;
-        columns.set(column.name, { value: column.name, detail: `${table.name}${column.type ? ` · ${column.type}` : ""}`, kind: "column" });
+        columns.set(column.name, { value: column.name, detail: `${table.name}${column.type ? `, ${column.type}` : ""}`, kind: "column" });
         if (columns.size >= 8) break;
       }
       if (columns.size >= 8) break;
@@ -304,8 +310,8 @@ function SqlResultBlock({ result, isRunning, onPage }: {
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 text-meta text-ink-2">
         <span className="tabular-nums">
           {returned === 0 ? "0 rows returned" : `Showing rows ${offset + 1} to ${offset + returned}${typeof total === "number" ? ` of ${total}` : ""}`}
-          {result.ms !== undefined ? ` · ${result.ms}ms` : ""}
-          {result.bytes_capped ? " · response reduced by the size limit" : result.capped ? " · truncated" : ""}
+          {result.ms !== undefined ? `, ${result.ms}ms` : ""}
+          {result.bytes_capped ? ", response reduced by the size limit" : result.capped ? ", truncated" : ""}
         </span>
         <div className="flex gap-1">
           <Button variant="quiet" size="icon" aria-label="Previous result page" disabled={!canBack || isRunning} onClick={() => onPage(Math.max(0, offset - PAGE_SIZE))}><CaretLeftIcon size={14} aria-hidden="true" /></Button>
@@ -712,7 +718,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
           const canBack = offset > 0;
           const canForward = typeof total === "number" && offset + returned < total;
           return (
-            <section key={cell.id} id={`nbcell-${cell.id}`} aria-label={cellLabel(index, cell.kind)} className={`group grid grid-cols-[2.5rem_minmax(0,1fr)] border-l-2 py-3 ${isRunning ? "border-l-accent" : cell.error ? "border-l-red" : "border-l-line-soft"}`}>
+            <section key={cell.id} id={`nbcell-${cell.id}`} aria-label={chromeCellLabel(index, cell.kind)} className={`group grid grid-cols-[2.5rem_minmax(0,1fr)] border-l-2 py-3 ${isRunning ? "border-l-accent" : cell.error ? "border-l-red" : "border-l-line-soft"}`}>
               <div className="flex flex-col items-center gap-1 pt-0.5">
                 <span aria-hidden="true" className="font-mono text-meta tabular-nums text-ink-3">{index + 1}</span>
                 {cell.error ? <XIcon size={14} aria-hidden="true" className="text-red" /> : cell.ran_at ? <CheckIcon size={14} aria-hidden="true" className="text-ink-3" /> : null}
@@ -735,7 +741,7 @@ export function NotebooksPanel({ notebookId, onOpen, onPinArtifact }: { notebook
                   {!isRunning && cell.ran_at && <span className="whitespace-nowrap text-meta tabular-nums text-ink-3">{execOrder[cell.id] ? <span className="font-mono text-ink-3">[{execOrder[cell.id]}] </span> : null}Ran {compactRanAt(cell.ran_at)}</span>}
                 </div>
                 <div className="shrink-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
-                  <OverflowMenu label={`${cellLabel(index, cell.kind)} actions`} align="start">
+                  <OverflowMenu label={`${chromeCellLabel(index, cell.kind)} actions`} align="start">
                     <OverflowMenuItem disabled={index === 0} onSelect={() => mutate(current => moveCell(current, index, index - 1))}><ArrowUpIcon size={14} aria-hidden="true" />Move up</OverflowMenuItem>
                     <OverflowMenuItem disabled={index === notebook.cells.length - 1} onSelect={() => mutate(current => moveCell(current, index, index + 1))}><ArrowDownIcon size={14} aria-hidden="true" />Move down</OverflowMenuItem>
                     <OverflowMenuSeparator />

@@ -41,7 +41,7 @@ function pct(value: number | null) {
 
 function plusMinus(value: number | null) {
   if (value == null) return "";
-  return ` · ${formatSignedNumber(value, 0)}`;
+  return `, ${formatSignedNumber(value, 0)}`;
 }
 
 function TeamName({ team }: { team: string }) {
@@ -165,7 +165,7 @@ function BoxScoreLeaders({ players, away, home }: { players: PlayerGameLine[]; a
                   {rows.map(player => (
                     <li key={`${player.team}-${player.name}`} className="min-w-0 text-ui leading-snug">
                       <span className="text-body font-semibold text-ink">{player.name}</span>
-                      <span className="block tabular-nums text-ink-2">{player.pts} pts · {player.reb} reb · {player.ast} ast{plusMinus(player.plusMinus)}</span>
+                      <span className="block tabular-nums text-ink-2">{player.pts} pts, {player.reb} reb, {player.ast} ast{plusMinus(player.plusMinus)}</span>
                     </li>
                   ))}
                 </ul>
@@ -198,7 +198,7 @@ function biggestQuarterEdge(quarters: QuarterLine[], away: string, home: string)
   return {
     label: "Largest quarter edge",
     value: `${team} by ${Math.abs(margin)}`,
-    detail: `${periodLabel(decisive.period)} · ${away} ${decisive.awayPoints}–${decisive.homePoints} ${home}`,
+    detail: `${periodLabel(decisive.period)}, ${away} ${decisive.awayPoints}–${decisive.homePoints} ${home}`,
   };
 }
 
@@ -279,7 +279,7 @@ function CompactEdgeFact({ fact }: { fact: DecidingFact }) {
   return (
     <p className="text-ui leading-snug text-ink-3">
       {fact.label} <span className="font-semibold tabular-nums text-ink">{fact.value}</span>
-      {fact.detail ? <span> · {fact.detail}</span> : null}
+      {fact.detail ? <span>, {fact.detail}</span> : null}
     </p>
   );
 }

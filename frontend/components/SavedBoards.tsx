@@ -30,7 +30,7 @@ export function SavedBoards({ onOpen }: { onOpen: (id: string) => void }) {
         <HeadshotStrip board={board} />
         <span className="min-w-0">
           <span className="block truncate text-ui font-medium text-ink">{board.title}</span>
-          <span className="mt-0.5 block text-meta tabular-nums text-ink-3">{board.season} · {board.rows.length} players · {board.columns.length} metrics</span>
+          <span className="mt-0.5 block text-meta tabular-nums text-ink-3">{board.season}, {board.rows.length} players, {board.columns.length} metrics</span>
         </span>
       </button>
       <div className="flex gap-2"><Button size="sm" variant="quiet" onClick={() => onOpen(board.id)}>Open<span className="sr-only"> {board.title}</span></Button><Button size="sm" variant="quiet" className="text-red hover:bg-red-tint" onClick={() => { if (window.confirm("Delete this board? This cannot be undone.")) deleteBoard(board.id); }}>Delete<span className="sr-only"> {board.title}</span></Button></div>

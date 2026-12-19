@@ -295,7 +295,7 @@ test("sending a staged handoff clears its context so the next request carries no
   try {
     writeHandoff("Evaluate this trade: DAL sends Anthony Davis; BOS sends Jaylen Brown.", "trade builder", {
       kind: "trade",
-      summary: "DAL ↔ BOS trade · 2025-26",
+      summary: "DAL ↔ BOS trade, 2025-26",
       entities: {
         teams: ["DAL", "BOS"],
         season: "2025-26",

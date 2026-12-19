@@ -231,7 +231,7 @@ function SeasonConstraintChips({ block }: { block: ProjectionSeason }) {
       ))}
       {(block.trade_exceptions ?? []).map((tpe, i) => (
         <span key={`tpe-${i}`} title={tpe.note} className={`rounded px-1.5 py-0.5 text-meta font-bold ${tpe.status === "active" ? "bg-surface-2 text-ink-2" : "bg-surface-2/50 text-ink-3 line-through"}`}>
-          TPE {formatMoneyCompact(tpe.amount)}{exactnessNote(tpe.exactness) ? ` · ${exactnessNote(tpe.exactness)}` : ""}
+          TPE {formatMoneyCompact(tpe.amount)}{exactnessNote(tpe.exactness) ? `, ${exactnessNote(tpe.exactness)}` : ""}
         </span>
       ))}
     </div>
@@ -338,9 +338,9 @@ export function SeasonSummaries({ covered, beyond, domain }: { covered: Projecti
 export function moveLabel(move: ScenarioMove): string {
   if (move.label) return move.label;
   if (move.kind === "waive") return `Waive ${move.player ?? ""}${move.stretch ? " (stretch)" : ""}`.trim();
-  if (move.kind === "option_decision") return `${move.exercise ? "Exercise" : "Decline"} option · ${move.player ?? ""}`;
-  if (move.kind === "extend") return `Extend ${move.player ?? ""} · ${move.years ?? 1}yr`;
-  if (move.kind === "renounce") return `Renounce ${move.player ?? ""} · cap hold released`;
+  if (move.kind === "option_decision") return `${move.exercise ? "Exercise" : "Decline"} option, ${move.player ?? ""}`;
+  if (move.kind === "extend") return `Extend ${move.player ?? ""}, ${move.years ?? 1}yr`;
+  if (move.kind === "renounce") return `Renounce ${move.player ?? ""}, cap hold released`;
   if (move.kind === "signing") return `Sign ${move.player ?? move.label ?? "free agent"}`;
   if (move.kind === "trade_out") return `Trade out ${move.player ?? ""}`;
   if (move.kind === "trade_in") return `Trade in ${move.player ?? ""}`;

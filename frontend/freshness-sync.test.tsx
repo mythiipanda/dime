@@ -12,7 +12,7 @@ test("artifact freshness promotes the snapshot and warehouse revision", () => {
     asOf: "2025-11-28T12:00:00Z",
     liveSources: [],
   });
-  assert.equal(freshness.label, "as of Nov 28 · warehouse rabcdef1");
+  assert.equal(freshness.label, "as of Nov 28, warehouse rabcdef1");
   assert.equal(freshness.title, "As of: 2025-11-28T12:00:00Z\nWarehouse: abcdef1234567890");
 });
 
@@ -25,7 +25,7 @@ test("artifact freshness keeps mixed evidence honest", () => {
       { label: "two", provenance: { origin: "warehouse", warehouseId: "r2", asOf: "2025-11-28", liveSources: [] } },
     ],
   });
-  assert.equal(freshness.label, "as of multiple snapshots · warehouse multiple revisions");
+  assert.equal(freshness.label, "as of multiple snapshots, warehouse multiple revisions");
 });
 
 test("artifact freshness stays silent when the source does not declare it", () => {

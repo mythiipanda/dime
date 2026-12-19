@@ -526,7 +526,7 @@ function headerTooltip(column: WarehouseColumn): string | null {
   const parts = [expansion ?? label];
   if (scaleText) parts.push(scaleDescription(scaleText));
   if (column.note) parts.push(column.note);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 function SortCaret({ direction }: { direction: "asc" | "desc" }) {

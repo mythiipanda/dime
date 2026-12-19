@@ -90,7 +90,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await settle(page, 600);
     const doneTrigger = page.locator(".tool-chips [aria-expanded]").first();
     await expect(doneTrigger, "explicit expansion survives the live-to-committed replacement").toHaveAttribute("aria-expanded", "true", { timeout: 10_000 });
-    await expect(doneTrigger, "count and duration on one line").toContainText(/1 lookup · \d/);
+    await expect(doneTrigger, "count and duration on one line").toContainText(/1 lookup, \d/);
     expect(await composer.evaluate(el => el.getBoundingClientRect().y), "composer unmoved after completion").toBe(composerYBefore);
     await evidenceShot(page, testInfo, `progress-complete-${entry.name}`);
   });
@@ -106,7 +106,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const trigger = page.locator(".tool-chips [aria-expanded]").first();
     await expect(trigger, "partial-failure summary line").toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("button", { name: "Copy answer" }).first(), "turn committed before the settled headline is checked").toBeVisible({ timeout: 30_000 });
-    await expect(trigger).toContainText(/web search failed · 5 other lookups completed/i);
+    await expect(trigger).toContainText(/web search failed, 5 other lookups completed/i);
     await expect(trigger, "partial failure stays closed by default — the line itself surfaces the gap").toHaveAttribute("aria-expanded", "false");
 
     await trigger.click();

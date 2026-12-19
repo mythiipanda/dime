@@ -48,8 +48,8 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
   const sortLabel = (key: "NET_RATING" | "GP" | "TEAM_NAME") => sortKey === key ? (sortAsc ? "ascending" : "descending") : "not sorted";
   return <div className="home-dashboard">
     <section className="home-metrics" aria-label="League snapshot metrics">
-      <div className="home-metric"><p className="home-metric-value tabular-nums">{games.length}</p><p className="home-metric-label">Games today · {data.date} ET</p></div>
-      <div className="home-metric"><p className="home-metric-value">{leader ? leader.TEAM_NAME : "—"}</p><p className="home-metric-label">Net rating leader{leader?.NET_RATING != null ? ` · ${formatSignedNumber(leader.NET_RATING, 1)}` : ""}</p></div>
+      <div className="home-metric"><p className="home-metric-value tabular-nums">{games.length}</p><p className="home-metric-label">Games today, {data.date} ET</p></div>
+      <div className="home-metric"><p className="home-metric-value">{leader ? leader.TEAM_NAME : "—"}</p><p className="home-metric-label">Net rating leader{leader?.NET_RATING != null ? `, ${formatSignedNumber(leader.NET_RATING, 1)}` : ""}</p></div>
       <div className="home-metric"><p className="home-metric-value">{snapshot.season || "—"}</p><p className="home-metric-label">Season</p></div>
     </section>
     <section className="home-chart" aria-label="Net rating chart">
@@ -64,7 +64,7 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
     </section>
     <div className="home-lower">
       <section aria-label="Team ratings table">
-        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1"><h2 className="text-meta font-medium text-ink-3">Team ratings</h2><QuietDetails className="mt-0 text-meta text-ink-3" label={<span className="font-normal text-ink-3">{humanizeSourceName(snapshot.table)} · updated {snapshot.last_fetch || "at an unrecorded time"}<span className="sr-only">. Inspect exact source</span></span>}><dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5"><dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{snapshot.table}</dd></dl></QuietDetails></div>
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1"><h2 className="text-meta font-medium text-ink-3">Team ratings</h2><QuietDetails className="mt-0 text-meta text-ink-3" label={<span className="font-normal text-ink-3">{humanizeSourceName(snapshot.table)}, updated {snapshot.last_fetch || "at an unrecorded time"}<span className="sr-only">. Inspect exact source</span></span>}><dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5"><dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{snapshot.table}</dd></dl></QuietDetails></div>
         {rows.length ? <table className="workspace-measure-table text-left text-[12.5px]"><thead><tr className="text-meta font-medium text-ink-3">
           <th className="pb-2 font-normal"><button type="button" className="home-sort" aria-label={`Sort by team, ${sortLabel("TEAM_NAME")}`} onClick={() => toggleSort("TEAM_NAME")}>Team{sortKey === "TEAM_NAME" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
           <th className="pb-2 text-right font-normal"><button type="button" className="home-sort" aria-label={`Sort by games played, ${sortLabel("GP")}`} onClick={() => toggleSort("GP")}>GP{sortKey === "GP" ? (sortAsc ? " ↑" : " ↓") : ""}</button></th>
@@ -73,7 +73,7 @@ export function HomeContent({ data }: { data: HomeSnapshot }) {
       </section>
       <section aria-label="Today's schedule">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1"><h2 className="text-meta font-medium text-ink-3">Today’s schedule</h2><span className="text-meta text-ink-3">{humanizeSourceName(schedule.table)}</span></div>
-        {games.length ? <ul>{games.map((game, index) => <li key={String(game.GAME_ID ?? game.id ?? index)} className="border-t border-line-soft px-0.5 py-2 first:border-t-0"><p className="text-ui font-medium text-ink">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-0.5 text-meta tabular-nums text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? ` · ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-1 text-meta text-ink-3">{humanizeSourceName(schedule.table)} · {String(game._season ?? "Season unavailable")}</p></li>)}</ul> : <div className="py-4"><h3 className="text-ui font-bold text-ink">No games today</h3><p className="mt-1 text-meta leading-relaxed text-ink-2">{!schedule.available ? "Schedule data is unavailable." : "No games are listed for today."}</p>{schedule.next_date ? <p className="mt-1 text-meta text-ink-3">Next scheduled date: {schedule.next_date}.</p> : null}</div>}
+        {games.length ? <ul>{games.map((game, index) => <li key={String(game.GAME_ID ?? game.id ?? index)} className="border-t border-line-soft px-0.5 py-2 first:border-t-0"><p className="text-ui font-medium text-ink">{game.name ? String(game.name) : `${game.VISITOR_TEAM_ABBREVIATION ?? game.VISITOR_TEAM_ID ?? "Away team unavailable"} at ${game.HOME_TEAM_ABBREVIATION ?? game.HOME_TEAM_ID ?? "Home team unavailable"}`}</p><p className="mt-0.5 text-meta tabular-nums text-ink-2">{String(game.GAME_STATUS_TEXT ?? (game.date && Number.isFinite(Date.parse(String(game.date))) ? `${new Date(String(game.date)).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" })} ET` : "Status unavailable"))}{game.HOME_TEAM_PTS != null && game.VISITOR_TEAM_PTS != null ? `, ${game.VISITOR_TEAM_PTS}-${game.HOME_TEAM_PTS}` : ""}</p><p className="mt-1 text-meta text-ink-3">{humanizeSourceName(schedule.table)}, {String(game._season ?? "Season unavailable")}</p></li>)}</ul> : <div className="py-4"><h3 className="text-ui font-bold text-ink">No games today</h3><p className="mt-1 text-meta leading-relaxed text-ink-2">{!schedule.available ? "Schedule data is unavailable." : "No games are listed for today."}</p>{schedule.next_date ? <p className="mt-1 text-meta text-ink-3">Next scheduled date: {schedule.next_date}.</p> : null}</div>}
         <SourceLine table={schedule.table} asOf={schedule.last_fetch || undefined} extra={humanizeProvenanceText(seasons.join(", ") || "No season rows for today")} />
       </section>
     </div>
@@ -168,7 +168,7 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
       <div>
         <div className="mb-2 flex items-center gap-2"><Chip>{object.parent_id ? "Forked artifact" : "Shared artifact"}</Chip></div>
         <h2 className="font-head text-[15px] font-semibold tracking-[-0.01em] text-ink">{object.title}</h2>
-        <p className="mt-1 text-meta text-ink-3">Saved in this workspace{state.status === "ready" && state.capturedAt ? ` · captured ${new Date(state.capturedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</p>
+        <p className="mt-1 text-meta text-ink-3">Saved in this workspace{state.status === "ready" && state.capturedAt ? `, captured ${new Date(state.capturedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}</p>
       </div>
       <Button variant="quiet" size="sm" onClick={onClose} aria-label="Close artifact"><XIcon width={14} height={14} /></Button>
     </div>
@@ -252,7 +252,7 @@ function ArchivedLibraryView({ query, onThread, onChanged }: { query: string; on
           <span className="min-w-0 flex-1 truncate text-ui font-bold text-ink sm:w-56 sm:flex-none">{item.title || "Untitled conversation"}</span>
           {excerpt ? <span className="hidden min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 sm:inline"><ArchivedExcerpt excerpt={excerpt} start={item.match?.excerpt_start} end={item.match?.excerpt_end} /></span> : <span className="hidden min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 lg:inline">{fallback}</span>}
           <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">Archived{item.archived_at ? ` ${new Date(item.archived_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
-          <span className="hidden shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3 sm:inline">{item.turns} {item.turns === 1 ? "turn" : "turns"} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+          <span className="hidden shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3 sm:inline">{item.turns} {item.turns === 1 ? "turn" : "turns"}, {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
         </button>
         <Button variant="quiet" size="sm" className="mr-2 shrink-0" loading={busyId === item.id} onClick={() => restore(item)}><BoxArrowUpIcon width={14} height={14} aria-hidden="true" />Restore</Button>
       </div>
@@ -328,7 +328,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
     meta: object.parent_id ? "Forked analytical artifact" : "Shared analytical artifact",
     kind: "artifact",
   })), [artifactObjects]);
-  const allItems = useMemo(() => [...items, ...artifactItems, ...boards.map((board): LibraryItem => ({ id: board.id, title: board.title, updated: board.updated_at, meta: `${board.season} · ${board.rows.length} players · Saved in this browser`, kind: "board" }))].sort((a, b) => b.updated.localeCompare(a.updated)), [items, artifactItems, boards]);
+  const allItems = useMemo(() => [...items, ...artifactItems, ...boards.map((board): LibraryItem => ({ id: board.id, title: board.title, updated: board.updated_at, meta: `${board.season}, ${board.rows.length} players, Saved in this browser`, kind: "board" }))].sort((a, b) => b.updated.localeCompare(a.updated)), [items, artifactItems, boards]);
   const visible = useMemo(() => allItems.filter(item => (filter === "all" || item.kind === filter) && `${item.title} ${item.meta}`.toLowerCase().includes(query.toLowerCase())), [allItems, query, filter]);
   const openArtifact = openArtifactId ? artifactObjects.find(object => object.object_id === openArtifactId) ?? null : null;
   const closeArtifact = () => {
@@ -371,7 +371,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
         <span className="w-56 shrink-0 truncate text-ui font-bold text-ink max-md:w-36">{item.title}</span>
         {item.preview ? <span className="min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 max-lg:hidden">{item.preview}</span> : <span className="min-w-0 flex-1 basis-0 max-lg:hidden" />}
         <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">{kindLabel}</span>
-        <span className="shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3">{item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
+        <span className="shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3">{item.meta}, {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
       </div>;
       return <div key={`${item.kind}-${item.id}`} className="flex items-center overflow-hidden bg-surface transition-colors duration-150 hover:bg-hover">{open ? <button type="button" onClick={open} className="flex min-w-0 flex-1 basis-0 items-center overflow-hidden rounded-none text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink">{row}</button> : row}
         {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="mr-2" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><TrashIcon width={14} height={14} aria-hidden="true" /></Button>}
@@ -383,7 +383,7 @@ export function LibraryView({ onThread, onBoard, onAsk }: { onThread: (id: strin
       {open ? <h2 className="mb-1.5 text-body font-bold leading-snug"><button type="button" onClick={open} className="line-clamp-2 break-words rounded-[var(--radius-chip)] text-left transition-colors duration-150 after:absolute after:inset-0 after:content-[''] hover:text-accent-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink">{item.title}</button></h2> : <h2 className="mb-1.5 line-clamp-2 break-words text-body font-bold leading-snug">{item.title}</h2>}
       {item.preview ? <p className="mb-2 line-clamp-2 text-meta leading-5 text-ink-2">{item.preview}</p> : null}
       <div className="flex items-center justify-between gap-2 pt-3">
-        <p className="text-meta text-ink-3">{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"} · {item.meta} · {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
+        <p className="text-meta text-ink-3">{item.kind === "thread" ? "Conversation" : item.kind === "board" ? "Board" : item.kind === "artifact" ? "Artifact" : "Project"}, {item.meta}, {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
         {item.kind === "board" && <Button variant="quiet" size="icon" aria-label={`Delete board ${item.title}`} title="Delete board" className="relative z-10 shrink-0" onClick={() => { if (window.confirm(`Delete the board "${item.title}"? This cannot be undone.`)) { deleteBoard(item.id); setBoards(listBoards()); window.dispatchEvent(new Event("dime:boards")); } }}><TrashIcon width={14} height={14} aria-hidden="true" /></Button>}
       </div>
     </Surface>;

@@ -13,7 +13,7 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
   const originLabel = cardOriginLabel(provenance?.origin);
   return <div className="p-3">
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-auto"><h4 className="mb-1 break-words font-head text-body font-semibold tracking-tight text-ink">{artifact.playerName}</h4><p className="mt-1 break-words text-meta text-ink-2">{[artifact.team, artifact.provenance?.season].filter(Boolean).join(" · ")}</p></div>
+      <div className="min-w-0 flex-auto"><h4 className="mb-1 break-words font-head text-body font-semibold tracking-tight text-ink">{artifact.playerName}</h4><p className="mt-1 break-words text-meta text-ink-2">{[artifact.team, artifact.provenance?.season].filter(Boolean).join(", ")}</p></div>
       <span className="text-meta text-ink-3">{originLabel}</span>
     </div>
     <dl className="grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-3">
@@ -37,8 +37,8 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
       <Popover open={inspect.open} onOpenChange={inspect.onOpenChange}><PopoverTrigger asChild><Button size="sm" variant="quiet"><DatabaseIcon size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Source values for ${artifact.playerName}`} className="w-80 overscroll-contain bg-surface text-ink" tabIndex={0} data-testid="inspect-scroll">
           <PopoverTitle>Source values</PopoverTitle><PopoverDescription>Raw values and declared units, exactly as stored. Dime has not verified labels or conclusions.</PopoverDescription>
-          <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-2 text-meta"><dt className="text-ink-3">Reference</dt><dd className="break-all">{artifact.sourceRef}</dd><dt className="text-ink-3">Source row</dt><dd>{artifact.sourceRow + 1}</dd><dt className="text-ink-3">Identity</dt><dd className="break-all">{artifact.nameColumn}{artifact.teamColumn && ` · ${artifact.teamColumn}`}</dd></dl>
-          <dl className="mt-3 space-y-2 pt-3 text-meta">{artifact.metrics.map((metric, i) => <SourceValueRow key={i} label={metric.label} column={metric.column}>{metric.value === null ? "Not available" : String(metric.value)} · {metric.unit || "Unit not declared"}</SourceValueRow>)}</dl>
+          <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-2 text-meta"><dt className="text-ink-3">Reference</dt><dd className="break-all">{artifact.sourceRef}</dd><dt className="text-ink-3">Source row</dt><dd>{artifact.sourceRow + 1}</dd><dt className="text-ink-3">Identity</dt><dd className="break-all">{artifact.nameColumn}{artifact.teamColumn && `, ${artifact.teamColumn}`}</dd></dl>
+          <dl className="mt-3 space-y-2 pt-3 text-meta">{artifact.metrics.map((metric, i) => <SourceValueRow key={i} label={metric.label} column={metric.column}>{metric.value === null ? "Not available" : String(metric.value)}, {metric.unit || "Unit not declared"}</SourceValueRow>)}</dl>
           {artifact.sections && <CardSectionSources sections={artifact.sections} />}
         </PopoverContent>
       </Popover>

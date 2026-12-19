@@ -137,7 +137,7 @@ export const KIND_ICONS: Record<string, Icon> = {
 
 function sourceLabel(source?: string) {
   if (!source || source === "source not declared") return null;
-  const parts = source.split("·").map((part) => part.trim()).filter(Boolean);
+  const parts = source.split(/\s*[·,]\s+/).map((part) => part.trim()).filter(Boolean);
   for (const part of parts) {
     const known = SOURCE_LABELS[part] ?? SOURCE_LABELS[part.toLowerCase()];
     if (known) return known;
@@ -187,7 +187,7 @@ export function artifactFreshness(provenance?: DimeProvenance): { label: string 
     titleParts.push(`Warehouse: ${warehouseValues.join(", ")}`);
   }
   if (parts.length === 0) return { label: null, title: "The source does not report how fresh this data is" };
-  return { label: parts.join(" · "), title: titleParts.join("\n") };
+  return { label: parts.join(", "), title: titleParts.join("\n") };
 }
 
 export default function ArtifactShell({
@@ -216,7 +216,7 @@ export default function ArtifactShell({
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   const label = sourceLabel(source);
   const freshness = artifactFreshness(provenance);
-  const metadata = [label, freshness.label].filter(Boolean).join(" · ");
+  const metadata = [label, freshness.label].filter(Boolean).join(", ");
   const KindIcon = kind ? KIND_ICONS[kind] : undefined;
 
   const copy = async () => {

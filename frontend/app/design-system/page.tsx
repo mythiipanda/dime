@@ -132,7 +132,7 @@ export default function DesignSystemPage() {
         <Surface>
           <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="ds-panel-title">Rotation shortlist</h2><p className="ds-panel-description">Fictional players and illustrative values, not a live scouting result.</p></div><StatusPill tone="neutral" dot={false}>Design fixture</StatusPill></div>
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3"><SegmentedControl options={["With records", "No matches"]} value={evidenceState} onChange={setEvidenceState} label="Evidence example state" /><Popover><PopoverTrigger asChild><Button size="sm">Source details</Button></PopoverTrigger><PopoverContent align="end" aria-label="Design fixture source details"><PopoverTitle>Design fixture</PopoverTitle><PopoverDescription className="text-meta leading-relaxed text-ink-2">These rows demonstrate density and missing values. No warehouse query was run.</PopoverDescription><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 pt-3 text-meta"><dt className="text-ink-3">Units</dt><dd>Minutes, points per 36 minutes, years</dd><dt className="text-ink-3">Missing</dt><dd>Dash means not available, never zero.</dd></dl></PopoverContent></Popover></div>
-          <RecordsTable title="Illustrative player records" rows={evidenceState === "With records" ? researchRows : []} source="Design fixture · no live warehouse query · minutes / points per 36 / contract years" />
+          <RecordsTable title="Illustrative player records" rows={evidenceState === "With records" ? researchRows : []} source="Design fixture, no live warehouse query, minutes / points per 36 / contract years" />
           <p role="status" className="text-meta text-ink-2">{evidenceState === "With records" ? "3 illustrative records. Source and units stay attached to the table." : "No matching records. The table keeps its title, source, and next step."}</p>
         </Surface>
         <div className="mt-5 grid gap-5 md:grid-cols-2">
@@ -173,7 +173,7 @@ export default function DesignSystemPage() {
       </section>
       <section id="generative" tabIndex={-1} aria-label="Generative" className="system-section mb-12">
         <PageHeader title="The right shape for the answer." description="A bounded component catalog, not arbitrary generated code. Player snapshots, interactive charts and sortable tables stay inside the conversation, with raw values and source inspection." />
-        <div className="max-w-[760px]"><StatusPill dot={false}>Fictional design fixtures · no live data</StatusPill><StreamArtifacts artifacts={designGenerativeFixtures} /></div>
+        <div className="max-w-[760px]"><StatusPill dot={false}>Fictional design fixtures, no live data</StatusPill><StreamArtifacts artifacts={designGenerativeFixtures} /></div>
         <div className="mt-8 grid max-w-[760px] gap-5 md:grid-cols-2">
           <Panel title="The run, while it works" description="One quiet status line. Rows appear as the evidence lands."><ToolChips busy thinking={[{ label: "Reading illustrative source rows" }]} tools={[
             { key: "ds-1", name: "get_leaders", label: "Fetching league statistical leaders", status: "ok", rows: 48, ms: 210 },

@@ -7,7 +7,7 @@ import { humanizeProvenanceText, humanizeSourceName } from "@/lib/provenance";
 
 export function cardSectionCitation(section: PlayerCardSectionPayload, omitSeason?: string): string {
   const parts = [section.provenance?.dataset, section.provenance?.season === omitSeason ? undefined : section.provenance?.season, section.provenance?.capability].filter((part): part is string => Boolean(part));
-  return parts.map((part) => humanizeProvenanceText(part)).join(" · ");
+  return parts.map((part) => humanizeProvenanceText(part)).join(", ");
 }
 
 export function cardOriginLabel(origin: string | undefined): string {
@@ -139,10 +139,10 @@ export function SourceValueRow({ label, column, children }: { label?: string; co
 
 export function CardSectionSources({ sections }: { sections: PlayerCardSectionPayload[] }) {
   return <>{sections.map((section, i) => <div key={i} className="mt-3 pt-3">
-    <p className="mb-2 text-meta font-bold">{section.label} · <span className="text-ink-3 [overflow-wrap:anywhere]">source {section.sourceRef}, row {section.sourceRow + 1}</span></p>
+    <p className="mb-2 text-meta font-bold">{section.label}, <span className="text-ink-3 [overflow-wrap:anywhere]">source {section.sourceRef}, row {section.sourceRow + 1}</span></p>
     <dl className="space-y-2 text-meta">
       {(section.fields ?? []).map((item, j) => <SourceValueRow key={j} label={item.label} column={item.column}>{item.value === null ? "Not available" : item.value}</SourceValueRow>)}
-      {(section.metrics ?? []).map((metric, j) => <SourceValueRow key={j} label={metric.label} column={metric.column}>{metric.value === null ? "Not available" : String(metric.value)} · {metric.unit || "Unit not declared"}</SourceValueRow>)}
+      {(section.metrics ?? []).map((metric, j) => <SourceValueRow key={j} label={metric.label} column={metric.column}>{metric.value === null ? "Not available" : String(metric.value)}, {metric.unit || "Unit not declared"}</SourceValueRow>)}
     </dl>
   </div>)}</>;
 }

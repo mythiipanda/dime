@@ -124,7 +124,7 @@ function ImpactRow({ player, limit }: { player: RotationPlayer; limit: number })
           <span className={reliability != null && reliability < 0.4 ? "text-orange" : "text-ink-2"}>{reliabilityText(player.lineup_reliability)}</span>
         </span>
         <span className="mt-0.5 block text-meta leading-4 text-ink-3">
-          Blend: box score {box == null ? "-" : signed(box)} · lineup impact {lineup == null ? "-" : signed(lineup)}
+          Blend: box score {box == null ? "-" : signed(box)}, lineup impact {lineup == null ? "-" : signed(lineup)}
         </span>
       </div>
       <ImpactSplitMeter name={name} total={impact} offense={offense} defense={defense} limit={limit} />

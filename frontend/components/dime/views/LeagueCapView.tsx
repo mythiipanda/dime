@@ -89,7 +89,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         <h2 className="font-head text-xl font-semibold leading-[26px] tracking-tight text-ink">{team.team_name}</h2>
-        <div className={`mt-1 text-ui font-bold ${statusTone(team)}`}>{capStatusLabel(team.cap_status)} · payroll rank {team.payroll_rank ?? "—"}</div>
+        <div className={`mt-1 text-ui font-bold ${statusTone(team)}`}>{capStatusLabel(team.cap_status)}, payroll rank {team.payroll_rank ?? "—"}</div>
       </div>
       <Button variant="accent" onClick={() => navigateToView({ tab: "trades", team: team.team })}>
         <ArrowsLeftRightIcon size={14} /> Open in Trade machine
@@ -136,7 +136,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
       <section>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="text-ui font-bold text-ink">Expiring contracts</h3>
-          <span className="text-meta text-ink-3">{expiring.fa_year ?? "—"} class · {expiring.count} players</span>
+          <span className="text-meta text-ink-3">{expiring.fa_year ?? "—"} class, {expiring.count} players</span>
         </div>
         {expiring.rows.length ? <div className="relative mt-3">
           <div ref={expiringContinuation.ref} className="overflow-x-auto rounded-control border border-line" tabIndex={0} aria-label={`Expiring contracts for ${team.team_name}`}>
@@ -160,7 +160,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
       </section>
       <footer className="text-meta leading-relaxed text-ink-3">
         <EvidenceFootnote text={`Source: ${team.source || "warehouse cap-sheet composition"}.`} className="break-words text-meta leading-relaxed text-ink-3" />
-        <p>Salary ledger as of {team.salary_date ? new Date(team.salary_date).toLocaleDateString("en-US", { timeZone: "UTC" }) : "unknown"} · units USD · exact apron-team-salary inputs are partial.</p>
+        <p>Salary ledger as of {team.salary_date ? new Date(team.salary_date).toLocaleDateString("en-US", { timeZone: "UTC" }) : "unknown"}, units USD, exact apron-team-salary inputs are partial.</p>
       </footer>
     </div>
   </aside>;
@@ -212,8 +212,8 @@ export default function LeagueCapView() {
         <p className="mt-2 text-meta leading-relaxed text-ink-2">{data.season} league-wide screening. {basisText(data.meta.basis)}. TPE inventory and exception usage ledgers are missing, so those states are disclosed rather than inferred.</p>
       </div>
       <div className="text-right text-meta leading-relaxed text-ink-3">
-        <div>{rows.length} teams · USD</div>
-        <div>{data.lines?.projected ? "Projected" : "Warehouse"} lines · {data.lines?.exact ? "exact line source" : "approximated"}</div>
+        <div>{rows.length} teams, USD</div>
+        <div>{data.lines?.projected ? "Projected" : "Warehouse"} lines, {data.lines?.exact ? "exact line source" : "approximated"}</div>
       </div>
     </header>
     {data.lines ? <div className="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-4">

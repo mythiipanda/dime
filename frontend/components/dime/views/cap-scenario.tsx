@@ -111,7 +111,7 @@ function scenarioContext(
     scenario?.season ?? vm.scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
   return {
     kind: "cap_scenario",
-    summary: `${sheet?.team ?? team} cap scenario · ${evaluationSeason} · ${vm.moves.length} move${vm.moves.length === 1 ? "" : "s"}`,
+    summary: `${sheet?.team ?? team} cap scenario, ${evaluationSeason}, ${vm.moves.length} move${vm.moves.length === 1 ? "" : "s"}`,
     entities: {
       team: sheet?.team ?? team,
       season: evaluationSeason,

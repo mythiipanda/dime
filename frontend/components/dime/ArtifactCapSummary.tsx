@@ -43,7 +43,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
     <div className="p-3">
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h4 className="min-w-0 break-words text-body font-bold tracking-tight text-ink [overflow-wrap:anywhere]">
-          {artifact.team}{artifact.season ? ` · ${artifact.season}` : ""}
+          {artifact.team}{artifact.season ? `, ${artifact.season}` : ""}
         </h4>
         {artifact.hardCap ? (
           <StatusPill tone="orange" dot={false} className="h-auto min-h-6 min-w-0 max-w-full leading-normal"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{`hard-cap: ${artifact.hardCap}`}</span></StatusPill>
@@ -52,7 +52,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
           <span className="text-meta tabular-nums text-ink-3">{`roster ${artifact.rosterBefore} → ${artifact.rosterAfter}`}</span>
         ) : null}
       </div>
-      {flags.length > 0 && <p className="mb-3 text-meta text-ink-3">{flags.join(" · ")}</p>}
+      {flags.length > 0 && <p className="mb-3 text-meta text-ink-3">{flags.join(", ")}</p>}
       <div className="mb-5">
         <p className="text-meta text-ink-3">Payroll</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums">

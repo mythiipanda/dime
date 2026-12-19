@@ -55,21 +55,21 @@ async function openDrawer(request: EvidenceRequest): Promise<() => Promise<void>
 
 test("the drawer headline names the player, exact figure, and declared unit", async (t) => {
   t.after(await openDrawer({ source: source([{ player: "Alex Example", pts: 24.6, ast: 7.2 }]), row: 0, columns: ["pts"] }));
-  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex Example · 24.6 points/game");
+  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex Example, 24.6 points/game");
   assert.match(document.querySelector(".evidence-drawer-subtitle")?.textContent ?? "", /Row 1 of 1/);
-  assert.match(document.querySelector(".evidence-drawer-query")?.textContent ?? "", /^Query inputs · stat: pts · season: illustrative$/);
+  assert.match(document.querySelector(".evidence-drawer-query")?.textContent ?? "", /^Query inputs, stat: pts, season: illustrative$/);
   assert.match(document.querySelector(".evidence-drawer-subtitle")?.textContent ?? "", /Illustrative season/);
 });
 
 test("the drawer headline derives assists from the selected cell, not the lookup input", async (t) => {
   t.after(await openDrawer({ source: source([{ player: "Alex Example", pts: 24.6, ast: 7.2 }], { ast: "assists/game" }), row: 0, columns: ["ast"] }));
-  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex Example · 7.2 assists/game");
+  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex Example, 7.2 assists/game");
   assert.match(document.querySelector(".evidence-drawer-query")?.textContent ?? "", /stat: pts/);
 });
 
 test("the drawer headline omits the unit when none is declared rather than guessing", async (t) => {
   t.after(await openDrawer({ source: source([{ player: "Alex Example", ast: 7.2 }], {}), row: 0, columns: ["ast"] }));
-  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex Example · 7.2");
+  assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex Example, 7.2");
 });
 
 test("the drawer headline falls back to the source label when the row is unresolved", async (t) => {

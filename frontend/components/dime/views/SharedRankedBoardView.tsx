@@ -24,7 +24,7 @@ export function SharedRankedBoardView({ object, token }: { object: SharedRankedB
   for (const entry of payload.entries) {
     if (!tierBreaks.has(entry.tier)) {
       const label = tiers[entry.tier - 1]?.label;
-      tierBreaks.set(entry.tier, label ? `Tier ${entry.tier} · ${label}` : `Tier ${entry.tier}`);
+      tierBreaks.set(entry.tier, label ? `Tier ${entry.tier}, ${label}` : `Tier ${entry.tier}`);
     }
   }
   let lastTier = 0;
@@ -32,7 +32,7 @@ export function SharedRankedBoardView({ object, token }: { object: SharedRankedB
     <SharedFrame label={`shared ${populationLabel}`} fork={{ readToken: token, kind: "ranked_board", payload: object.payload as unknown as Record<string, unknown> }}>
       <div className="mt-6">
         <h1 className="ds-page-title font-head">{object.title}</h1>
-        <p className="mt-1 text-ui text-ink-3">{payload.season} · shared {sharedDate(object.updated_at)}</p>
+        <p className="mt-1 text-ui text-ink-3">{payload.season}, shared {sharedDate(object.updated_at)}</p>
       </div>
       <ol className="mt-6">
         {payload.entries.map((entry, index) => {

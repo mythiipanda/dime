@@ -86,7 +86,7 @@ test("comparison table long content is constrained to wrap inside readable colum
 
 test("compare reports never turn missing arc values into zero or null stats", () => {
   const report = buildCompareReport([player({ arc: { ok: true, rows: [{ season: 2025, age: 33, gp: 81, pts: null, ts_pct: null, usg_pct: null }] } })]);
-  const line = report.blocks.find(block => block.heading?.includes("age curve"))?.lines?.[0] ?? "";
+  const line = report.blocks.find(block => block.heading?.includes("Age curve"))?.lines?.[0] ?? "";
   assert.match(line, /points unavailable/);
   assert.match(line, /true shooting unavailable/);
   assert.doesNotMatch(line, /null|0\.0% TS/);
@@ -97,7 +97,7 @@ test("compare impact renders rapm as its own metric and keeps coverage honest", 
     player({ player_id: 1, impact: { ok: true, metric: "rapm", rapm: 4.2, possessions: 3000, rank: 1, of: 2 } }),
     player({ player_id: 2, impact: { ok: false, error: "no impact row for 2026-27", coverage: { status: "no_data", note: "no impact data for 2026-27 — rapm covers through 2025-26", latest_season: "2025-26" } } }),
   ]} />);
-  assert.match(html, /RAPM 4\.2 · #1 of 2/);
+  assert.match(html, /RAPM 4\.2, #1 of 2/);
   assert.doesNotMatch(html, /RAPTOR 4\.2|WAR undefined/);
   assert.match(html, /rapm covers through 2025-26/);
 });

@@ -158,7 +158,7 @@ function pickSuffix(pick: DraftPick, abbr: string) {
     pick.orig && pick.orig !== abbr ? pick.orig : "",
     pick.protection ? pick.protection.toLowerCase() : "",
     pick.conditional ? "conditional" : "",
-  ].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(", ");
 }
 
 function yearSpanLabel(groups: DraftPick[][]) {
@@ -192,7 +192,7 @@ function PickGroupChip({
   const dragId = nextId ?? ids[0]!;
   const summaries = [...new Set(members.map((member) => {
     const summary = member.summary || pickLabel(member);
-    return member.conditional && !/conditional/i.test(summary) ? `${summary} · conditional` : summary;
+    return member.conditional && !/conditional/i.test(summary) ? `${summary}, conditional` : summary;
   }))];
   const label = members.length > 1 ? `${summaries.join("; ")}` : summaries[0]!;
   const suffix = pickSuffix(first, abbr);
@@ -257,7 +257,7 @@ function PickRoundLane({
           onClick={() => onToggle(round)}
         >
           <CaretDownIcon aria-hidden="true" className="size-3.5" />
-          <span className="tabular-nums">{yearSpanLabel(groups)} · {pickCount} picks</span>
+          <span className="tabular-nums">{yearSpanLabel(groups)}, {pickCount} picks</span>
         </button>
       ) : (
         <div
@@ -291,7 +291,7 @@ function pickInventorySummary(picks: DraftPick[]) {
   if (firsts) parts.push(`${firsts} ${firsts === 1 ? "first" : "firsts"}`);
   if (seconds) parts.push(`${seconds} ${seconds === 1 ? "second" : "seconds"}`);
   if (others) parts.push(`${others} other`);
-  return `${picks.length} ${picks.length === 1 ? "pick" : "picks"} · ${parts.join(" · ")}`;
+  return `${picks.length} ${picks.length === 1 ? "pick" : "picks"}, ${parts.join(", ")}`;
 }
 
 function draftCapitalSummary(roster: Assets | undefined) {
@@ -515,8 +515,8 @@ export function TeamPayrollFooter({
   const count = players.length;
   const rosterSize = roster.players.length;
   const label = count === rosterSize
-    ? `Total payroll · ${count} ${count === 1 ? "player" : "players"}`
-    : `Shown payroll · ${count} of ${rosterSize} players`;
+    ? `Total payroll, ${count} ${count === 1 ? "player" : "players"}`
+    : `Shown payroll, ${count} of ${rosterSize} players`;
   const labelCell = (
     <span className={`truncate text-meta font-medium text-ink-2 ${mirrored ? "order-4 text-right" : "order-1"}`}>{label}</span>
   );
@@ -588,7 +588,7 @@ function RosterPlayerRow({
       {player.contract ? (
         <>
           <span className="text-ink-3">{player.contract.years} yr</span>
-          {" · "}
+          {", "}
           <span className="text-ink-2">{money(player.contract.remainingSalary)}</span>
         </>
       ) : (

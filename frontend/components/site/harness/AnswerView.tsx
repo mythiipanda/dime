@@ -94,7 +94,7 @@ function failureMetaLine(tools: ToolState[], durationMs?: number): string | null
     const minutes = Math.floor(totalSeconds / 60);
     if (totalSeconds > 0) segments.push(minutes > 0 ? `${minutes} min ${totalSeconds % 60} s` : `${totalSeconds} s`);
   }
-  return segments.length ? segments.join(" · ") : null;
+  return segments.length ? segments.join(", ") : null;
 }
 
 function issueDiagnostics({ failureMessage, payloadNoise, omitted, tools, durationMs }: { failureMessage?: string; payloadNoise: boolean; omitted: string[]; tools: ToolState[]; durationMs?: number }) {
@@ -265,7 +265,7 @@ export function AnswerVerification({
   const disclosure = verificationDisclosure(carry, provenance);
   const emptyCase = disclosure.headline === "No verified claims" && disclosure.gaps.length === 0 && (!carry || carry.verification === "unknown");
   if (emptyCase) {
-    return <p className="mt-3 max-w-[620px] text-meta text-ink-3">{disclosure.headline} · {disclosure.detail.replace(/^0 verified claims?\.\s*/, "")}</p>;
+    return <p className="mt-3 max-w-[620px] text-meta text-ink-3">{disclosure.headline}, {disclosure.detail.replace(/^0 verified claims?\.\s*/, "")}</p>;
   }
   return (
     <div className="mt-3 max-w-[620px]">

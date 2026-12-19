@@ -75,9 +75,9 @@ function evaluationFramework(check: CheckState) {
         `tax ${money(lines.tax / 1_000_000)}`,
         `apron 1 ${money(lines.apron1 / 1_000_000)}`,
         `apron 2 ${money(lines.apron2 / 1_000_000)}`,
-      ].join(" · ")
+      ].join(", ")
     : "cap, tax and apron lines";
-  const projected = lines && check.capLinesProjected ? " · projected lines" : "";
+  const projected = lines && check.capLinesProjected ? ", projected lines" : "";
   return `Above apron 1 matching is dollar-for-dollar; above apron 2 aggregation is disallowed. Payroll context: ${target}${projected}.`;
 }
 

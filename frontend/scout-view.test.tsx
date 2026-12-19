@@ -138,7 +138,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.ok(netEdgeSection, "the net edge band renders");
     assert.match(netEdgeSection?.textContent ?? "", /BOS leads NYK by 1\.9 points per 100 possessions/, "the edge hero names both teams, the margin, and the unit at headline scale");
     assert.match(netEdgeSection?.textContent ?? "", /Team net rating/, "the scale names the plotted metric");
-    assert.match(netEdgeSection?.textContent ?? "", /Points per 100 possessions · 0 is league average/, "the scale declares units and the league-average baseline");
+    assert.match(netEdgeSection?.textContent ?? "", /Points per 100 possessions, 0 is league average/, "the scale declares units and the league-average baseline");
     const heroValue = netEdgeSection?.querySelector("p span[style*='--edge-ink']");
     assert.ok(heroValue, "the edge delta wears the leading team's color");
     assert.equal(heroValue?.textContent, "1.9", "the margin reads as an unsigned lead rather than a third net rating");
@@ -164,7 +164,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.match(host.textContent!, /\+4\.3/, "player impact renders signed at one decimal");
     assert.match(host.textContent!, /Offense \+3\.0/, "the offense component carries a full label");
     assert.match(host.textContent!, /Defense \+1\.2/, "the defense component carries a full label");
-    assert.match(host.textContent!, /Blend: box score \+3\.8 · lineup impact \+5\.1/, "the blend inputs use expanded labels");
+    assert.match(host.textContent!, /Blend: box score \+3\.8, lineup impact \+5\.1/, "the blend inputs use expanded labels");
     assert.match(host.textContent!, /Low lineup reliability 32%/, "low lineup reliability is visible");
     assert.match(host.textContent!, /current-season on\/off results instead of detailed possession data/, "the lineup-input caveat uses plain language");
     assert.match(host.textContent!, /Shared scale −5 to \+5/, "the decomposition declares one shared signed scale");
@@ -196,7 +196,7 @@ test("scout rotation renders per-game points rather than season totals", async (
     assert.equal(host.querySelector("tfoot"), null, "provenance no longer shares a table footer with the decision readout");
     assert.match(host.textContent!, /Last 10: 7-3/, "recent form owns the last-ten record");
     assert.doesNotMatch(host.textContent!, /Last meeting/, "the hero carries no duplicate fact rail");
-    assert.doesNotMatch(host.textContent!, /1 out · 1 questionable/, "injury status counts are not concatenated into hero copy");
+    assert.doesNotMatch(host.textContent!, /1 out, 1 questionable/, "injury status counts are not concatenated into hero copy");
     assert.match(host.textContent!, /as of Sep 7/, "provenance renders as a quiet as-of date");
     assert.equal(host.textContent!.match(/Data as of Sep 7/g)?.length ?? 0, 1, "the canonical freshness is hoisted once instead of repeating beside every section");
     const header = host.querySelector("header");
@@ -335,7 +335,7 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
     const injurySection = host.textContent!;
     assert.ok(injurySection.includes("Mitchell Robinson"), "current injury stays listed");
     assert.ok(injurySection.includes("2 earlier short-term entries"), "stale short-term entries are demoted into a collapsed group");
-    assert.doesNotMatch(injurySection, /1 out · 2 earlier/, "no concatenated injury count copy anywhere on the surface");
+    assert.doesNotMatch(injurySection, /1 out, 2 earlier/, "no concatenated injury count copy anywhere on the surface");
     assert.doesNotMatch(injurySection, /0 current/, "injury copy never leads with a zero count");
     const injuryHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Injury report");
     assert.ok(injuryHeading?.closest("section")?.querySelector(":scope > div.mt-5"), "active injury material keeps the expanded report");
@@ -400,7 +400,7 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     assert.ok(restrictedRow?.textContent?.includes("1.24"), "points per shot renders as a directly comparable value");
     assert.ok(midrangeRow?.textContent?.includes("0.68"), "two-point zone efficiency reads below the three-point zones without a key");
     assert.ok(shotSection?.textContent?.includes("Pts/shot"), "the efficiency column declares its units in the header");
-    assert.ok(shotSection?.textContent?.includes("FG 62.0% · 120 FGA"), "attempt volume folds into accuracy as secondary metadata");
+    assert.ok(shotSection?.textContent?.includes("FG 62.0%, 120 FGA"), "attempt volume folds into accuracy as secondary metadata");
     const restrictedCells = Array.from(restrictedRow?.querySelectorAll("td") ?? []);
     const efficiencyParts = Array.from(restrictedCells[1]?.children ?? []);
     assert.ok(efficiencyParts[0]?.className.includes("font-bold"), "points per shot owns the primary numeric emphasis");

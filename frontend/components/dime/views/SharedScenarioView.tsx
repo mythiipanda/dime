@@ -140,7 +140,7 @@ export function SharedScenarioView({
       <div className="mt-6">
         <h1 className="ds-page-title font-head">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
-          {object.payload.team} · {object.payload.season} · shared {sharedDate(object.updated_at)}
+          {object.payload.team}, {object.payload.season}, shared {sharedDate(object.updated_at)}
         </p>
       </div>
 
@@ -205,7 +205,7 @@ export function SharedScenarioView({
                 )}
                 {((season.dead_money ?? 0) > 0 || (season.dead_money_players ?? []).some((d) => d.amount_unknown)) && (
                   <div className="flex justify-between">
-                    <span title={(season.dead_money_players ?? []).map((d) => d.amount_unknown ? `${d.player}: amount unknown, ${deadMoneyBasisWords(d.basis)}` : `${d.player} ${money(d.salary)}`).join(" · ")}>
+                    <span title={(season.dead_money_players ?? []).map((d) => d.amount_unknown ? `${d.player}: amount unknown, ${deadMoneyBasisWords(d.basis)}` : `${d.player} ${money(d.salary)}`).join(", ")}>
                       dead money{(season.dead_money_players ?? []).length > 0 ? ` (${(season.dead_money_players ?? []).map((d) => d.player.split(" ").slice(-1)[0]).join(", ")})` : ""}
                     </span>
                     <span title={(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "excludes obligations of unknown amount; this figure is a floor, not an exact total" : undefined}>
@@ -221,7 +221,7 @@ export function SharedScenarioView({
                       <span className="min-w-0 text-ink-2">
                         {effect.detail}
                         {exactnessNote(effect.exactness) && (
-                          <span className="ml-1.5 text-meta text-ink-3"><span aria-hidden="true">· </span>{exactnessNote(effect.exactness)}</span>
+                          <span className="ml-1.5 text-meta text-ink-3">{" "}{exactnessNote(effect.exactness)}</span>
                         )}
                       </span>
                       <span className="shrink-0 text-meta tabular-nums text-ink-3">
@@ -241,7 +241,7 @@ export function SharedScenarioView({
                         {ex.unavailable && <span className="ml-1.5 text-meta text-ink-3">unavailable</span>}
                       </span>
                       <span className=" text-meta tabular-nums text-ink-3">
-                        {ex.used > 0 ? `${money(ex.used)} used · ` : ""}{money(ex.remaining)} left
+                        {ex.used > 0 ? `${money(ex.used)} used, ` : ""}{money(ex.remaining)} left
                       </span>
                     </div>
                   ))}
@@ -255,7 +255,7 @@ export function SharedScenarioView({
                       title={tpe.note}
                       className={`rounded px-1.5 py-0.5 text-meta ${tpe.status === "active" ? "bg-field text-ink-2" : "bg-field/50 text-ink-3 line-through"}`}
                     >
-                      TPE {money(tpe.amount)}{exactnessNote(tpe.exactness) ? ` · ${exactnessNote(tpe.exactness)}` : ""}
+                      TPE {money(tpe.amount)}{exactnessNote(tpe.exactness) ? `, ${exactnessNote(tpe.exactness)}` : ""}
                     </span>
                   ))}
                 </div>
@@ -337,7 +337,7 @@ function describeLeg(leg: SharedTradeLeg): string {
   const players = legPlayers(leg.players);
   const picks = (leg.picks ?? []).map(legPick);
   const parts = [players, ...picks].filter(Boolean);
-  return parts.length > 0 ? parts.join(" · ") : "no assets";
+  return parts.length > 0 ? parts.join(", ") : "no assets";
 }
 
 export function SharedTradeView({
@@ -360,7 +360,7 @@ export function SharedTradeView({
       <div className="mt-6">
         <h1 className="ds-page-title font-head">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
-          {legs.map((leg) => leg.from).join(" · ")} · {object.payload.season} · shared {sharedDate(object.updated_at)}
+          {legs.map((leg) => leg.from).join(", ")}, {object.payload.season}, shared {sharedDate(object.updated_at)}
         </p>
       </div>
 
@@ -496,7 +496,7 @@ function evidenceLine(table: TranscriptEntry["tables"][number]): string {
     meta.season ? `season ${meta.season}` : "",
     meta.fetched_at ? `updated ${humanDate(String(meta.fetched_at))}` : "",
   ].filter(Boolean);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 export function SharedThreadView({
@@ -512,7 +512,7 @@ export function SharedThreadView({
       <div className="mt-6">
         <h1 className="ds-page-title font-head">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
-          {ordered.length} {ordered.length === 1 ? "analysis" : "analyses"} · shared {sharedDate(object.updated_at)}
+          {ordered.length} {ordered.length === 1 ? "analysis" : "analyses"}, shared {sharedDate(object.updated_at)}
         </p>
       </div>
 
@@ -556,7 +556,7 @@ function evidenceMetaLine(ev: SharedArtifactEvidence): string {
     typeof meta.season === "string" ? `season ${meta.season}` : "",
     typeof meta.fetched_at === "string" ? `fetched ${humanDate(meta.fetched_at)}` : "",
   ].filter(Boolean);
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 export function SharedArtifactView({
@@ -608,7 +608,7 @@ export function SharedArtifactView({
                 <div className="mt-2 space-y-2">
                   {evidence.map((ev, i) => {
                     const rows = Array.isArray(ev.rows) ? ev.rows : [];
-                    const line = ev.missing ? `Evidence source ${i + 1} · no longer resolvable` : evidenceMetaLine(ev);
+                    const line = ev.missing ? `Evidence source ${i + 1}, no longer resolvable` : evidenceMetaLine(ev);
                     if (ev.missing || rows.length === 0) {
                       return (
                         <p key={i} className=" text-meta leading-[1.6] text-ink-3">{line}</p>
@@ -617,7 +617,7 @@ export function SharedArtifactView({
                     return (
                       <details key={i} className="group">
                         <summary className="cursor-pointer text-meta leading-[1.6] text-ink-3 underline decoration-line underline-offset-2 hover:text-ink-2">
-                          {line} · {rows.length} {rows.length === 1 ? "row" : "rows"}
+                          {line}, {rows.length} {rows.length === 1 ? "row" : "rows"}
                         </summary>
                         <div className="mt-2">
                           <RecordsTable rows={rows} title={`Pinned evidence ${i + 1}`} />
@@ -645,11 +645,11 @@ export function SharedArtifactView({
 function reportPinSummary(captured: { kind: string; title: string; payload: Record<string, unknown> }): string {
   if (captured.kind === "cap_scenario") {
     const moves = Array.isArray(captured.payload.moves) ? captured.payload.moves.length : 0;
-    return `${captured.payload.team ?? ""} cap scenario · ${captured.payload.season ?? ""} · ${moves} move${moves === 1 ? "" : "s"}`;
+    return `${captured.payload.team ?? ""} cap scenario, ${captured.payload.season ?? ""}, ${moves} move${moves === 1 ? "" : "s"}`;
   }
   if (captured.kind === "trade_scenario") {
     const legs = Array.isArray(captured.payload.legs) ? captured.payload.legs : [];
-    return `trade construction · ${legs.map((leg) => (leg as { from?: string }).from ?? "").filter(Boolean).join(" · ")} · ${captured.payload.season ?? ""}`;
+    return `trade construction, ${legs.map((leg) => (leg as { from?: string }).from ?? "").filter(Boolean).join(", ")}, ${captured.payload.season ?? ""}`;
   }
   if (captured.kind === "board")
     return "player board";
@@ -766,7 +766,7 @@ export function SharedReportView({
       <div className="mt-6">
         <h1 className="ds-page-title font-head">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">
-          {object.payload.season ? `${object.payload.season} · ` : ""}shared {sharedDate(object.updated_at)}
+          {object.payload.season ? `${object.payload.season}, ` : ""}shared {sharedDate(object.updated_at)}
         </p>
         <div className="mt-2">
           <ReportExportActions object={object} />

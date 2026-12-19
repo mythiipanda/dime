@@ -47,7 +47,7 @@ const EXAMPLES: ExampleMatchup[] = [
 ];
 
 const TEASER_METRICS = METRICS.filter(metric => metric.key === "ppg" || metric.key === "net_rating");
-const TEASER_CAPTION = `${TEASER_METRICS.map(metric => metric.label).join(" · ")} · ${DEFAULT_SEASON} season lines`;
+const TEASER_CAPTION = `${TEASER_METRICS.map(metric => metric.label).join(", ")}, ${DEFAULT_SEASON} season lines`;
 
 type TeaserLines = (SeasonLine | null)[];
 
@@ -267,7 +267,7 @@ function ExampleSourceLine({ cite }: { cite: Cite }) {
   const fresh = humanDate(cite.as_of ? String(cite.as_of) : null);
   return (
     <p className="text-meta text-ink-3" title={cite.table}>
-      {humanizeSourceName(cite.table ?? "")}{fresh ? ` · as of ${fresh}` : ""}
+      {humanizeSourceName(cite.table ?? "")}{fresh ? `, as of ${fresh}` : ""}
     </p>
   );
 }

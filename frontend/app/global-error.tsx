@@ -19,7 +19,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
     <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        <title>Dime · something went wrong</title>
+        <title>Dime error</title>
       </head>
       <body className="font-sans">
         <ErrorSurface

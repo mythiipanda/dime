@@ -98,7 +98,7 @@ function CapLinesStrip({ lines }: { lines: TradeVerdictCapLinesPayload }) {
     ["First apron", lines.apron1],
     ["Second apron", lines.apron2],
   ] as const;
-  const caption = [lines.season, lines.source, lines.projected === true ? "projected" : lines.projected === false ? "exact" : undefined].filter(Boolean).join(" · ");
+  const caption = [lines.season, lines.source, lines.projected === true ? "projected" : lines.projected === false ? "exact" : undefined].filter(Boolean).join(", ");
   return (
     <section aria-label="Cap lines" className="mb-4">
       <div className="mb-2 flex flex-wrap items-baseline gap-x-2">
@@ -153,14 +153,14 @@ function TeamPanel({ team }: { team: TradeVerdictTeamPayload }) {
           <StatusPill tone="orange" dot={false} className="h-auto min-h-6 min-w-0 max-w-full leading-normal"><span className="min-w-0 break-words [overflow-wrap:anywhere]">{`hard-cap: ${team.hardCap}`}</span></StatusPill>
         ) : null}
       </div>
-      {flags.length > 0 && <p className="mt-1 text-meta text-ink-3">{flags.join(" · ")}</p>}
+      {flags.length > 0 && <p className="mt-1 text-meta text-ink-3">{flags.join(", ")}</p>}
       <dl className="mt-3 space-y-2.5 text-ui">
         <div>
           <dt className="text-meta text-ink-3">Out</dt>
           <dd className="mt-0.5 break-words text-ink">{assetLine(team.playersOut, team.picksOut, team.playersOutDetail)}</dd>
           <dd className="break-words tabular-nums text-ink-2">
             {money(team.outgoing)}{team.outgoing !== undefined ? " total" : ""}
-            {team.outgoingMatching !== undefined && team.outgoingMatching !== team.outgoing ? ` · ${money(team.outgoingMatching)} counts for matching` : ""}
+            {team.outgoingMatching !== undefined && team.outgoingMatching !== team.outgoing ? `, ${money(team.outgoingMatching)} counts for matching` : ""}
           </dd>
         </div>
         <div>
@@ -218,7 +218,7 @@ export default function ArtifactTradeVerdict({ artifact }: { artifact: TradeVerd
         </StatusPill>
         <span className="text-meta text-ink-3">
           {artifact.evaluationTool ? "salary-matching evaluation" : "evaluator verdict"}
-          {artifact.provenance?.season ? ` · ${artifact.provenance.season}` : ""}
+          {artifact.provenance?.season ? `, ${artifact.provenance.season}` : ""}
         </span>
       </div>
       {artifact.decisiveMargin && <DecisiveMarginPanel margin={artifact.decisiveMargin} />}

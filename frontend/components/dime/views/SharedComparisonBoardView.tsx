@@ -20,7 +20,7 @@ export function SharedComparisonBoardView({ object, evaluation, token }: { objec
   return <SharedFrame label={`shared ${noun}`} fork={{ readToken: token, kind: "comparison_board", payload: object.payload as unknown as Record<string, unknown> }}>
     <div className="mt-6">
       <h1 className="ds-page-title font-head">{object.title}</h1>
-      <p className="mt-1 text-ui text-ink-3">{object.payload.season} · {object.payload.entities.length} entities · shared {sharedDate(object.updated_at)}</p>
+      <p className="mt-1 text-ui text-ink-3">{object.payload.season}, {object.payload.entities.length} entities, shared {sharedDate(object.updated_at)}</p>
       <p className="mt-3 max-w-2xl text-meta leading-relaxed text-ink-3">Metric rows include units. Missing values stay dashes, and source details appear when the warehouse records them.</p>
     </div>
     <div className="mt-6">

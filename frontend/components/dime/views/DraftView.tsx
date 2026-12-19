@@ -46,7 +46,7 @@ const fractionPct = (v: number | null | undefined) => v == null ? "-" : `${(v * 
 const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.toFixed(1)}%`;
 const oneDecimal = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);
 const TEAM_KEY = "dime_draft_team_v1";
-const teamOptions = nbaTeams.map(item => ({ value: item.abbr, label: `${item.abbr} · ${item.name}` }));
+const teamOptions = nbaTeams.map(item => ({ value: item.abbr, label: `${item.abbr}, ${item.name}` }));
 const fitTeamSelectClass = "h-7 w-fit min-w-0 gap-1.5 rounded-control border-transparent bg-transparent px-2 py-0 text-meta font-semibold text-ink shadow-none hover:bg-inset any-pointer-coarse:h-11";
 
 function ordinal(value: number) {
@@ -88,7 +88,7 @@ function gapPoolDescription(count: number) {
 function gapEvidenceText(gap: Gap) {
   const value = formatGapValue(gap);
   const standing = `${ordinal(Math.max(1, gap.rank))} among ${gapPoolDescription(gap.of)}`;
-  return [gap.season ?? null, value, standing].filter(Boolean).join(" · ");
+  return [gap.season ?? null, value, standing].filter(Boolean).join(", ");
 }
 
 type FitCap = {
@@ -113,7 +113,7 @@ function CapTerm({ operator = "", label, note, value, final = false }: { operato
   return (
     <div className={`grid grid-cols-[1.1rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-t ${final ? "border-line py-2.5" : "border-line-soft py-1.5"}`}>
       <span aria-hidden="true" className={`leading-none text-ink-3 ${final ? "font-head text-lg font-semibold" : "text-ui"}`}>{operator}</span>
-      <span className={`min-w-0 text-ui leading-5 ${final ? "font-semibold text-ink" : "text-ink-3"}`}>{label}{note ? <span className="text-meta">{" · "}{note}</span> : null}</span>
+      <span className={`min-w-0 text-ui leading-5 ${final ? "font-semibold text-ink" : "text-ink-3"}`}>{label}{note ? <span className="text-meta">{", "}{note}</span> : null}</span>
       <span
         className={final
           ? `whitespace-nowrap font-head text-xl font-semibold tabular-nums leading-none tracking-tight ${negative ? "text-red" : "text-ink"}`
@@ -135,7 +135,7 @@ function FitCapSummary({ cap, capSeason }: { cap: FitCap | null | undefined; cap
   const zeroTerm = (value: number | null | undefined) => value === 0;
   return (
     <div className="min-w-0">
-      <h3 className="text-ui font-medium leading-5 text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap text-ink-3">{" · "}{capSeason}</span> : null}</h3>
+      <h3 className="text-ui font-medium leading-5 text-ink">Cap room equation{capSeason ? <span className="whitespace-nowrap text-ink-3">{", "}{capSeason}</span> : null}</h3>
       <div role="group" aria-label={`Cap room equation${capSeason ? ` for ${capSeason}` : ""}`} className="mt-2 border-b border-line-soft">
         <CapTerm label="Cap ceiling" value={ceiling} />
         {!zeroTerm(cap.committed) ? <CapTerm operator="−" label="Committed salary" value={cap.committed} /> : null}
@@ -201,7 +201,7 @@ function FitGapLedger({ gaps, unaddressed }: { gaps: Gap[]; unaddressed?: Readon
                   <span className="text-meta text-ink-3">of {gap.of}</span>
                 </p>
                 {measurement || (gap.season && gap.season !== uniformSeason) ? (
-                  <p className="mt-1 whitespace-nowrap text-meta leading-4 text-ink-3">{[gap.season !== uniformSeason ? gap.season ?? null : null, measurement].filter(Boolean).join(" · ")}</p>
+                  <p className="mt-1 whitespace-nowrap text-meta leading-4 text-ink-3">{[gap.season !== uniformSeason ? gap.season ?? null : null, measurement].filter(Boolean).join(", ")}</p>
                 ) : null}
               </div>
             </div>
@@ -320,9 +320,9 @@ function capHoldKind(row: Target): "option" | "uncounted" | "counted" | "unknown
 
 function targetContractLabel(row: Target, holdKind: ReturnType<typeof capHoldKind>) {
   const base = faTypeLabel(row.fa_type);
-  if (holdKind === "option") return base.endsWith("option") ? `pending ${base}` : `${base} · pending option`;
-  if (holdKind === "uncounted") return `${base} · uncounted hold`;
-  if (holdKind === "unknown") return `${base} · unverified hold`;
+  if (holdKind === "option") return base.endsWith("option") ? `pending ${base}` : `${base}, pending option`;
+  if (holdKind === "uncounted") return `${base}, uncounted hold`;
+  if (holdKind === "unknown") return `${base}, unverified hold`;
   return base;
 }
 
@@ -395,7 +395,7 @@ function FitGroupTable({ group, capPathFor }: { group: FitDisplayGroup; capPathF
   const adequate = group.rows.filter(adequateSample);
   const small = group.rows.filter(row => !adequateSample(row));
   const qualifiedPresent = adequate.length > 0;
-  const watchlistLabel = `Small-sample watchlist · ${small.length} target${small.length === 1 ? "" : "s"} · under ${FIT_TARGET_MIN_SAMPLE_GP} games`;
+  const watchlistLabel = `Small-sample watchlist, ${small.length} target${small.length === 1 ? "" : "s"}, under ${FIT_TARGET_MIN_SAMPLE_GP} games`;
   return (
     <table className="draft-fit-table text-left text-ui">
       <thead className="text-meta text-ink-3">
@@ -418,7 +418,7 @@ function FitGroupTable({ group, capPathFor }: { group: FitDisplayGroup; capPathF
         {small.length ? (
           <tr>
             <th scope="rowgroup" colSpan={contextStats.length + 6} className="border-b border-line pb-1.5 pt-3 text-left text-meta font-medium text-ink-2">
-              {qualifiedPresent ? `${watchlistLabel} · not comparable to the rows above` : watchlistLabel}
+              {qualifiedPresent ? `${watchlistLabel}, not comparable to the rows above` : watchlistLabel}
             </th>
           </tr>
         ) : null}
@@ -463,7 +463,7 @@ function FitTargets({ teamName, targets, grouping, room }: { teamName: string; t
                   {displayGroups.length > 1 ? (
                     <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
                       <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
-                      <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.totalCount} target{group.totalCount === 1 ? "" : "s"} · ranked by {group.keyLabel}</p>
+                      <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.totalCount} target{group.totalCount === 1 ? "" : "s"}, ranked by {group.keyLabel}</p>
                     </header>
                   ) : null}
                   <FitGroupTable group={group} capPathFor={capPathFor} />
@@ -493,7 +493,7 @@ function fitPanelHeading(grouping: FitGrouping) {
   const count = `${group.rows.length} target${group.rows.length === 1 ? "" : "s"}`;
   return {
     title: group.gap ? `${group.gap.label} targets` : "Target pool",
-    detail: `${count} · ranked by ${group.keyLabel}`,
+    detail: `${count}, ranked by ${group.keyLabel}`,
   };
 }
 
@@ -511,7 +511,7 @@ function fitLeadText(gaps: Gap[], grouping: FitGrouping | null): { headline: str
   const provenRow = group.rows.find(row => row.gp != null && row.gp >= FIT_TARGET_MIN_SAMPLE_GP);
   const topValue = provenRow ? fitKeyStatValue(provenRow, group.key) : null;
   const unit = group.key === "fg3_pct" ? "3P" : group.keyLabel;
-  const detail = provenRow && topValue != null ? `Top qualified target: ${provenRow.name} · ${formatFitStat(group.key, topValue)} ${unit}` : null;
+  const detail = provenRow && topValue != null ? `Top qualified target: ${provenRow.name}, ${formatFitStat(group.key, topValue)} ${unit}` : null;
   return { headline, detail, unaddressed };
 }
 
@@ -528,8 +528,9 @@ type Provenance = { table?: string; as_of?: string | null };
 type Block<T> = { ok?: boolean; error?: string; provenance?: Provenance } & T;
 
 import { faTypeLabel } from "@/lib/contract-labels";
-import { provenanceLine } from "@/lib/provenance";
+import { reportProvenanceLine } from "./report-provenance";
 import { TeamDot } from "../TeamDot";
+
 
 type AgentRow = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null };
 type RoomRow = { team: string; cap_season?: string | null; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
@@ -706,7 +707,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     : boardOrderSemantics === "rank"
       ? "order is a talent rank, not team placement."
       : "the order meaning is unavailable.";
-  const boardSemantics = boardKind ? `${boardPopulation} · ${boardOrderMeaning}` : `${boardPopulation}.`;
+  const boardSemantics = boardKind ? `${boardPopulation}, ${boardOrderMeaning}` : `${boardPopulation}.`;
   const boardOrder = (row: DraftBoardRow) => row.board_order ?? row.pick;
   const capSeason = blocks?.cap_room?.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
   const capRoomTitle = capSeason ? `${capSeason} cap room` : "Cap room";
@@ -743,7 +744,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
   const boardPin = () => artifact(
     `${boardTitle} ${blocks?.board?.season ?? ""}`,
-    [boardOrderLabel.toLowerCase(), "player", "pos", "school · club", "gp", "pts", "reb", "ast", "ts%", "usg"],
+    [boardOrderLabel.toLowerCase(), "player", "pos", "school / club", "gp", "pts", "reb", "ast", "ts%", "usg"],
     boardRows.map((row: DraftBoardRow) => [boardOrder(row), row.name, row.position ?? "", row.school ?? "", row.gp ?? "", row.pts ?? "", row.reb ?? "", row.ast ?? "", row.ts_pct != null ? fractionPct(row.ts_pct) : "", row.usg != null ? percentPoints(row.usg) : ""]),
     blocks?.board?.provenance);
 
@@ -770,34 +771,34 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     report.push({
       heading: boardTitle,
       meta: [`season ${blocks?.board?.season ?? "-"}`, boardIsMock ? "mock-draft picks" : boardKind === "big_board" ? "big-board ranks" : "board identity unavailable"],
-      table: { columns: [boardOrderLabel, "Player", "Pos", "School · club", "PTS", "REB", "AST", "TS%"], rows: boardRows.map((row: DraftBoardRow) => [String(boardOrder(row)), row.name, row.position ?? "-", row.school ?? "-", row.pts != null ? String(row.pts) : "-", row.reb != null ? String(row.reb) : "-", row.ast != null ? String(row.ast) : "-", fractionPct(row.ts_pct)]) },
-      lines: [boardSemantics, `${provenanceLine(blocks?.board?.provenance?.table, blocks?.board?.provenance?.as_of)}`],
+      table: { columns: [boardOrderLabel, "Player", "Pos", "School / club", "PTS", "REB", "AST", "TS%"], rows: boardRows.map((row: DraftBoardRow) => [String(boardOrder(row)), row.name, row.position ?? "-", row.school ?? "-", row.pts != null ? String(row.pts) : "-", row.reb != null ? String(row.reb) : "-", row.ast != null ? String(row.ast) : "-", fractionPct(row.ts_pct)]) },
+      lines: [boardSemantics, `${reportProvenanceLine(blocks?.board?.provenance?.table, blocks?.board?.provenance?.as_of)}`],
     });
     report.push({
       heading: "2027 free agents",
       table: { columns: ["Player", "Team", "Type", "Prior salary", "Cap hold"], rows: agentRows.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), money(row.cap_hold)]) },
-      lines: [`${provenanceLine(blocks?.free_agents?.provenance?.table, blocks?.free_agents?.provenance?.as_of)}`],
+      lines: [`${reportProvenanceLine(blocks?.free_agents?.provenance?.table, blocks?.free_agents?.provenance?.as_of)}`],
     });
     report.push({
       heading: capRoomTitle,
       table: { columns: ["Team", "Committed", "Options", "FA holds", "Charges", "Projected room"], rows: roomRows.map(row => [row.team, money(row.committed), money(row.option_salary), money(row.fa_holds), money(row.roster_charges), money(row.projected_room)]) },
-      lines: [`${provenanceLine(blocks?.cap_room?.provenance?.table, blocks?.cap_room?.provenance?.as_of)}`],
+      lines: [`${reportProvenanceLine(blocks?.cap_room?.provenance?.table, blocks?.cap_room?.provenance?.as_of)}`],
     });
     if (fit) {
       const lines: string[] = [];
-      if (fit.gaps.length) lines.push(`Gaps: ${fit.gaps.map(gap => `${gap.label}, ${gapEvidenceText(gap)}`).join(" · ")}`);
+      if (fit.gaps.length) lines.push(`Gaps: ${fit.gaps.map(gap => `${gap.label}, ${gapEvidenceText(gap)}`).join(", ")}`);
       if (fitCap) {
         lines.push(`Cap room equation${fitCapSeason ? ` for ${fitCapSeason}` : ""}: ${money(impliedCapCeiling(fitCap))} ceiling − ${money(fitCap.committed)} committed − ${money(fitCap.option_salary)} pending options − ${money(fitCap.roster_charges)} roster charges = ${money(fitCap.projected_room)} before active holds`);
-        if (fitCap.fa_holds != null && fitCap.projected_room != null) lines.push(`Active free-agent holds: ${money(fitCap.fa_holds)} · room if retained: ${money(fitCap.projected_room - fitCap.fa_holds)}`);
+        if (fitCap.fa_holds != null && fitCap.projected_room != null) lines.push(`Active free-agent holds: ${money(fitCap.fa_holds)}, room if retained: ${money(fitCap.projected_room - fitCap.fa_holds)}`);
       }
       lines.push(...fit.errors);
       report.push({
         heading: `${teamName} fit`,
         table: { columns: ["Player", "Team", "Type", "Prior salary", "PPG", "RPG", "APG"], rows: fit.targets.map(row => [row.name, row.team, faTypeLabel(row.fa_type), money(row.prior_salary), row.ppg != null ? String(row.ppg) : "-", row.rpg != null ? String(row.rpg) : "-", row.apg != null ? String(row.apg) : "-"]) },
-        lines: [...lines, `${provenanceLine(fit.provenance?.table, fit.provenance?.as_of)}`],
+        lines: [...lines, `${reportProvenanceLine(fit.provenance?.table, fit.provenance?.as_of)}`],
       });
     }
-    return { title: `Draft & free agency · ${teamName}`, subtitle: "Dime draft workspace", generated: new Date().toISOString(), blocks: report };
+    return { title: `Draft & free agency: ${teamName}`, subtitle: "Dime draft workspace", generated: new Date().toISOString(), blocks: report };
   };
 
   const exportReport = (pdf: boolean) => {
@@ -905,13 +906,13 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               </div>
             </div>
             <div className="px-1 lg:col-span-2">
-              {Boolean(fit?.errors.length) && <p className="mb-1 text-meta leading-5 text-ink-3">{fit!.errors.join(" · ")}</p>}
+              {Boolean(fit?.errors.length) && <p className="mb-1 text-meta leading-5 text-ink-3">{fit!.errors.join(", ")}</p>}
               <SourceLine subtle table={fit?.provenance?.table} asOf={fit?.provenance?.as_of ? String(fit.provenance.as_of) : null} className="mt-0! pt-0!" />
             </div>
           </section>
 
           <Section
-            title={`${boardTitle}${blocks.board?.season ? ` · ${blocks.board?.season}` : ""}`}
+            title={`${boardTitle}${blocks.board?.season ? `, ${blocks.board?.season}` : ""}`}
             cite={blocks.board?.provenance}
             pin={blocks.board?.ok && boardRows.length ? boardPin() : undefined}
             sourceDetail={prospectCoverageDetail(blocks.board?.rows ?? [], blocks.board?.coverage)}

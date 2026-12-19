@@ -230,7 +230,7 @@ export default function ArtifactTimeline({
         const highlighted = event.highlight === true;
         return <g key={`${event.date}-${event.index}`}>
           <circle cx={event.x} cy={event.y} r={highlighted ? 5 : 4} fill={highlighted ? "var(--ink)" : "var(--ink-3)"} stroke="var(--surface)" strokeWidth={1.5} opacity={highlighted ? 1 : 0.86}>
-            <title>{`${event.label} · ${dayFormat.format(utcDate(event.time))}${eventMetric(event) ? ` · ${eventMetric(event)}` : ""}${event.detail ? ` · ${event.detail}` : ""}`}</title>
+            <title>{`${event.label}, ${dayFormat.format(utcDate(event.time))}${eventMetric(event) ? `, ${eventMetric(event)}` : ""}${event.detail ? `, ${event.detail}` : ""}`}</title>
           </circle>
         </g>;
       })}

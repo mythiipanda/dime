@@ -37,11 +37,12 @@ export function TradeFillers({
       {needs > 0 && !active && (
         <button
           type="button"
-          className="h-7 rounded-full border border-line bg-surface px-2.5 text-meta font-bold text-ink-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          className="flex h-7 items-center gap-2 rounded-full border border-line bg-surface px-2.5 text-meta transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+          aria-label={`${team} needs ${money(needs / 1_000_000)} more outgoing. Suggest fillers`}
           onClick={() => suggestFillers(side)}
         >
-          {team} needs {money(needs / 1_000_000)} more outgoing ·
-          suggest fillers
+          <span className="font-medium text-ink-3">{team} needs {money(needs / 1_000_000)} more outgoing</span>
+          <span className="font-bold text-ink">Suggest fillers</span>
         </button>
       )}
       {active && fillers.state === "loading" && (
@@ -64,7 +65,7 @@ export function TradeFillers({
               <span className="text-ink">{row.players}</span>
               <span className="ml-2 text-meta text-ink-3">
                 {money(row.package_salary / 1_000_000)}
-                {row.legal ? "" : " · over limit"}
+                {row.legal ? "" : ", over limit"}
               </span>
             </span>
             <button
