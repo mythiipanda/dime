@@ -33,7 +33,6 @@
 }
 
 html {
-  scroll-behavior: smooth;
   scroll-padding-top: 4.5rem;
   -webkit-font-smoothing: antialiased;
 }
@@ -211,7 +210,9 @@ summary::-webkit-details-marker { display: none; }
   .footer-links .wordmark { grid-column: auto; }
 }
 
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html:not(:has([role="tab"]:focus-visible)) { scroll-behavior: smooth; }
+}
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
