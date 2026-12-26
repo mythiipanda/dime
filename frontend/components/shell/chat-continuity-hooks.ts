@@ -198,8 +198,8 @@ function revealJumpTarget(el: HTMLElement, jump: SearchJump): boolean {
 
 function restoreAfterMarkdown(el: HTMLElement, reveal: () => void) {
     if (!el.querySelector("[data-markdown-fallback]")) return;
-    const inputs = new AbortController();
-    const observer = new MutationObserver(() => {
+    const inputs = new window.AbortController();
+    const observer = new window.MutationObserver(() => {
         if (el.querySelector("[data-markdown-fallback]")) return;
         cancel();
         if (el.isConnected) reveal();

@@ -147,6 +147,14 @@ test("chat search stays visible at any collection size and recents render newest
   }
 });
 
+async function waitForView(host: HTMLElement, ready: () => boolean) {
+  const deadline = Date.now() + 5000;
+  while (!ready() && Date.now() < deadline) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  }
+  assert.equal(host.querySelector('[aria-label="Loading view"]'), null);
+}
+
 test("planner owns its title instead of repeating the shell tab label", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "http://localhost/?tab=planner&thread=planner_thread" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
@@ -162,10 +170,7 @@ test("planner owns its title instead of repeating the shell tab label", async ()
   const root = createRoot(host);
   try {
     await act(async () => root.render(<DimeShell />));
-    const deadline = Date.now() + 5000;
-    while (host.querySelector('[aria-label="Loading view"]') && Date.now() < deadline) {
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
-    }
+    await waitForView(host, () => !!host.querySelector("main h1"));
     assert.equal(host.querySelector(".dime-top-tab"), null, "the shell does not repeat Planner above the planner-owned title");
     assert.equal(host.querySelector(".dime-sidebar.is-collapsed"), null);
     assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.textContent, "Planner");
@@ -386,7 +391,9 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     await click("Close navigation"); assert.equal(host.querySelector(".is-mobile-open"), null);
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
     await click("Switch to dark theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
-    await click("Library"); assert.match(host.textContent!, /Server project/);
+    await click("Library");
+    await waitForView(host, () => host.textContent?.includes("Server project") === true);
+    assert.match(host.textContent!, /Server project/);
     await click("Real saved research"); assert.equal(new URL(dom.window.location.href).searchParams.get("thread"), "saved-thread");
     await act(async () => { dom.window.history.pushState({}, "", "/?tab=chat&thread=history-thread"); dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")); });
     assert.equal(new URL(dom.window.location.href).searchParams.get("thread"), "history-thread");
