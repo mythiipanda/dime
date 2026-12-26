@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import type { ViewContext } from "@/lib/view-context";
 import { readScoutModel, useScoutDossier, type ScoutFailure } from "./scout-data";
 import { DossierSections, EdgeSection, FreshnessNote, TeamSelect, dossierFreshness, userFacingServiceMessage } from "./scout-panels";
-import { TeamColorDot } from "./scout-edge-scale";
 import { AskAction } from "../AskAction";
 
 function failureTime(at: number) {
@@ -76,13 +75,12 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       : null;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-8 sm:py-4">
+    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-8 sm:py-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1 basis-72">
-          <h1 className="font-head text-title font-bold leading-none tracking-tight text-ink">{shownTeam} vs {shownOpponent}</h1>
+          <h1 className="font-head text-title leading-tight font-medium tracking-tight text-ink">{shownTeam} vs {shownOpponent}</h1>
           {team !== opponent && (model || loading) && (
             <p className="mt-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-ink-3">
-              <TeamColorDot abbrev={shownOpponent} />
               <span>Rotation, lineups and tendencies for {shownOpponent}</span>
               {canonicalAsOf ? (
                 <span className="whitespace-nowrap">
@@ -92,10 +90,10 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex h-11 items-center rounded-full border border-[color:var(--control-edge)] bg-surface transition-colors duration-150 hover:border-ink-3 sm:h-9">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-h-11 items-center gap-0.5">
             <TeamSelect id="scout-team" label="Our team" value={team} onChange={changeTeam} />
-            <span className="px-0.5 text-meta font-bold text-ink-3" aria-hidden="true">vs</span>
+            <span className="px-0.5 text-meta text-ink-3" aria-hidden="true">vs</span>
             <TeamSelect id="scout-opponent" label="Opponent" value={opponent} onChange={changeOpponent} />
           </div>
           {team !== opponent && onAsk && model && (

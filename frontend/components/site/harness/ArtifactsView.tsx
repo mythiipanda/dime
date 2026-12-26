@@ -42,7 +42,7 @@ import {
 } from "@/lib/dime-stream";
 
 function ArtifactChartLoading() {
-  return <div className="p-4"><Skeleton className="h-40 w-full" /></div>;
+  return <div role="status" aria-label="Loading chart" className="p-4"><Skeleton className="h-40 w-full" /></div>;
 }
 
 const ArtifactChart = dynamic(() => import("@/components/dime/ArtifactChart"), { loading: ArtifactChartLoading });
@@ -226,7 +226,7 @@ export function ProvenancePanel({ provenance, source }: { provenance: DimeProven
     ? provenance.evidence
     : [{ label: "", provenance }];
   return (
-    <QuietDetails label={<>Provenance</>}>
+    <QuietDetails subtle className="mx-4 mt-0 mb-1" label="Provenance">
       <dl className="mt-2 flex flex-col gap-2.5 text-meta leading-relaxed">
         {source ? <ProvenanceRow label="Source text">{source}</ProvenanceRow> : null}
         {evidence.map((entry, i) => (

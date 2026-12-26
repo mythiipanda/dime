@@ -180,14 +180,14 @@ export default function TradesView({
     (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
   );
   return (
-    <div className="flex min-h-full w-full flex-col bg-material-canvas px-3 py-3 max-lg:flex-none! max-lg:pb-8 sm:px-5 sm:py-5 lg:h-full lg:min-h-0">
-      <section className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col overflow-hidden rounded-3xl bg-material-panel shadow-material-panel lg:min-h-0" aria-labelledby="trade-builder-title">
-        <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-material-line px-5 py-3 sm:px-7 lg:px-8">
-          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 id="trade-builder-title" className="ds-page-title font-head text-ink">Trade builder</h1>
+    <div className="flex min-h-full w-full flex-col px-3 py-3 max-lg:flex-none! max-lg:pb-8 sm:px-5 sm:py-5 lg:h-full lg:min-h-0">
+      <section className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-page lg:min-h-0" aria-labelledby="trade-builder-title">
+        <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-line px-3 py-3 sm:px-5 lg:px-6">
+          <div className="flex min-w-0 flex-col gap-x-3 gap-y-1 sm:flex-row sm:items-baseline">
+            <h1 id="trade-builder-title" className="font-head text-xl leading-tight font-medium tracking-tight text-ink sm:text-title">Trade builder</h1>
             <div className="text-meta leading-none text-ink-3">{TRADE_SEASON}</div>
           </div>
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-1.5 max-sm:w-full">
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-y-1.5 sm:gap-x-1.5">
             {hasWork && draftSyncState !== "session-only" && <SyncStatus state={draftSyncState} className="px-1" />}
             {hasWork && (
               <div className="flex items-center gap-0.5">
@@ -225,7 +225,7 @@ export default function TradesView({
                 <span className="max-sm:sr-only">Add team</span>
               </Button>
             )}
-            <OverflowMenu label="Trade builder actions">
+            <OverflowMenu label="Trade builder actions" size="icon">
               <OverflowMenuItem onSelect={loadScenario}>
                 <FolderOpenIcon size={14} aria-hidden="true" />
                 Load saved

@@ -73,6 +73,7 @@ test("choosing compare in the drawer closes both layers and focuses the destinat
   await page.getByRole("button", { name: "Open navigation" }).click();
   const drawer = page.locator(".nav-drawer");
   await expect(drawer).toBeVisible({ timeout: 5_000 });
+  await drawer.getByRole("button", { name: "Tools", exact: true }).click();
   await drawer.getByText("Compare", { exact: true }).first().click();
   await expect(drawer, "drawer closes on destination").toHaveCount(0);
   await settle(page, 600);
@@ -207,16 +208,21 @@ test("resize across the breakpoint dismisses the drawer cleanly", async ({ page 
   await expect(drawer, "returning below the breakpoint does not resurrect the drawer").toHaveCount(0);
 });
 
-test("touch tap on the scrim closes the drawer 390px", async ({ page, hasTouch }) => {
-  test.skip(!hasTouch, "touch-only");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await installBackendStub(page);
-  await installTheme(page, "dark");
-  await page.goto("/ask?replay=generative");
-  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Open navigation" }).tap();
-  const drawer = page.locator(".nav-drawer");
-  await expect(drawer).toBeVisible({ timeout: 5_000 });
-  await page.locator(".ds-dialog-backdrop").tap();
-  await expect(drawer, "scrim tap closes the drawer").toHaveCount(0);
+test.describe("touch navigation", () => {
+  test.use({ hasTouch: true });
+
+  test("touch tap on the scrim closes the drawer 390px", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await installBackendStub(page);
+    await installTheme(page, "dark");
+    await page.goto("/ask?replay=generative");
+    await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Open navigation" }).tap();
+    const drawer = page.locator(".nav-drawer");
+    await expect(drawer).toBeVisible({ timeout: 5_000 });
+    const scrim = page.locator(".ds-dialog-backdrop");
+    const exposedEdge = await scrim.evaluate(element => ({ x: element.clientWidth - 16, y: element.clientHeight / 2 }));
+    await scrim.tap({ position: exposedEdge });
+    await expect(drawer, "scrim tap closes the drawer").toHaveCount(0);
+  });
 });

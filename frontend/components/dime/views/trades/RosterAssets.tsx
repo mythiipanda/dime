@@ -580,7 +580,7 @@ function RosterPlayerRow({
         team={abbr}
         shape="row"
       />
-      <span className="min-w-0 truncate text-body font-medium">{player.name}</span>
+      <span className="min-w-0 text-ui leading-tight font-medium wrap-anywhere">{player.name}</span>
     </span>
   );
   const contractCell = showContract ? (

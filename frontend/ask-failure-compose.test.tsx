@@ -233,3 +233,27 @@ test("partial noise and omissions compose one warning block", () => {
   assert.equal(html.includes("payload-noise-note"), false);
   assert.equal(html.includes("Partial answer."), false);
 });
+
+test("unverified comparisons explain arithmetic directly from a two-row table", () => {
+  const render = (text: string, rows: (number | null)[][]) => renderToStaticMarkup(
+    <AssistantTurn
+      message={message({
+        text,
+        artifacts: [{ kind: "table", title: "Season comparison", columns: [{ key: "ast", label: "APG", numeric: true }], rows }],
+        carry: {
+          submission: { blocks: [], omitted: ["comparison unavailable", "audit disclosure (repair budget exhausted): 2 figure(s) without matching tool evidence"] },
+          verification: "unknown", sources: [], gaps: [], gapsReadable: true, verifiedClaims: null,
+        },
+      }) as never}
+      prefix="unverified-" thread="t" onFollowUp={() => {}}
+    />,
+  );
+  const wrong = render("The gap is substantial (≈7.8 APG).", [[10.7], [3.9]]);
+  assert.match(wrong, /verify 2 figures against the source data/);
+  assert.match(wrong, /6.8 APG \(10.7 − 3.9\)/);
+  assert.equal(wrong.includes("same figures are given"), false);
+  assert.equal(render("A difference of 1.2 APG.", [[2.5], [3.7]]).includes("table gives"), false);
+  assert.equal(render("The gap was 5.1 APG.", [[null], [1.5]]).includes("table gives"), false);
+  assert.equal(render("The gap was 5.1 APG.", [[1], [2], [3]]).includes("table gives"), false);
+  assert.equal(render("The gap was 5.1 RPG.", [[1.4], [2.7]]).includes("table gives"), false);
+});

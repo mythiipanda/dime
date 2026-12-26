@@ -45,7 +45,10 @@ async function openSidebarNav(page: Page, width: number): Promise<void> {
 
 async function navigateSurface(page: Page, width: number, label: string): Promise<void> {
   await openSidebarNav(page, width);
-  await page.getByRole("button", { name: label, exact: true }).first().click();
+  const nav = page.getByRole("navigation", { name: "Main navigation" });
+  const target = nav.getByRole("button", { name: label, exact: true });
+  if (!await target.count()) await nav.getByRole("button", { name: "Tools", exact: true }).click();
+  await target.click();
 }
 
 for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {

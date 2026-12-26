@@ -250,7 +250,7 @@ function scaleTickColor(
     if (tick.key === headlineKey && presentation === "clear") return "var(--ink)";
     return thresholdStateColor(presentation);
   }
-  return "color-mix(in srgb, var(--ink-3) 64%, transparent)";
+  return "var(--ink-3)";
 }
 
 function GapMeasure({
@@ -462,41 +462,28 @@ export function CapOrientation({
     >
       {totals && (
         <div>
-          {lead ? (
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3" aria-live="polite">
             <div>
-              <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="font-head text-title font-bold leading-[1.15] tracking-tight tabular-nums text-ink">
-                  {formatMoneyCompact(totals.payroll)}
-                </span>
-                <span
-                  className={`font-head text-title font-bold leading-[1.15] tracking-tight ${lead.over ? "text-red" : "text-ink"}`}
-                >
+              <p className="mb-1 text-meta leading-5 text-ink-2" title={partialTitle}>
+                {payrollLabel} <span className="text-ink-3">{cur}</span>
+              </p>
+              <span className="font-head text-title font-medium leading-tight tracking-tight tabular-nums text-ink max-sm:text-xl">
+                {formatMoneyCompact(totals.payroll)}
+              </span>
+            </div>
+            {lead && (
+              <div>
+                <p className="mb-1 text-meta leading-5 text-ink-2">{lead.bindingKey === "tax" ? "Tax status" : "Apron status"}</p>
+                <span className={`font-head text-title font-medium leading-tight tracking-tight max-sm:text-xl ${lead.over ? "text-red" : "text-ink"}`}>
                   {lead.verdict}
                 </span>
               </div>
-              <p
-                className="mt-1 flex flex-wrap items-baseline gap-x-2 text-meta leading-4 text-ink-2"
-                title={partialTitle}
-              >
-                <span>{payrollLabel}</span>
-                <span className="text-ink-3">{" "}{cur}</span>
-              </p>
-              {lead.note && (
-                <p className="mt-1 max-w-prose text-pretty text-meta leading-4 text-ink-3">
-                  {lead.note}
-                </p>
-              )}
-            </div>
-          ) : (
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-              <span className="font-head text-title font-bold leading-none tracking-tight tabular-nums text-ink">
-                {formatMoneyCompact(totals.payroll)}
-              </span>
-              <span className="inline-flex flex-wrap items-baseline gap-x-2 text-meta leading-4" title={partialTitle}>
-                <span className="text-ink-2">{payrollLabel}</span>
-                <span className="text-ink-3">{" "}{cur}</span>
-              </span>
-            </div>
+            )}
+          </div>
+          {lead?.note && (
+            <p className="mt-2 max-w-prose text-pretty text-meta leading-5 text-ink-2">
+              {lead.note}
+            </p>
           )}
           {lines ? (
             <ThresholdScale

@@ -43,3 +43,12 @@ test("machine-formatted season labels restore the established dashed season form
   assert.equal(restoreSeasonLabels("fetched 2026 11 20"), "fetched 2026 11 20");
   assert.equal(humanizeMachineIdentifier("silver_salaries_2027-28"), "salaries 2027-28");
 });
+
+test("a leaderboard footnote keeps the original calculation one disclosure away", () => {
+  const text = "deterministic-composition provenance: the first row of the verified get_leaders APG board; the value is the exact source value on the board's published scale.";
+  const html = renderToStaticMarkup(createElement(EvidenceFootnote, { text }));
+  const summary = html.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)?.[1] ?? "";
+  assert.match(summary, /First place on the APG leaderboard/);
+  assert.doesNotMatch(summary, /deterministic-composition|get_leaders/);
+  assert.match(html, /Exact source text:.*get_leaders APG board/);
+});

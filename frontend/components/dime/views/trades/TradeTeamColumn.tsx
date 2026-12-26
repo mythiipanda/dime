@@ -1,10 +1,19 @@
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
-import { teamColor } from "@/lib/team-colors";
+import { TeamMark } from "../../TeamDot";
 import { nbaTeams } from "@/lib/dime-data-trades";
 import { Button } from "@/components/ds/Button";
 import { Select } from "@/components/ds/Select";
 
-const teamOptions = nbaTeams.map((team) => ({ value: team.abbr, label: team.name }));
+const teamOptions = nbaTeams.map(team => ({
+  value: team.abbr,
+  name: team.name,
+  label: (
+    <span className="flex min-w-0 items-center gap-2">
+      <TeamMark team={team.abbr} className="size-6" />
+      <span className="whitespace-normal text-left leading-tight">{team.name}</span>
+    </span>
+  ),
+}));
 
 function TeamSelect({ abbr, index, taken, setTeamAt }: { abbr: string; index: number; taken: string[]; setTeamAt: (index: number, abbr: string) => void }) {
   const options = teamOptions.filter(
@@ -16,9 +25,9 @@ function TeamSelect({ abbr, index, taken, setTeamAt }: { abbr: string; index: nu
       value={abbr}
       onValueChange={(value) => setTeamAt(index, value)}
       options={options}
-      aria-label={`Team ${index + 1}`}
-      className="h-9 w-fit min-w-0 max-w-full gap-1.5 rounded-control border-transparent bg-transparent px-1.5 py-0 font-head text-body font-bold text-ink shadow-none transition-colors duration-150 hover:bg-material-panel"
-      contentClassName="w-64"
+      aria-label={`Team ${index + 1}, ${options.find(option => option.value === abbr)?.name ?? abbr}`}
+      className="h-auto min-h-10 w-max min-w-0 max-w-full gap-2 rounded-full border-transparent bg-transparent px-2 py-1 font-head text-body font-medium text-ink shadow-none hover:bg-hover [&_img]:size-8"
+      contentClassName="w-80"
     />
   );
 }
@@ -38,15 +47,9 @@ export function TeamColumnHeader({
   setTeamAt: (index: number, abbr: string) => void;
   removeTeam: (index: number) => void;
 }) {
-  const color = teamColor(abbr);
   const mirrored = side % 2 === 1;
   const identity = (
     <span className={`flex min-w-0 flex-1 items-center gap-2 ${mirrored ? "flex-row-reverse text-right" : ""}`}>
-      <span
-        className="size-2.5 shrink-0 rounded-full"
-        style={{ backgroundColor: color ?? "var(--line-strong)" }}
-        aria-hidden="true"
-      />
       <TeamSelect abbr={abbr} index={side} taken={taken} setTeamAt={setTeamAt} />
     </span>
   );
@@ -58,7 +61,7 @@ export function TeamColumnHeader({
     </span>
   ) : null;
   return (
-    <div data-team-header className="flex h-14 min-w-0 items-center justify-between gap-2 px-4">
+    <div data-team-header className="flex h-14 min-w-0 items-center justify-between gap-2 px-2">
       {mirrored ? (
         <>{actions}{identity}</>
       ) : (

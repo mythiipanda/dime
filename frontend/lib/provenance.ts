@@ -122,11 +122,21 @@ function escapeRegExp(value: string): string {
 
 export function hasMachineIdentifier(value: string | null | undefined): boolean {
   const text = String(value ?? "").toLowerCase();
-  return MACHINE_IDENTIFIER_TEST.test(text) || Object.keys(SOURCE_LABELS).some((key) => text.includes(key));
+  return text.startsWith("deterministic-composition provenance:") || MACHINE_IDENTIFIER_TEST.test(text) || Object.keys(SOURCE_LABELS).some((key) => text.includes(key));
 }
 
 export function humanizeProvenanceText(value: string | null | undefined): string {
   let text = String(value ?? "");
+  const method = "deterministic-composition provenance: ";
+  if (text.startsWith(method)) {
+    text = text.slice(method.length);
+    const leader = /^the first row of the verified get_leaders ([A-Z0-9_]+) board;/.exec(text);
+    if (leader) return `First place on the ${leader[1]} leaderboard, using the published value.`;
+    if (text === "salary-ledger basis; apron room derived as line minus payroll.") {
+      return "Apron room is the apron threshold minus payroll.";
+    }
+    text = titleCaseFirst(text);
+  }
   for (const [raw, label] of Object.entries(SOURCE_LABELS)) {
     if (!raw.includes("/") && !raw.includes("-")) continue;
     text = text.replace(new RegExp(escapeRegExp(raw), "gi"), label);

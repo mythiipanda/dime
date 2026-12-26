@@ -83,7 +83,7 @@ test("the expanded rail keeps tool families quiet at rest and anchors workspace 
     assert.equal(host.querySelector(".sidebar-tool-list"), null, "inactive tool families stay closed at rest");
     assert.equal(host.querySelectorAll(".sidebar-family-toggle").length, 1);
     assert.match(host.textContent!, /Cap & roster/);
-    assert.match(host.textContent!, /Local workspace/);
+    assert.match(host.querySelector(".sidebar-command kbd")!.textContent!, /^(⌘|Ctrl) K$/);
     assert.ok(host.querySelector('[aria-label="Switch to dark theme"]'));
     assert.ok(host.querySelector('[aria-label="Collapse sidebar"]'));
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open command menu"]')!.click());
@@ -162,12 +162,15 @@ test("planner owns its title instead of repeating the shell tab label", async ()
   const root = createRoot(host);
   try {
     await act(async () => root.render(<DimeShell />));
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
+    const deadline = Date.now() + 5000;
+    while (host.querySelector('[aria-label="Loading view"]') && Date.now() < deadline) {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    }
     assert.equal(host.querySelector(".dime-top-tab"), null, "the shell does not repeat Planner above the planner-owned title");
     assert.equal(host.querySelector(".dime-sidebar.is-collapsed"), null);
     assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.textContent, "Planner");
     assert.match(host.querySelector(".dime-sidebar")!.textContent!, /New chat/);
-    assert.match(host.textContent ?? "", /Cap planner/);
+    assert.equal(host.querySelector("main h1")?.textContent, "Cap planner");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previous;
@@ -371,9 +374,11 @@ test("shell reads URL/history, real threads, library, theme and sends the select
   try {
     await act(async () => root.render(<DimeShell />));
     assert.match(host.textContent!, /cap room did Brooklyn have in July 2025/); assert.match(host.textContent!, /Real saved research/);
-    assert.deepEqual([...host.querySelectorAll(".sidebar-shortcuts button")].map(button => button.textContent), ["Compare", "Scout", "Trades", "Cap"]);
+    assert.equal(host.querySelector(".sidebar-shortcuts"), null);
     assert.doesNotMatch(host.textContent!, /Workflows/);
-    await clickFamily("More tools");
+    await clickFamily("Tools");
+    assert.deepEqual([...host.querySelectorAll(".sidebar-shortcuts button")].map(button => button.textContent), ["Compare", "Scout", "Trades", "Cap"]);
+    assert.match(host.textContent!, /Workflows/);
     await click("Workflows"); assert.equal(new URL(dom.window.location.href).pathname, "/workflows");
     assert.match(host.querySelector(".sidebar-recents")!.textContent!, /Real saved research/);
     await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");

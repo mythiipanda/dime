@@ -263,7 +263,7 @@ test("Warehouse sample grid applies full metric scales with analytical width hie
     assert.equal(minHeader?.querySelector("button > span:first-child > span:first-child")?.textContent, "MIN/G");
     assert.doesNotMatch(host.textContent!, /minutes_per_game/, "raw unit slugs stay in schema metadata");
     assert.equal(minHeader?.title, "", "headers do not depend on browser-native slug tooltips");
-    assert.equal(minHeader?.querySelector("button")?.getAttribute("aria-label"), "Minutes per game", "accessible labels do not repeat a scale already inside the metric name");
+    assert.equal(minHeader?.querySelector("button")?.getAttribute("aria-description"), "Minutes per game", "accessible labels do not repeat a scale already inside the metric name");
     assert.equal(host.querySelector("tbody img"), null, "dense warehouse rows omit tiny headshot strips");
     const allWidths = [...host.querySelectorAll<HTMLElement>("colgroup col")].map(col => Number.parseFloat(col.style.width ?? "0"));
     const playerWidth = allWidths[1];
@@ -320,8 +320,8 @@ test("Warehouse sample grid keeps scales attached to exact compact metric header
     }
     assert.ok(headerNamed("PIE"), "impact uses its standard compact label");
     assert.equal([...labelRow!.querySelectorAll<HTMLElement>("th")].some(th => th.className.split(/\s+/).includes("border-l")), false, "scale families scan without vertical tick furniture");
-    assert.equal(headerNamed("TS%")?.querySelector("button")?.getAttribute("aria-label"), "True shooting percentage, percent scale", "TS exposes its full metric name accessibly");
-    assert.equal(headerNamed("PIE")?.querySelector("button")?.getAttribute("aria-label"), "Player impact estimate, 0 to 1 scale", "PIE exposes its full metric name and scale accessibly");
+    assert.equal(headerNamed("TS%")?.querySelector("button")?.getAttribute("aria-description"), "True shooting percentage, percent scale", "TS exposes its full metric name accessibly");
+    assert.equal(headerNamed("PIE")?.querySelector("button")?.getAttribute("aria-description"), "Player impact estimate, 0 to 1 scale", "PIE exposes its full metric name and scale accessibly");
     const tsButton = headerNamed("TS%")?.querySelector("button");
     const pointerEnter = new dom.window.Event("pointerenter") as PointerEvent;
     Object.assign(pointerEnter, { pointerType: "mouse", pointerId: 1, buttons: 0 });
@@ -1772,7 +1772,7 @@ test("Warehouse passes loaded seasons and table filter changes to Shots", async 
     await act(async () => resolveDetail(Response.json(detail)));
     assert.equal(input().value, "2022-23");
     await act(async () => {
-      host.querySelector<HTMLButtonElement>('[aria-label="Season"]')!.click();
+      host.querySelector<HTMLButtonElement>('[aria-label="All seasons"]')!.click();
     });
     const seasonOption = [...dom.window.document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent?.includes("2021-22"));
     assert.ok(seasonOption, "season options render in the listbox");

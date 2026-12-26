@@ -14,6 +14,7 @@ import { RotationImpactPanel } from "./scout-impact";
 import { liftTeamColor, surfaceTeamColor, teamColor } from "@/lib/team-colors";
 import type { Dossier, FormGame, LineupRow, PackTeam, RotationPlayer, ScoutModel, Section, ShotZone } from "./scout-data";
 import { FactorsComparison } from "./scout-factors";
+import { TeamMark } from "../TeamDot";
 import { EdgeScale, TeamColorDot, edgeLeader, formatSigned } from "./scout-edge-scale";
 
 const cx = extendTailwindMerge({ extend: { classGroups: { "font-size": [{ text: ["meta", "ui", "body", "title"] }] } } });
@@ -22,7 +23,6 @@ const tableHeadCell = "border-b border-line-strong py-2 pr-3 text-left align-bot
 const tableHeadNumeric = cx(tableHeadCell, "text-right tabular-nums");
 const tableCell = "border-b border-line py-2 pr-3 text-left align-middle text-ui text-ink-2 last:pr-0";
 const tableNumeric = cx(tableCell, "text-right tabular-nums text-ink");
-const matchupSelectClass = "h-full w-full cursor-pointer appearance-none rounded-full bg-transparent pl-8 pr-7 text-ui font-bold text-ink outline-none transition-colors duration-150 hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink";
 const MACHINE_NOISE_PATTERN = /[{}\[\]<>]|\b(?:warehouse|duckdb|sql|payload|traceback)\b|\b[a-z]+_[a-z0-9_]+\b/i;
 
 function compactDate(value?: string) {
@@ -865,9 +865,15 @@ export function EdgeSection({ data }: { data: Dossier }) {
 
 export function TeamSelect({ id, label, value, onChange }: { id: string; label?: string; value: string; onChange: (team: string) => void }) {
   return (
-    <span className="relative w-[5.75rem]">
-      <TeamColorDot abbrev={value} className="absolute left-3.5 top-1/2 -translate-y-1/2" />
-      <select id={id} aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} className={matchupSelectClass}>
+    <span className="relative">
+      <TeamMark team={value} className="pointer-events-none absolute top-1/2 left-2 size-7 -translate-y-1/2" />
+      <select
+        id={id}
+        aria-label={label}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        className="h-10 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface pr-8 pl-10 text-base font-medium text-ink transition-colors hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink md:text-ui"
+      >
         {NBA_TEAM_ABBRS.map((team) => <option key={team} value={team}>{team}</option>)}
       </select>
       <CaretDownIcon className="pointer-events-none absolute right-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden="true" />

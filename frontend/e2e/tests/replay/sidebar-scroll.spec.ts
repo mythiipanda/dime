@@ -108,16 +108,17 @@ for (const motion of MOTIONS) {
       try {
         await gotoActiveThread(page, entry.width);
         const initial = await expectActiveRowSettled(page, "active pinned row fully inside the inner list and the outer nav on first load");
-        expect(initial.navScrollTop, "the outer nav stays put when scrolling the pinned list alone suffices").toBe(0);
+        expect(initial.navScrollTop, "one history scroller reveals the last pin").toBeGreaterThan(0);
+        const pinList = page.getByRole("region", { name: "Pinned conversations" });
+        expect(await pinList.evaluate(el => el.scrollHeight - el.clientHeight), "the pin list has no second scroll region").toBeLessThanOrEqual(1);
 
         await page.reload();
         await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 15_000 });
         await openSidebarNav(page, entry.width);
         const reloaded = await expectActiveRowSettled(page, "active pinned row fully inside both containers after reload");
-        expect(reloaded.navScrollTop, "the outer nav still stays put after reload").toBe(0);
+        expect(reloaded.rowBottom, "reload restores the active row at the same position").toBeCloseTo(initial.rowBottom, 0);
 
-        await page.locator('[aria-label="Pinned conversations"]').evaluate(el => { el.scrollTop = 0; });
-        const navBefore = await page.locator(".sidebar-nav-scroll").evaluate(el => el.scrollTop);
+        await page.locator(".sidebar-nav-scroll").evaluate(el => { el.scrollTop = 0; });
         await page.evaluate(() => {
           const row = document.querySelector('.sidebar-recent-row:has(button[title="Conversation 1"])');
           const toggle = row?.querySelector(".sidebar-pin-toggle");
@@ -125,7 +126,7 @@ for (const motion of MOTIONS) {
         });
         await expect(page.locator('[aria-label="Pinned conversations"]').locator('button[title="Conversation 1"]')).toHaveCount(1, { timeout: 10_000 });
         const reReveal = await expectActiveRowSettled(page, "active row back inside both containers after the reveal re-runs");
-        expect(reReveal.navScrollTop, "the outer nav stays put when scrolling the pinned list alone suffices").toBe(navBefore);
+        expect(reReveal.navScrollTop, "pinning a chat reveals the active row again").toBeGreaterThan(0);
 
         await settle(page, 300);
         await evidenceShot(page, testInfo, `sidebar-scroll-reload-${motion}`);

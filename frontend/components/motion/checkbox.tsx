@@ -6,12 +6,10 @@ import { EASE_OUT, SPRING_PRESS } from "@/lib/ease";
 import { useMessages } from "./i18n";
 import { cn } from "@/lib/utils";
 
-export const checkboxMessages = {
+const checkboxMessages = {
   checked: "Selected",
   indeterminate: "Partially selected",
 };
-
-export type CheckboxMessages = typeof checkboxMessages;
 
 const CHECK_PATH = "M5 13l4 4L19 7";
 const INDETERMINATE_PATH = "M6 12h12";
@@ -38,7 +36,7 @@ export interface CheckboxProps {
 
   "aria-describedby"?: string;
 
-  labels?: Partial<CheckboxMessages>;
+  labels?: Partial<typeof checkboxMessages>;
 }
 
 export function Checkbox({

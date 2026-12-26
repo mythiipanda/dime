@@ -38,10 +38,13 @@ async function openSidebarNav(page: Page, width: number): Promise<void> {
 
 async function orderPositions(page: Page): Promise<Record<string, number>> {
   return page.locator(".dime-sidebar").evaluate(el => {
-    const rows = [...el.querySelectorAll("button.sidebar-row, label.sidebar-search, .sidebar-recents-heading")];
-    const labels = rows.map(row => row.tagName === "LABEL" ? "Search chats" : (row.textContent ?? "").trim());
-    const find = (needle: string) => labels.findIndex(label => label.includes(needle));
-    return { newChat: find("New chat"), search: labels.indexOf("Search chats"), chats: find("Chats"), tools: find("Tools") };
+    const rows = [...el.querySelectorAll(".sidebar-row, .sidebar-search, .sidebar-recents-heading")];
+    return {
+      newChat: rows.findIndex(row => row.textContent?.trim() === "New chat"),
+      search: rows.findIndex(row => row.matches(".sidebar-search")),
+      chats: rows.findIndex(row => row.textContent?.trim() === "Recent chats"),
+      tools: rows.findIndex(row => row.matches(".sidebar-family-toggle")),
+    };
   });
 }
 
@@ -59,8 +62,8 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const order = await orderPositions(page);
     expect(order.newChat, "new chat row first").toBeGreaterThanOrEqual(0);
     expect(order.search, "search input directly after new chat").toBe(order.newChat + 1);
-    expect(order.search).toBeLessThan(order.chats);
-    expect(order.chats, "tools after conversations").toBeLessThan(order.tools);
+    expect(order.search).toBeLessThan(order.tools);
+    expect(order.tools, "the Tools disclosure sits above conversation history").toBeLessThan(order.chats);
 
     const region = sidebar.getByRole("region", { name: "Recent conversations" });
     await expect(region).toBeVisible();

@@ -183,12 +183,12 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
     <WarehouseObjectIdentity summary={null} tables={tables} onSelect={onSelect} onBack={null} controls={controls} />
   </div>;
   return <>
-    <div className="border-b border-line px-4 py-1.5 lg:px-5">
+    <div className="border-b border-line py-1.5 sm:px-4 lg:px-5">
       <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} onBack={onBack} controls={controls} />
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
-    {detail ? <div className="px-4 py-1 lg:px-5">
+    {detail ? <div className="py-1 sm:px-4 lg:px-5">
       <SampleSection key={detail.table} detail={detail} season={season} onSeasonChange={onSeasonChange} query={query} onQueryChange={onQueryChange} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} settled={settled} sorting={sorting} onSortingChange={onSortingChange} stabilizedDefault={userSorting == null} />
     </div> : null}
   </>;

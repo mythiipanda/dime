@@ -73,7 +73,7 @@ test("the reveal scrolls the pinned section container when the active row lives 
     assert.ok(activeRow, "the active row lives in the pinned region");
     const hit = calls.find(call => call.target === activeRow);
     assert.ok(hit, "the reveal scrolls the active row into view");
-    assert.equal(hit.behavior, "smooth", "default motion is smooth");
+    assert.equal(hit.behavior, "instant", "restoring a pinned chat must not animate through the list");
     assert.equal(hit.block, "nearest", "the reveal uses nearest-edge scrolling");
   } finally {
     await act(async () => root.unmount());
@@ -92,7 +92,7 @@ test("the reveal scrolls the chats container when the active row lives in chats"
     assert.ok(chatsList, "the chats region renders");
     const activeRow = chatsList.querySelector('[aria-current="page"]');
     assert.ok(activeRow, "the active row lives in the chats region");
-    assert.ok(calls.some(call => call.target === activeRow), "the reveal scrolls the active row into view");
+    assert.ok(calls.some(call => call.target === activeRow && call.behavior === "instant"), "the recent chat is visible immediately");
   } finally {
     await act(async () => root.unmount());
     dom.window.close();

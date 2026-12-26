@@ -352,6 +352,15 @@ test("suggestions are captured from the suggestions event", () => {
   assert.deepEqual(snap.suggestions, ["Compare their clutch numbers"]);
 });
 
+test("a serialized suggestion list yields individual questions without duplicates", () => {
+  const items = ['["How did their usage change?", "Compare assist rates", ""]', " Compare assist rates ", "[NBA] Top five?"];
+  const snap = streamed([["suggestions", { items }]]).snapshot();
+  assert.deepEqual(snap.suggestions, ["How did their usage change?", "Compare assist rates", "[NBA] Top five?"]);
+  const encoded = JSON.stringify(Array.from({ length: 12 }, (_, i) => "Question " + i));
+  assert.deepEqual(streamed([["suggestions", { items: encoded }]]).snapshot().suggestions,
+    Array.from({ length: 8 }, (_, i) => "Question " + i));
+});
+
 test("failure copy stays human with no infra jargon", () => {
   for (const kind of ["timeout", "quota", "rate_limited", "execution_failure",
                       "provider_error", "connection", "startup"]) {

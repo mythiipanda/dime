@@ -29,9 +29,10 @@ test("picked roster rows tint with team hue not blue accent", async () => {
   assert.equal(headers.length, 2);
   assert.equal(headers[0]!.getAttribute("style") ?? "", "", "the first column header carries no flood tint or edge stripe");
   assert.equal(headers[1]!.getAttribute("style") ?? "", "", "the second column header carries no flood tint or edge stripe");
-  const dots = headers.map((header) => header.querySelector("span[aria-hidden='true'][style]"));
-  assert.match(dots[0]?.getAttribute("style") ?? "", /00538C|0, 83, 140/i, "the first column identity dot carries its team color");
-  assert.match(dots[1]?.getAttribute("style") ?? "", /F58426|245, 132, 38/i, "the second column identity dot carries its distinct team color");
+  const marks = headers.map(header => header.querySelector("button img")?.getAttribute("src"));
+  assert.deepEqual(marks, ["/teams/DAL.webp", "/teams/NYK.webp"]);
+  assert.match(headers[0]!.textContent ?? "", /Dallas Mavericks/);
+  assert.match(headers[1]!.textContent ?? "", /New York Knicks/);
   const hart = [...host.querySelectorAll("button")].find(b => b.textContent?.includes("Josh Hart"))!;
   await act(async () => hart.click());
   await act(async () => new Promise(r => setTimeout(r, 50)));
