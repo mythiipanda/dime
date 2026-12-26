@@ -69,6 +69,20 @@ async function clickBlankBoard(m: { host: ParentNode }) {
   await click(button(m.host, "Blank player board"));
 }
 
+async function dismissEvidence(trigger: HTMLElement) {
+  const { document, KeyboardEvent } = testDom.window;
+  const focused = document.activeElement;
+  const dialog = document.querySelector('[role="dialog"]');
+  assert.ok(focused && dialog?.contains(focused));
+  await act(async () => { focused.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  const deadline = Date.now() + 2000;
+  while (document.activeElement !== trigger && Date.now() < deadline) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  }
+  assert.equal(document.activeElement === trigger, true, "closing evidence restores focus to its source button");
+}
+
 test("empty libraries put custom creation first and templates second", async () => {
   const m = await mount();
   try {
@@ -430,7 +444,7 @@ test("saved column metadata preserves labels, currency and percent units through
       await click(trigger);
       const evidence = m.dom.window.document.querySelector('[role="dialog"]')!;
       assert.ok(evidence.textContent!.includes(evidenceValue));
-      await act(async () => { evidence.dispatchEvent(new m.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await new Promise(resolve => setTimeout(resolve, 25)); });
+      await dismissEvidence(trigger);
     }
   } finally { await m.cleanup(); }
 });
@@ -450,9 +464,7 @@ for (const [reason, words] of [["unmatched_salary_name", "No 2026-27 salary row 
       await click(trigger);
       assert.ok(m.dom.window.document.querySelector('[role="status"]')?.textContent?.includes(words));
       assert.ok(m.dom.window.document.querySelector('[role="dialog"]')!.contains(m.dom.window.document.activeElement));
-      await act(async () => { m.dom.window.document.activeElement!.dispatchEvent(new m.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await new Promise(resolve => setTimeout(resolve, 25)); });
-      assert.equal(m.dom.window.document.querySelector('[role="dialog"]'), null);
-      assert.equal(m.dom.window.document.activeElement === trigger, true);
+      await dismissEvidence(trigger);
     } finally { await m.cleanup(); }
   });
 }
@@ -496,9 +508,7 @@ test("citation activation moves focus inside and makes the saved row key reachab
     assert.equal(m.dom.window.document.activeElement === summary, true);
     assert.equal(summary.parentElement!.hasAttribute("open"), true);
     assert.match(summary.parentElement!.textContent!, /201939/);
-    await act(async () => { summary.dispatchEvent(new m.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await new Promise(resolve => setTimeout(resolve, 25)); });
-    assert.equal(m.dom.window.document.querySelector('[role="dialog"]'), null);
-    assert.equal(m.dom.window.document.activeElement === trigger, true);
+    await dismissEvidence(trigger);
   } finally { await m.cleanup(); }
 });
 

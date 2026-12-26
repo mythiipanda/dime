@@ -1,27 +1,12 @@
 "use client";
 
-import {
-  AnimatePresence,
-  type HTMLMotionProps,
-  motion,
-  useReducedMotion,
-} from "motion/react";
-import {
-  forwardRef,
-  type MouseEvent,
-  type PointerEvent,
-  type ReactNode,
-  useCallback,
-  useRef,
-  useState,
-} from "react";
-import { EASE_OUT, SPRING_PRESS } from "@/lib/ease";
-import { useSound } from "../vendor-lib/sound";
-import { pressSound } from "../vendor-lib/sounds/press";
+import { type HTMLMotionProps, motion, useReducedMotion } from "motion/react";
+import { forwardRef, type ReactNode } from "react";
+import { SPRING_PRESS } from "@/lib/ease";
 import { cn } from "@/lib/utils";
 
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "outline";
-export type ButtonSize = "sm" | "md" | "lg" | "icon";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "outline";
+type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 export interface ButtonProps extends Omit<
   HTMLMotionProps<"button">,
@@ -34,9 +19,6 @@ export interface ButtonProps extends Omit<
 
   pressScale?: number;
 
-  ripple?: boolean;
-
-  sound?: boolean;
   children?: ReactNode;
 }
 
@@ -52,8 +34,6 @@ export interface ButtonLinkProps extends Omit<
   pressScale?: number;
   children?: ReactNode;
 }
-
-type Ripple = { id: number; x: number; y: number; size: number };
 
 const VARIANT_CLASS: Record<ButtonVariant, string> = {
   primary: "bg-primary text-primary-foreground hover:bg-primary/90",
@@ -76,99 +56,31 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       variant = "primary",
       size = "md",
       pressScale = 0.97,
-      ripple = false,
-      sound = false,
       className,
       children,
-      onPointerDown,
-      onClick,
       ...rest
     },
     ref,
   ) {
     const reduce = useReducedMotion();
-    const [ripples, setRipples] = useState<Ripple[]>([]);
-    const nextId = useRef(0);
-    const play = useSound(pressSound, { enabled: sound });
-
-    const handleClick = useCallback(
-      (event: MouseEvent<HTMLButtonElement>) => {
-
-        if (event.detail === 0) play();
-        onClick?.(event);
-      },
-      [play, onClick],
-    );
-
-    const handlePointerDown = useCallback(
-      (event: PointerEvent<HTMLButtonElement>) => {
-        play();
-        if (ripple && !reduce) {
-          const rect = event.currentTarget.getBoundingClientRect();
-          const size = Math.max(rect.width, rect.height) * 2;
-          const id = nextId.current++;
-          setRipples((prev) => [
-            ...prev,
-            {
-              id,
-              x: event.clientX - rect.left,
-              y: event.clientY - rect.top,
-              size,
-            },
-          ]);
-        }
-        onPointerDown?.(event);
-      },
-      [ripple, reduce, onPointerDown, play],
-    );
 
     return (
-
       <motion.button
         ref={ref}
         type="button"
+        tabIndex={0}
         whileTap={reduce ? undefined : { scale: pressScale }}
         transition={SPRING_PRESS}
-        onPointerDown={handlePointerDown}
-        onClick={handleClick}
         className={cn(
           "inline-flex items-center justify-center font-medium select-none",
           "transition-colors",
           "disabled:pointer-events-none disabled:opacity-50",
-          ripple && "relative overflow-hidden",
           VARIANT_CLASS[variant],
           SIZE_CLASS[size],
           className,
         )}
         {...rest}
       >
-        {ripple && !reduce ? (
-          <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
-            <AnimatePresence>
-              {ripples.map((r) => (
-                <motion.span
-                  key={r.id}
-                  className="absolute rounded-full bg-current"
-                  style={{
-                    left: r.x,
-                    top: r.y,
-                    width: r.size,
-                    height: r.size,
-                    x: "-50%",
-                    y: "-50%",
-                  }}
-                  initial={{ scale: 0.05, opacity: 0.3 }}
-                  animate={{ scale: 1, opacity: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.8, ease: EASE_OUT }}
-                  onAnimationComplete={() =>
-                    setRipples((prev) => prev.filter((x) => x.id !== r.id))
-                  }
-                />
-              ))}
-            </AnimatePresence>
-          </span>
-        ) : null}
         {children}
       </motion.button>
     );

@@ -196,6 +196,25 @@ function revealJumpTarget(el: HTMLElement, jump: SearchJump): boolean {
     return false;
 }
 
+function restoreAfterMarkdown(el: HTMLElement, reveal: () => void) {
+    if (!el.querySelector("[data-markdown-fallback]")) return;
+    const inputs = new window.AbortController();
+    const observer = new window.MutationObserver(() => {
+        if (el.querySelector("[data-markdown-fallback]")) return;
+        cancel();
+        if (el.isConnected) reveal();
+    });
+    function cancel() {
+        observer.disconnect();
+        inputs.abort();
+    }
+    observer.observe(el, { childList: true, subtree: true });
+    for (const event of ["wheel", "touchstart", "pointerdown", "keydown", "dime:search-jump"]) {
+        window.addEventListener(event, cancel, { capture: true, passive: true, signal: inputs.signal });
+    }
+    return cancel;
+}
+
 export function useContinuityScrollRestore(thread: string, replay: string | null, chat: ScrollChatShape) {
     const sawHistoryLoad = useRef(false);
     const restoredScroll = useRef<string | null>(null);
@@ -227,15 +246,19 @@ export function useContinuityScrollRestore(thread: string, replay: string | null
             const top = artifactTarget ? Math.max(0, el.scrollTop + artifactTarget.getBoundingClientRect().top - view.top - covered - 24) : el.scrollHeight;
             applyScroll(top);
         };
+        const stopWaiting = jump ? undefined : restoreAfterMarkdown(el, reveal);
         const settle = () => {
+            if (!el.isConnected) return;
             reveal();
+            if (stopWaiting) return;
             const placed = el.scrollTop;
             window.setTimeout(() => {
-                if (el.scrollTop === placed) reveal();
+                if (el.isConnected && el.scrollTop === placed) reveal();
             }, 350);
         };
         if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => requestAnimationFrame(settle));
         else setTimeout(settle, 0);
+        return stopWaiting;
     }, [thread, replay, chat.historyLoading, chat.live, chat.messages, chat.scrollRef]);
     useEffect(() => {
         if (replay) return;

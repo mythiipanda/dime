@@ -143,6 +143,31 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     const sidebar = page.locator(".dime-sidebar");
     for (const thread of THREADS) await expect(sidebar.locator(`button[title="${thread.title}"]`)).toBeVisible({ timeout: 15_000 });
 
+    const row = sidebar.locator(".sidebar-recent-row").first();
+    const grid = () => sidebar.evaluate(el => {
+      const x = (selector: string) => el.querySelector(selector)!.getBoundingClientRect().left;
+      const inset = el.querySelector(".sidebar-recents-heading")!;
+      const heading = inset.getBoundingClientRect().left + parseFloat(getComputedStyle(inset).paddingLeft);
+      return {
+        heading,
+        brand: x(".sidebar-wordmark"),
+        icon: x(".sidebar-fixed-actions button svg"),
+        search: x(".sidebar-search svg"),
+        titles: [...el.querySelectorAll(".sidebar-thread-title")].map(title => title.getBoundingClientRect().left),
+        selectedWidth: el.querySelector(".sidebar-row-thread[aria-current]")!.getBoundingClientRect().width,
+        targetWidth: el.querySelector(".sidebar-fixed-actions button")!.getBoundingClientRect().width,
+      };
+    });
+    const before = await grid();
+    for (const edge of [before.brand, before.icon, before.search, ...before.titles]) {
+      expect(Math.abs(edge - before.heading), "wordmark, icons, headings and thread titles share a left edge").toBeLessThanOrEqual(1);
+    }
+    expect(Math.abs(before.selectedWidth - before.targetWidth), "active chat spans the full navigation width").toBeLessThanOrEqual(1);
+    if (entry.width >= 760) {
+      await row.hover();
+      expect(await grid(), "showing pin and menu controls never shifts chat titles").toEqual(before);
+      await page.mouse.move(500, 10);
+    }
     const first = await titleMetrics(page, FIRST_TITLE, "Lakers");
     const second = await titleMetrics(page, SECOND_TITLE, "Celtics");
     const reaves = await titleMetrics(page, REAVES_TITLE, "Austin Reaves");

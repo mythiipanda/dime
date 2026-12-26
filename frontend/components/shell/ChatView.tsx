@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownIcon, ArrowUpIcon, CheckIcon, CaretRightIcon, CopyIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
+import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, CheckIcon, CaretRightIcon, CopyIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
@@ -64,12 +64,6 @@ function useWideLayout() {
   }, []);
   return wide;
 }
-
-const suggestedPrompts = [
-  { text: "Where did Boston take its shots in 2024-25?" },
-  { text: "Which Hornets lineups led in net rating in 2024-25?" },
-  { text: "How much cap room did Brooklyn have in July 2025?" },
-];
 
 const menuPrompts = [
   { text: "Can the Lakers aggregate salaries in a trade for Giannis Antetokounmpo?" },
@@ -196,7 +190,7 @@ function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onF
   if (!suggestions.length) return null;
   return (
     <div className="followup-pills" aria-label="Follow-up suggestions">
-      {suggestions.map(suggestion => <button key={suggestion} type="button" className="followup-pill" onClick={() => onFollowUp(suggestion)}>{suggestion}</button>)}
+      {suggestions.map(suggestion => <button key={suggestion} type="button" className="followup-pill" onClick={() => onFollowUp(suggestion)}><span>{suggestion}</span><ArrowUpRightIcon size={14} aria-hidden="true" /></button>)}
     </div>
   );
 }
@@ -215,7 +209,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
       <ToolChips busy={false} thinking={message.thinking ?? []} tools={message.tools ?? []} durationMs={message.durationMs} turnKey={thread ? `${prefix.replace(/-$/, "")}` : undefined} />
       {message.inFlight && !suppressInFlightNotice && <InFlightNotice />}
       {message.failure && <TurnFailure failure={message.failure} partial={!emptyContent} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} onEditQuestion={onEditQuestion} />}
-      {degraded && !message.stopped ? <TurnIssue payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} onEditQuestion={onEditQuestion} /> : null}
+      {degraded && !message.stopped ? <TurnIssue text={message.text} artifacts={message.artifacts} payloadNoise={!!message.payloadNoise} emptyContent={emptyContent} omitted={omitted} tools={message.tools ?? []} durationMs={message.durationMs} figuresInAnswer={figuresInAnswer} onRetry={onRetry} onEditQuestion={onEditQuestion} /> : null}
       <StreamingResponse status={message.failure ? "error" : "complete"} showActions={false} announce={false} contentClassName="agent-response-content">
         <PiAnswer text={message.text} carry={message.carry} prefix={prefix} />
       </StreamingResponse>
@@ -714,7 +708,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   return <EvidenceDrawerHost><div className="chat-view">
     {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
-    {empty ? <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} showExample={promptsBlocked && !chat.historyLoading && !chat.historyError} starters={composerProtected ? [] : suggestedPrompts} onStarter={insertStarter} /> : <>
+    {empty ? <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} draftInProgress={composerProtected} onStarter={insertStarter} /> : <>
       <h1 className="sr-only">{chat.messages.find(m => m.role === "user" && !m.superseded)?.text.slice(0, 80) || "Conversation"}</h1>
       <div className="chat-split">
         <div className="chat-main">

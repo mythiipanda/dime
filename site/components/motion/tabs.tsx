@@ -441,8 +441,9 @@ function useTabsSelectionLayout(state: ReturnType<typeof useTabsMeasurements>) {
     const at = tabs.indexOf(event.target as HTMLButtonElement);
     if (at < 0) return;
     const rtl = getComputedStyle(list).direction === "rtl";
-    const forward = rtl ? "ArrowLeft" : "ArrowRight";
-    const back = rtl ? "ArrowRight" : "ArrowLeft";
+    const vertical = list.getAttribute("aria-orientation") === "vertical";
+    const forward = vertical ? "ArrowDown" : rtl ? "ArrowLeft" : "ArrowRight";
+    const back = vertical ? "ArrowUp" : rtl ? "ArrowRight" : "ArrowLeft";
     const next =
       event.key === forward
         ? tabs[(at + 1) % tabs.length]
@@ -763,24 +764,15 @@ export function TabsContent({
     role: "tabpanel",
     "aria-labelledby": tabId(value),
   } as const;
-  // Inactive panels stay mounted but hidden, so their content (e.g. source
-  // code) is present in the server-rendered HTML for crawlers and assistive
-  // tech, instead of being dropped from the DOM.
-  if (!active) {
-    return (
-      <div {...a11y} hidden className={className}>
-        {children}
-      </div>
-    );
-  }
+  // Keep inactive panel content in the static export.
   return (
     <motion.div
       {...a11y}
       // Reachable with Tab so a panel without controls can still be read.
-      tabIndex={0}
-      key={value}
-      initial={{ opacity: 0, y: reduce ? 0 : 4 }}
-      animate={{ opacity: 1, y: 0 }}
+      tabIndex={active ? 0 : -1}
+      hidden={!active}
+      initial={false}
+      animate={{ opacity: active ? 1 : 0, y: active || reduce ? 0 : 4 }}
       transition={{ duration: 0.18, ease: EASE_OUT }}
       className={cn("mt-4 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 rounded-md", className)}
     >

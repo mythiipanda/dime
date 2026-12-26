@@ -3,7 +3,7 @@
 Distilled from direct study of dunksandthrees.com/epm, cleaningtheglass.com,
 bball-index.com, and basketball-reference.com (December 2025 captures). Each
 pattern is rewritten in Dime's design language: semantic tokens from
-`app/globals.css`, beui/Plus Jakarta Sans/IBM Plex Sans type, low-emphasis chrome,
+`app/globals.css`, beui/Plus Jakarta Sans/Inter type, low-emphasis chrome,
 monochrome-plus-one-accent. Nothing here is decoration — every pattern earns
 its place only when it answers a question words or plain numbers cannot.
 
@@ -90,7 +90,7 @@ Not earned in counting stats where raw magnitude is the whole story.
 **How it renders in Dime:**
 
 - Value line: `tabular-nums`, right-aligned, `--font-ui` (the mono role
-  aliases the UI family per DESIGN.md; table numerals ride IBM Plex Sans
+  aliases the UI family per DESIGN.md; table numerals ride Inter
   tabular).
 - Percentile line: `ink-3`, caption size, plain integer, no "th" suffix, no
   percent sign — density depends on the reader learning the grammar once from
@@ -214,7 +214,7 @@ the reasons):**
   numerals stay at `--type-ui`; dropping below caption size for data is a
   rejection.
 - There is no separate mono face: code, SQL, and live-updating numbers all
-  set in IBM Plex Sans, since `--font-mono` aliases `--font-ui`. Table
+  set in Inter, since `--font-mono` aliases `--font-ui`. Table
   numerals are the same family with `tabular-nums` — bbref reads "mono-ish"
   because of alignment and density, not because of the typeface.
 - Surfaces: all of them; this is the floor every numeric table stands on.

@@ -1,161 +1,61 @@
 "use client";
 
-import { useReducedMotion } from "@/lib/hooks/use-reduced-motion";
-import { useId, useState, type KeyboardEvent } from "react";
-import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import { SharedLayoutBg } from "@/components/motion/shared-layout-bg";
-import { SPRING_LAYOUT } from "@/lib/ease";
-import { publicAsset } from "@/lib/public-asset";
+import { useState } from "react";
+import { PlusIcon, MinusIcon } from "@phosphor-icons/react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/motion/tabs";
+import { ProductView } from "@/components/ProductView";
 
-const PILLARS = [
+const workspaces = [
+  {
+    id: "trades",
+    label: "Trade builder",
+    description: "Swap Jalen Brunson for Kyrie Irving and New York takes back too much salary. Check the first-apron rule and see how much the Knicks need to send out.",
+    alt: "Dallas and New York trade builder showing the first-apron rule that blocks the deal",
+  },
+  {
+    id: "cap",
+    label: "Cap sheets",
+    description: "See how far Dallas sits below the tax line and the first apron. Follow each contract through future seasons and see where projections begin.",
+    alt: "Dallas payroll, salary thresholds and projected player contracts through 2029–30",
+  },
   {
     id: "scenarios",
-    title: "Scenario simulator",
-    description:
-      "Chain trades, signings, extensions, and waivers. See the payroll and apron consequences of each move.",
-    src: "/media/crop-scenarios.png",
-    mobileSrc: "/media/crop-scenarios-mobile.png",
-    alt: "Dime scenario simulator showing Boston's baseline payroll and first-apron position before any moves",
-    backdrop: "editorial-backdrop-bronze",
+    label: "Roster scenarios",
+    description: "Test a Derrick White trade, then add a signing or a waiver. Follow the changes to Boston’s payroll after each move.",
+    alt: "Boston’s projected 2026–27 payroll in a hypothetical trade with Denver",
   },
   {
-    id: "notebooks",
-    title: "Live notebooks",
-    description:
-      "Rerun SQL beside your notes. Here, 2023-24 scoring leaders come straight from your local data.",
-    src: "/media/crop-notebooks.png",
-    mobileSrc: "/media/crop-notebooks-mobile.png",
-    alt: "Dime notebook with executed SQL and 2023-24 scoring leaders, led by Luka Dončić at 33.9 points per game",
-    backdrop: "editorial-backdrop-slate",
+    id: "scout",
+    label: "Opponent scouting",
+    description: "Compare Boston and New York by net rating. Check which players share the court and where the Knicks get their shots.",
+    alt: "Boston and New York team ratings, lineup minutes and the Knicks’ rotation",
   },
-  {
-    id: "scouting",
-    title: "Opponent prep",
-    description:
-      "Prepare the matchup with net rating, four factors, rotation shape, and injury reports in one brief.",
-    src: "/media/crop-scout.png",
-    mobileSrc: "/media/crop-scout-mobile.png",
-    alt: "Dime Boston and New York opponent prep showing Boston's 1.9 net-rating edge and New York's rotation",
-    backdrop: "editorial-backdrop-bronze",
-  },
-  {
-    id: "warehouse",
-    title: "Local warehouse",
-    description:
-      "Open the tables behind any answer and check the source rows yourself.",
-    src: "/clips/warehouse-zoom-poster.webp",
-    mobileSrc: "/clips/warehouse-zoom-poster.webp",
-    alt: "Dime warehouse explorer showing tables and source rows in the local database",
-    backdrop: "editorial-backdrop-slate",
-  },
-] as const;
+];
 
 export function WorkspacesShowcase() {
-  const id = useId();
-  const [activeId, setActiveId] = useState<(typeof PILLARS)[number]["id"]>("notebooks");
-  const [keyboard, setKeyboard] = useState(false);
-  const reduce = useReducedMotion();
-  const instant = reduce || keyboard;
-  const active = PILLARS.find((p) => p.id === activeId) ?? PILLARS[0];
-
-  function handleKeyDown(e: KeyboardEvent<HTMLButtonElement>, index: number) {
-    let next = index;
-    if (e.key === "ArrowDown" || e.key === "ArrowRight") {
-      next = (index + 1) % PILLARS.length;
-    } else if (e.key === "ArrowUp" || e.key === "ArrowLeft") {
-      next = (index - 1 + PILLARS.length) % PILLARS.length;
-    } else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = PILLARS.length - 1;
-    else return;
-    e.preventDefault();
-    setKeyboard(true);
-    setActiveId(PILLARS[next].id);
-    e.currentTarget.closest('[role="tablist"]')?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-  }
+  const [active, setActive] = useState(workspaces[0].id);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="grid items-start gap-8 lg:grid-cols-12 lg:gap-6">
-        <div
-          role="tablist"
-          aria-label="Dime agent capabilities"
-          aria-orientation="vertical"
-          className="border-t border-line lg:col-span-4"
-        >
-          <SharedLayoutBg
-            inset={0}
-            pillClassName="rounded-none bg-white/[0.03]"
-          >
-            {PILLARS.map((pillar, index) => {
-              const isActive = pillar.id === activeId;
-              return (
-                <button
-                  key={pillar.id}
-                  type="button"
-                  role="tab"
-                  id={`${id}-${pillar.id}`}
-                  aria-controls={`${id}-panel`}
-                  aria-selected={isActive}
-                  tabIndex={isActive ? 0 : -1}
-                  onClick={() => {
-                    setKeyboard(false);
-                    setActiveId(pillar.id);
-                  }}
-                  onKeyDown={(e) => handleKeyDown(e, index)}
-                  className="group relative w-full border-b border-line py-5 pl-5 pr-4 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink"
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="agent-pillar-bar"
-                      transition={instant ? { duration: 0 } : SPRING_LAYOUT}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 -left-5 w-[2px] bg-ink"
-                    />
-                  )}
-                  <span
-                    className={`block font-serif text-[25px] font-normal leading-tight tracking-[-0.015em] transition-colors sm:text-[27px] ${
-                      isActive
-                        ? "text-ink"
-                        : "text-ink-2 group-hover:text-ink"
-                    }`}
-                  >
-                    {pillar.title}
-                  </span>
-                  {isActive && (
-                    <p className="mt-3 max-w-md text-base leading-relaxed text-ink-2">
-                      {pillar.description}
-                    </p>
-                  )}
-                </button>
-              );
-            })}
-          </SharedLayoutBg>
-        </div>
-
-        <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${active.id}`} tabIndex={0} className="rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink lg:col-span-8">
-          <div className={`${active.backdrop} rounded-2xl px-4 pt-5 pb-0 sm:px-6 sm:pt-7`}>
-            <div className="product-window relative aspect-[16/10] w-full overflow-hidden rounded-t-xl border-b-0 bg-[#0d0d0c]">
-              <AnimatePresence mode="wait">
-                <motion.picture
-                  key={active.id}
-                  initial={instant ? false : { opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={instant ? undefined : { opacity: 0, transition: { duration: 0.1 } }}
-                  transition={{ duration: instant ? 0 : 0.16 }}
-                  className="block h-full w-full"
-                >
-                  <source media="(max-width: 639px)" srcSet={publicAsset(active.mobileSrc)} />
-                  <img src={publicAsset(active.src)} alt={active.alt} width={1856} height={1160} loading="lazy" decoding="async" className="h-full w-full object-cover object-top" />
-                </motion.picture>
-              </AnimatePresence>
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-[#0d0d0c] via-[#0d0d0c]/20 to-transparent"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-    </MotionConfig>
+    <section id="capabilities" className="chapter" aria-labelledby="workspaces-title">
+      <h2 id="workspaces-title">Check a trade before you make it</h2>
+      <Tabs value={active} onValueChange={setActive} variant="underline" className="workspaces">
+        <TabsList aria-label="Workspaces" aria-orientation="vertical" className="workspace-list">
+          {workspaces.map(({ id, label, description }) => (
+            <TabsTrigger key={id} value={id} className="workspace-tab" indicatorClassName="top-0 bottom-auto h-px">
+              <span className="workspace-label">
+                {label}
+                {active === id ? <MinusIcon size={18} aria-hidden="true" /> : <PlusIcon size={18} aria-hidden="true" />}
+              </span>
+              {active === id && <span className="workspace-detail">{description}</span>}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {workspaces.map(({ id, alt }) => (
+          <TabsContent key={id} value={id} className="workspace-image">
+            <ProductView view={"crop-" + id} backdrop="harbor" alt={alt} />
+          </TabsContent>
+        ))}
+      </Tabs>
+    </section>
   );
 }

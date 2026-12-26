@@ -278,6 +278,29 @@ export function parseCarry(raw: unknown): VerificationCarry | null {
   return carry;
 }
 
+export function figureWarning(omitted: string[], text: string, artifacts: DimeArtifact[]): string | null {
+  const disclosure = omitted.find(note => note.startsWith("audit disclosure (") && note.includes("without matching tool evidence"));
+  if (!disclosure) return null;
+  const count = disclosure.match(/(\d+) figure\(s\) without matching tool evidence/)?.[1];
+  const warning = count
+    ? `Dime couldn’t verify ${count} ${count === "1" ? "figure" : "figures"} against the source data.`
+    : "Dime couldn’t verify some figures against the source data.";
+  if (artifacts.length !== 1) return warning;
+  const table = artifacts[0];
+  if (table.kind !== "table" || table.rows.length !== 2) return warning;
+  const gaps = [...text.matchAll(/\b(?:gap|difference|margin)\s+(?:(?:is|was|of)\s+)?(?:[a-z]+\s+\()?[(\s*~≈]*(\d+\.\d+)\s+([aprsbmt]pg)\b/gi)];
+  if (gaps.length !== 1) return warning;
+  const [, reported, metric] = gaps[0];
+  const columns = table.columns.flatMap((col, i) => col.label.toLowerCase() === metric.toLowerCase() ? [i] : []);
+  if (columns.length !== 1) return warning;
+  const [a, b] = table.rows.map(row => row[columns[0]]);
+  if (typeof a !== "number" || typeof b !== "number" || !Number.isFinite(a) || !Number.isFinite(b)) return warning;
+  const difference = Math.abs(a - b);
+  const roundingTolerance = 0.1;
+  if (Number(Math.abs(difference - Number(reported)).toFixed(3)) <= roundingTolerance) return warning;
+  return `${warning} The table gives a gap of ${Number(difference.toFixed(2))} ${metric.toUpperCase()} (${Math.max(a, b)} − ${Math.min(a, b)}).`;
+}
+
 const GAP_COPY: Record<string, string> = {
   missing_evidence: "Some of what you asked for isn't backed by data.",
   source_conflict: "The sources behind this disagree with each other.",

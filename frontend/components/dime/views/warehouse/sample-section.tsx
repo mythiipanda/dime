@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CheckIcon, CaretDownIcon, InfoIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { CheckIcon, CaretDownIcon, ColumnsIcon, InfoIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import type { SortingState } from "@tanstack/react-table";
 import type { TableDetail, WarehouseColumn } from "@/lib/warehouse";
 import { Button } from "@/components/ds/Button";
@@ -30,8 +30,10 @@ function seasonOptions(seasons: string[]) {
 function SmallSampleToggle({ checked, legend, compactLegend, onToggle }: { checked: boolean; legend: string; compactLegend: string; onToggle: () => void }) {
   return <label className="flex h-8 touch-manipulation select-none items-center max-[760px]:h-11 gap-2 rounded-control border border-transparent bg-transparent px-2.5 text-ui text-ink-2 transition-colors duration-150 motion-reduce:transition-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-within:border-accent-ink">
     <Checkbox checked={checked} onChange={onToggle} aria-label={`Include small samples, ${legend}`} />
-    <span>Small samples</span>
-    <span className="text-meta tabular-nums text-ink-3">{compactLegend}</span>
+    <span className="flex flex-col gap-x-2 leading-tight sm:flex-row sm:items-baseline">
+      <span>Small samples</span>
+      <span className="text-meta tabular-nums text-ink-3">{compactLegend}</span>
+    </span>
   </label>;
 }
 
@@ -162,17 +164,18 @@ export function SampleSection({ detail, season, onSeasonChange, query, onQueryCh
   const gridExpanded = gridColumns.length === sampleColumns.length && sampleColumns.length > PRIORITY_COLUMN_COUNT;
   const sortable = detailComplete(detail);
   const sampleGrid = <WarehouseSampleGrid columns={gridColumns} rows={visibleRows} shape={sampleShape} fitted={!gridExpanded} width={gridWidth} version={`${detail.table}:${gridColumns.length}:${showAllColumns ? "all" : "priority"}:${includeSmallSamples ? "samples-included" : "samples-hidden"}`} sorting={sorting} onSortingChange={onSortingChange} sortable={sortable} stabilizedDefault={stabilizedDefault} sampleBasisColumns={detail.columns} />;
-  return <section ref={sectionRef}>
-    <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-2">
-      {detail.seasons.length > 1 ? <Select aria-label="Season" value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} prefix="Season" className="h-8 w-auto min-w-0 gap-1.5 max-[760px]:h-11 rounded-control border-transparent bg-transparent px-2.5 text-ui font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink focus-visible:bg-transparent [&>svg]:size-3.5" contentClassName="min-w-36" /> : null}
-      <div className="relative min-w-40 flex-1 sm:max-w-56">
+  return <section ref={sectionRef} className="max-[360px]:-mx-3">
+    <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-2 max-[360px]:px-3">
+      {detail.seasons.length > 1 ? <Select aria-label={season ? `Season ${season}` : "All seasons"} value={season} onValueChange={onSeasonChange} options={seasonOptions(detail.seasons)} prefix={season ? "Season " : undefined} className="h-8 w-auto min-w-0 gap-1.5 max-[760px]:h-11 rounded-control border-transparent bg-transparent px-2.5 text-ui font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink focus-visible:bg-transparent [&>svg]:size-3.5" contentClassName="min-w-36" /> : null}
+      <div className="relative min-w-32 flex-1 sm:min-w-40 sm:max-w-56">
         <MagnifyingGlassIcon aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-2.5 top-1/2 z-10 -translate-y-1/2 text-ink-3" />
         <TextField type="search" aria-label="Filter rows" placeholder="Filter rows" value={rowQuery} onChange={event => setRowQuery(event.target.value)} className="h-8 w-full border-transparent max-[760px]:h-11 bg-transparent px-2.5 pl-8 text-ui shadow-none transition-colors hover:border-line-strong hover:bg-hover/60 focus:border-accent-ink focus:bg-transparent" />
       </div>
       <Popover>
-        <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 border max-[760px]:h-11 border-transparent bg-transparent px-2.5 font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink aria-expanded:border-line-strong">
-          <span>Columns</span>
-          <CaretDownIcon aria-hidden="true" width={14} height={14} className="text-ink-3 transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+        <PopoverTrigger asChild><Button variant="quiet" size="sm" aria-label={`Columns, ${gridColumns.length} of ${detail.columns.length} shown`} className="group h-8 gap-1.5 border max-[760px]:h-11 max-sm:w-11 max-sm:px-0 border-transparent bg-transparent px-2.5 font-normal text-ink-2 shadow-none hover:border-line-strong hover:bg-hover/60 hover:text-ink focus-visible:border-accent-ink aria-expanded:border-line-strong">
+          <ColumnsIcon size={18} aria-hidden="true" className="sm:hidden" />
+          <span className="max-sm:sr-only">Columns</span>
+          <CaretDownIcon aria-hidden="true" width={14} height={14} className="text-ink-3 max-sm:hidden transition-transform duration-150 group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
         </Button></PopoverTrigger>
         <PopoverContent align="start" sideOffset={6} collisionPadding={12} className="w-[36rem] max-w-[calc(100vw-2rem)] gap-2 p-2" aria-label="Column display and schema">
           <div className="relative">

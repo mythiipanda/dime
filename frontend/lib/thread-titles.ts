@@ -84,6 +84,10 @@ function fitsTwoLines(text: string, width: number, measure: RailMeasure, weight:
 }
 
 function shortenedCollisionTitles(labels: string[], sharedLength: number, width: number, measure: RailMeasure, weight: number): string[] {
+  const question = labels.find(label => label.length === sharedLength && /[?!.]$/.test(label));
+  if (question && labels.every(label => label === question || label.startsWith(question + " "))) {
+    return labels.map(label => label === question ? label : label.slice(sharedLength).trim());
+  }
   const tailStart = wordAlignedCut(labels[0], sharedLength);
   const tails = labels.map(label => label.slice(tailStart));
   const openingWords = labels[0].slice(0, tailStart).trimEnd().split(/\s+/).filter(Boolean);

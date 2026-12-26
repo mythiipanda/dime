@@ -62,9 +62,10 @@ test("desktop sidebar preserves populated chat search while grouped destinations
   await openStubbed(page, "/ask", 20);
   await expect(page.getByRole("textbox", { name: "Search chats" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Main navigation" });
-  await expect(nav.getByRole("button", { name: "Trades", exact: true })).toBeInViewport();
-  const more = nav.getByRole("button", { name: "More tools" });
+  const more = nav.getByRole("button", { name: "Tools", exact: true });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
   await more.click();
+  await expect(nav.getByRole("button", { name: "Trades", exact: true })).toBeInViewport();
   await expect(nav.getByRole("button", { name: "Workflows" })).toBeVisible();
   await more.click();
   await expect(nav.getByRole("button", { name: "Workflows" })).toHaveCount(0);
@@ -78,14 +79,16 @@ test("desktop sidebar preserves populated chat search while grouped destinations
       searchBottom: search?.bottom ?? -1,
       viewportHeight: window.innerHeight,
       asideOverflowY: aside ? getComputedStyle(aside).overflowY : "",
-      chatMaxHeight: chats ? getComputedStyle(chats).maxHeight : "",
+      chatHeight: chats?.getBoundingClientRect().height ?? 0,
+      reachable: !!nav && !!chats && nav.contains(chats) && getComputedStyle(nav).overflowY === "auto",
       navExtraHeight: nav ? nav.scrollHeight - nav.clientHeight : 0,
     };
   });
   expect(layout.searchTop).toBeGreaterThanOrEqual(0);
   expect(layout.searchBottom).toBeLessThanOrEqual(layout.viewportHeight);
   expect(layout.asideOverflowY).toBe("hidden");
-  expect(Number.parseFloat(layout.chatMaxHeight)).toBeGreaterThan(300);
+  expect(layout.reachable).toBe(true);
+  expect(layout.chatHeight).toBeGreaterThan(300);
   expect(layout.navExtraHeight).toBe(0);
 });
 

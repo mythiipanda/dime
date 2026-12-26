@@ -168,36 +168,28 @@ migration (options, two-way flags, per-season rows), not a re-pull.
 
 ## Landing media
 
-The landing's product crops (`site/public/media/crop-*.png`) and link-preview
-card (`site/public/og.png`) are photographs of the running product, not
-illustrations. Any change to a crop-visible surface — layout restructuring,
-token or type shifts, icon-set migrations, copy inside the captured region —
-staleness-checks them; a crop showing a product that no longer exists is worse
-than none.
+The screenshots in `site/public/media/crop-*.png` and [the README example](assets/readme/agent.png) come from the running app and warehouse. Refresh a screenshot when its controls, data or typography change. Use a clean workspace without private conversations, keys or personal data.
 
-Recapture procedure (verified 2026-12-18): boot the backend host and frontend
-dev server per the quickstart, drive a Chromium session over CDP with
-Playwright, hide scrollbars (`*::-webkit-scrollbar{display:none}` plus
-`scrollbar-width:none`) in an init script.
+Start the app with [the quickstart](README.md#quickstart). Use Chromium in light mode with reduced motion and hidden scrollbars. Wait for fonts and data, then check the visible team, season, units and result against the page copy.
 
-- Desktop crops: viewport 1160x580 at deviceScaleFactor 2, screenshot clipped
-  to the `main` bounding box (928x580 logical) — output 1856x1160.
-- Mobile crops: viewport 390x2400 at deviceScaleFactor 2 full-page, then
-  PIL-crop a 768x480 device-pixel window positioned on the numbers region of
-  each surface, matching the existing compositions (hero card for cap, verdict
-  banner for trades, net-edge block for scout, outcome numbers for scenarios,
-  results table for notebooks, metric rows for compare).
-- State reproduction: `/cap?team=DAL` and scout auto-populate; trades clicks
-  the Kyrie Irving and Jalen Brunson rows; scenarios types into the two
-  `Player to send` fields and commits each with Enter (plain fill does not
-  stick — the typeahead selection is required), then Add move; compare takes
-  `players=203999:2025-26,203954:2025-26` in the URL. Notebooks are
-  thread-scoped: create, fill, run, expand source, and capture in a single
-  browser session, because a fresh context sees an empty notebook list.
-- og.png: serve the static export with its base path intact (symlink `out`
-  as `dime` inside a scratch directory and serve that), then capture the hero
-  at viewport 1200x630.
+| Surface | Reproduce the state |
+| --- | --- |
+| Ask | Ask “Who led the NBA in assists per game in 2025-26?” and show the qualification threshold. Expand the lookup history for the README. |
+| Cap | Open `/cap?team=DAL` and include the contract years through 2029–30. |
+| Trades | Open `/trades` and select Kyrie Irving and Jalen Brunson. Include the rule blocking the exchange. |
+| Scenarios | Open `/scenarios`, select Derrick White and Michael Porter Jr. using the typeahead, then add the proposed move. |
+| Scout | Open `/scout` and wait for the opponent report. |
+| Notebooks | Create a notebook, run the query below and expand the source in the same thread. |
+| Data | Open `/data` and show the table and season coverage being discussed. |
 
-Values in crops must stay consistent with the numbers the landing copy quotes
-(cap room, trade-matching shortfall, net rating edges, compare stat lines) —
-the copy and the evidence should never disagree.
+```sql
+SELECT player AS Player, printf('%.1f PPG', pts / gp) AS Scoring
+FROM silver_leaders_pts
+WHERE _season = '2025-26' AND gp >= 58
+ORDER BY pts / gp DESC
+LIMIT 5
+```
+
+Capture workspace images at twice the CSS resolution. On a 1192 × 580 desktop viewport, the 264px sidebar leaves a 928 × 580 crop for the workspace. Export 1856 × 1160 pixels. For Ask, allow extra viewport height for the header and composer. On a 390px phone capture a 384 × 240 window centered on the decisive numbers and export 768 × 480 pixels. The README uses the full 1440 × 900 app.
+
+For the social card, open the landing export under `/dime/` at 1680 × 882 with device scale factor `1200 / 1680`. Capture the hero to `site/public/og.png` at 1200 × 630. Run `npm run verify` from `site/` after replacing media.

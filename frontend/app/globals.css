@@ -7,15 +7,15 @@
 
 :root {
   --font-head: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-ui: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-ui);
 
-  --page: oklch(0.985 0 0);
-  --canvas: oklch(0.961 0 0);
+  --page: oklch(0.99 0 0);
+  --canvas: oklch(0.969 0 0);
   --surface: oklch(1 0 0);
-  --inset: oklch(0.979 0 0);
-  --hover: oklch(0.97 0 0);
-  --hover-2: oklch(0.933 0 0);
+  --inset: oklch(0.965 0 0);
+  --hover: oklch(0.937 0 0);
+  --hover-2: oklch(0.912 0 0);
 
   --material-canvas: oklch(0.952 0.005 258);
   --material-inset: oklch(0.938 0.006 258);
@@ -24,9 +24,9 @@
   --material-line: oklch(0.38 0.025 258 / 0.13);
   --material-line-strong: oklch(0.34 0.025 258 / 0.2);
 
-  --ink: oklch(0.247 0 0);
-  --ink-2: oklch(0.506 0 0);
-  --ink-3: oklch(0.52 0 0);
+  --ink: oklch(0.19 0 0);
+  --ink-2: oklch(0.455 0 0);
+  --ink-3: oklch(0.504 0 0);
 
   --line: oklch(0.946 0 0);
   --line-strong: oklch(0.912 0 0);
@@ -54,8 +54,8 @@
   --tooltip-border: oklch(0.356 0 0);
 
   --shadow-hairline: 0 0 0 1px var(--line);
-  --shadow-btn: 0 0 0 1px var(--line-strong), var(--shadow-xs);
-  --shadow-card: 0 0 0 1px var(--line), var(--shadow-sm);
+  --shadow-btn: 0 0 0 1px var(--line-strong);
+  --shadow-card: 0 0 0 1px var(--line);
   --shadow-raised: 0 0 0 1px var(--line), var(--shadow-md);
   --shadow-overlay: 0 0 0 1px var(--line), var(--shadow-lg);
   --shadow-metallic-drop: 0 8px 22px rgba(0, 0, 0, 0.16);
@@ -81,12 +81,12 @@
 }
 
 .dark {
-  --page: oklch(0.194 0.007 264);
-  --canvas: oklch(0.219 0.008 264);
-  --surface: oklch(0.258 0.009 264);
-  --inset: oklch(0.236 0.008 264);
-  --hover: oklch(0.288 0.01 264);
-  --hover-2: oklch(0.318 0.011 264);
+  --page: oklch(0.1957 0 0);
+  --canvas: oklch(0.1730 0 0);
+  --surface: oklch(0.2393 0 0);
+  --inset: oklch(0.2603 0 0);
+  --hover: oklch(0.2768 0 0);
+  --hover-2: oklch(0.3092 0 0);
 
   --material-canvas: oklch(0.168 0.013 262);
   --material-inset: oklch(0.204 0.015 262);
@@ -95,17 +95,17 @@
   --material-line: oklch(0.88 0.02 262 / 0.11);
   --material-line-strong: oklch(0.88 0.02 262 / 0.18);
 
-  --ink: oklch(0.953 0.005 264);
-  --ink-2: oklch(0.77 0.012 264);
-  --ink-3: oklch(0.695 0.012 264);
+  --ink: oklch(0.96 0 0);
+  --ink-2: oklch(0.78 0 0);
+  --ink-3: oklch(0.7 0 0);
 
-  --line: oklch(0.315 0.009 264);
-  --line-strong: oklch(0.365 0.011 264);
-  --line-soft: oklch(0.281 0.008 264);
-  --field: oklch(0.294 0.009 264);
-  --control-edge: oklch(0.57 0.02 264);
+  --line: oklch(0.2891 0 0);
+  --line-strong: oklch(0.3446 0 0);
+  --line-soft: oklch(0.2603 0 0);
+  --field: oklch(0.2809 0 0);
+  --control-edge: oklch(0.57 0 0);
   --stripe: oklch(1 0 0 / 0.055);
-  --stripe-bg: oklch(0.226 0.004 264.485);
+  --stripe-bg: oklch(0.2264 0 0);
 
   --accent: oklch(0.68 0.173 253.301);
   --accent-ink: oklch(0.788 0.113 248.33);
@@ -190,7 +190,7 @@
   --color-card-foreground: var(--ink);
   --color-popover: var(--surface);
   --color-popover-foreground: var(--ink);
-  --color-primary: var(--accent);
+  --color-primary: var(--ink);
   --color-primary-foreground: var(--page);
   --color-secondary: var(--field);
   --color-secondary-foreground: var(--ink);
@@ -212,7 +212,7 @@
   --shadow-material-raised: var(--shadow-material-raised);
 
   --font-head: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-ui: "IBM Plex Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-ui: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-ui);
   --font-sans: var(--font-ui);
   --text-meta: var(--type-meta);
@@ -224,8 +224,8 @@
   --text-data-lg: var(--type-data-lg);
   --text-data-hero: var(--type-data-hero);
 
-  --radius-chip: 10px;
-  --radius-control: 10px;
+  --radius-chip: 999px;
+  --radius-control: 8px;
   --radius-card: 16px;
   --radius-window: 20px;
 
@@ -254,6 +254,7 @@ a,
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -382,25 +383,6 @@ textarea:focus-visible,
 select:focus-visible,
 [contenteditable]:focus-visible {
   outline: none;
-}
-
-.sidebar-row {
-  width: 208px;
-}
-
-.sidebar-copy {
-  opacity: 1;
-  transform: translateX(0);
-}
-
-[data-sidebar-collapsed="true"] .sidebar-row {
-  width: 36px;
-}
-
-[data-sidebar-collapsed="true"] .sidebar-copy {
-  pointer-events: none;
-  opacity: 0;
-  transform: translateX(calc(var(--sidebar-copy-offset) * -1));
 }
 
 .records-pulse {

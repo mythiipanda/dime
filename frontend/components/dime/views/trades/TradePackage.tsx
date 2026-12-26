@@ -96,7 +96,7 @@ export function TradePackage({
         }`}
       >
         {isEmpty ? (
-          <span className="order-2 min-w-0 flex-1 truncate text-center text-meta text-ink-2">
+          <span className="order-2 min-w-0 flex-1 text-center text-meta leading-tight text-balance text-ink-2">
             Click or drag {teamNickname(abbr)} assets
           </span>
         ) : (

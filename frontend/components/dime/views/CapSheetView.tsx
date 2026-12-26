@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CheckIcon, SpinnerGapIcon, PlusIcon } from "@phosphor-icons/react";
+import { SpinnerGapIcon, PlusIcon } from "@phosphor-icons/react";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { apiPath } from "@/lib/api";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
-import { TeamDot } from "../TeamDot";
+import { TeamMark } from "../TeamDot";
+import { Checkbox } from "@/components/motion/checkbox";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
 import { Button } from "@/components/ds/Button";
 import { Select } from "@/components/ds/Select";
@@ -22,13 +23,6 @@ import { CapGrid } from "./cap-grid";
 import { CapOrientation, type ApronState } from "./cap-panels";
 import { ScenarioWorkspace } from "./cap-scenario";
 import { useCapScenario, type CapScenarioView } from "./use-cap-scenario";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-
 const TEAMS = NBA_TEAM_ABBRS;
 
 const TEAM_NAME_BY_ABBR: Record<string, string> = Object.fromEntries(
@@ -42,9 +36,9 @@ function teamDisplayName(abbr: string): string {
 const TEAM_OPTIONS = TEAMS.map((abbr) => ({
   value: abbr,
   label: (
-    <span className="whitespace-nowrap">
-      <TeamDot team={abbr} className="mr-2.5 size-3.5 align-[-0.125em]" />
-      {teamDisplayName(abbr)}
+    <span className="flex min-w-0 items-center gap-2.5">
+      <TeamMark team={abbr} className="size-6" />
+      <span className="whitespace-nowrap text-left leading-tight max-[370px]:whitespace-normal">{teamDisplayName(abbr)}</span>
     </span>
   ),
 }));
@@ -59,58 +53,17 @@ function TeamObjectSwitcher({
   onSelect: (team: string) => void;
 }) {
   return (
-    <h1 className="flex min-w-0 items-center gap-2.5">
-      <TeamDot team={team} className="size-3.5 shrink-0" />
-      <span className="min-w-0 truncate font-head text-xl font-bold leading-none tracking-tight text-ink sm:text-title">
-        {teamDisplayName(team)}
-      </span>
+    <h1 className="min-w-0">
       <Select
         id="cap-team"
         aria-label={`Team, ${teamDisplayName(team)}`}
         value={team}
         onValueChange={onSelect}
         options={TEAM_OPTIONS}
-        className="size-9 shrink-0 justify-center gap-0 rounded-full border-none bg-transparent p-0 shadow-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&>span]:sr-only [&>svg]:size-4 [&>svg]:text-ink-3"
-        contentClassName="w-72"
+        className="h-auto min-h-11 w-max max-w-full gap-2 rounded-full border-none bg-transparent py-1 pr-3 pl-0 font-head text-xl font-medium tracking-tight text-ink shadow-none hover:bg-hover sm:text-title [&>span]:flex-auto [&_img]:size-10"
+        contentClassName="w-80"
       />
     </h1>
-  );
-}
-
-function ViewOptionsControl({
-  includePending,
-  setIncludePending,
-}: {
-  includePending: boolean;
-  setIncludePending: (include: boolean) => void;
-}) {
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          size="sm"
-          variant="quiet"
-          className="font-medium text-ink-2 hover:text-ink max-md:min-h-11"
-        >
-          View options
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-64" aria-label="Cap sheet view options">
-        <PopoverTitle className="text-ui">View options</PopoverTitle>
-        <label className="flex min-h-8 cursor-pointer select-none items-center gap-2 text-meta text-ink-2 max-md:min-h-11">
-          <input
-            type="checkbox"
-            checked={includePending}
-            onChange={(e) => setIncludePending(e.target.checked)}
-            className="peer sr-only"
-          />
-          <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-[color:var(--control-edge)] text-transparent transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:text-page peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
-            <CheckIcon className="size-3.5" />
-          </span>
-          Count team-option salary
-        </label>
-      </PopoverContent>
-    </Popover>
   );
 }
 
@@ -344,7 +297,7 @@ function UpdateStatus({
 function LoadingSkeleton() {
   return (
     <div className="mt-2" role="status" aria-label="Loading the cap sheet">
-      <div className="rounded-3xl bg-material-panel p-4 shadow-material-panel sm:p-5">
+      <div className="border-t border-line pt-5">
         <Skeleton className="h-7 w-44" />
         <Skeleton className="mt-5 h-4 w-full" />
         <Skeleton className="mt-2 h-3 w-2/3" />
@@ -422,11 +375,11 @@ function CapSheetWorkspace({
   return (
     <div
       key={sheet.team ?? team}
-      className={`mt-2 transition-opacity duration-200${loading ? " opacity-45" : ""}`}
+      className={`mt-4 transition-opacity duration-200${loading ? " opacity-45" : ""}`}
       inert={loading || error ? true : undefined}
       aria-busy={loading}
     >
-      <div className="rounded-3xl bg-material-panel p-4 shadow-material-panel sm:p-5">
+      <div className="border-t border-line pt-5">
         <CapOrientation
           sheet={sheet}
           totals={orientationTotals}
@@ -435,6 +388,12 @@ function CapSheetWorkspace({
           showStatus={moves.length === 0}
           includePending={includePending}
           season={evaluationSeason}
+        />
+        <Checkbox
+          className="mt-3 min-h-11 gap-2.5 text-ui sm:min-h-8"
+          checked={includePending}
+          onCheckedChange={setIncludePending}
+          label={vm.scenario ? "Include team options in the salary table" : "Include pending team options"}
         />
         <ScenarioWorkspace
           vm={vm}
@@ -546,7 +505,7 @@ export default function CapSheetView({
 
   return (
     <div className="workspace-page cap-workspace-page mx-auto w-full px-4 py-3 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <TeamObjectSwitcher team={team} onSelect={vm.selectTeam} />
           {fixture && (
@@ -556,22 +515,22 @@ export default function CapSheetView({
           )}
         </div>
         {sheet && (
-          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-2" role="group" aria-label="Cap sheet controls">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cap sheet controls">
             {moves.length === 0 && (
               <Button
                 size="sm"
                 variant="quiet"
-                className="font-medium text-ink-2 hover:text-ink max-md:min-h-11"
+                className="font-medium text-ink-2 hover:text-ink max-md:min-h-11 max-[360px]:px-1.5"
                 onClick={vm.loadFromBoard}
               >
-                Load saved scenario
+                <span>Load <span className="sr-only sm:not-sr-only">saved </span>scenario</span>
               </Button>
             )}
             <Button
               ref={signingTriggerRef}
               size="sm"
               variant="primary"
-              className="gap-1.5 max-md:min-h-11"
+              className="gap-1.5 max-md:min-h-11 max-[360px]:px-2"
               aria-expanded={signingOpen}
               aria-controls={signingOpen ? "cap-signing-composer" : undefined}
               onClick={() => setSigningOpen((open) => !open)}
@@ -579,10 +538,6 @@ export default function CapSheetView({
               <PlusIcon aria-hidden="true" className="size-3.5" />
               Sign a free agent
             </Button>
-            <ViewOptionsControl
-              includePending={includePending}
-              setIncludePending={setIncludePending}
-            />
           </div>
         )}
       </header>

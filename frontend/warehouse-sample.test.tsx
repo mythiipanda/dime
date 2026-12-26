@@ -92,7 +92,7 @@ test("sample controls share one quiet filter system and headers use exact compac
     assert.match(host.textContent ?? "", /3 rows/);
     assert.match(host.textContent ?? "", /NBA API/);
     assert.match(host.textContent ?? "", /through Nov 28, 2026/);
-    const seasonSelect = host.querySelector<HTMLElement>('button[aria-label="Season"]');
+    const seasonSelect = host.querySelector<HTMLElement>('button[aria-label="Season 2025-26"]');
     assert.ok(seasonSelect);
     assert.match(seasonSelect.className, /h-8/, "season stays on the 32px control grid");
     assert.match(seasonSelect.className, /border-transparent/, "season rests in the same quiet borderless grammar as the other controls");

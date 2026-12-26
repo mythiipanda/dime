@@ -698,6 +698,32 @@ export interface AnswerSubmission {
   followups?: string[];
 }
 
+function followUpLabels(text: string): string[] {
+  if (!text.startsWith("[") || !text.endsWith("]")) return [text];
+  try {
+    const decoded: unknown = JSON.parse(text);
+    return Array.isArray(decoded) && decoded.every(item => typeof item === "string") ? decoded : [text];
+  } catch {
+    return [text];
+  }
+}
+
+export function parseFollowUps(value: unknown): string[] {
+  const items = Array.isArray(value) ? value : [value];
+  const suggestions = new Set<string>();
+  for (const entry of items) {
+    if (typeof entry !== "string") continue;
+    const text = entry.trim();
+    if (!text) continue;
+    for (const label of followUpLabels(text)) {
+      const suggestion = label.trim();
+      if (suggestion) suggestions.add(suggestion);
+      if (suggestions.size === 8) return [...suggestions];
+    }
+  }
+  return [...suggestions];
+}
+
 export function parseAnswerSubmission(raw: unknown): AnswerSubmission | null {
   if (!isRecord(raw) || !Array.isArray(raw.blocks) || raw.blocks.length === 0) return null;
   const blocks: AnswerBlock[] = [];
@@ -725,9 +751,7 @@ export function parseAnswerSubmission(raw: unknown): AnswerSubmission | null {
   const omitted = Array.isArray(raw.omitted)
     ? raw.omitted.filter((item): item is string => typeof item === "string" && item.length > 0)
     : [];
-  const followups = Array.isArray(raw.followups)
-    ? raw.followups.filter((item): item is string => typeof item === "string" && item.length > 0).slice(0, 8)
-    : [];
+  const followups = parseFollowUps(raw.followups);
   return {
     blocks,
     ...(omitted.length > 0 ? { omitted } : {}),

@@ -168,6 +168,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await page.goto(`/ask?thread=${THREAD}`);
     const conversation = page.locator(".conversation");
     await expect(conversation.getByText("Turn 20 answer.")).toBeVisible({ timeout: 15_000 });
+    await expect(conversation.locator("[data-markdown-fallback]")).toHaveCount(0);
     await expect(async () => {
       const fromBottom = await conversation.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop);
       expect(fromBottom, "saved scroll restores near the bottom first").toBeLessThanOrEqual(80);

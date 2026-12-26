@@ -93,7 +93,7 @@ function MoneyWithOption({
         aria-hidden={statusText == null ? true : undefined}
         className={`block h-3 max-w-full truncate text-[0.6875rem] font-normal leading-3 transition-colors ${statusTone}`}
       >
-        {statusText}
+        {statusText && ` ${statusText}`}
       </span>
     </span>
   );
@@ -126,7 +126,7 @@ function ColumnGroup({
 }) {
   return (
     <colgroup>
-      <col className="w-[170px] sm:w-[248px]" />
+      <col className="w-[170px] max-[360px]:w-[156px] sm:w-[248px]" />
       {seasons.map((season) => (
         <col
           key={season}
@@ -251,7 +251,7 @@ function PlayerSeasonCell({
           type="button"
           className={`group/cell relative z-10 cursor-pointer touch-manipulation ds-data-cell [font:inherit] text-inherit transition-colors hover:bg-field hover:ring-1 hover:ring-inset hover:ring-accent/40 active:bg-inset focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink [-webkit-tap-highlight-color:transparent] ${seasonCellBox}`}
           title={optionTitle}
-          aria-label={optionTitle}
+          aria-label={`${formatMoneyCompact(year.salary)} ${optionTitle}`}
           aria-pressed={decided}
           onClick={() => optionToggled(player, year.season)}
         >
@@ -303,10 +303,10 @@ function PlayerRow({
     <tr className="group border-b border-line last:border-b-0">
       <td className={`${stickyPlayerCell} py-1 align-middle`}>
         <span className="relative block min-w-0 pr-8 any-pointer-coarse:pr-12">
-          <span className="block truncate text-ui font-medium leading-4 text-ink">
+          <span className="block text-ui font-medium leading-tight wrap-anywhere text-ink">
             {player.player}
           </span>
-          <span className="block min-h-3 truncate text-meta leading-3 text-ink-3">
+          <span className="block text-meta leading-tight text-ink-3">
             {contractType}
           </span>
           {underContract && (
@@ -867,7 +867,7 @@ function CapGridImpl({
         <ArrowRightIcon aria-hidden="true" className="size-4 text-ink" />
       </div>
       <GuaranteeKey caveats={guaranteeCaveats} />
-      <div className="relative">
+      <div className="relative max-[360px]:-mx-3">
       <div className="relative">
       <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
         <table className={gridTableWidth} style={gridWidthStyle(seasons)}>
@@ -903,7 +903,7 @@ function CapGridImpl({
           includePending={includePending}
         />
       </div>
-      <div ref={provenanceNode}>
+      <div ref={provenanceNode} className="max-[360px]:px-3">
         <CapProvenance
           sheet={sheet}
           seasons={seasons}

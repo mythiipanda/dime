@@ -131,7 +131,7 @@ for (const entry of [
       await expect(newChat).toBeVisible({ timeout: 15_000 });
       await expect(search).toBeVisible();
       const searchBox = await fixed.locator(".sidebar-search").boundingBox();
-      expect(searchBox?.height, "Search chats keeps the width-appropriate control height").toBe(entry.width < 760 ? 44 : 32);
+      expect(searchBox?.height, "Search chats keeps the width-appropriate control height").toBe(entry.width < 760 ? 44 : 36);
       await expect(sidebar.locator(`button[title="Conversation ${THREAD_COUNT}"]`)).toHaveCount(1, { timeout: 15_000 });
 
       await expect.poll(async () => readFixedGeometry(page), { message: "active row is inside the scroll region and clear of fixed chrome" }).toMatchObject({
@@ -142,8 +142,7 @@ for (const entry of [
       const initial = await readFixedGeometry(page);
       expect(initial.fixedBottom, "fixed chrome ends above the scrolling region").toBeLessThanOrEqual(initial.navTop + 1);
 
-      const moreTools = nav.getByRole("button", { name: /More tools/ });
-      if (await moreTools.count()) await moreTools.first().click();
+      await nav.getByRole("button", { name: "Tools", exact: true }).click();
       await nav.evaluate(element => { element.scrollTop = element.scrollHeight; });
       await expect.poll(async () => (await readFixedGeometry(page)).navAtBottom, { message: "the navigation reaches the bottom of Tools" }).toBe(true);
 

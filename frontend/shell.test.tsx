@@ -83,7 +83,7 @@ test("the expanded rail keeps tool families quiet at rest and anchors workspace 
     assert.equal(host.querySelector(".sidebar-tool-list"), null, "inactive tool families stay closed at rest");
     assert.equal(host.querySelectorAll(".sidebar-family-toggle").length, 1);
     assert.match(host.textContent!, /Cap & roster/);
-    assert.match(host.textContent!, /Local workspace/);
+    assert.match(host.querySelector(".sidebar-command kbd")!.textContent!, /^(⌘|Ctrl) K$/);
     assert.ok(host.querySelector('[aria-label="Switch to dark theme"]'));
     assert.ok(host.querySelector('[aria-label="Collapse sidebar"]'));
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open command menu"]')!.click());
@@ -147,6 +147,14 @@ test("chat search stays visible at any collection size and recents render newest
   }
 });
 
+async function waitForView(host: HTMLElement, ready: () => boolean) {
+  const deadline = Date.now() + 5000;
+  while (!ready() && Date.now() < deadline) {
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+  }
+  assert.equal(host.querySelector('[aria-label="Loading view"]'), null);
+}
+
 test("planner owns its title instead of repeating the shell tab label", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", { url: "http://localhost/?tab=planner&thread=planner_thread" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage, HTMLElement: dom.window.HTMLElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
@@ -162,12 +170,12 @@ test("planner owns its title instead of repeating the shell tab label", async ()
   const root = createRoot(host);
   try {
     await act(async () => root.render(<DimeShell />));
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); });
+    await waitForView(host, () => !!host.querySelector("main h1"));
     assert.equal(host.querySelector(".dime-top-tab"), null, "the shell does not repeat Planner above the planner-owned title");
     assert.equal(host.querySelector(".dime-sidebar.is-collapsed"), null);
     assert.equal(host.querySelector(".dime-sidebar [aria-current=page]")?.textContent, "Planner");
     assert.match(host.querySelector(".dime-sidebar")!.textContent!, /New chat/);
-    assert.match(host.textContent ?? "", /Cap planner/);
+    assert.equal(host.querySelector("main h1")?.textContent, "Cap planner");
   } finally {
     await act(async () => root.unmount());
     globalThis.fetch = previous;
@@ -371,9 +379,11 @@ test("shell reads URL/history, real threads, library, theme and sends the select
   try {
     await act(async () => root.render(<DimeShell />));
     assert.match(host.textContent!, /cap room did Brooklyn have in July 2025/); assert.match(host.textContent!, /Real saved research/);
-    assert.deepEqual([...host.querySelectorAll(".sidebar-shortcuts button")].map(button => button.textContent), ["Compare", "Scout", "Trades", "Cap"]);
+    assert.equal(host.querySelector(".sidebar-shortcuts"), null);
     assert.doesNotMatch(host.textContent!, /Workflows/);
-    await clickFamily("More tools");
+    await clickFamily("Tools");
+    assert.deepEqual([...host.querySelectorAll(".sidebar-shortcuts button")].map(button => button.textContent), ["Compare", "Scout", "Trades", "Cap"]);
+    assert.match(host.textContent!, /Workflows/);
     await click("Workflows"); assert.equal(new URL(dom.window.location.href).pathname, "/workflows");
     assert.match(host.querySelector(".sidebar-recents")!.textContent!, /Real saved research/);
     await click("Ask"); assert.equal(new URL(dom.window.location.href).pathname, "/ask");
@@ -381,7 +391,9 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     await click("Close navigation"); assert.equal(host.querySelector(".is-mobile-open"), null);
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
     await click("Switch to dark theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
-    await click("Library"); assert.match(host.textContent!, /Server project/);
+    await click("Library");
+    await waitForView(host, () => host.textContent?.includes("Server project") === true);
+    assert.match(host.textContent!, /Server project/);
     await click("Real saved research"); assert.equal(new URL(dom.window.location.href).searchParams.get("thread"), "saved-thread");
     await act(async () => { dom.window.history.pushState({}, "", "/?tab=chat&thread=history-thread"); dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")); });
     assert.equal(new URL(dom.window.location.href).searchParams.get("thread"), "history-thread");

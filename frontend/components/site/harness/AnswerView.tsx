@@ -4,6 +4,7 @@ import { ArrowCounterClockwiseIcon, WarningIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { QuietDetails } from "@/components/ds/QuietDetails";
 import { failureCopy } from "@/lib/stream/labels";
+import { figureWarning } from "@/lib/stream/provenance";
 import { humanizeSourceName } from "@/lib/provenance";
 import {
   gapSentence,
@@ -160,11 +161,13 @@ export function TurnFailure({
   const degraded = payloadNoise || omitted.length > 0;
   const missing = degraded ? missingSentence(payloadNoise, omitted, emptyContent) : null;
   const consequence = degraded ? consequenceSentence(emptyContent, omitted.length, figuresInAnswer) : null;
-  const detail = [missing, consequence].filter(Boolean).join(" ") || null;
+  const detail = figureWarning(omitted, "", []) ?? ([missing, consequence].filter(Boolean).join(" ") || null);
   return <IssueFrame tone="error" role="alert" sentence={failureSentence(failure.kind, emptyContent)} detail={detail} diagnostics={issueDiagnostics({ failureMessage: failure.message, payloadNoise, omitted, tools, durationMs })} onRetry={onRetry} onEditQuestion={onEditQuestion} />;
 }
 
 export function TurnIssue({
+  text = "",
+  artifacts = [],
   payloadNoise = false,
   emptyContent = false,
   omitted = [],
@@ -174,6 +177,8 @@ export function TurnIssue({
   onRetry,
   onEditQuestion,
 }: {
+  text?: string;
+  artifacts?: DimeArtifact[];
   payloadNoise?: boolean;
   emptyContent?: boolean;
   omitted?: string[];
@@ -184,13 +189,13 @@ export function TurnIssue({
   onEditQuestion?: () => void;
 }) {
   if (!payloadNoise && omitted.length === 0 && !emptyContent) return null;
-  const sentence = missingSentence(payloadNoise, omitted, emptyContent);
+  const warning = figureWarning(omitted, text, artifacts);
   return (
     <IssueFrame
       tone="warning"
       role={emptyContent ? "alert" : "note"}
-      sentence={sentence}
-      detail={consequenceSentence(emptyContent, omitted.length, figuresInAnswer)}
+      sentence={warning ?? missingSentence(payloadNoise, omitted, emptyContent)}
+      detail={warning ? "Check the source rows before using this answer." : consequenceSentence(emptyContent, omitted.length, figuresInAnswer)}
       diagnostics={issueDiagnostics({ payloadNoise, omitted, tools, durationMs })}
       onRetry={onRetry}
       onEditQuestion={onEditQuestion}
@@ -202,7 +207,7 @@ export function SourceRefDetails({ carry, prefix = "" }: { carry: VerificationCa
   const count = carry.sources?.length ?? 0;
   const label = count === 1 ? "1 source" : `${count} sources`;
   return (
-    <QuietDetails label={<>{label}</>}>
+    <QuietDetails subtle className="mt-0" label={label}>
       {carry.sources?.map((source) => (
         <details key={source.ref} id={`${prefix}source-${source.ref}`} className="mt-2 text-meta">
           <summary>{humanizeSourceName(source.label)}</summary>

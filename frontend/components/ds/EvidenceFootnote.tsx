@@ -11,7 +11,7 @@ export function EvidenceFootnote({ text, className = "mt-2 break-words text-meta
   if (!hasMachineIdentifier(text)) return <p className={className}>{visible}</p>;
   return (
     <div className={className}>
-      <QuietDetails
+      <QuietDetails subtle
         className="mt-0"
         label={<span className="font-normal leading-relaxed text-ink-3">{visible}<span className="sr-only">. Inspect exact source text</span></span>}
       >

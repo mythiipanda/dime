@@ -1,3 +1,4 @@
+import { parseFollowUps } from "../evidence";
 import { postChatStream } from "../api";
 import { failureKindFromMessage } from "./labels";
 import { asResolvedArtifacts, deriveArtifacts } from "./artifacts";
@@ -258,12 +259,7 @@ export class DimeStream {
       this.apply(event, authority);
     }
     if (type === "suggestions") {
-      const items = asRecord(data).items;
-      if (Array.isArray(items)) {
-        this.snap.suggestions = items
-          .filter((item): item is string => typeof item === "string" && item.trim() !== "")
-          .slice(0, 8);
-      }
+      this.snap.suggestions = parseFollowUps(asRecord(data).items);
     }
   }
 

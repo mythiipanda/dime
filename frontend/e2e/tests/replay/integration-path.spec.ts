@@ -162,7 +162,10 @@ for (const entry of [{ name: "phone", width: 390, height: 844 }, { name: "deskto
         await page.getByRole("button", { name: "Open navigation" }).click();
         await expect(page.locator(".nav-drawer")).toBeVisible({ timeout: 5_000 });
       }
-      await page.getByRole("button", { name: label, exact: true }).first().click();
+      const nav = page.getByRole("navigation", { name: "Main navigation" });
+      const target = nav.getByRole("button", { name: label, exact: true });
+      if (!await target.count()) await nav.getByRole("button", { name: "Tools", exact: true }).click();
+      await target.click();
     };
     await navigate("Compare");
     await expect(page, "the compare surface is reachable").toHaveURL(/tab=compare|compare/, { timeout: 10_000 });

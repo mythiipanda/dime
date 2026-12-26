@@ -64,6 +64,7 @@ async function mountCapSheet(
     window: dom.window,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
+    SVGElement: dom.window.SVGElement,
     HTMLInputElement: dom.window.HTMLInputElement,
     Element: dom.window.Element,
     Node: dom.window.Node,
@@ -465,7 +466,7 @@ test("payroll math explains labeled components, dead-money rows and room derivat
   try {
     const trigger = [...mounted.host.querySelectorAll("button")].find(
       (button) =>
-        button.getAttribute("aria-label") === "Payroll math for 2027-28",
+        button.getAttribute("aria-label") === "Payroll math for 2027-28, $210.7M",
     );
     assert.ok(trigger, "payroll popover trigger renders");
     await click(trigger);
@@ -1485,24 +1486,20 @@ test("waiving a traded player clears the incomplete trade group", async () => {
   }
 });
 
-test("team-option inclusion lives behind the view-options control", async () => {
+test("team-option inclusion updates the cap sheet and restores the original payroll", async () => {
   const mounted = await mountCapSheet();
   try {
-    const trigger = [...mounted.host.querySelectorAll("button")].find(
-      (button) => button.textContent?.trim() === "View options",
-    );
-    assert.ok(trigger, "view-options trigger renders");
-    await click(trigger);
-    const checkbox = mounted.host.ownerDocument.querySelector(
-      'input[type="checkbox"]',
-    ) as HTMLInputElement | null;
-    assert.ok(checkbox, "team-option checkbox renders inside the popover");
-    assert.match(
-      mounted.host.ownerDocument.body.textContent ?? "",
-      /Count team-option salary/,
-    );
+    const checkbox = mounted.host.querySelector<HTMLButtonElement>('button[role="checkbox"]');
+    assert.ok(checkbox);
+    assert.match(checkbox.closest("label")?.textContent ?? "", /Include pending team options/);
+    assert.equal(checkbox.getAttribute("aria-checked"), "false");
+    assert.doesNotMatch(mounted.host.textContent ?? "", /\$213\.5M/);
     await click(checkbox);
+    assert.equal(checkbox.getAttribute("aria-checked"), "true");
     assert.match(mounted.host.textContent ?? "", /\$213\.5M/);
+    await click(checkbox);
+    assert.equal(checkbox.getAttribute("aria-checked"), "false");
+    assert.doesNotMatch(mounted.host.textContent ?? "", /\$213\.5M/);
   } finally {
     await mounted.cleanup();
   }

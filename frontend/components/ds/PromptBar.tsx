@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUpIcon, ListPlusIcon, CheckIcon, CaretUpDownIcon, PaperclipIcon, PlusIcon, SquareIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon, ArrowUpRightIcon, ListPlusIcon, CheckIcon, CaretDownIcon, PaperclipIcon, PlusIcon, SquareIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/motion/button/base";
 import { EASE_OUT, SPRING_SWAP } from "@/lib/ease";
 import { isTextLikeFile, looksTabular, makeAttachment, MAX_ATTACHMENTS, PASTE_AS_ATTACHMENT_CHARS, type ComposerAttachment } from "@/lib/attachments";
 import { AUTO_MODEL_ID, modelCapability, tierLabel } from "@/lib/modelCapability";
@@ -117,21 +118,22 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
   const operatorDetails = process.env.NODE_ENV === "development";
   const autoSelected = model === AUTO_MODEL_ID;
   const selected = autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" } : models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
+  const modelLabel = selected?.label ?? (modelsLoading ? "Loading models…" : "No model");
   const liveResponse = streaming ?? busy;
-  const canSend = value.trim().length > 0 && !busy && !modelsLoading && !!selected;
+  const canSend = value.trim().length > 0 && !busy && !modelsLoading && !modelError && !!selected;
   const blocked = modelError || (!modelsLoading && !selected);
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
   const availableModels = models.filter(item => item.available !== false);
   const unavailableModels = models.filter(item => item.available === false);
+  const unavailableProviderCount = new Set(unavailableModels.map(item => item.engine ?? item.id.split(":")[0])).size;
   const ordered = useMemo(() => [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id)), [models]);
   const navOptions = useMemo(() => ordered.length > 0 ? [{ id: AUTO_MODEL_ID, label: "Auto", available: true } as ModelOption, ...ordered] : ordered, [ordered]);
   const [open, setOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [showUnavailable, setShowUnavailable] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
-  const rootRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const insertFocusPending = useRef(false);
@@ -170,23 +172,16 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
     optionRefs.current[activeIndex]?.focus();
   }, [open, activeIndex]);
 
-  useEffect(() => {
-    if (!open) return;
-    const moveFocus = (event: globalThis.KeyboardEvent) => {
-      if (!rootRef.current?.isConnected) return;
-      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-      event.preventDefault();
-      setActiveIndex(index => {
-        if (navOptions.length === 0) return 0;
-        if (event.key === "Home") return 0;
-        if (event.key === "End") return navOptions.length - 1;
-        const delta = event.key === "ArrowDown" ? 1 : -1;
-        return (index + delta + navOptions.length) % navOptions.length;
-      });
-    };
-    document.addEventListener("keydown", moveFocus);
-    return () => document.removeEventListener("keydown", moveFocus);
-  }, [open, navOptions.length]);
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    setActiveIndex(index => {
+      if (event.key === "Home") return 0;
+      if (event.key === "End") return navOptions.length - 1;
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      return (index + delta + navOptions.length) % navOptions.length;
+    });
+  }
 
   useEffect(() => () => {
     const el = inputRef.current;
@@ -216,31 +211,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
   };
 
   return (
-    <div ref={rootRef} className="prompt-bar">
-      {modelError ? (
-        <div id="model-error-setup" className="prompt-setup" role="status">
-          <p className="prompt-setup-copy">
-            <strong>The model list didn't load, so Dime can't answer yet.</strong> Check that the backend is running, then retry.
-          </p>
-          <button type="button" onClick={onRetry} className="prompt-setup-action">Retry</button>
-        </div>
-      ) : !selected && !modelsLoading ? (
-        <div id="provider-setup" className="prompt-setup" role="status">
-          <div className="min-w-0 flex-1">
-            <p className="prompt-setup-copy">
-              <strong>Dime can't answer until a model provider is connected.</strong> Ask your administrator, or follow the setup instructions if you run Dime yourself.
-            </p>
-            {operatorDetails ? (
-              <QuietDetails label="Operator setup">
-                <p className="prompt-setup-copy">
-                  Add one supported key to <code>backend/.env</code>: {keys.join(", ")}. Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page.
-                </p>
-              </QuietDetails>
-            ) : null}
-          </div>
-          <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-action">Setup instructions</a>
-        </div>
-      ) : null}
+    <div className="prompt-bar">
       <form className={cn("composer-shell", dropActive && "composer-shell-drop")} onSubmit={submit} aria-label="Ask Dime" onDragOver={dragOver} onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropActive(false); }} onDrop={drop}>
         {dropActive ? <div className="composer-drop-hint" aria-hidden="true">Drop CSV or text to attach as context</div> : null}
         {attachments.length > 0 ? (
@@ -283,9 +254,9 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
           <div className="composer-left-actions">
             <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
               <PopoverTrigger asChild>
-                <button type="button" className="composer-icon" aria-label="Composer actions" title="Composer actions">
-                  <PlusIcon aria-hidden="true" className="size-4" />
-                </button>
+                <Button variant="ghost" size="icon" className="composer-icon" aria-label="Composer actions" title="Composer actions">
+                  <PlusIcon aria-hidden="true" size={18} />
+                </Button>
               </PopoverTrigger>
               <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-72 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay" onCloseAutoFocus={event => {
                 if (!insertFocusPending.current) return;
@@ -335,13 +306,15 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
           <div className="composer-right-actions">
             <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-              <button type="button" className="composer-model" aria-label={`${selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")} — choose model`} disabled={models.length === 0} title={selected?.label ?? "Choose model"}>
-                <span className="composer-model-label">{selected?.label ?? (modelsLoading ? "Loading models…" : "No model configured")}</span>
-                <CaretUpDownIcon aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
-              </button>
+              <Button variant="ghost" size="sm" className="composer-model" aria-label={`${modelLabel}, choose model`} disabled={models.length === 0} title={modelLabel}>
+                <span className="composer-model-label">{modelLabel}</span>
+                <CaretDownIcon aria-hidden="true" className="size-3.5 shrink-0" />
+              </Button>
             </PopoverTrigger>
-            <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay">
-              <div role="listbox" aria-label="Available models" className="grid max-h-[min(60dvh,22rem)] gap-0.5 overflow-y-auto overscroll-contain">
+            <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-96 max-w-[calc(100vw-24px)] gap-1 rounded-2xl border-line bg-surface p-2 shadow-overlay">
+              <p className="px-2.5 pt-1 text-meta font-medium text-ink-3">{navOptions.length ? "Choose a model" : "No model connected"}</p>
+              {navOptions.length > 0 && (
+              <div role="listbox" aria-label="Available models" onKeyDown={moveFocus} className="grid max-h-[min(60dvh,22rem)] gap-0.5 overflow-y-auto overscroll-contain">
                 {navOptions.map((item, index) => {
                   if (item.id === AUTO_MODEL_ID) {
                     return (
@@ -381,9 +354,9 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                       onClick={() => pick(item)}
                     >
                       <span className="min-w-0 flex-1 text-left">
-                        <span className="flex items-center gap-2">
-                          <span className="truncate font-medium text-ink">{title}</span>
-                          {item.default ? <span className="shrink-0 text-meta text-ink-3">Recommended</span> : null}
+                        <span className="flex flex-wrap items-center gap-x-2">
+                          <span className="font-medium wrap-anywhere text-ink">{title}</span>
+                          {item.default ? <span className="shrink-0 text-meta text-ink-2">Recommended</span> : null}
                         </span>
                         <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : `${provider}, ${capability!.descriptor}`}</span>
                       </span>
@@ -393,20 +366,21 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                   );
                 })}
               </div>
+              )}
               {unavailableModels.length > 0 ? (
                 <div className="mt-1 pt-1">
                   <button type="button" className="composer-model-option w-full" aria-expanded={showUnavailable} onClick={() => setShowUnavailable(value => !value)}>
-                    <span className="min-w-0 flex-1 text-left text-meta text-ink-3">{showUnavailable ? "Hide" : "Show"} {unavailableModels.length} unavailable {unavailableModels.length === 1 ? "provider" : "providers"}</span>
-                    <CaretUpDownIcon aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
+                    <span className="min-w-0 flex-1 text-left text-meta text-ink-2">{showUnavailable ? "Hide" : "Show"} {unavailableProviderCount} unavailable {unavailableProviderCount === 1 ? "provider" : "providers"}</span>
+                    <CaretDownIcon aria-hidden="true" className={cn("size-3.5 shrink-0 text-ink-3", showUnavailable && "rotate-180")} />
                   </button>
                   {showUnavailable ? (
                     <div className="grid gap-0.5">
                       {unavailableModels.map(item => {
                         const provider = item.engine ?? item.id.split(":")[0] ?? "model";
                         return (
-                          <div key={item.id} className="composer-model-option opacity-50" aria-disabled="true">
+                          <div key={item.id} className="composer-model-option" aria-disabled="true">
                             <span className="min-w-0 flex-1 text-left">
-                              <span className="block truncate font-medium text-ink">{item.label ?? item.id.replace(/^[^:]+:/, "")}</span>
+                              <span className="block font-medium wrap-anywhere text-ink">{item.label ?? item.id.replace(/^[^:]+:/, "")}</span>
                               <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}{item.probeError ? `, ${item.probeError}` : ", unavailable"}</span>
                             </span>
                           </div>
@@ -414,7 +388,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                       })}
                       {operatorDetails ? (
                         <p className="px-2 pb-1 pt-1 text-meta text-ink-3">
-                          Unavailable providers activate in <code>backend/.env</code> (see <code>.env.example</code>) and a backend restart. Any OpenAI-compatible endpoint can join the list — set <code>DIME_CUSTOM_ENDPOINTS</code> with its label, base URL, API key, and model.
+                          Add a provider key or configure <code>DIME_CUSTOM_ENDPOINTS</code> in <code>backend/.env</code>, then restart the backend.
                         </p>
                       ) : null}
                     </div>
@@ -453,9 +427,9 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                     animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
                     exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -3, scale: 0.8, filter: "blur(2px)" }}
                     transition={reduceMotion ? { duration: 0 } : SPRING_SWAP}
-                    className="grid place-items-center"
+                    className="col-start-1 row-start-1 grid place-items-center"
                   >
-                    {liveResponse ? <SquareIcon aria-hidden="true" weight="fill" className="size-3.5" /> : <ArrowUpIcon aria-hidden="true" className="size-4" />}
+                    {liveResponse ? <SquareIcon aria-hidden="true" weight="fill" className="size-3.5" /> : <ArrowUpIcon aria-hidden="true" size={18} />}
                   </motion.span>
                 </AnimatePresence>
               </button>
@@ -476,7 +450,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                       scale: { duration: 0.2, ease: EASE_OUT },
                       rotate: { duration: 1, ease: "linear", repeat: Number.POSITIVE_INFINITY },
                     }}
-                    className="pointer-events-none absolute -inset-1 size-10 text-accent"
+                    className="pointer-events-none absolute -inset-1 size-[calc(100%+8px)] text-accent"
                   >
                     <circle cx="20" cy="20" r="19" fill="none" stroke="currentColor" strokeOpacity={0.15} strokeWidth={1.5} />
                     <circle cx="20" cy="20" r="19" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeDasharray="30 90" />
@@ -488,6 +462,28 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
           </div>
         </div>
       </form>
+      {modelError ? (
+        <div id="model-error-setup" className="prompt-setup" role="status">
+          <p className="prompt-setup-copy">
+            <strong>The model list didn't load, so Dime can't answer yet.</strong> Check that the backend is running, then retry.
+          </p>
+          <button type="button" onClick={onRetry} className="prompt-setup-action">Retry</button>
+        </div>
+      ) : !selected && !modelsLoading ? (
+        <div id="provider-setup" className="prompt-setup" role="status">
+          <p className="prompt-setup-copy">
+            Chat is off until a model provider is connected. Ask your administrator or{" "}
+            <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-link">follow the setup guide <ArrowUpRightIcon size={13} aria-hidden="true" /></a>.
+          </p>
+          {operatorDetails && (
+            <QuietDetails label="Operator setup" subtle className="mt-1 [&>summary]:min-h-11 sm:[&>summary]:min-h-8">
+              <p className="prompt-setup-copy">
+                Add one supported key to <code>backend/.env</code> ({keys.join(", ")}). Restart the Node analyst backend with <code>--env-file=.env</code>, then refresh this page.
+              </p>
+            </QuietDetails>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -11,8 +11,8 @@ import { Button } from "../../ds/Button";
 import { sendToAsk } from "@/lib/ask-handoff";
 import { comparisonBoardUrlSegment, createComparisonBoard, newEntityId } from "@/lib/comparison-boards";
 import { Skeleton } from "../../ds/Skeleton";
-import { CaretDownIcon, XIcon } from "@phosphor-icons/react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ChatCircleIcon, TableIcon, XIcon } from "@phosphor-icons/react";
+import { OverflowMenu, OverflowMenuItem, OverflowMenuSeparator } from "@/components/ds/OverflowMenu";
 import { SourceLine } from "@/components/ds/SourceLine";
 import { comparisonPicks, DEFAULT_SEASON, PICKS_KEY, type Cite, type CompareData, type Pick, type ResolvePlayer } from "./compare-types";
 import { playerColumnClass, shortPlayerName } from "./compare-slots";
@@ -31,8 +31,8 @@ import { impactMetric } from "./compare-impact";
 function Section({ title, cite, artifact, children, wide }: { title: string; cite?: Cite; artifact?: DimeArtifact; children: React.ReactNode; wide?: boolean }) {
   return (
     <section className={`min-w-0 border-t border-line pt-4 ${wide ? "xl:col-span-2" : ""}`}>
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h3 className="font-head text-body font-semibold text-ink" style={{ wordSpacing: "0.12em" }}>{title}</h3>
+      <div className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="font-head text-xl font-medium tracking-tight text-ink">{title}</h2>
         {artifact && <PinButton artifact={artifact} />}
       </div>
       {children}
@@ -68,7 +68,6 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
-  const [exportOpen, setExportOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [savingBoard, setSavingBoard] = useState(false);
   const [started, setStarted] = useState(() => (initialPicks?.length ?? 0) >= 2);
@@ -252,25 +251,50 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
 
   return (
     <div className={showingEmptyState ? "relative flex min-h-full flex-col" : "workspace-page relative"}>
-      {!showingEmptyState && <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 data-compare-heading tabIndex={-1} className="ds-page-title font-head focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-ink" style={{ wordSpacing: "0.1em" }}>{matchupTitle}</h1>
-        </div>
-        {(activeData || interruptedComparison) && (
-          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-            <Button size="sm" variant="quiet" onClick={startOver}>Start over</Button>
-            <Button size="sm" variant="secondary" data-testid="send-to-ask" title="Stage this comparison as an editable question in your Ask chat" onClick={() => sendToAsk({ text: askText(), source: "compare", context: { kind: "compare", summary: `compare ${picks.map(pick => pick.name).join(" vs ")}`, entities: { players: picks.map(pick => ({ name: pick.name, season: pick.season })) } } })}>Send to Ask</Button>
-            {activeData && <Button size="sm" variant="secondary" loading={savingBoard} onClick={() => void saveAsBoard()}>Save as board</Button>}
-            {activeData && <Popover open={exportOpen} onOpenChange={setExportOpen}>
-              <PopoverTrigger asChild><Button size="sm" variant="quiet" disabled={exporting}>Export<CaretDownIcon size={14} aria-hidden="true" /></Button></PopoverTrigger>
-              <PopoverContent align="end" aria-label="Export comparison" className="w-44 rounded-2xl border-line-strong bg-surface p-1">
-                <Button variant="quiet" className="w-full justify-start rounded-lg" disabled={exporting} onClick={() => { setExportOpen(false); exportReport(false); }}>Markdown</Button>
-                <Button variant="quiet" className="w-full justify-start rounded-lg" disabled={exporting} onClick={() => { setExportOpen(false); exportReport(true); }}>PDF</Button>
-              </PopoverContent>
-            </Popover>}
-          </div>
-        )}
-      </div>}
+      {!showingEmptyState && (
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+          <h1 data-compare-heading tabIndex={-1} className="min-w-0 font-head text-title leading-tight font-medium tracking-tight text-balance wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-ink">
+            {matchupTitle}
+          </h1>
+          {(activeData || interruptedComparison) && (
+            <div className="flex max-w-full items-center gap-1.5">
+              <Button
+                size="md"
+                variant="primary"
+                data-testid="send-to-ask"
+                title="Stage this comparison as an editable question in your Ask chat"
+                onClick={() => sendToAsk({
+                  text: askText(),
+                  source: "compare",
+                  context: {
+                    kind: "compare",
+                    summary: `compare ${picks.map(pick => pick.name).join(" vs ")}`,
+                    entities: { players: picks.map(pick => ({ name: pick.name, season: pick.season })) },
+                  },
+                })}
+              >
+                <ChatCircleIcon size={16} aria-hidden="true" />Send to Ask
+              </Button>
+              {activeData && (
+                <Button size="md" variant="quiet" loading={savingBoard} title="Save as board" onClick={() => void saveAsBoard()}>
+                  <TableIcon size={16} aria-hidden="true" />
+                  <span className="max-[400px]:sr-only">Save as board</span>
+                </Button>
+              )}
+              <OverflowMenu label="Comparison actions" size="icon">
+                {activeData && (
+                  <>
+                    <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Export Markdown</OverflowMenuItem>
+                    <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Export PDF</OverflowMenuItem>
+                    <OverflowMenuSeparator />
+                  </>
+                )}
+                <OverflowMenuItem onSelect={startOver}>Start over</OverflowMenuItem>
+              </OverflowMenu>
+            </div>
+          )}
+        </header>
+      )}
 
       {!activeData && started && picks.length >= 2 && !interruptedComparison && (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-3">
@@ -311,7 +335,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
           <Skeleton className="h-[300px] rounded-2xl" />
         </div>
       )}
-      <div aria-live="polite" className="min-h-[18px] text-meta">
+      <div aria-live="polite" className="text-meta not-empty:mb-4">
         {loading && activeData && <span role="status" className="text-ink-3">Updating the comparison. The current results stay visible until the new comparison is ready.</span>}
         {error && activeData && !loading && <span role="alert" className="text-red">Could not update the comparison. Showing the last completed comparison. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
       </div>
@@ -339,7 +363,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
           <Section title="Season line" cite={lineCite} artifact={comparePinArtifact(players)} wide>
             <div className="min-w-0 text-meta">
               <details className="mb-3">
-                <summary className="w-fit py-3 font-bold text-accent-ink">Stat definitions</summary>
+                <summary className="w-fit py-2 font-medium text-ink-2 hover:text-ink">Stat definitions</summary>
                 <dl className="grid gap-x-8 gap-y-3 pb-4 sm:grid-cols-2">
                   {METRICS.map(metric => (
                     <div key={metric.key}>

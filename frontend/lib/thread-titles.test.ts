@@ -61,3 +61,12 @@ test("collision-aware titles need measurement and never split identical titles a
   assert.deepEqual(collisionAwareTitles([REAVES_TITLE, LEBRON_TITLE], 120, null), [REAVES_TITLE, LEBRON_TITLE]);
   assert.deepEqual(collisionAwareTitles([REAVES_TITLE, REAVES_TITLE], 120, testMeasure), [REAVES_TITLE, REAVES_TITLE]);
 });
+
+test("a prompt extended with another sentence keeps the question and the new instruction legible", () => {
+  const question = "Which player led the league in assists per game last season?";
+  const extra = "Show the top five in a table.";
+  for (const pair of [[question, question + " " + extra], [question + " " + extra, question]]) {
+    const titles = collisionAwareTitles(pair, 120, testMeasure);
+    assert.deepEqual(titles, pair.map(title => title === question ? question : extra));
+  }
+});

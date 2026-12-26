@@ -683,7 +683,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const headerCopy = headerText(column);
         const labelContent = <span className={`flex w-full min-w-0 items-center gap-1 whitespace-nowrap leading-4 ${numeric ? "justify-end text-right" : "justify-start text-left"}`}>
           {sorted && numeric ? <SortCaret direction={sorted} /> : null}
-          <span className="min-w-0 truncate">{headerCopy}</span>
+          <span className="min-w-0 whitespace-normal wrap-anywhere">{headerCopy}</span>
           {sorted && !numeric ? <SortCaret direction={sorted} /> : null}
         </span>;
         const tooltip = headerTooltip(column);
@@ -691,11 +691,11 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const accessibleLabel = expansion ?? columnLabel(column);
         const rawHint = columnScaleHint(column);
         const buttonLabel = rawHint && !scaleIsInExpansion(expansion, rawHint) ? `${accessibleLabel}, ${scaleDescription(rawHint)}` : expansion ? accessibleLabel : undefined;
-        const sortControl = <button type="button" aria-label={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex min-h-0 w-full min-w-0 cursor-pointer touch-manipulation rounded-sm py-0.5 any-pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        const sortControl = <button type="button" aria-description={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex min-h-0 w-full min-w-0 cursor-pointer touch-manipulation rounded-sm py-0.5 any-pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           {labelContent}
         </button>;
         const headRule = sorted ? "border-accent-ink" : "border-line-strong";
-        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b ${headRule} px-2 py-1.5 align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b ${headRule} px-2 py-1.5 max-[360px]:px-1 align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? tooltip ? <Tooltip content={tooltip} side="bottom" align={numeric ? "end" : "start"} sideOffset={5}>{sortControl}</Tooltip> : sortControl : labelContent}
         </th>;
       })}</tr>)}</thead>
@@ -736,7 +736,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const display = numeric && typeof raw === "number" ? displayNumber(raw, column, precision, fractionMultiplier) : null;
         const titled = display ? fmtCell(display.value, display.precision) : fmtCell(raw);
         const sortedColumn = sortable && sorting.some(entry => entry.id === column.name);
-        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinnedColumn ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line truncate whitespace-nowrap px-2 py-2 any-pointer-coarse:py-3.5 transition-colors motion-reduce:transition-none ${sortedColumn && numeric ? "font-medium" : ""} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
+        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinnedColumn ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line ${column.name === shape.playerNameCol ? "leading-tight wrap-anywhere" : "truncate whitespace-nowrap"} px-2 py-2 any-pointer-coarse:py-3.5 transition-colors motion-reduce:transition-none ${sortedColumn && numeric ? "font-medium" : ""} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample, fractionMultiplier)}</span>
         </td>;
       })}</tr>;

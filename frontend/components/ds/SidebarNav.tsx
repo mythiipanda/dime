@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
-import { CaretDownIcon, CommandIcon, SquaresFourIcon, CaretLineLeftIcon, CaretLineRightIcon, PencilIcon, PushPinIcon, MagnifyingGlassIcon, UserIcon } from "@phosphor-icons/react";
-import { BasketballIcon } from "@/components/ds/BasketballIcon";
+import { CaretDownIcon, CommandIcon, KeyboardIcon, SquaresFourIcon, SidebarSimpleIcon, NotePencilIcon, PushPinIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { EASE_OUT } from "@/lib/ease";
 import { Button } from "@/components/ds/Button";
+import { Button as MotionButton } from "@/components/motion/button/base";
 import { Tooltip } from "@/components/motion/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
@@ -16,11 +18,9 @@ export interface SidebarItem { id: string; label: string; icon: ReactNode; href?
 export interface SidebarRecent { id: string; label: string; updated?: string; excerpt?: string; excerptStart?: number; excerptEnd?: number; jump?: SearchJump }
 export interface SidebarUtility { id: string; label: string; icon: ReactNode; onSelect: () => void }
 
-const RAIL_FONT = (weight: number) => `${weight} 13px "IBM Plex Sans Variable", sans-serif`;
-const ROW_LEFT_PADDING = 10;
+const ROW_LEFT_PADDING = 12;
 const WIDTH_SAFETY = 4;
 const TITLE_META_GAP = 10;
-const MIN_TITLE_WIDTH = 48;
 
 function useRailMeasurer() {
   const [measurer, setMeasurer] = useState<((text: string, weight?: number) => number) | null>(null);
@@ -30,8 +30,11 @@ function useRailMeasurer() {
       if (cancelled) return;
       const context = document.createElement("canvas").getContext("2d");
       if (!context) return;
+      const styles = window.getComputedStyle(document.documentElement);
+      const size = styles.getPropertyValue("--type-ui");
+      const family = styles.getPropertyValue("--font-ui");
       setMeasurer(() => (text: string, weight = 400) => {
-        context.font = RAIL_FONT(weight);
+        context.font = `${weight} ${size} ${family}`;
         return context.measureText(text).width;
       });
     };
@@ -60,12 +63,12 @@ function SidebarDestination({ item, active, collapsed, onNavigate }: { item: Sid
   const body = <>{item.icon}<span className="sidebar-copy">{item.label}</span></>;
   const control = item.href
     ? <a className="sidebar-row" href={item.href} aria-label={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined}>{body}</a>
-    : <button type="button" className="sidebar-row" aria-label={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} onClick={() => onNavigate(item.id)}>{body}</button>;
+    : <MotionButton variant="ghost" className="sidebar-row" aria-label={collapsed ? item.label : undefined} aria-current={active ? "page" : undefined} onClick={() => onNavigate(item.id)}>{body}</MotionButton>;
   return collapsed ? <Tooltip side="right" align="center" sideOffset={10} content={item.label}>{control}</Tooltip> : control;
 }
 
 function SidebarDockButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return <Tooltip side="right" align="center" sideOffset={10} content={label}><button type="button" className="icon-button" aria-label={label} onClick={onClick}>{children}</button></Tooltip>;
+  return <Tooltip side="right" align="center" sideOffset={10} content={label}><MotionButton size="icon" variant="ghost" className="icon-button" aria-label={label} onClick={onClick}>{children}</MotionButton></Tooltip>;
 }
 
 function ToolMenuItems({ items, activeNav, onNavigate }: { items: SidebarItem[]; activeNav: string; onNavigate: (id: string) => void }) {
@@ -98,18 +101,34 @@ function familyId(title: string) {
 }
 
 function SidebarToolFamily({ family, activeNav, open, onToggle, onNavigate }: { family: { title: string; items: SidebarItem[] }; activeNav: string; open: boolean; onToggle: () => void; onNavigate: (id: string) => void }) {
+  const reduce = useReducedMotion();
   const activeItem = family.items.find(item => item.id === activeNav);
-  const visibleItems = open ? family.items : activeItem ? [activeItem] : [];
+  const shortcuts = family.items.filter(item => item.shortcut);
+  const more = family.items.filter(item => !item.shortcut);
   const id = familyId(family.title);
   return <div className="sidebar-tool-family">
-    <button type="button" className="sidebar-row sidebar-family-toggle" aria-expanded={open} aria-controls={visibleItems.length > 0 ? id : undefined} data-active={activeItem != null || undefined} onClick={onToggle}>
-      <SquaresFourIcon size={16} aria-hidden="true" />
-      <span className="sidebar-family-label flex-1">{family.title === "Tools" ? "More tools" : family.title}</span>
+    <MotionButton variant="ghost" className="sidebar-row sidebar-family-toggle" aria-expanded={open} aria-controls={open ? id : undefined} data-active={activeItem != null || undefined} onClick={onToggle}>
+      <SquaresFourIcon size={18} aria-hidden="true" />
+      <span className="sidebar-family-label flex-1">{family.title}</span>
       <CaretDownIcon className="sidebar-tools-caret" width={14} height={14} />
-    </button>
-    {visibleItems.length > 0 && <div id={id} className="sidebar-tool-list" data-active-only={!open && activeItem != null ? true : undefined}>
-      <ToolMenuItems items={visibleItems} activeNav={activeNav} onNavigate={onNavigate} />
-    </div>}
+    </MotionButton>
+    <AnimatePresence initial={false}>
+      {open && <motion.div key={id} id={id}
+        initial={reduce ? false : { height: 0, opacity: 0 }}
+        animate={{ height: "auto", opacity: 1 }}
+        exit={{ height: 0, opacity: 0, pointerEvents: "none" }}
+        transition={{ duration: reduce ? 0 : 0.18, ease: EASE_OUT }}
+        className="overflow-hidden"
+      >
+        <div className="sidebar-tool-list">
+          {shortcuts.length > 0 && <div className="sidebar-shortcuts">
+            <ToolMenuItems items={shortcuts} activeNav={activeNav} onNavigate={onNavigate} />
+          </div>}
+          <ToolMenuItems items={more} activeNav={activeNav} onNavigate={onNavigate} />
+        </div>
+      </motion.div>}
+    </AnimatePresence>
+    {!open && activeItem && <SidebarDestination item={activeItem} active collapsed={false} onNavigate={onNavigate} />}
   </div>;
 }
 
@@ -161,29 +180,25 @@ function groupChatsByDay(rows: MeasuredRecent[]): ChatDayGroup[] {
   return groups;
 }
 
-function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, actionsReserve = 58): MeasuredRecent[] {
+function measureRecentRows(list: SidebarRecent[], measure: ((text: string, weight?: number) => number) | null, listWidth: number, activeThread: string | null | undefined, actionsReserve = 60): MeasuredRecent[] {
   const fallbackMeasure = (value: string) => Array.from(value).length * 7.8;
   const measureText = measure ?? fallbackMeasure;
-  const widestMeta = list.reduce((widest, recent) => {
-    if (recent.excerpt) return widest;
-    const chip = railDate(recent.updated);
-    const time = railTime(recent.updated);
-    const width = Math.max(chip ? measureText(chip, 400) : 0, time ? measureText(time, 400) : 0);
-    return Math.max(widest, width);
-  }, 0);
   const copyWidth = listWidth > 0 ? listWidth - ROW_LEFT_PADDING - WIDTH_SAFETY - actionsReserve : 0;
-  const hideMeta = copyWidth > 0 && widestMeta > 0 && copyWidth - widestMeta - TITLE_META_GAP < MIN_TITLE_WIDTH;
-  const metaReserve = hideMeta || widestMeta === 0 ? 0 : widestMeta + TITLE_META_GAP;
-  const titles = collisionAwareTitles(list.map((recent) => recent.label), copyWidth - metaReserve, measure, list.map((recent) => activeThread === recent.id ? 650 : 400));
+  const weights = list.map(recent => recent.id === activeThread ? 500 : 450);
+  const titles = collisionAwareTitles(list.map(recent => recent.label), copyWidth, measure, weights);
   return list.map((recent, index) => {
     const text = titles[index];
+    const chip = recent.excerpt ? null : railDate(recent.updated);
+    const time = railTime(recent.updated);
+    const available = copyWidth - Math.max(measureText(chip ?? ""), measureText(time ?? "")) - TITLE_META_GAP;
+    const hideMeta = copyWidth > 0 && measureText(text, weights[index]) > available;
     let excerpt: ExcerptWindow | undefined;
     if (recent.excerpt) {
       const raw = excerptWindow(recent.excerpt, recent.excerptStart ?? -1, recent.excerptEnd ?? -1);
       const available = copyWidth > 0 ? copyWidth : 148;
       excerpt = fitExcerptToWidth(raw.text, raw.matchStart, raw.matchEnd, Math.max(72, available), measureText);
     }
-    return { recent, text, chip: recent.excerpt ? null : railDate(recent.updated), time: railTime(recent.updated), dayKey: dayKeyOf(recent.updated), stamp: fullTimestamp(recent.updated), hideMeta, excerpt };
+    return { recent, text, chip, time, dayKey: dayKeyOf(recent.updated), stamp: fullTimestamp(recent.updated), hideMeta, excerpt };
   });
 }
 
@@ -268,7 +283,7 @@ function SidebarConversationRow({ row, meta, active, streaming, pinned, rename, 
         {streaming && <span aria-hidden="true" className="tool-chip-pulse animate-pulse motion-reduce:animate-none sidebar-working-dot" />}
         <span className="sidebar-hit-copy">
           <span className="sidebar-hit-title">
-            <span className="min-w-0 flex-1 truncate text-meta">{text}</span>
+            <span className="min-w-0 flex-1 truncate text-ui">{text}</span>
             {chip && <span className="shrink-0 text-meta tabular-nums text-ink-3">{chip}</span>}
           </span>
           <span id={excerptId} className="sidebar-hit-excerpt"><SidebarExcerpt excerpt={excerpt} /></span>
@@ -351,10 +366,21 @@ function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<
 }
 
 function SidebarSearch({ value, onChange, inputRef }: { value: string; onChange: (value: string) => void; inputRef: RefObject<HTMLInputElement | null> }) {
-  return <label className="sidebar-search">
-    <MagnifyingGlassIcon width={14} height={14} aria-hidden="true" />
-    <input ref={inputRef} aria-label="Search chats" placeholder="Search chats" value={value} onChange={(event) => onChange(event.target.value)} />
-  </label>;
+  return <div className="sidebar-search">
+    <label htmlFor="sidebar-search"><MagnifyingGlassIcon size={18} aria-hidden="true" /><span className="sr-only">Search chats</span></label>
+    <input id="sidebar-search" ref={inputRef} type="text" inputMode="search" aria-label="Search chats" placeholder="Search chats" value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={event => {
+        if (event.key !== "Escape" || !value) return;
+        event.stopPropagation();
+        event.preventDefault();
+        onChange("");
+      }} />
+    {value && <button type="button" aria-label="Clear search" className="sidebar-clear-search" onClick={() => {
+      onChange("");
+      inputRef.current?.focus();
+    }}><XIcon size={14} aria-hidden="true" /></button>}
+  </div>;
 }
 
 function useResetScrollOnSearch(listRef: { readonly current: HTMLDivElement | null }, search: string) {
@@ -426,7 +452,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
   const activeBeyondCap = capped && activeThread && !capSlice.some((r) => r.id === activeThread) ? recentList.find((r) => r.id === activeThread) : null;
   const visibleRecents = activeBeyondCap ? [...capSlice, activeBeyondCap] : capSlice;
   const touchLayout = useTouchLayout();
-  const actionsReserve = touchLayout ? 88 : 58;
+  const actionsReserve = touchLayout ? 96 : 60;
   const rowData = measureRecentRows([...pinnedList, ...visibleRecents], measure, listWidth, activeThread, actionsReserve);
   const pinnedRowData = rowData.slice(0, pinnedList.length);
   const recentRowData = rowData.slice(pinnedList.length);
@@ -435,8 +461,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
     const row = pinnedListRef.current?.querySelector('[aria-current="page"]') ?? listRef.current?.querySelector('[aria-current="page"]');
     if (!(row instanceof HTMLElement)) return;
     if (typeof row.scrollIntoView !== "function") return;
-    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    row.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduced ? "instant" : "smooth" });
+    row.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   }, [activeThread, searching, showAll, mobileOpen, measure, pinnedRowData.length, recentRowData.length, listRef]);
   const startRename = (recent: SidebarRecent) => setRename({ id: recent.id, value: recent.label, error: "", saving: false });
   const saveRename = () => {
@@ -480,8 +505,8 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
         {pinnedRowData.map((row) => renderRow(row, row.chip))}
       </div>
     </div>}
-    {(recents.length > 0 || searching) && <div className="sidebar-recents sidebar-copy">
-      <p className="sidebar-recents-heading">Chats</p>
+    {(recentRowData.length > 0 || searching) && <div className="sidebar-recents sidebar-copy">
+      <p className="sidebar-recents-heading">{searching ? "Search results" : "Recent chats"}</p>
       <div ref={listRef} className="sidebar-recents-list" role="region" aria-label="Recent conversations" tabIndex={0}>
         {serverPendingVisible && <p role="status" className="sidebar-search-state">Searching messages...</p>}
         {serverError && <div role="alert" className="sidebar-search-state sidebar-search-state-error">
@@ -489,7 +514,7 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
           <Button variant="quiet" size="xs" className="text-accent-ink" onClick={() => { retryServerSearch(); searchInputRef.current?.focus(); }}>Retry</Button>
         </div>}
         {searching ? recentRowData.map((row) => renderRow(row, row.chip)) : chatGroups.map((group, groupIndex) => <div key={`${group.key}-${groupIndex}`} className="sidebar-day-group" role="group" aria-label={group.label ?? undefined}>
-          {group.label && <p className="sidebar-day-heading">{group.label}</p>}
+          {group.label && <p className={chatGroups.length > 1 ? "sidebar-day-heading" : "sr-only"}>{group.label}</p>}
           {group.rows.map(({ row, meta }) => renderRow(row, meta))}
         </div>)}
         {capped && <button type="button" className="sidebar-row sidebar-show-all" onClick={() => setShowAll(true)}>Show all</button>}
@@ -512,6 +537,8 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   onCommand?: () => void;
   onCloseMobile?: () => void;
 }) {
+  const reduce = useReducedMotion();
+  const [transitioning, setTransitioning] = useState(false);
   const [preference, setPreference] = useState<boolean | null>(null);
   const [chatSearch, setChatSearch] = useState("");
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -521,68 +548,85 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   }, []);
   const collapsed = (preference ?? defaultCollapsed) && !mobileOpen;
   function toggleCollapsed(next: boolean) {
+    setTransitioning(!reduce);
     setPreference(next);
     window.localStorage.setItem("dime-sidebar-collapsed", next ? "1" : "0");
   }
   const primaryItems = useMemo(() => items.filter(item => !item.group), [items]);
   const toolItems = useMemo(() => items.filter(item => item.group), [items]);
   const activeItem = items.find(item => item.id === activeNav);
-  const shortcuts = toolItems.filter(item => item.shortcut);
-  const families = toolFamilies(collapsed ? toolItems : toolItems.filter(item => !item.shortcut));
+  const families = toolFamilies(toolItems);
   const [viewsOpen, setViewsOpen] = useState(false);
+  const [mac, setMac] = useState(false);
+  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
   const [familyOverrides, setFamilyOverrides] = useState<Record<string, boolean>>({});
   const familyOpen = (family: { title: string; items: SidebarItem[] }) =>
     familyOverrides[family.title] ?? false;
   const collapseLabel = mobileOpen ? "Close navigation" : collapsed ? "Expand sidebar" : "Collapse sidebar";
-  const dockUtilities: SidebarUtility[] = [...utilities, {
-    id: "collapse",
-    label: collapseLabel,
-    icon: mobileOpen || !collapsed ? <CaretLineLeftIcon width={16} height={16} /> : <CaretLineRightIcon width={16} height={16} />,
-    onSelect: () => { if (mobileOpen) onCloseMobile?.(); else toggleCollapsed(!collapsed); },
-  }];
-  return <aside className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
+  const toggleSidebar = () => {
+    if (mobileOpen) onCloseMobile?.();
+    else toggleCollapsed(!collapsed);
+  };
+  return <aside data-transitioning={transitioning || undefined} onTransitionEnd={event => {
+    if (event.target === event.currentTarget) setTransitioning(false);
+  }} className={`dime-sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-mobile-open" : ""}`} aria-label="Workspace navigation">
     <div className="sidebar-brand-row">
-      <div className="flex min-w-0 items-center gap-2 text-ui font-bold"><BasketballIcon size={17} /><span className="sidebar-copy">{workspace}</span></div>
+      <div className="sidebar-wordmark">
+        <span className="sr-only">{workspace}</span>
+      </div>
       <div className="flex">
-        {onCommand && <SidebarDockButton label="Open command menu" onClick={onCommand}><CommandIcon size={16} /></SidebarDockButton>}
-        {collapsed && <SidebarDockButton label="New chat" onClick={onNewChat}><PencilIcon size={16} /></SidebarDockButton>}
+        {collapsed && <SidebarDockButton label="New chat" onClick={onNewChat}><NotePencilIcon size={17} /></SidebarDockButton>}
+        <SidebarDockButton label={collapseLabel} onClick={toggleSidebar}>
+          {mobileOpen ? <XIcon size={18} /> : <SidebarSimpleIcon size={18} />}
+        </SidebarDockButton>
       </div>
     </div>
     <nav className="sidebar-nav-shell" aria-label="Main navigation">
       {!collapsed && <div className="sidebar-fixed-actions">
-        <button type="button" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
-          <PencilIcon size={16} aria-hidden="true" />New chat
-        </button>
+        <MotionButton variant="ghost" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
+          <NotePencilIcon size={18} aria-hidden="true" />New chat
+        </MotionButton>
         <SidebarSearch value={chatSearch} onChange={setChatSearch} inputRef={searchInputRef} />
       </div>}
-      <div style={{ scrollbarWidth: "thin", scrollbarColor: "var(--line-strong) transparent" }} className="sidebar-nav-scroll">
-        <div className="flex flex-col gap-1">
+      <div className="sidebar-nav-scroll">
+        <div className="sidebar-links">
           {collapsed ? <>
             {activeItem && <SidebarDestination item={activeItem} active collapsed onNavigate={onNavigate} />}
             <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
-              <Tooltip side="right" align="center" sideOffset={10} content="All views"><PopoverTrigger asChild><button type="button" className="sidebar-row sidebar-views-toggle" aria-label="All views" aria-expanded={viewsOpen}><SquaresFourIcon width={16} height={16} /></button></PopoverTrigger></Tooltip>
+              <Tooltip side="right" align="center" sideOffset={10} content="All views"><PopoverTrigger asChild><MotionButton variant="ghost" className="sidebar-row sidebar-views-toggle" aria-label="All views" aria-expanded={viewsOpen}><SquaresFourIcon width={18} height={18} /></MotionButton></PopoverTrigger></Tooltip>
               <PopoverContent side="right" align="start" sideOffset={10} className="sidebar-tools-popover" aria-label="All views">
                 <SidebarMenuSection title="Workspace" items={primaryItems} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />
                 {families.map((family) => <SidebarMenuSection key={family.title} title={family.title} items={family.items} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />)}
               </PopoverContent>
             </Popover>
           </> : <>
+            {!chatSearch.trim() && <>
+              <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
+              {families.map(family => (
+                <SidebarToolFamily key={family.title} family={family} activeNav={activeNav}
+                  open={familyOpen(family)}
+                  onToggle={() => setFamilyOverrides(current => ({ ...current, [family.title]: !current[family.title] }))}
+                  onNavigate={id => {
+                    setFamilyOverrides(current => ({ ...current, [family.title]: false }));
+                    onNavigate(id);
+                  }} />
+              ))}
+            </>}
             <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} mobileOpen={mobileOpen} search={chatSearch} onSearchChange={setChatSearch} searchInputRef={searchInputRef} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
-            <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
-            {shortcuts.length > 0 && <div className="sidebar-shortcuts">
-              <p className="sidebar-recents-heading">Tools</p>
-              <ToolMenuItems items={shortcuts} activeNav={activeNav} onNavigate={onNavigate} />
-            </div>}
-            {families.map((family) => <SidebarToolFamily key={family.title} family={family} activeNav={activeNav} open={familyOpen(family)} onToggle={() => setFamilyOverrides(current => ({ ...current, [family.title]: !familyOpen(family) }))} onNavigate={onNavigate} />)}
           </>}
         </div>
       </div>
     </nav>
     <div className="sidebar-utility">
       <div className="sidebar-dock">
-        <span className="sidebar-account-mark" aria-hidden="true"><UserIcon width={14} height={14} /></span>
-        <span className="sidebar-dock-label">Local workspace</span>
-        {dockUtilities.map(utility => <SidebarDockButton key={utility.id} label={utility.label} onClick={utility.onSelect}>{utility.icon}</SidebarDockButton>)}
+        {onCommand && (collapsed
+          ? <SidebarDockButton label="Open command menu" onClick={onCommand}><CommandIcon size={18} /></SidebarDockButton>
+          : <MotionButton variant="ghost" className="sidebar-row sidebar-command" aria-label="Open command menu" onClick={onCommand}>
+              <KeyboardIcon size={18} aria-hidden="true" />
+              Commands
+              <kbd aria-hidden="true">{mac ? "⌘ K" : "Ctrl K"}</kbd>
+            </MotionButton>)}
+        {utilities.map(utility => <SidebarDockButton key={utility.id} label={utility.label} onClick={utility.onSelect}>{utility.icon}</SidebarDockButton>)}
       </div>
     </div>
   </aside>;

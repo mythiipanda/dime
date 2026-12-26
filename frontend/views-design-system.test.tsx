@@ -102,12 +102,14 @@ test("shared report tables align numeric headers with their cells", () => {
   assert.doesNotMatch(html, /rounded-md border border-line px-2 py-px/);
 });
 
-test("compare entity cards use panel radius while search controls keep control radius", async () => {
+test("compare places season, removal and player search in the same responsive strip", async () => {
   const rendered = await renderClient(<ComparePlayerStrip players={[player()]} picksFull={false} onSetSeason={() => {}} onRemovePick={() => {}} onAddPick={() => {}} />);
   try {
-    assert.match(rendered.html, /rounded-2xl border border-line bg-surface/);
-    assert.match(rendered.html, /h-10 w-12 rounded-control/);
-    assert.match(rendered.html, /h-14 rounded-control border-line bg-surface/);
+    const strip = document.querySelector("[data-compare-strip]")!;
+    assert.ok(strip.querySelector('[aria-label="Fixture Player season"]'));
+    assert.ok(strip.querySelector('[aria-label="Remove Fixture Player"]'));
+    assert.ok(strip.querySelector('#compare-player-search'));
+    assert.doesNotMatch(rendered.html, /rounded-2xl border border-line bg-surface/);
   } finally {
     await rendered.cleanup();
   }

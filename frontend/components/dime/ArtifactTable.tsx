@@ -485,10 +485,10 @@ export default function ArtifactTable<T extends (string | number | null | number
       </tbody>
     </table></div>
     </div>
-    <div className="flex shrink-0 flex-col gap-2 border-t border-line-soft px-4 py-3 text-meta text-ink-3">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line-soft px-4 py-2 text-meta text-ink-3">
       {footnote ? <EvidenceFootnote text={footnote} className="min-w-0 break-words text-meta leading-relaxed text-ink-3" /> : null}
-      <div className="flex min-w-0 items-center justify-end gap-2">
-        <p className="min-w-0 font-medium leading-relaxed text-ink-2">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
+      <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
+        <p className="min-w-0 leading-relaxed text-ink-3">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
         {scroll.y ? <div className="flex shrink-0 gap-1" role="group" aria-label="Scroll records">
           <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUpIcon size={14} aria-hidden="true" /></Button>
           <Button size="icon" variant="quiet" aria-label="Scroll records down" title="Scroll records down" disabled={!scroll.down} onClick={() => scrollRows(1)}><ArrowDownIcon size={14} aria-hidden="true" /></Button>

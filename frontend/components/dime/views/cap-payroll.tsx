@@ -8,7 +8,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { exactMoney } from "@/lib/money";
+import { exactMoney, formatMoneyCompact } from "@/lib/money";
 import { deadMoneyBasisWords, type CapSheetResponse } from "@/lib/capsheet-fixture";
 
 function unknownDeadMoneyCount(base: CapTotals | undefined): number {
@@ -332,7 +332,7 @@ export function PayrollMathPopover({
   return (
     <Popover>
       <PopoverTrigger
-        aria-label={`Payroll math for ${season}`}
+        aria-label={`Payroll math for ${season}, ${formatMoneyCompact(totals.payroll)}`}
         className="-mx-1.5 ml-auto block w-fit cursor-pointer touch-manipulation rounded-sm px-1.5 text-right font-bold tabular-nums text-current decoration-line decoration-dotted underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink active:text-ink [-webkit-tap-highlight-color:transparent]"
       >
         {children}

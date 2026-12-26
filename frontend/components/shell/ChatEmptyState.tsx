@@ -1,44 +1,116 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { ArrowUpLeftIcon, ArrowUpRightIcon, BankIcon, CourtBasketballIcon, UsersThreeIcon } from "@phosphor-icons/react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { bostonTax as example } from "../../lib/boston-tax";
+import { TeamMark } from "../dime/TeamDot";
+import { DataBar } from "../ds/DataBar";
+import { QuietDetails } from "../ds/QuietDetails";
 import { RecordsTable } from "../ds/RecordsTable";
+import { Button, ButtonLink } from "../motion/button/base";
+import { Checkbox } from "../motion/checkbox";
 
-export type StarterPrompt = { text: string };
+const questions = [
+  { text: "Where did Boston take its shots in 2024-25?", icon: CourtBasketballIcon },
+  { text: "Which Hornets lineups led in net rating in 2024-25?", icon: UsersThreeIcon },
+  { text: "How much cap room did Brooklyn have in July 2025?", icon: BankIcon },
+];
+
+function followExample(event: MouseEvent<HTMLAnchorElement>) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const thread = new URLSearchParams(window.location.search).get("thread");
+  if (!thread) return;
+  event.preventDefault();
+  const url = new URL(event.currentTarget.href);
+  url.searchParams.set("thread", thread);
+  window.history.pushState({}, "", url);
+  window.dispatchEvent(new PopStateEvent("popstate"));
+}
 
 function BostonTaxExample() {
+  const [includeOptions, setIncludeOptions] = useState(false);
+  const projection = includeOptions ? example.withOptions : example;
   return (
-    <article className="mb-8" aria-label="Boston payroll example">
-      <p className="text-ui text-ink-2">Worked example, {example.season}, {example.date}</p>
-      <h2 className="mt-2 font-head text-xl font-bold">{example.question}</h2>
-      <p className="mt-4 text-body leading-relaxed tabular-nums">
-        Boston’s <strong>{example.payroll}</strong> in committed payroll puts it <strong>{example.gap} below</strong> the {example.tax} tax line. {example.note}
-      </p>
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-5 text-body text-accent-ink">
-        <a href="/cap?team=BOS" className="py-3 font-bold hover:underline">Open Boston’s cap sheet</a>
-        <a href="/compare" className="py-3 hover:underline">Compare players</a>
+    <article className="payroll-example" aria-label="Boston payroll example">
+      <div className="flex items-center gap-3">
+        <TeamMark team="BOS" className="size-11" />
+        <div>
+          <p className="text-meta text-ink-3">Worked example · {example.date}</p>
+          <h2 className="font-head text-xl leading-snug font-semibold tracking-tight text-balance">{example.question}</h2>
+        </div>
       </div>
-      <details>
-        <summary className="cursor-pointer py-3 text-ui text-ink-2">Inspect {example.rows.length} contracts</summary>
-        <RecordsTable title="Boston salaries" rows={example.rows.map(row => ({ Player: row.player, Salary: row.salary, Status: "option" in row ? "Team option" : "Committed" }))} source={example.source} />
-      </details>
+      <div className="mt-6 tabular-nums" aria-live="polite" aria-atomic="true">
+        <p className="font-head text-title leading-tight font-bold tracking-tight text-balance">{projection.gap} below the tax line</p>
+        <p className="mt-1 text-ui text-ink-2">Boston’s {example.season} salaries, before other adjustments.</p>
+        <div className="mt-5 mb-2 flex justify-between gap-3 text-meta text-ink-2">
+          <span>Payroll <strong className="font-medium text-ink">{projection.payroll}</strong></span>
+          <span>Tax line <strong className="font-medium text-ink">{example.tax}</strong></span>
+        </div>
+        <DataBar value={projection.share} domain={[0, 1]} tone="team" team="BOS" trackClassName="h-2 bg-line-strong" />
+      </div>
+      <Checkbox
+        className="mt-3 min-h-11 [&>span>span:last-child]:text-meta"
+        checked={includeOptions}
+        onCheckedChange={setIncludeOptions}
+        label={`Include all three team options (+${example.optionCost})`}
+        description={includeOptions ? `Without the options, Boston is ${example.gap} below the line.` : `That would leave ${example.withOptions.gap} below the line.`}
+      />
+      <QuietDetails subtle className="mt-2 [&>summary]:min-h-11" label={`Inspect ${example.rows.length} contracts`}>
+        <RecordsTable
+          title="Boston salaries"
+          rows={example.rows.map(row => ({
+            Player: row.player,
+            Salary: row.salary,
+            Status: "option" in row ? "Team option" : "Committed",
+          }))}
+          source={example.source}
+        />
+      </QuietDetails>
+      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+        <ButtonLink href="/cap?team=BOS" onClick={followExample} className="min-h-11 bg-accent-ink px-3 text-ui text-page hover:bg-accent-ink hover:opacity-90 sm:px-4">
+          <span>Open cap sheet<span className="sr-only sm:not-sr-only"> for Boston</span></span> <ArrowUpRightIcon size={16} aria-hidden="true" />
+        </ButtonLink>
+        <ButtonLink href="/compare" onClick={followExample} variant="ghost" className="min-h-11 px-2 text-ui text-ink-2 sm:px-4">
+          Compare players <ArrowUpRightIcon size={16} aria-hidden="true" />
+        </ButtonLink>
+      </div>
     </article>
   );
 }
 
-export function ChatEmptyState({ composer, promptsBlocked, historyLoading, historyError, showExample, starters, onStarter }: { composer: ReactNode; promptsBlocked: boolean; historyLoading: boolean; historyError: string | null; showExample: boolean; starters: StarterPrompt[]; onStarter: (text: string) => void }) {
+interface ChatEmptyStateProps {
+  composer: ReactNode;
+  promptsBlocked: boolean;
+  historyLoading: boolean;
+  historyError: string | null;
+  draftInProgress: boolean;
+  onStarter: (text: string) => void;
+}
+
+export function ChatEmptyState({ composer, promptsBlocked, historyLoading, historyError, draftInProgress, onStarter }: ChatEmptyStateProps) {
+  const ready = !historyLoading && !historyError;
+  const showExample = ready && promptsBlocked;
+  const canSuggest = ready && !promptsBlocked && !draftInProgress;
   return (
     <section className="chat-empty" aria-label="Ask Dime">
-      <h1 className="mb-4 font-head text-title font-bold tracking-tight">Ask Dime</h1>
+      <h1 className={showExample ? "sr-only" : "mb-6 text-center font-head text-title font-bold tracking-tight"}>Ask Dime</h1>
       {showExample && <BostonTaxExample />}
       {composer}
-      {!promptsBlocked && !historyLoading && starters.length > 0 && <div className="chat-prompt-list">{starters.map(prompt => <div key={prompt.text} className="chat-prompt-row">
-        <button type="button" className="chat-prompt" onClick={() => onStarter(prompt.text)}>
-          <span className="chat-prompt-text">{prompt.text}</span>
-        </button>
-      </div>)}</div>}
       {historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {historyError && <p role="alert" className="mt-4 text-meta text-red">{historyError}</p>}
+      {canSuggest && (
+        <ul className="chat-prompt-list" aria-label="Suggested questions">
+          {questions.map(({ text, icon: Icon }) => (
+            <li key={text} className="chat-prompt-row">
+              <Button variant="ghost" className="chat-prompt" onClick={() => onStarter(text)}>
+                <Icon aria-hidden="true" size={18} />
+                <span>{text}</span>
+                <ArrowUpLeftIcon aria-hidden="true" size={16} />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

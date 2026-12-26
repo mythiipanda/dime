@@ -22,10 +22,11 @@ async function renderClient(node: React.ReactElement): Promise<string> {
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
-    await act(async () => {
-      root.render(node);
-      for (let index = 0; index < 30; index += 1) await new Promise(resolve => setTimeout(resolve, 5));
-    });
+    await act(async () => root.render(node));
+    const deadline = Date.now() + 3000;
+    while (host.querySelector('[aria-label="Loading chart"]') && Date.now() < deadline) {
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    }
     return host.innerHTML;
   } finally {
     await act(async () => root.unmount());

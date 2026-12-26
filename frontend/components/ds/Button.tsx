@@ -11,20 +11,17 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-accent-ink text-page hover:opacity-90",
-        secondary: "bg-surface text-ink shadow-btn hover:bg-inset aria-expanded:bg-hover",
-        ghost: "bg-hover-2 text-ink hover:bg-line-strong",
+        primary: "bg-primary text-primary-foreground hover:bg-primary/90",
+        secondary: "bg-field text-ink hover:bg-hover-2 aria-expanded:bg-hover-2",
+        ghost: "text-ink hover:bg-hover",
         accent: "bg-accent-ink text-page hover:opacity-90",
         success: "bg-green text-page hover:opacity-90",
         destructive: "bg-red text-page hover:opacity-90",
-
         accentTint: "bg-accent-tint text-accent-ink hover:opacity-90",
         quiet: "text-ink hover:bg-hover",
       },
       size: {
-
         xs: "ds-button-xs",
-
         sm: "ds-button-sm",
         md: "ds-button-md",
         icon: "ds-button-icon",
@@ -33,7 +30,6 @@ export const buttonVariants = cva(
     defaultVariants: { variant: "secondary", size: "md" },
   },
 );
-
 
 export const Button = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<"button"> & VariantProps<typeof buttonVariants> & { asChild?: boolean; loading?: boolean }>(function Button({
   variant,
