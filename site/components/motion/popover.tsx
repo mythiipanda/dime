@@ -16,6 +16,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -575,18 +576,18 @@ const ALIGN_ORIGIN: Record<Align, string> = {
 
 export interface PopoverContentProps {
   children: ReactNode;
+  "aria-label"?: string;
+  initialFocus?: RefObject<HTMLElement | null>;
   /** Classes merged onto the panel's content box. */
   className?: string;
 }
 
-export function PopoverContent({ children, className }: PopoverContentProps) {
-  const popoverContentGeometry = usePopoverContentGeometry({
-    children, className,
-  });
+export function PopoverContent(props: PopoverContentProps) {
+  const popoverContentGeometry = usePopoverContentGeometry(props);
   return <PopoverContentView {...popoverContentGeometry} />;
 }
 
-function usePopoverContentGeometry({ children, className }: PopoverContentProps) {
+function usePopoverContentGeometry({ children, className, "aria-label": ariaLabel, initialFocus }: PopoverContentProps) {
   const ctx = usePopoverContext("PopoverContent");
   const [portalReady, setPortalReady] = useState(false);
   const {
@@ -655,6 +656,10 @@ function usePopoverContentGeometry({ children, className }: PopoverContentProps)
     () => !open && progress.get() === 0,
   );
   if (open && closedAtRest) setClosedAtRest(false);
+  const visible = open && !!layout && !closedAtRest;
+  useEffect(() => {
+    if (visible) initialFocus?.current?.focus({ preventScroll: true });
+  }, [visible, initialFocus]);
   const handleAnimationComplete = useCallback(() => {
     if (!open && progress.get() === 0) setClosedAtRest(true);
   }, [open, progress]);
@@ -664,7 +669,7 @@ function usePopoverContentGeometry({ children, className }: PopoverContentProps)
       ? makeHoverHandlers(panelHover, openHoverSoon, scheduleClose)
       : {};
   return {
-    children, className, portalReady,
+    children, className, ariaLabel, portalReady,
     side, align, gooStrength,
     reduce, gooId, contentId,
     progress, open, fade,
@@ -676,7 +681,7 @@ function usePopoverContentGeometry({ children, className }: PopoverContentProps)
 
 function PopoverContentView(state: ReturnType<typeof usePopoverContentGeometry>) {
   const {
-    children, className, portalReady,
+    children, className, ariaLabel, portalReady,
     side, align, gooStrength,
     reduce, gooId, contentId,
     progress, open, fade,
@@ -774,6 +779,8 @@ function PopoverContentView(state: ReturnType<typeof usePopoverContentGeometry>)
               ref={measureRef}
               id={contentId}
               role="dialog"
+              aria-label={ariaLabel}
+              inert={!open}
               {...hoverHandlers}
               style={{
                 position: "absolute",

@@ -6,6 +6,8 @@ on:
     paths:
       - "site/**"
       - "frontend/lib/boston-tax.ts"
+      - "frontend/lib/teams.ts"
+      - "frontend/public/teams/**"
       - ".github/workflows/deploy-landing-pages.yml"
   workflow_dispatch:
 

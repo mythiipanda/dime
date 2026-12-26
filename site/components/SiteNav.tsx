@@ -1,111 +1,80 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowUpRightIcon, ListIcon, XIcon } from "@phosphor-icons/react";
-import { MotionConfig } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { GithubLogoIcon, ListIcon, XIcon } from "@phosphor-icons/react";
 import { Button, ButtonLink } from "@/components/motion/button/base";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/motion/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/motion/popover";
+import { repository } from "@/lib/links";
 
-const REPO_URL = "https://github.com/mythiipanda/dime";
-
-const NAV_LINKS = [
-  { href: "#agent", label: "Agent" },
-  { href: "#capabilities", label: "Capabilities" },
-  { href: "#quickstart", label: "Quickstart" },
-] as const;
+const links = [
+  { href: "#agent", label: "Examples" },
+  { href: "#harness", label: "Agent" },
+  { href: "#capabilities", label: "Workspaces" },
+  { href: "#research", label: "Research" },
+  { href: "#docs", label: "Docs" },
+];
 
 export function SiteNav() {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const firstLink = useRef<HTMLAnchorElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const desktop = matchMedia("(min-width: 48rem)");
+    const close = () => setOpen(false);
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
+  }, [open]);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <header className="fixed inset-x-0 top-0 z-40 border-b border-line bg-page">
-        <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between gap-4 px-5 sm:px-8 md:grid md:grid-cols-[1fr_auto_1fr]">
-          <div className="flex items-center justify-start">
-            <a
-              href="#top"
-              aria-label="dime home"
-              className="inline-flex min-h-11 items-center text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink"
-            >
-              <span className="font-serif text-[30px] font-normal leading-none tracking-[-0.035em]">
-                dime
-              </span>
-            </a>
-          </div>
-
-          <nav
-            aria-label="Primary"
-            className="hidden items-center justify-center gap-1 md:flex"
-          >
-            {NAV_LINKS.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className="inline-flex min-h-11 items-center px-3 text-sm text-ink-2 underline-offset-8 transition-colors duration-150 hover:text-ink hover:underline hover:decoration-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-              >
-                {item.label}
-              </a>
-            ))}
-          </nav>
-
-          <div className="flex items-center justify-end gap-2">
-            <ButtonLink
-              href={REPO_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              variant="ghost"
-              size="sm"
-              className="h-11 rounded-none px-0 text-sm font-normal text-ink-2 hover:bg-transparent hover:text-ink"
-            >
-              GitHub
-              <ArrowUpRightIcon className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+    <header className="sticky top-0 z-40 bg-page">
+      <div className="site-width flex h-16 items-center gap-2 md:h-[72px]">
+        <a href="#top" aria-label="Dime home" className="wordmark mr-auto md:mr-5">
+          dime
+        </a>
+        <nav aria-label="Primary" className="mr-auto hidden gap-1 md:flex">
+          {links.map(({ href, label }) => (
+            <ButtonLink key={href} href={href} variant="ghost" className="min-h-11 px-3 text-ink">
+              {label}
             </ButtonLink>
-
-            <div className="md:hidden">
-              <Popover
-                open={menuOpen}
-                onOpenChange={setMenuOpen}
-                align="end"
-                sideOffset={8}
+          ))}
+        </nav>
+        <ButtonLink href={repository} className="px-4 max-md:min-h-11">
+          <GithubLogoIcon aria-hidden="true" className="size-4" />
+          GitHub
+        </ButtonLink>
+        <div className="md:hidden">
+          <Popover open={open} onOpenChange={setOpen} align="end" sideOffset={8}>
+            <PopoverTrigger>
+              <Button ref={trigger} type="button" variant="ghost" size="icon" className="size-11 text-ink" title={open ? "Close menu" : "Open menu"} aria-label={open ? "Close menu" : "Open menu"}>
+                {open ? <XIcon aria-hidden="true" size={20} /> : <ListIcon aria-hidden="true" size={20} />}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent initialFocus={firstLink} aria-label="Site navigation" className="w-60 rounded-2xl border border-line-strong bg-surface p-2 text-ink">
+              <nav
+                aria-label="Mobile"
+                className="max-h-[calc(100dvh-6rem)] overflow-y-auto"
+                onKeyDown={(event) => {
+                  if (event.key !== "Tab") return;
+                  const nav = event.currentTarget;
+                  if (event.target !== (event.shiftKey ? nav.firstElementChild : nav.lastElementChild)) return;
+                  // The popover is portalled after the footer. Continue from its trigger.
+                  event.preventDefault();
+                  setOpen(false);
+                  trigger.current?.focus();
+                }}
               >
-                <PopoverTrigger>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    aria-label={menuOpen ? "Close menu" : "Open menu"}
-                    className="h-11 w-11 rounded-full text-ink"
-                  >
-                    {menuOpen ? (
-                      <XIcon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
-                    ) : (
-                      <ListIcon className="h-5 w-5" strokeWidth={1.5} aria-hidden="true" />
-                    )}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-64 rounded-xl border-line bg-surface p-3 text-ink shadow-xl shadow-black/30">
-                  <div className="flex flex-col gap-1">
-                    {NAV_LINKS.map((item) => (
-                      <a
-                        key={item.href}
-                        href={item.href}
-                        onClick={() => setMenuOpen(false)}
-                        className="flex min-h-12 items-center rounded-lg px-3 text-base text-ink-2 transition-colors duration-150 hover:bg-hover hover:text-ink"
-                      >
-                        {item.label}
-                      </a>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
-            </div>
-          </div>
+                {links.map(({ href, label }, index) => (
+                  <a key={href} ref={index === 0 ? firstLink : undefined} href={href} onClick={() => setOpen(false)} className="flex min-h-12 items-center rounded-lg px-3 text-base hover:bg-hover focus-visible:bg-hover">
+                    {label}
+                  </a>
+                ))}
+              </nav>
+            </PopoverContent>
+          </Popover>
         </div>
-      </header>
-    </MotionConfig>
+      </div>
+    </header>
   );
 }

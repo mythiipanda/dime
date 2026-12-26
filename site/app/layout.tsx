@@ -1,36 +1,32 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/newsreader";
-import "@fontsource-variable/ibm-plex-sans";
+import "@fontsource-variable/inter";
 import "./globals.css";
 import { AgentationOverlay } from "../components/AgentationOverlay";
-import { publicAsset } from "@/lib/public-asset";
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a09",
-  colorScheme: "dark",
+  themeColor: "#faf9f7",
+  colorScheme: "light",
 };
 
+const title = "Dime | An AI agent for NBA front offices";
+const description = "Ask Dime about NBA players, trades and payroll. Trace the numbers to source rows and test a move in the open-source front-office workspace.";
+const canonical = "https://mythiipanda.github.io/dime/";
+const image = new URL("og.png", canonical);
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://mythiipanda.github.io"),
-  title: "dime | The agent for NBA front offices",
-  description:
-    "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
-  alternates: { canonical: "https://mythiipanda.github.io/dime/" },
+  metadataBase: new URL(canonical),
+  title,
+  description,
+  alternates: { canonical },
   openGraph: {
-    url: "https://mythiipanda.github.io/dime/",
-    title: "dime | The agent for NBA front offices",
-    description:
-      "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
+    url: canonical,
+    title,
+    description,
     type: "website",
-    images: [{ url: publicAsset("/og.png"), width: 1200, height: 630, alt: "Dime NBA front-office agent workspace" }],
+    images: [{ url: image, width: 1200, height: 630, alt: "Dime NBA front-office workspace" }],
   },
-  twitter: {
-    card: "summary_large_image",
-    title: "dime | The agent for NBA front offices",
-    description:
-      "Ask a basketball question, inspect the contracts behind a cap estimate or compare players by season. Run Dime locally.",
-    images: [publicAsset("/og.png")],
-  },
+  twitter: { card: "summary_large_image", title, description, images: [image] },
 };
 
 export default function RootLayout({
@@ -39,7 +35,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en">
       <body className="min-h-screen bg-page text-ink">
         {children}
         <AgentationOverlay />
