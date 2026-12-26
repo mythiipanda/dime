@@ -156,7 +156,7 @@ export function HeroStage() {
             <div>
               <p className="question">How do Jokić and Embiid compare in 2025–26?</p>
               <p className="answer">Jokić averaged 6.8 more assists per game.</p>
-              <p className="explanation">Their scoring was close, just 0.8 points per game apart. Jokić played 65 games to Embiid’s 38.</p>
+              <p className="explanation">They scored within 0.8 points per game of each other. Jokić played 65 games to Embiid’s 38.</p>
             </div>
             <Comparison {...players} />
           </div>
