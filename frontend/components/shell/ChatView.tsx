@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, CheckIcon, CaretRightIcon, CopyIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
 import { PromptBar } from "../ds/PromptBar";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
@@ -190,6 +190,21 @@ function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onF
   return (
     <div className="followup-pills" aria-label="Follow-up suggestions">
       {suggestions.map(suggestion => <button key={suggestion} type="button" className="followup-pill" onClick={() => onFollowUp(suggestion)}><span>{suggestion}</span><ArrowUpRightIcon size={14} aria-hidden="true" /></button>)}
+    </div>
+  );
+}
+
+function SampleComposer({ messages, busy, onFollowUp }: {
+  messages: ChatMsg[];
+  busy: boolean;
+  onFollowUp: (question: string) => void;
+}) {
+  const answers = messages.filter(message => message.role === "assistant").length;
+  return (
+    <div className="border-t border-line py-2">
+      {busy || !answers ? <p role="status" className="py-3 text-ui text-ink-2">Reading the sample data…</p>
+        : answers === 1 ? <FollowUpPills suggestions={["How does Alex compare with Blake?"]} onFollowUp={onFollowUp} />
+        : <a href="/ask?replay=sample" className="prompt-setup-action">Replay sample chat</a>}
     </div>
   );
 }
@@ -582,16 +597,11 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const pendingContext = baseContext ?? null;
   const composerProtected = chat.draft.trim().length > 0 || attachments.length > 0 || !!pendingContext;
   const visibleStarters = composerProtected ? [] : menuPrompts;
-  const insertStarter = (text: string) => {
-    changeDraft(text);
-    const focusEnd = () => {
-      const el = chat.inputRef.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(el.value.length, el.value.length);
-    };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(focusEnd);
-    else focusEnd();
+  const insertDraft = (text: string, caret = text.length) => {
+    flushSync(() => changeDraft(text));
+    const input = chat.inputRef.current;
+    input?.focus();
+    input?.setSelectionRange(caret, caret);
   };
   const insertFollowUp = (text: string) => {
     const input = chat.inputRef.current;
@@ -599,13 +609,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     const start = input && input.selectionStart <= current.length ? input.selectionStart : current.length;
     const end = input && input.selectionEnd <= current.length ? input.selectionEnd : start;
     const { next, caret } = caretInsertion(current, start, end, text);
-    changeDraft(next);
-    requestAnimationFrame(() => {
-      const el = chat.inputRef.current;
-      if (!el) return;
-      el.focus();
-      el.setSelectionRange(caret, caret);
-    });
+    insertDraft(next, caret);
   };
   const cancelQueued = () => {
     const item = chat.cancelPending();
@@ -619,13 +623,8 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   const { startEdit } = useEditPark({ thread, editing: chat.editing, draft: chat.draft, inputRef: chat.inputRef, scrollRef: chat.scrollRef, historyLoading: chat.historyLoading, editEndReason: chat.editEndReason, beginEdit: chat.beginEdit, setDraft: chat.setDraft, attachments, setAttachments, handoff });
   const citationReturn = useCitationReturn();
   const guided = replay === "sample";
-  const sampleStep = chat.messages.filter(message => message.role === "assistant").length;
   const composer = guided ? (
-    <div className="border-t border-line py-2">
-      {busy ? <p role="status" className="py-3 text-ui text-ink-2">Reading the sample data…</p>
-        : sampleStep < 2 ? <FollowUpPills suggestions={["How does Alex compare with Blake?"]} onFollowUp={question => chat.submit(question)} />
-        : <a href="/ask?replay=sample" className="prompt-setup-action">Replay sample chat</a>}
-    </div>
+    <SampleComposer messages={chat.messages} busy={busy} onFollowUp={question => chat.submit(question)} />
   ) : <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
     {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : undefined} />}
@@ -715,7 +714,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   return <EvidenceDrawerHost><div className="chat-view">
     {replay && <div className="bg-inset px-6 py-2 text-center text-meta text-ink-2">{guided ? "Guided example · fictional players and statistics" : "Development replay · illustrative data, not live analysis"}</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
-    {empty ? <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} draftInProgress={composerProtected} onStarter={insertStarter} /> : <>
+    {empty ? <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} draftInProgress={composerProtected} onStarter={insertDraft} /> : <>
       <h1 className="sr-only">{chat.messages.find(m => m.role === "user" && !m.superseded)?.text.slice(0, 80) || "Conversation"}</h1>
       <div className="chat-split">
         <div className="chat-main">

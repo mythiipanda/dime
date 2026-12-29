@@ -1,4 +1,4 @@
-import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowUpRightIcon, CaretDownIcon } from "@phosphor-icons/react/dist/ssr";
 import { docs } from "@/lib/links";
 import { ProductView } from "@/components/ProductView";
 
@@ -22,7 +22,34 @@ export function AgentWalkthrough() {
           </div>
           <div>
             <h3>Inspect the evidence</h3>
-            <p>In the app, select 10.7 to see the source row for Nikola Jokić. Expand the two lookups to see which tables the agent used.</p>
+            <p>Nikola Jokić led with 10.7 assists per game, 0.8 ahead of Cade Cunningham.</p>
+            <details className="group mt-1">
+              <summary className="flex min-h-11 w-fit list-none items-center gap-2 text-sm font-medium hover:underline">
+                View source rows
+                <CaretDownIcon aria-hidden="true" className="size-4 motion-safe:transition-transform group-open:rotate-180" />
+              </summary>
+              <table className="w-full text-right text-sm tabular-nums">
+                <caption className="sr-only">2025–26 assists per game from Dime’s player seasons query, minimum 500 minutes</caption>
+                <thead className="text-ink-2">
+                  <tr>
+                    <th scope="col" className="py-2 text-left font-normal">Player</th>
+                    <th scope="col" className="font-normal">Games</th>
+                    <th scope="col" className="px-3 font-normal">Minutes</th>
+                    <th scope="col" className="font-normal"><abbr title="Assists per game">APG</abbr></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="border-t border-line">
+                    <th scope="row" className="py-2 pr-2 text-left font-normal">Nikola Jokić</th>
+                    <td>65</td><td className="px-3">2,265</td><td className="font-semibold">10.7</td>
+                  </tr>
+                  <tr className="border-y border-line">
+                    <th scope="row" className="py-2 pr-2 text-left font-normal">Cade Cunningham</th>
+                    <td>64</td><td className="px-3">2,172</td><td>9.9</td>
+                  </tr>
+                </tbody>
+              </table>
+            </details>
           </div>
           <a href={docs.architecture} className="text-link">
             Read the agent architecture <ArrowUpRightIcon aria-hidden="true" className="size-4" />
