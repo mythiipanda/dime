@@ -82,10 +82,10 @@ function Comparison({ example, initialRow }: {
         </thead>
         <tbody>
           {rows.map(({ label, a, b }, index) => (
-            <tr key={label} className="border-t border-line">
+            <tr key={label} className="border-t border-line" onClick={() => setSelected(index)}>
               <td className="text-base font-medium">{a}</td>
               <th scope="row" className="font-normal">
-                <button type="button" aria-pressed={selected === index} onClick={() => setSelected(index)}>
+                <button type="button" aria-pressed={selected === index}>
                   {label}
                 </button>
               </th>
