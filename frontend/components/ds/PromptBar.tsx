@@ -45,6 +45,7 @@ export type PromptBarProps = {
   model: string | null;
   onModelChange: (id: string) => void;
   onRetry: () => void;
+  replay?: boolean;
   modelError?: boolean;
   providers?: string[];
   modelsLoading?: boolean;
@@ -113,11 +114,15 @@ function useAttachmentInput(
   return { paste, dragOver, drop, dropActive, setDropActive, addFiles };
 }
 
-export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, busy, streaming, models, model, onModelChange, onRetry, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
+export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, busy, streaming, models, model, onModelChange, onRetry, replay = false, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
   const reduceMotion = useReducedMotion() ?? false;
   const operatorDetails = process.env.NODE_ENV === "development";
+  const sampleChat = operatorDetails && <a href="/ask?replay=sample" className="prompt-setup-action">Try a sample chat</a>;
   const autoSelected = model === AUTO_MODEL_ID;
-  const selected = autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" } : models.find(item => item.id === model && item.available !== false) ?? models.find(item => item.available !== false) ?? null;
+  const availableModels = models.filter(item => item.available !== false);
+  const selected = replay ? { id: "replay", label: "Sample answers" }
+    : autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" }
+    : availableModels.find(item => item.id === model) ?? availableModels[0];
   const modelLabel = selected?.label ?? (modelsLoading ? "Loading models…" : "No model");
   const liveResponse = streaming ?? busy;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !modelError && !!selected;
@@ -125,7 +130,6 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
   const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
-  const availableModels = models.filter(item => item.available !== false);
   const unavailableModels = models.filter(item => item.available === false);
   const unavailableProviderCount = new Set(unavailableModels.map(item => item.engine ?? item.id.split(":")[0])).size;
   const ordered = useMemo(() => [...availableModels].sort((a, b) => Number(b.default ?? false) - Number(a.default ?? false) || (a.engine ?? "").localeCompare(b.engine ?? "") || a.id.localeCompare(b.id)), [models]);
@@ -230,7 +234,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
           rows={1}
           enterKeyHint="send"
           className="composer-input"
-          placeholder="Ask about a player, team or trade"
+          placeholder={replay ? "Send a message to play the next example" : "Ask about a player, team or trade"}
           aria-label="Message Dime"
           disabled={blocked}
           aria-describedby={modelError ? "model-error-setup" : blocked ? "provider-setup" : undefined}
@@ -306,13 +310,17 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
           <div className="composer-right-actions">
             <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="sm" className="composer-model" aria-label={`${modelLabel}, choose model`} disabled={models.length === 0} title={modelLabel}>
+              <Button variant="ghost" size="sm" className="composer-model" aria-label={replay ? "About sample answers" : `${modelLabel}, choose model`} disabled={!replay && models.length === 0} title={modelLabel}>
                 <span className="composer-model-label">{modelLabel}</span>
                 <CaretDownIcon aria-hidden="true" className="size-3.5 shrink-0" />
               </Button>
             </PopoverTrigger>
             <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-96 max-w-[calc(100vw-24px)] gap-1 rounded-2xl border-line bg-surface p-2 shadow-overlay">
-              <p className="px-2.5 pt-1 text-meta font-medium text-ink-3">{navOptions.length ? "Choose a model" : "No model connected"}</p>
+              {replay ? (
+                <p className="p-2.5 text-ui leading-relaxed text-ink-2">Each message plays the next sample answer. Your questions stay in this browser. Start a new chat to use a connected model.</p>
+              ) : (
+                <p className="px-2.5 pt-1 text-meta font-medium text-ink-3">{navOptions.length ? "Choose a model" : "No model connected"}</p>
+              )}
               {navOptions.length > 0 && (
               <div role="listbox" aria-label="Available models" onKeyDown={moveFocus} className="grid max-h-[min(60dvh,22rem)] gap-0.5 overflow-y-auto overscroll-contain">
                 {navOptions.map((item, index) => {
@@ -465,9 +473,12 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
       {modelError ? (
         <div id="model-error-setup" className="prompt-setup" role="status">
           <p className="prompt-setup-copy">
-            <strong>The model list didn't load, so Dime can't answer yet.</strong> Check that the backend is running, then retry.
+            <strong>Live chat is unavailable.</strong> Dime couldn’t load the model list.
           </p>
-          <button type="button" onClick={onRetry} className="prompt-setup-action">Retry</button>
+          <div className="flex items-center gap-4">
+            <button type="button" onClick={onRetry} className="prompt-setup-action">Retry</button>
+            {sampleChat}
+          </div>
         </div>
       ) : !selected && !modelsLoading ? (
         <div id="provider-setup" className="prompt-setup" role="status">
@@ -475,6 +486,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
             Chat is off until a model provider is connected. Ask your administrator or{" "}
             <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-link">follow the setup guide <ArrowUpRightIcon size={13} aria-hidden="true" /></a>.
           </p>
+          {sampleChat}
           {operatorDetails && (
             <QuietDetails label="Operator setup" subtle className="mt-1 [&>summary]:min-h-11 sm:[&>summary]:min-h-8">
               <p className="prompt-setup-copy">

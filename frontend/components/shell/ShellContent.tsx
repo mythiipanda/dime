@@ -75,7 +75,18 @@ export function ShellContent(props: ShellContentProps) {
   return (
     <div className="dime-content">
       <ViewErrorBoundary resetKey={`${tab}:${thread}:${locationKey}`} onHome={newChat}>
-        {tab === "chat" && thread && <ChatView key={`${thread}-${replay ?? "live"}`} thread={thread} replay={replay} skipHistory={isFreshThread(thread)} onRunDone={onRunDone} onRunStart={onRunStart} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={onWorkflowConsumed} />}
+        {tab === "chat" && thread && (
+          <ChatView
+            key={`${thread}-${replay ?? "live"}`}
+            thread={replay ? `replay:${replay}:${thread}` : thread}
+            replay={replay}
+            skipHistory={!!replay || isFreshThread(thread)}
+            onRunDone={onRunDone}
+            onRunStart={replay ? undefined : onRunStart}
+            workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null}
+            onWorkflowConsumed={onWorkflowConsumed}
+          />
+        )}
         {tab === "workflows" && <WorkflowsPanel onRun={runWorkflow} />}
         {tab === "boards" && <BoardsPanel boardId={boardId} onOpen={openBoard} onAsk={askBoard} />}
         {tab === "notebooks" && <NotebooksPanel notebookId={notebookId} onOpen={(id) => openNotebook(id)} />}

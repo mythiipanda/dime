@@ -71,11 +71,11 @@ type ShellHeaderProps = {
 
 function ShellHeader({ tab, thread, threads, replay, onOpenNavigation, onCommand }: ShellHeaderProps) {
   const label = shellNavigation.find(item => item.id === tab)?.label;
-  const activeThread = useOpenThreadMeta(thread, threads);
+  const activeThread = useOpenThreadMeta(replay ? "" : thread, threads);
   const canShareThread = tab === "chat" && !replay && !!activeThread && activeThread.turns > 0;
   const emptyChat = tab === "chat" && !activeThread && !replay;
   const surfaceOwnsTitle = selfTitledTabs.has(tab);
-  const title = tab === "chat" ? activeThread?.title || (emptyChat ? "New chat" : label) : label;
+  const title = tab !== "chat" ? label : replay ? "Sample conversation" : activeThread?.title || "New chat";
   return (
     <header className={`dime-header${surfaceOwnsTitle || emptyChat ? " dime-header-actions" : ""}`}>
       <div className="flex min-w-0 items-center gap-2">
@@ -208,7 +208,8 @@ export function DimeShell() {
     void getThreads({ archived: "exclude" }).then(items => setThreads(items.sort((a, b) => b.updated.localeCompare(a.updated))));
     setWorking(listPendingThreads());
   }, []);
-  useEffect(() => { reload(); }, [reload]);
+  const loadThreads = !!thread && !replay;
+  useEffect(() => { if (loadThreads) reload(); }, [loadThreads, reload]);
   useEffect(() => {
     const refresh = () => reload();
     window.addEventListener("dime:threads-changed", refresh);

@@ -17,6 +17,7 @@ import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
 import { citationDetails } from "../../lib/citation-details";
+import { replayPrompts } from "../../lib/replay";
 import { AUTO_MODEL_ID } from "../../lib/modelCapability";
 import { answerContentEmpty, normalizeAnswerText } from "../../lib/stream/sanitize";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
@@ -68,8 +69,6 @@ function useWideLayout() {
 const menuPrompts = [
   { text: "Can the Lakers aggregate salaries in a trade for Giannis Antetokounmpo?" },
 ];
-
-const replayPrompt = "Build a scouting report on Shai Gilgeous-Alexander";
 
 function UserTurn({ text, onEdit }: { text: string; onEdit?: () => void }) {
   const { context, text: prose } = splitViewContext(text);
@@ -561,7 +560,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   useEffect(() => {
     if (!replay || chat.historyLoading || replayStarted.current) return;
     replayStarted.current = true;
-    chat.submit(replayPrompt);
+    chat.submit(replayPrompts[replay]);
   }, [replay, chat.historyLoading, chat.submit]);
   const busy = !!chat.live;
   const [attachments, setAttachmentsState] = useState<ComposerAttachment[]>(() => replay ? [] : loadChatContinuity(thread)?.attachments ?? []);
@@ -619,10 +618,18 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
   };
   const { startEdit } = useEditPark({ thread, editing: chat.editing, draft: chat.draft, inputRef: chat.inputRef, scrollRef: chat.scrollRef, historyLoading: chat.historyLoading, editEndReason: chat.editEndReason, beginEdit: chat.beginEdit, setDraft: chat.setDraft, attachments, setAttachments, handoff });
   const citationReturn = useCitationReturn();
-  const composer = <div className="composer-stack">
+  const guided = replay === "sample";
+  const sampleStep = chat.messages.filter(message => message.role === "assistant").length;
+  const composer = guided ? (
+    <div className="border-t border-line py-2">
+      {busy ? <p role="status" className="py-3 text-ui text-ink-2">Reading the sample data…</p>
+        : sampleStep < 2 ? <FollowUpPills suggestions={["How does Alex compare with Blake?"]} onFollowUp={question => chat.submit(question)} />
+        : <a href="/ask?replay=sample" className="prompt-setup-action">Replay sample chat</a>}
+    </div>
+  ) : <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
     {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : undefined} />}
-    <PromptBar value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} streaming={busy} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} queueFull={!!chat.pending} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
+    <PromptBar replay={!!replay} value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} streaming={busy} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} queueFull={!!chat.pending} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun && !chat.pending;
   const modelMissing = !chat.modelsLoading && chat.model !== AUTO_MODEL_ID && !chat.modelOptions.some(item => item.available !== false);
@@ -687,12 +694,12 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       for (let back = index - 1; back >= 0; back -= 1) {
         if (chat.messages[back].role === "user") { userIndex = chat.messages[back].superseded ? -1 : back; break; }
       }
-      const canEdit = userIndex >= 0 && !busy && !chat.historyLoading;
+      const canEdit = !guided && userIndex >= 0 && !busy && !chat.historyLoading;
       conversationRows.push(<AssistantTurn key={index} message={message} prefix={`${thread}-${index}-`} thread={thread} onFollowUp={insertFollowUp} onRetry={index === lastAssistantIndex && !busy && !chat.historyLoading ? () => chat.retry(index) : undefined} onEditQuestion={canEdit ? () => startEdit(userIndex) : undefined} hoistLarge={hoistLarge} suppressInFlightNotice={pendingServerVisible} />);
       continue;
     }
     if (!message.superseded) {
-      conversationRows.push(<UserTurn key={index} text={message.text} onEdit={busy || chat.historyLoading ? undefined : () => startEdit(index)} />);
+      conversationRows.push(<UserTurn key={index} text={message.text} onEdit={guided || busy || chat.historyLoading ? undefined : () => startEdit(index)} />);
       continue;
     }
     const replaced: ReactNode[] = [<UserTurn key={`${index}-user`} text={message.text} />];
@@ -706,7 +713,7 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     index = end - 1;
   }
   return <EvidenceDrawerHost><div className="chat-view">
-    {replay && <div className=" bg-inset px-6 py-2 text-center text-meta text-ink-2">Development replay · illustrative data, not live analysis</div>}
+    {replay && <div className="bg-inset px-6 py-2 text-center text-meta text-ink-2">{guided ? "Guided example · fictional players and statistics" : "Development replay · illustrative data, not live analysis"}</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
     {empty ? <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} draftInProgress={composerProtected} onStarter={insertStarter} /> : <>
       <h1 className="sr-only">{chat.messages.find(m => m.role === "user" && !m.superseded)?.text.slice(0, 80) || "Conversation"}</h1>

@@ -428,7 +428,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                 return (
                   <div className="flex items-end justify-end gap-3 pb-1.5">
                     <span className="min-w-0 flex-1 border-t border-line-strong">
-                      <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} format={format} />
+                      <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} format={format} showMidpoint={!compactColumns} />
                     </span>
                     <span aria-hidden="true" className="shrink-0" style={emphasisValueCh ? { width: `${emphasisValueCh}ch` } : undefined} />
                   </div>

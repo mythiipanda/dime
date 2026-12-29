@@ -109,7 +109,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const [historyLoading, setHistoryLoading] = useState(!!thread && !options?.skipHistory);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [modelsError, setModelsError] = useState(false);
-  const [modelsLoading, setModelsLoading] = useState(true);
+  const [modelsLoading, setModelsLoading] = useState(!options?.replay);
   const [providers, setProviders] = useState<string[]>([]);
   const [modelsAttempt, setModelsAttempt] = useState(0);
   const showReference = activeTab === REFERENCE_TAB && messages.length === 0;
@@ -411,6 +411,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   useEffect(() => () => { if (!replayRef.current) abortRef.current?.abort(); }, []);
 
   useEffect(() => {
+    if (options?.replay) return;
     let active = true;
     setModelsError(false);
     setModelsLoading(true);
@@ -436,7 +437,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     return () => {
       active = false;
     };
-  }, [modelsAttempt]);
+  }, [modelsAttempt, options?.replay]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -487,9 +488,11 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !followingRef.current) return;
+    // The sample opens automatically. Keep its first answer above the table on short screens.
+    if (options?.replay === "sample" && messages.length <= 2) return;
     const running = live != null && !live.done;
     if (typeof el.scrollTo === "function") el.scrollTo({ top: el.scrollHeight, behavior: running ? "auto" : (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth") });
-  }, [messages, live]);
+  }, [messages, live, options?.replay]);
 
   const paletteEntries: PaletteEntry[] = useMemo(
     () => [

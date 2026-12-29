@@ -11,23 +11,27 @@ const players = {
   left: { name: "Nikola Jokić", logo: "denver", portrait: "jokic" },
   right: { name: "Joel Embiid", logo: "philadelphia", portrait: "embiid" },
   caption: "2025–26 season",
+  question: "How do Jokić and Embiid compare in 2025–26?",
+  explanation: "In the regular season, Jokić played 65 games for Denver and Embiid played 38 for Philadelphia.",
   rows: [
-    ["Points per game", "27.7", "26.9"],
-    ["Rebounds per game", "12.9", "7.7"],
-    ["Assists per game", "10.7", "3.9"],
-    ["Games played", "65", "38"],
+    { label: "Points per game", a: "27.7", b: "26.9", answer: "Jokić scored 0.8 more points per game." },
+    { label: "Rebounds per game", a: "12.9", b: "7.7", answer: "Jokić led by 5.2 rebounds per game." },
+    { label: "Assists per game", a: "10.7", b: "3.9", answer: "Jokić averaged 6.8 more assists per game." },
+    { label: "Games played", a: "65", b: "38", answer: "Jokić played 27 more games than Embiid." },
   ],
 };
 
 const teams = {
   left: { name: "Boston", logo: "boston" },
   right: { name: "New York", logo: "new-york" },
-  caption: "Team ratings through Nov 20, 2026",
+  caption: "Through Nov 20, 2026",
+  question: "How did Boston match up with New York?",
+  explanation: "Net rating is point differential per 100 possessions. Lineup figures cover each team’s most-used five.",
   rows: [
-    ["Net rating", "+8.3", "+6.4"],
-    ["League rank", "4th", "5th"],
-    ["Most-used lineup, margin per 48 min", "+19.2", "+1.8"],
-    ["Lineup minutes", "200", "541"],
+    { label: "Net rating", a: "+8.3", b: "+6.4", answer: "Boston’s net rating was 1.9 points higher." },
+    { label: "League rank", a: "4th", b: "5th", answer: "Boston ranked one place higher." },
+    { label: "Lineup margin per 48 min", a: "+19.2", b: "+1.8", answer: "Boston’s five led by 17.4 points per 48." },
+    { label: "Lineup minutes", a: "200", b: "541", answer: "New York’s five played 341 more minutes." },
   ],
 };
 
@@ -47,32 +51,50 @@ function TeamHeading({ name, logo, portrait }: Side) {
   );
 }
 
-function Comparison({ left, right, rows, caption }: {
-  left: Side;
-  right: Side;
-  rows: string[][];
-  caption: string;
+function Comparison({ example, initialRow }: {
+  example: typeof players | typeof teams;
+  initialRow: number;
 }) {
+  const { left, right, rows, caption, question, explanation } = example;
+  const [selected, setSelected] = useState(initialRow);
+
   return (
-    <table className="comparison w-full table-fixed text-center text-sm tabular-nums">
-      <caption className="sr-only">{left.name} and {right.name}, {caption}</caption>
-      <thead>
-        <tr>
-          <TeamHeading {...left} />
-          <th scope="col" className="pb-4 align-bottom text-xs font-normal text-ink-2">{caption}</th>
-          <TeamHeading {...right} />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(([label, a, b]) => (
-          <tr key={label} className="border-t border-line">
-            <td className="py-3 text-base font-medium">{a}</td>
-            <th scope="row" className="py-2 font-normal text-ink-2">{label}</th>
-            <td className="py-3 text-base font-medium">{b}</td>
+    <div className="example-grid">
+      <div>
+        <p className="question">{question}</p>
+        <p className="answer grid" aria-live="polite" aria-atomic="true">
+          {rows.map(({ label, answer }, index) => (
+            <span key={label} className="col-start-1 row-start-1 aria-hidden:invisible" aria-hidden={selected !== index}>
+              {answer}
+            </span>
+          ))}
+        </p>
+        <p className="explanation">{explanation}</p>
+      </div>
+      <table className="comparison w-full table-fixed text-center text-sm tabular-nums">
+        <caption className="sr-only">{left.name} and {right.name}, {caption}</caption>
+        <thead>
+          <tr>
+            <TeamHeading {...left} />
+            <th scope="col" className="pb-4 align-bottom text-xs font-normal text-ink-2">{caption}</th>
+            <TeamHeading {...right} />
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map(({ label, a, b }, index) => (
+            <tr key={label} className="border-t border-line">
+              <td className="text-base font-medium">{a}</td>
+              <th scope="row" className="font-normal">
+                <button type="button" aria-pressed={selected === index} onClick={() => setSelected(index)}>
+                  {label}
+                </button>
+              </th>
+              <td className="text-base font-medium">{b}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -108,7 +130,7 @@ function PayrollExample() {
         <p className="mt-6 text-sm text-ink-2">{included ? "Payroll with team options" : "Committed payroll"}</p>
         <p className="mt-1 text-3xl font-medium">{result.payroll}</p>
         <div aria-hidden="true" className="mt-4 h-3 bg-line-strong">
-          <div className="h-full bg-ink" style={{ width: `${result.share * 100}%` }} />
+          <div className="h-full bg-ink motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-out" style={{ width: `${result.share * 100}%` }} />
         </div>
         <div className="mt-2 flex justify-between text-sm text-ink-2">
           <span>$0</span><span>Luxury tax {bostonTax.tax}</span>
@@ -152,27 +174,13 @@ export function HeroStage() {
           <TabsTrigger value="scout" className="h-11 px-3 max-[365px]:px-2 sm:h-10 sm:px-5">Scout</TabsTrigger>
         </TabsList>
         <TabsContent value="compare" className="mt-0">
-          <div className="example-grid">
-            <div>
-              <p className="question">How do Jokić and Embiid compare in 2025–26?</p>
-              <p className="answer">Jokić averaged 6.8 more assists per game.</p>
-              <p className="explanation">They scored within 0.8 points per game of each other. Jokić played 65 games to Embiid’s 38.</p>
-            </div>
-            <Comparison {...players} />
-          </div>
+          <Comparison example={players} initialRow={2} />
         </TabsContent>
         <TabsContent value="payroll" className="mt-0">
           <PayrollExample />
         </TabsContent>
         <TabsContent value="scout" className="mt-0">
-          <div className="example-grid">
-            <div>
-              <p className="question">How did Boston match up with New York?</p>
-              <p className="answer">Boston’s net rating was 1.9 points higher.</p>
-              <p className="explanation">Boston outscored opponents by 8.3 points per 100 possessions. New York’s most-used lineup played 341 more minutes than Boston’s.</p>
-            </div>
-            <Comparison {...teams} />
-          </div>
+          <Comparison example={teams} initialRow={0} />
         </TabsContent>
       </Tabs>
     </section>

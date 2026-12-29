@@ -18,7 +18,7 @@ export default function HomePage() {
         <section aria-labelledby="title" className="intro">
           <h1 id="title">An AI agent for <span className="inline-block">NBA front offices</span></h1>
           <div className="intro-copy">
-            <p>Ask Dime what a trade would do to payroll. Compare the players, check the contracts and test the deal against NBA salary rules.</p>
+            <p>Compare two players, check the numbers behind an answer, or see how a trade changes both teams’ payrolls.</p>
             <ButtonLink href="#agent" size="lg">
               Explore examples <ArrowDownIcon className="size-4" aria-hidden="true" />
             </ButtonLink>

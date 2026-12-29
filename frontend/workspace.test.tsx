@@ -381,7 +381,7 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   } finally { Object.assign(process.env, { NODE_ENV: previousEnv }); }
   const enabled = renderToStaticMarkup(<PromptBar {...props} models={[{ id: "gemini:flash", label: "Flash", available: true }]} model="gemini:flash" />);
   assert.doesNotMatch(enabled, /no models are configured/);
-  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /didn(?:&#x27;|')t load, so Dime can(?:&#x27;|')t answer yet/); assert.doesNotMatch(error, /no models are configured/);
+  const error = renderToStaticMarkup(<PromptBar {...props} modelError />); assert.match(error, /Dime couldn’t load the model list/); assert.doesNotMatch(error, /no models are configured/);
 });
 
 test("Shots explorer renders exact zone accuracy and league deltas", async () => {

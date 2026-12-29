@@ -148,7 +148,8 @@ export function humanDate(raw: string | null | undefined): string {
   if (!raw) return "";
   const stamp = new Date(String(raw));
   if (Number.isNaN(stamp.getTime())) return "";
-  return stamp.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const timeZone = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? "UTC" : undefined;
+  return stamp.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone });
 }
 
 export function provenanceLine(table: string | null | undefined, asOf: string | null | undefined): string {

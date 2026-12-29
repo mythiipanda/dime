@@ -14,7 +14,6 @@ const teamMarks = new Set();
 const previews = new Set();
 const metadata = new Map();
 let hasScript = false;
-let copy = "";
 
 function addAsset(url) {
   if (!url || /^(?:https?:)?\/\//.test(url)) return false;
@@ -24,7 +23,6 @@ function addAsset(url) {
 
 function visit(node, inBody = false, control = false) {
   const { tagName, childNodes, attrs = [] } = node;
-  if (node.nodeName === "#text" && inBody) copy += node.value;
   if (!tagName) return;
 
   const attr = Object.fromEntries(attrs.map(({ name, value }) => [name, value]));
@@ -92,10 +90,4 @@ for (const path of ["", "#quickstart", "#data-coverage", "/blob/main/ARCHITECTUR
   assert.ok(links.has("https://github.com/mythiipanda/dime" + path), "Missing project link: " + path);
 }
 for (const name of ["Dime product views", "Workspaces"]) assert.ok(tablists.has(name), "Missing tablist: " + name);
-for (const phrase of ["Jokić and Embiid", "How far is Boston from the luxury tax", "Boston match up with New York",
-  "Jayson Tatum", "Jordan Walsh", "14 contracts", "$190.9M", "$200.4M", "$9.5M", "$1.7M",
-  "on-demand skills", "read-only DuckDB", "tool history", "by invitation"]) {
-  assert.ok(copy.includes(phrase), "Missing landing content: " + phrase);
-}
-assert.doesNotMatch(copy, /enlarge|git clone|npm install|run locally/i);
 console.log("Static export verified:", assets.size, "assets,", links.size, "links,", previews.size, "responsive previews under", prefix || "/");

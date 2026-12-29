@@ -94,7 +94,16 @@ summary::-webkit-details-marker { display: none; }
 .comparison { margin-top: -2.5rem; }
 .comparison th, .comparison td { vertical-align: middle; }
 .comparison thead th { vertical-align: bottom; }
-.comparison tbody tr:last-child > * { padding-bottom: 0; }
+.comparison tbody tr { position: relative; transition: background-color .16s var(--ease-out); }
+.comparison button { width: 100%; min-height: 48px; padding-block: .5rem; color: var(--color-ink-2); }
+.comparison button::after { content: ""; position: absolute; inset: 0; }
+.comparison button[aria-pressed="true"] { color: var(--color-ink); font-weight: 500; }
+.comparison tr:has([aria-pressed="true"]) { background: #e6efed; }
+.comparison tr:has(:focus-visible) { outline: 2px solid var(--action); outline-offset: -2px; }
+.comparison button:focus-visible { outline: none; }
+@media (hover: hover) {
+  .comparison tr:has([aria-pressed="false"]:hover) { background: var(--color-card); }
+}
 .example-grid:has(details) { padding-top: 1.5rem; }
 .example-grid:has(details[open]) { align-items: start; }
 
@@ -201,7 +210,7 @@ summary::-webkit-details-marker { display: none; }
   .example-ui { padding: 1.25rem 1rem; border-radius: .75rem; }
   .question, .explanation { font-size: .875rem; }
   .comparison { font-size: .75rem; }
-  .comparison tbody td { font-size: .875rem; padding-block: .625rem; }
+  .comparison tbody td { font-size: .875rem; }
   .comparison thead th { padding-bottom: .75rem; }
   .comparison thead img { margin-bottom: .5rem; }
   .product-view { padding: 1rem; border-radius: 1.5rem; }

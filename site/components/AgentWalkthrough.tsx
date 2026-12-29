@@ -7,22 +7,22 @@ export function AgentWalkthrough() {
     <section id="harness" className="chapter" aria-labelledby="agent-title">
       <div className="agent-heading">
         <h2 id="agent-title">How Dime checks an answer</h2>
-        <p>Choose a model from Gemini or Mistral, or connect an OpenAI-compatible endpoint. Each model gets the same basketball tools and checks.</p>
+        <p>Dime draws on 18 basketball skills and 114 Python tools. Follow one question through the agent, from the first lookup to a cited answer.</p>
       </div>
       <div className="agent-story">
         <ProductView view="crop-agent" alt="Dime checks two data sources and shows Nikola Jokić leading the NBA with 10.7 assists per game in 2025–26" />
         <div className="agent-copy">
           <div>
-            <h3>Apply the right salary rules</h3>
-            <p>Dime has 18 on-demand skills. For a trade, it checks both teams’ payrolls to determine which salary matching rules apply to each side.</p>
+            <h3>Who led the NBA in assists per game?</h3>
+            <p>For the 2025–26 season, Dime ranks players who logged at least 500 minutes. The result shows that cutoff alongside the leader.</p>
           </div>
           <div>
-            <h3>Check the numbers</h3>
-            <p>The agent can call 114 Python tools through MCP and query a read-only DuckDB warehouse. Before submitting an answer, it checks the figures against the tool results.</p>
+            <h3>Check the leaderboard</h3>
+            <p>Dime queries the player and season tables in DuckDB. It checks the figures in its draft against the returned rows before sending the answer.</p>
           </div>
           <div>
-            <h3>Trace a figure to its source</h3>
-            <p>Open the tool history to inspect the underlying rows. Dime supports 12 output formats, including shot charts, trade verdicts and cap summaries.</p>
+            <h3>Inspect the evidence</h3>
+            <p>In the app, select 10.7 to see the source row for Nikola Jokić. Expand the two lookups to see which tables the agent used.</p>
           </div>
           <a href={docs.architecture} className="text-link">
             Read the agent architecture <ArrowUpRightIcon aria-hidden="true" className="size-4" />

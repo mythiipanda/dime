@@ -540,21 +540,6 @@ function displaySource(raw: string): string {
   return humanizeSourceName(raw).replace(/\bbasketball reference\b/i, "Basketball Reference");
 }
 
-function salaryDate(raw: string): string {
-  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
-  if (!dateOnly) return humanDate(raw);
-  const date = new Date(
-    Number(dateOnly[1]),
-    Number(dateOnly[2]) - 1,
-    Number(dateOnly[3]),
-  );
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
 function basketballReferenceParts(sheet: CapSheetResponse): string[] | null {
   const raw = sheet.meta.source;
   if (!/basketball[- ]reference/i.test(raw)) return null;
@@ -563,7 +548,7 @@ function basketballReferenceParts(sheet: CapSheetResponse): string[] | null {
   const parts = ["Basketball Reference contract data"];
   const season = seasonMatch ? `${seasonMatch[1]}-${seasonMatch[2]}` : sheet.meta.season;
   if (season) parts.push(`salaries through ${season}`);
-  const fetched = salaryDate(fetchedMatch?.[1] ?? sheet.meta.salary_date);
+  const fetched = humanDate(fetchedMatch?.[1] ?? sheet.meta.salary_date);
   if (fetched) parts.push(`fetched ${fetched}`);
   return parts;
 }
@@ -572,7 +557,7 @@ function provenanceParts(sheet: CapSheetResponse): string[] {
   const curated = basketballReferenceParts(sheet);
   if (curated) return curated;
   const parts = [displaySource(sheet.meta.source)];
-  const updated = salaryDate(sheet.meta.salary_date);
+  const updated = humanDate(sheet.meta.salary_date);
   if (updated) parts.push(`updated ${updated}`);
   return parts;
 }

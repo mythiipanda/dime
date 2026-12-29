@@ -267,7 +267,7 @@ for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(
     } else {
       assert.equal(requests.length, 0);
       assert.equal(host.querySelector("textarea")!.value, expected);
-      assert.match(host.textContent!, mode === "empty" ? /until a model provider is connected/ : /didn't load, so Dime can't answer yet/);
+      assert.match(host.textContent!, mode === "empty" ? /until a model provider is connected/ : /Dime couldn’t load the model list/);
       assert.equal(host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
       assert.equal(loadWorkflowDraft(url.searchParams.get("thread")!)!.text, expected);
       await act(async () => root.unmount());

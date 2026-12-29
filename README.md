@@ -1,28 +1,22 @@
 # Dime
 
-Ask an NBA question, check the numbers behind the answer, and try a roster move in the same workspace.
+Dime is an open-source NBA research agent. Ask a question, follow a number back to its source, or test a trade against league salary rules.
 
-[Explore Dime](https://mythiipanda.github.io/dime/) · [Quickstart](#quickstart) · [Data coverage](#data-coverage) · [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md)
+[Try the interactive examples](https://mythiipanda.github.io/dime/#agent) · [Quickstart](#quickstart) · [Data coverage](#data-coverage) · [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md)
 
 <img src="assets/readme/agent.png" alt="Dime answers who led the NBA in assists per game in 2025–26. Two warehouse lookups, a cited answer and the underlying player row appear in the conversation." width="100%">
 
-Dime is an open-source, self-hosted NBA analyst. In the example above, Nikola Jokić averaged **10.7 assists per game** over 65 games. The answer includes the qualification threshold. Select a number to see its source row, or expand the activity list to inspect the queries.
+**Who led the NBA in assists per game in 2025–26?** With a 500-minute minimum, Nikola Jokić led with **10.7** across 65 games. In the app, select the figure to inspect its source row or expand the two lookups to see how Dime got there.
 
-The code is public. The DuckDB warehouse is currently invite-only. Chat uses your own model key. With the warehouse installed, the cap, trade, draft, notebook and data tools work without a model.
+The [agent harness](#architecture) runs on Pi and connects 18 basketball skills to 114 Python tools. Before an answer reaches the chat, Dime checks its numerical claims against the tool results and flags anything it could not verify.
 
-## Features
-
-### Ask
-
-Start a chat or bring a comparison, trade or scouting question into one. Dime streams its progress and renders the answer with citations, tables, charts and player cards. Search past chats, pin a thread or pick up an analysis from the library. When a figure fails verification, check the warning and the underlying data before using it.
-
-### Test a roster decision
+## Test a roster decision
 
 Try **Kyrie Irving for Jalen Brunson** in the trade machine. Inspect the payroll change for each team and the rule that blocks the deal. Open a cap sheet to see the next few seasons, or use Scenarios to combine trades, signings, extensions and waivers.
 
 <img src="site/public/media/crop-trades.png" alt="The trade machine shows each roster, the selected contracts and why the proposed exchange fails." width="100%">
 
-### Research a player or team
+## Research a player or team
 
 - **Compare and Scout** put shooting, impact, matchup and lineup context beside the players.
 - **Draft and History** connect prospect measurements, season records and career comparisons.
@@ -55,13 +49,13 @@ npm ci
 npm run dev
 ```
 
-Open [the example conversation](http://localhost:3000/ask?replay=generative) or [the example cap sheet](http://localhost:3000/cap?fixture=cap). These development fixtures use illustrative data. They do not call a model.
+Open [the example conversation](http://localhost:3000/ask?replay=sample) or [the example cap sheet](http://localhost:3000/cap?fixture=cap). The guided chat uses fictional data. Pick a follow-up to explore the sample without a model or a warehouse.
 
 ### Run against the warehouse
 
 Start in the repository root with Node 22.19+, Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
-The warehouse is distributed as the private Hugging Face dataset `mythiix/dime-warehouse`. Beta access is invite-only; export the read token supplied with the invite as `HF_TOKEN` before running the fetch script.
+Live chat requires your own model key. The warehouse is distributed as the private Hugging Face dataset `mythiix/dime-warehouse`. Beta access is invite-only; export the read token supplied with the invite as `HF_TOKEN` before running the fetch script.
 
 ```bash
 ./scripts/fetch-data.sh

@@ -1,3 +1,4 @@
+import { humanDate } from "@/lib/provenance";
 import type { WarehouseColumn, WarehouseTableSummary } from "@/lib/warehouse";
 
 export const PRIORITY_COLUMN_COUNT = 8;
@@ -7,14 +8,11 @@ export function fmtRows(n: number) {
 }
 
 export function fmtDate(iso: string | null): string {
-  if (!iso) return "Not recorded";
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return "Not recorded";
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(ms);
+  return humanDate(iso) || "Not recorded";
 }
 
 export function fmtDateTime(iso: string | null): string {
-  if (!iso) return "Not recorded";
+  if (!iso || /^\d{4}-\d{2}-\d{2}$/.test(iso)) return fmtDate(iso);
   const ms = Date.parse(iso);
   if (!Number.isFinite(ms)) return "Not recorded";
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }).format(ms);
