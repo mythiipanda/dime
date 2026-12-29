@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { viewTargetForArtifact } from "./open-in-view";
+import "../test-dom";
+import { navigateToView, viewTargetForArtifact } from "./open-in-view";
+import { tabFromUrl } from "./shell-navigation";
 import type { DimeArtifact } from "./dime-stream";
 
 function tableArtifact(source: string, title: string, rows: (string | number)[][] = []): DimeArtifact {
@@ -12,6 +14,21 @@ function tableArtifact(source: string, title: string, rows: (string | number)[][
     rows,
   };
 }
+
+it("opens the selected tool from a conversation without losing the thread", () => {
+  for (const tab of ["trades", "cap", "scout", "matchups", "compare", "awards"] as const) {
+    window.history.replaceState({}, "", "/ask?thread=work&player=old&replay=example");
+    let destination: string | undefined;
+    window.addEventListener("popstate", () => {
+      destination = tabFromUrl(new URL(window.location.href));
+    }, { once: true });
+    const team = tab === "compare" || tab === "awards" ? undefined : "DAL";
+    navigateToView({ tab, team });
+    assert.equal(destination, tab);
+    assert.equal(window.location.pathname, "/" + tab);
+    assert.equal(window.location.search, team ? "?thread=work&team=DAL" : "?thread=work");
+  }
+});
 
 describe("viewTargetForArtifact", () => {
   it("maps cap tools to the cap view", () => {

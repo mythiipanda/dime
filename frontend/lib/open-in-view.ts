@@ -1,5 +1,6 @@
 import type { DimeArtifact } from "@/lib/dime-stream";
 import { NBA_TEAM_ABBRS as SHARED_NBA_TEAM_ABBRS } from "@/lib/teams";
+import { shellUrl } from "./shell-navigation";
 
 export const NBA_TEAM_ABBRS = SHARED_NBA_TEAM_ABBRS;
 
@@ -55,12 +56,11 @@ export function viewTargetForArtifact(artifact: DimeArtifact): ViewTarget | null
 
 
 export function navigateToView(target: ViewTarget): void {
-  const url = new URL(window.location.href);
-  url.searchParams.set("tab", target.tab);
+  const url = shellUrl(window.location.href, target.tab);
   if (target.team) url.searchParams.set("team", target.team);
   else url.searchParams.delete("team");
   window.history.pushState({}, "", url);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  window.dispatchEvent(new window.PopStateEvent("popstate"));
 }
 
 export function initialTeamParam(): string | null {

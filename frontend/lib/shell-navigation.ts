@@ -56,7 +56,7 @@ function pathForTab(tab: ShellTab): string | null {
 export function validThread(value: string | null): value is string {
   return !!value && /^[A-Za-z0-9_-]{1,80}$/.test(value);
 }
-export function shellUrl(href: string, tab: ShellTab, thread: string): URL {
+export function shellUrl(href: string, tab: ShellTab, thread?: string): URL {
   const url = new URL(href);
   const path = pathForTab(tab);
   if (path) {
@@ -66,7 +66,7 @@ export function shellUrl(href: string, tab: ShellTab, thread: string): URL {
     url.pathname = "/";
     url.searchParams.set("tab", tab);
   }
-  url.searchParams.set("thread", thread);
+  if (thread) url.searchParams.set("thread", thread);
   url.searchParams.delete("replay");
   if (!teamContextTabs.has(tab)) url.searchParams.delete("team");
   if (tab !== "history") {
