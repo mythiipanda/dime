@@ -80,6 +80,12 @@ export async function restoreNotebookVersion(id: string, seq: number, expectedRe
   return notebook;
 }
 
+export async function setNotebookStarred(book: StoredNotebookRef, starred: boolean): Promise<void> {
+  const result = await updateObjectDetailed(book.object_id, { pinned: starred, expected_revision: book.revision });
+  if (result.conflict) throw new ObjectRevisionConflict();
+  if (!result.object || result.object.archived) throw new Error("Couldn’t update your stars. Check your connection and try again.");
+}
+
 export async function setNotebookArchived(id: string, revision: number | undefined, archived: boolean): Promise<void> {
   const result = await updateObjectDetailed(id, { archived, expected_revision: revision });
   if (result.conflict) throw new ObjectRevisionConflict();

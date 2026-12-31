@@ -217,6 +217,7 @@ export interface ForkedObject {
 
 export interface ObjectMetadata {
   dashboard_cells?: number;
+  pinned?: 0 | 1 | null;
   revision?: number;
   object_id: string;
   kind: string;
@@ -236,6 +237,7 @@ function validObjectMetadata(value: unknown, kind?: string): value is ObjectMeta
     && typeof candidate.title === "string"
     && typeof candidate.created_at === "string"
     && typeof candidate.updated_at === "string"
+    && (candidate.pinned == null || candidate.pinned === 0 || candidate.pinned === 1)
     && typeof candidate.archived === "boolean";
 }
 

@@ -20,7 +20,7 @@ import { projectItems, type Project } from "@/lib/analyst-projects";
 import { NotebookHistory } from "./NotebookHistory";
 import { NotebookSaveNotice } from "./NotebookSaveNotice";
 import { PAGE_SIZE } from "@/lib/notebook-query";
-import { useDraftNotebooks } from "./useNotebookEditor";
+import { SavedNotebooks } from "./notebooks/SavedNotebooks";
 import { useNotebookRuns } from "./notebooks/useNotebookRuns";
 import { ArchiveNotebook, RestoreNotebook } from "./notebooks/ArchiveNotebook";
 import { AddCell } from "./notebooks/AddCell";
@@ -394,11 +394,10 @@ type NotebookPanelProps = {
 export function NotebooksPanel(props: NotebookPanelProps) {
   return props.notebookId
     ? <OpenNotebook key={props.notebookId} {...props} notebookId={props.notebookId} />
-    : <NotebookList {...props} />;
+    : <NotebookList key={props.projectId} {...props} />;
 }
 
 function NotebookList({ notebookId, projectId, projects, dashboard, onOpen, onSwitch }: NotebookPanelProps) {
-  const drafts = useDraftNotebooks();
   const [entries, setList] = useState<StoredNotebookRef[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -412,21 +411,30 @@ function NotebookList({ notebookId, projectId, projects, dashboard, onOpen, onSw
     return entries.filter(item => inProject(item.object_id));
   }, [entries, projectId, projects]);
 
+  const pending = useRef<AbortController | null>(null);
   const refreshList = useCallback(async () => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
     try {
-      setList(await listStoredNotebooks());
+      const books = await listStoredNotebooks({ signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setList(books);
       setListError("");
     } catch (error) {
-      setListError(error instanceof Error ? error.message : "Saved notebooks could not be loaded.");
+      if (!controller.signal.aborted) setListError(error instanceof Error ? error.message : "Saved notebooks could not be loaded.");
     } finally {
-      setLoadingList(false);
+      if (!controller.signal.aborted) setLoadingList(false);
     }
   }, []);
 
   useEffect(() => {
     void refreshList();
     window.addEventListener("dime:work-changed", refreshList);
-    return () => window.removeEventListener("dime:work-changed", refreshList);
+    return () => {
+      pending.current?.abort();
+      window.removeEventListener("dime:work-changed", refreshList);
+    };
   }, [refreshList]);
 
   useEffect(() => {
@@ -459,21 +467,22 @@ function NotebookList({ notebookId, projectId, projects, dashboard, onOpen, onSw
         <div>
           <h1 className="font-head text-title font-semibold tracking-tight">{documentTitle}</h1>
           <p className="mt-2 text-ui text-ink-2">{dashboard
-            ? "Choose a notebook to review its pinned results or set up a dashboard."
+            ? "Pin results from a notebook to review them together."
             : "Keep queries, questions and notes together. Pin results to a dashboard."}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full">
           {!dashboard && projectId && <ImportTemplate key={projectId} projectId={projectId}
             projectName={projects?.find(item => item.id === projectId)?.name} onOpen={onOpen} onDashboard={onSwitch} />}
           {dashboard && projectId && <PayrollNotebook projectId={projectId} trigger={
-            <Button variant="secondary" size="sm">Build a payroll dashboard</Button>
+            <Button variant="secondary" size="sm" aria-label="Build a payroll dashboard">
+              <span className="hidden sm:inline">Build a payroll dashboard</span><span className="sm:hidden">Payroll</span>
+            </Button>
           } />}
           {list.length > 0 && <Button variant="accent" size="sm" loading={creating} onClick={createNotebook}><PlusIcon size={20} aria-hidden="true" />New notebook</Button>}
         </div>
       </header>
       {panelError && <p role="alert" className="mb-4 rounded-control border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
-      <section aria-labelledby="saved-notebooks-heading">
-        {(loadingList || list.length > 0) && <div className="mb-1 flex items-baseline justify-between gap-4"><h2 id="saved-notebooks-heading" className="text-meta font-medium text-ink-3">Saved notebooks</h2>{list.length > 0 && <span className="text-meta tabular-nums text-ink-3">{list.length}</span>}</div>}
+      <section aria-label="Saved notebooks">
         {loadingList ? <p className="mt-3 text-ui text-ink-2">Loading saved notebooks…</p> : listError ? (
           <div role="alert" className="mt-4 border-y border-line px-2 py-12 text-center">
             <p className="text-ui font-bold text-ink">Saved notebooks couldn't be loaded</p>
@@ -487,18 +496,7 @@ function NotebookList({ notebookId, projectId, projects, dashboard, onOpen, onSw
             <Button className="mt-4" variant="accent" size="sm" loading={creating} onClick={createNotebook}>Create notebook</Button>
           </div>
         ) : (
-          <ul className="mt-3 border-t border-line-soft">
-            {[...list].sort((a, b) => Number(drafts.has(b.object_id)) - Number(drafts.has(a.object_id))
-              || (dashboard ? Number(!!b.dashboard_cells) - Number(!!a.dashboard_cells) : 0)).map(item => (
-              <li key={item.object_id} className="grid gap-2 border-b border-line-soft px-1 py-2 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3">
-                <button type="button" className="min-w-0 text-left" onClick={() => onOpen(item.object_id)}>
-                  <span className="block truncate text-ui font-medium text-ink">{item.title}</span>
-                  <span className="mt-0 block text-meta text-ink-3">{drafts.has(item.object_id) && <span className="font-medium text-orange">Unsaved draft · </span>}Updated {new Date(item.updated_at).toLocaleString()}{!!item.dashboard_cells && ` · ${item.dashboard_cells} pinned ${item.dashboard_cells === 1 ? "cell" : "cells"}`}</span>
-                </button>
-                <Button variant="quiet" size="sm" className="justify-self-start sm:justify-self-end" onClick={() => onOpen(item.object_id)}>{dashboard && !item.dashboard_cells ? "Set up dashboard" : "Open"}</Button>
-              </li>
-            ))}
-          </ul>
+          <SavedNotebooks entries={list} dashboard={!!dashboard} open={onOpen} refresh={refreshList} />
         )}
       </section>
     </div>

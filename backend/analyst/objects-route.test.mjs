@@ -838,6 +838,7 @@ test("restoring a notebook retains its dashboard and history without reviving ol
     const history = await versions();
     assert.equal((await edit({ archived: true, expected_revision: 9 })).status, 409);
     assert.equal((await edit({ archived: true, expected_revision: 1 })).status, 200);
+    assert.equal((await edit({ pinned: true, expected_revision: 1 })).status, 409);
     assert.deepEqual(await list(""), []);
     const [book] = await list("&include_archived=true");
     assert.equal(book.archived, true);

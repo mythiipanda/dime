@@ -155,12 +155,16 @@ test("library listing: search, kind filter, pinning, sorting, pagination contrac
         const gamma = await seed("Gamma draft board");
         const scout = await seed("scout notes", "report");
         const pinAuth = { ...owner, "x-owner-token": beta.token };
+        const beforePin = await libCall("GET", `/api/objects/${beta.id}`, undefined, pinAuth);
         const pinned = await libCall("PATCH", `/api/objects/${beta.id}`, { pinned: true }, pinAuth);
         assert.equal(pinned.status, 200, `pin write: ${pinned.status} ${JSON.stringify(pinned.json).slice(0, 140)}`);
 
+        assert.equal(pinned.json.updated_at, beforePin.json.updated_at, "starring should not change the content date");
+        assert.equal(pinned.json.revision, beforePin.json.revision);
         const all = await libCall("GET", "/api/objects");
         assert.equal(all.status, 200);
         assert.equal(all.json.objects.length, 4);
+        assert.equal(all.json.objects[0].pinned, 1);
         assert.equal(all.json.objects[0].object_id, beta.id, "pinned object must sort first");
 
         const searched = await libCall("GET", "/api/objects?search=board");

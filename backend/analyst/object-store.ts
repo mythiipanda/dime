@@ -357,6 +357,11 @@ export class ObjectStore {
         if ((input.expected_revision !== undefined && input.expected_revision !== current.revision)
             || (archivedNotebook && (input.payload !== undefined || input.title !== undefined)))
             throw new ObjectRevisionConflict(current.revision);
+        if (input.pinned !== undefined && input.archived === undefined && input.title === undefined && input.payload === undefined) {
+            if (archivedNotebook) throw new ObjectRevisionConflict(current.revision);
+            db.prepare("UPDATE objects SET pinned=? WHERE object_id=?").run(Number(input.pinned), objectId);
+            return this.current(db, objectId);
+        }
         if (input.payload !== undefined) {
             if (current.kind === "thread_grant" || current.kind === "artifact_ref")
                 throw new Error("grant and artifact ref payloads are immutable");

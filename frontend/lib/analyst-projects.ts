@@ -68,8 +68,18 @@ export type RecentItem = {
   updated: string;
   detail?: string;
   pins?: number;
+  starred?: boolean;
   draft?: boolean;
 };
+
+export function recentDate(raw: string) {
+  const value = new Date(raw);
+  if (!Number.isFinite(value.getTime())) return "";
+  const today = new Date();
+  return value.toDateString() === today.toDateString()
+    ? value.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    : value.toLocaleDateString(undefined, { month: "short", day: "numeric", year: today.getFullYear() !== value.getFullYear() ? "numeric" : undefined });
+}
 
 export function recentItems(project: Project, projects: Project[], threads: ThreadInfo[], objects: ObjectMetadata[], sources: RecentItem[], drafts: ChatDraft[] = []): RecentItem[] {
   const threadInProject = projectItems(project, projects, "thread");
@@ -90,7 +100,10 @@ export function recentItems(project: Project, projects: Project[], threads: Thre
   return [
     ...conversations,
     ...objects.filter(item => !item.archived && objectInProject(item.object_id) && item.kind !== "thread_grant")
-      .map(item => ({ id: item.object_id, kind: item.kind, title: item.title, updated: item.updated_at, pins: item.dashboard_cells })),
+      .map(item => ({
+        id: item.object_id, kind: item.kind, title: item.title, updated: item.updated_at, pins: item.dashboard_cells,
+        ...(item.pinned === 1 && { starred: true }),
+      })),
     ...sources,
   ].sort((a, b) => b.updated.localeCompare(a.updated));
 }

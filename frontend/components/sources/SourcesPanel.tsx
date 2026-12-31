@@ -8,6 +8,7 @@ import { RecordsTable } from "@/components/ds/RecordsTable";
 import { downloadText, rowsCsv } from "@/lib/dashboard";
 import { useCopy } from "@/components/motion/vendor-lib/hooks/use-copy";
 import { AgentDisclosure } from "@/components/motion/agents/agent-disclosure";
+import { SearchableList } from "@/components/shell/SearchableList";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { getSource, listSources, sourceContext, sourceLabels, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
 import { openSourceTool, openWorkLocation } from "@/lib/open-work";
@@ -245,16 +246,19 @@ export function SourcesPanel({ projectId, sourceId, sourceRevision, onOpen, onNo
         <p className="mt-2 mb-4 max-w-sm text-ui leading-relaxed text-ink-2">Add a spreadsheet, document, scouting note or film link. You can also import from Drive, Sheets, Slack or Notion.</p>
         {add}
       </div>
-      : <ul className="divide-y divide-line border-y border-line">{sources.filter(item => item.project_id === projectId).map(source => {
-        const Icon = source.kind === "film" ? FilmStripIcon : isDocument(source) || isNote(source) ? FileTextIcon : TableIcon;
-        return <li key={source.id}>
-          <button type="button" onClick={() => open(source.id)} className="flex min-h-14 w-full items-center gap-3 rounded-control px-2 py-3 text-left hover:bg-hover">
-            <Icon className="shrink-0 text-ink-2" size={20} aria-hidden="true" />
-            <span className="min-w-0 grow [overflow-wrap:anywhere]"><span className="block text-ui font-medium">{source.title}</span>
-              <span className="mt-0 block text-meta text-ink-3">{metadata(source)}</span></span>
-            <CaretRightIcon className="shrink-0 text-ink-3" size={16} aria-hidden="true" />
-          </button>
-        </li>;
-      })}</ul>}
+      : <SearchableList key={projectId} items={sources.filter(item => item.project_id === projectId)} label="Search sources"
+          searchText={source => [source.title, sourceLabels[source.kind], source.selection, ...source.columns].join(" ")}>
+          {matches => <ul className="divide-y divide-line border-y border-line">{matches.map(source => {
+            const Icon = source.kind === "film" ? FilmStripIcon : isDocument(source) || isNote(source) ? FileTextIcon : TableIcon;
+            return <li key={source.id}>
+              <button type="button" onClick={() => open(source.id)} className="flex min-h-14 w-full items-center gap-3 rounded-control px-2 py-3 text-left hover:bg-hover">
+                <Icon className="shrink-0 text-ink-2" size={20} aria-hidden="true" />
+                <span className="min-w-0 grow [overflow-wrap:anywhere]"><span className="block text-ui font-medium">{source.title}</span>
+                  <span className="mt-0 block text-meta text-ink-3">{metadata(source)}</span></span>
+                <CaretRightIcon className="shrink-0 text-ink-3" size={16} aria-hidden="true" />
+              </button>
+            </li>;
+          })}</ul>}
+        </SearchableList>}
   </section>;
 }

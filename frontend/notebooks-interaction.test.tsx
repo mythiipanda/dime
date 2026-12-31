@@ -337,7 +337,7 @@ test("an oversized note survives a restart outside the editor and saves only aft
     await click(button(mounted.host, "Back to notebooks"));
     testDom.window.sessionStorage.clear();
     assert.match(mounted.host.textContent!, /Unsaved draft/);
-    await click(button(mounted.host, "Open"));
+    await click(button(mounted.host, "Unsaved draft"));
     assert.equal(note().value.length, source.length);
     assert.ok(note().value.endsWith("closing argument"));
     await type(note(), "Shorter argument");
@@ -384,7 +384,7 @@ test("a recovered notebook draft never overwrites a newer version on open", asyn
     const book = mounted.records.get("obj-1")!;
     Object.assign(book, { revision: 2, title: "Revised by agent" });
     const before = requests.length;
-    await click(button(mounted.host, "Open"));
+    await click(button(mounted.host, "Unsaved draft"));
     assert.equal(mounted.host.querySelector<HTMLTextAreaElement>('[aria-label="Notebook title"]')!.value, "Offline film review");
     assert.match(mounted.host.textContent!, /newer version/i);
     assert.ok(requests.slice(before).every(request => request.method !== "PATCH"));
@@ -413,7 +413,7 @@ test("an unsaved note stays reachable and prevents closing when device storage i
     assert.match(mounted.host.textContent!, /storage is full/);
     await click(button(mounted.host, "Back to notebooks"));
     assert.deepEqual(await Promise.all(prepareClose()), [false]);
-    await click(button(mounted.host, "Open"));
+    await click(button(mounted.host, "Unsaved draft"));
     assert.equal(note().value.length, 8111);
     store.setItem = write;
     await type(note(), "Saved after freeing space");

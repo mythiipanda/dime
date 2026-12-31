@@ -132,7 +132,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Object metadata list"
+            "description": "Object metadata list. The owner’s starred items appear first (pinned = 1). Other items have pinned = 0 or null."
           }
         }
       }
@@ -309,7 +309,8 @@
                     "type": "boolean"
                   },
                   "pinned": {
-                    "type": "boolean"
+                    "type": "boolean",
+                    "description": "Star or unstar this item in the owner’s workspace. Changing only this preference preserves the content revision and modification date. Archived notebooks reject the change with 409."
                   },
                   "expected_revision": {
                     "type": "integer",

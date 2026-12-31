@@ -3,11 +3,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import {
   ArrowsLeftRightIcon, BankIcon, ChartBarIcon, ChartLineIcon, ChatCircleIcon, FileTextIcon,
-  CaretDownIcon, CheckIcon, NotebookIcon, PaperclipIcon, PlusIcon, SquaresFourIcon, TableIcon, TargetIcon,
+  CaretDownIcon, CheckIcon, NotebookIcon, PaperclipIcon, PlusIcon, SquaresFourIcon, StarIcon, TableIcon, TargetIcon,
 } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Skeleton } from "@/components/ds/Skeleton";
-import { recentItems, type RecentItem } from "@/lib/analyst-projects";
+import { recentDate, recentItems, type RecentItem } from "@/lib/analyst-projects";
 import { listChatDrafts, type ChatDraft } from "@/lib/chat-drafts";
 import type { ThreadInfo } from "@/lib/api";
 import { listSources, sourceLabels, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
@@ -112,15 +112,6 @@ function useRecentWork(index: ProjectIndex, threads: ThreadInfo[], currentThread
   return { items: recentItems(project, index.projects, threads, work.entries, work.sources, work.drafts), error: work.error };
 }
 
-function recentDate(raw: string) {
-  const value = new Date(raw);
-  if (!Number.isFinite(value.getTime())) return "";
-  const today = new Date();
-  return value.toDateString() === today.toDateString()
-    ? value.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
-    : value.toLocaleDateString(undefined, { month: "short", day: "numeric", year: today.getFullYear() !== value.getFullYear() ? "numeric" : undefined });
-}
-
 function RecentWork({ items, open }: { items: RecentItem[]; open: Props["open"] }) {
   const [expanded, setExpanded] = useState(false);
   const [filter, setFilter] = useState("");
@@ -131,7 +122,8 @@ function RecentWork({ items, open }: { items: RecentItem[]; open: Props["open"] 
   const drafts = useDraftNotebooks();
   const displayed = active ? items.filter(item => item.kind === active) : items;
   const hasDraft = (item: RecentItem) => !!item.draft || drafts.has(item.id);
-  const matches = [...displayed].sort((a, b) => Number(hasDraft(b)) - Number(hasDraft(a)));
+  const matches = [...displayed].sort((a, b) => Number(hasDraft(b)) - Number(hasDraft(a)) ||
+    Number(!!b.starred) - Number(!!a.starred));
   return <>
     <div className="project-section-title">
       <h2>Recent work</h2>
@@ -157,14 +149,16 @@ function RecentWork({ items, open }: { items: RecentItem[]; open: Props["open"] 
     {matches.slice(0, expanded ? undefined : 6).map(item => {
       const [label, Icon] = kinds[item.kind] ?? ["Document", FileTextIcon];
       const dashboard = item.kind === "notebook" && !!item.pins;
-      const detail = dashboard ? `Notebook · ${item.pins} pinned ${item.pins === 1 ? "result" : "results"}` : item.detail || label;
+      const detail = dashboard ? `Notebook · ${item.pins} ${item.pins === 1 ? "tile" : "tiles"}` : item.detail || label;
       return <div className="project-entry" key={item.kind + item.id}>
         <button type="button" className="project-recent" onClick={() => {
           setFailed("");
           void open(item).catch(() => setFailed(`Couldn’t open “${item.title}”. Reload the project and try again.`));
         }}>
-          <Icon size={20} aria-hidden="true" />
+          {item.starred ? <StarIcon size={20} weight="fill" className="text-accent-ink" aria-hidden="true" />
+            : <Icon size={20} aria-hidden="true" />}
           <span><strong title={item.title}>{item.title}</strong><span>
+            {item.starred && <span className="sr-only">Starred · </span>}
             {hasDraft(item) && <span className="font-medium text-orange">{item.draft ? "Unsent" : "Unsaved"} draft · </span>}{detail}<time className="compact-time" dateTime={item.updated}> · {recentDate(item.updated)}</time>
           </span></span>
         </button>

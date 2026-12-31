@@ -250,7 +250,8 @@
   .project-starts { gap: 4px; }
   .project-starts button { flex-direction: column; gap: 4px; text-align: center; padding-inline: 0; }
   .project-starts button span span, .entry-time { display: none; }
-  .compact-time { display: inline; }
+  .compact-time { display: inline; white-space: nowrap; }
+  .project-recent > span > span { white-space: normal; overflow-wrap: anywhere; }
   .project-starts strong { font-size: var(--type-meta); }
   .project-entry { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 }
