@@ -392,6 +392,7 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     const url = String(input);
     if (url.includes("/api/models")) return Response.json({ models: [{ id: "gemini:flash", engine: "gemini", available: true, default: true }], available: { gemini: true } });
     if (url.includes("/api/threads/")) return Response.json({ runs: [] });
+    if (url.includes("/api/health")) return Response.json({ ok: true, imports_only: false });
     if (url.includes("/api/threads")) return Response.json({ threads: [{ id: "saved-thread", title: "Real saved research", updated: "2026-01-01", turns: 2 }] });
     if (url.includes("/api/workspaces")) return Response.json({ workspaces: [libraryProject] });
     if (url.includes("/api/objects")) return Response.json({ objects: [] });
@@ -408,7 +409,14 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     assert.match(host.textContent!, /cap room did Brooklyn have in July 2025/); assert.match(host.textContent!, /Real saved research/);
     assert.equal(host.querySelector(".sidebar-shortcuts"), null);
     assert.doesNotMatch(host.textContent!, /Workflows/);
-    await clickFamily("Tools");
+    await clickFamily("Analyze files");
+    await click("Film notes");
+    const filmUrl = new URL(dom.window.location.href);
+    assert.equal(filmUrl.pathname, "/scout");
+    assert.equal(filmUrl.searchParams.get("files"), "1");
+    assert.equal(host.querySelector(".sidebar-row[aria-current=page]")?.textContent, "Film notes");
+    assert.equal(dom.window.document.title, "Film notes · Dime");
+    await clickFamily("NBA tools");
     assert.deepEqual([...host.querySelectorAll(".sidebar-shortcuts button")].map(button => button.textContent), ["Compare", "Scout", "Trades", "Cap"]);
     assert.match(host.textContent!, /Workflows/);
     await click("Workflows"); assert.equal(new URL(dom.window.location.href).pathname, "/workflows");

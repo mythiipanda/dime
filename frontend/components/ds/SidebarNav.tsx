@@ -14,7 +14,7 @@ import { excerptWidthForViewports, searchThreads } from "@/lib/api";
 import { excerptWindow, fitExcerptToWidth, type ExcerptWindow } from "@/lib/search-excerpt";
 import type { SearchJump } from "@/lib/search-jump";
 
-export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; shortcut?: boolean }
+export interface SidebarItem { id: string; label: string; icon: ReactNode; href?: string; group?: string; groupIcon?: ReactNode; shortcut?: boolean }
 export interface SidebarRecent { id: string; label: string; updated?: string; excerpt?: string; excerptStart?: number; excerptEnd?: number; jump?: SearchJump }
 export interface SidebarUtility { id: string; label: string; icon: ReactNode; onSelect: () => void }
 
@@ -108,7 +108,7 @@ function SidebarToolFamily({ family, activeNav, open, onToggle, onNavigate }: { 
   const id = familyId(family.title);
   return <div className="sidebar-tool-family">
     <MotionButton variant="ghost" className="sidebar-row sidebar-family-toggle" aria-expanded={open} aria-controls={open ? id : undefined} data-active={activeItem != null || undefined} onClick={onToggle}>
-      <ToolboxIcon size={20} aria-hidden="true" />
+      {family.items[0]?.groupIcon ?? <ToolboxIcon size={20} aria-hidden="true" />}
       <span className="sidebar-family-label flex-1">{family.title}</span>
       <CaretDownIcon className="sidebar-tools-caret" width={14} height={14} />
     </MotionButton>

@@ -23,12 +23,13 @@ export const shellNavigation = [
 ] as const;
 export type ShellTab = typeof shellNavigation[number]["id"];
 
-export const fileNavigation = [
-  ...shellNavigation.filter(item => !("group" in item)),
-  { id: "compare", label: "Research", group: "Analysis" },
-  { id: "scout", label: "Film notes", group: "Analysis" },
-  { id: "cap", label: "Payroll", group: "Analysis" },
+export const fileAnalysis = [
+  { id: "compare", label: "Research", group: "Analysis", keywords: "spreadsheet csv excel rank compare players" },
+  { id: "scout", label: "Film notes", group: "Analysis", keywords: "video clips timecode scouting" },
+  { id: "cap", label: "Payroll", group: "Analysis", keywords: "spreadsheet csv excel salaries contracts budget" },
 ] as const;
+
+export const fileNavigation = [...shellNavigation.filter(item => !("group" in item)), ...fileAnalysis];
 
 export function viewLabel(tab: ShellTab, files: boolean) {
   return (files ? fileNavigation.find(item => item.id === tab)?.label : undefined)
