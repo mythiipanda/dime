@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PaletteEntry } from "@/components/site/DimeCommandPalette";
 import type { PickerModel } from "@/components/site/DimeModelPicker";
 import { toast } from "sonner";
@@ -264,14 +264,12 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const editEndReason = useRef<"cancel" | "submit" | null>(null);
 
-  const focusComposerEnd = () => {
-    window.setTimeout(() => {
-      const input = inputRef.current;
-      if (!input) return;
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    }, 0);
-  };
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!editTarget || !input) return;
+    input.setSelectionRange(input.value.length, input.value.length);
+    input.focus({ preventScroll: true });
+  }, [editTarget]);
 
   const beginEdit = (index: number) => {
     const tabId = thread ?? activeTab;
@@ -281,7 +279,6 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     const occurrence = (messagesByTab[tabId] ?? []).slice(0, index + 1).filter(row => row.role === "user" && row.text === message.text).length;
     setEditTarget({ text: message.text, occurrence, context, previousDraft: editTarget?.previousDraft ?? draft });
     setDraft(text);
-    focusComposerEnd();
   };
 
   const cancelEdit = () => {

@@ -137,12 +137,15 @@ test("edit action repopulates the composer and resend collapses the replaced tur
     await typeTextarea(env.dom, textarea, "Unrelated draft");
     const edit = [...env.host.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "Edit question");
     assert.ok(edit, "user turn exposes an edit action");
-    await act(async () => (edit as HTMLElement).click());
-    await flush();
+    textarea.setSelectionRange(0, 9);
+    act(() => edit.click());
     assert.equal(textarea.value, original, "edit repopulates the composer with the original prompt");
     assert.ok(env.host.textContent?.includes("Editing question"), "composer discloses edit mode");
-    await act(async () => textarea.dispatchEvent(new env.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    act(() => { textarea.dispatchEvent(new env.dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await flush();
     assert.equal(textarea.value, "Unrelated draft", "canceling edit restores the previous draft");
+    assert.equal(textarea.ownerDocument.activeElement, textarea);
+    assert.equal(textarea.value.slice(textarea.selectionStart, textarea.selectionEnd), "Unrelated", "rapid cancellation keeps the selected word");
     await act(async () => (edit as HTMLElement).click());
     await flush();
     await typeTextarea(env.dom, textarea, edited);
