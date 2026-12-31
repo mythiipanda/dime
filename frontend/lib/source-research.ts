@@ -30,6 +30,8 @@ export type RankedRow = {
   unique: boolean;
 };
 
+export type ComparisonRow = Pick<RankedRow, "name" | "row"> & { value: number | undefined };
+
 export type Metric = { unit: "$" | "%" | ""; expression: string; heading: string; rawPercentage: boolean };
 
 function observation(value: Row[string]) {
@@ -103,26 +105,33 @@ export function rankTable(source: SourceSnapshot, ranking: Ranking) {
   const { label, metric, order, filters, limit, page } = ranking;
   const filtered = source.rows.filter(row => filters.every(filter => inGroup(row[filter.column], filter.value)));
   const { rows: data, totals } = playerRows(filtered, label);
-  const names = new Map<string, number>();
+  // A player can stay in the comparison even when this metric is blank.
+  const names = new Map<string, ComparisonRow | null>();
   const valid: Omit<RankedRow, "rank" | "unique">[] = [];
   for (const row of data) {
     const name = row[label];
     if (typeof name !== "string" || !name.trim()) continue;
     const key = nameKey(name);
-    names.set(key, (names.get(key) ?? 0) + 1);
     const value = metricValue(row[metric]);
-    if (value !== undefined) valid.push({ name, value: ranking.percentage === "fraction" ? value * 100 : value, row });
+    const item = value === undefined ? { name, value, row }
+      : { name, value: ranking.percentage === "fraction" ? value * 100 : value, row };
+    names.set(key, names.has(key) ? null : item);
+    if (item.value !== undefined) valid.push(item);
   }
   valid.sort((a, b) => (order === "Highest" ? b.value - a.value : a.value - b.value) ||
     (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  const rows = valid.map((item, i) => ({ ...item, rank: i + 1, unique: names.get(nameKey(item.name)) === 1 }));
+  const rows = valid.map((item, i) => ({ ...item, rank: i + 1, unique: !!names.get(nameKey(item.name)) }));
   const term = folded(ranking.search);
   const matches = term ? rows.filter(item => folded(item.name).includes(term)) : rows;
   const visible = matches.slice(page * limit, (page + 1) * limit);
-  return { rows, matches, visible, omitted: data.length - rows.length, totals };
+  function comparisonRow(name: string) {
+    const item = names.get(nameKey(name));
+    return item?.name === name ? item : undefined;
+  }
+  return { rows, matches, visible, omitted: data.length - rows.length, totals, comparisonRow };
 }
 
-export function rankingSql(source: SourceSnapshot, ranking: Ranking, picked: RankedRow[], format: Metric) {
+export function rankingSql(source: SourceSnapshot, ranking: Ranking, picked: Pick<RankedRow, "name">[], format: Metric) {
   const { label, order, limit, page, filters } = ranking;
   const spec = rankingMetric(ranking, format);
   const key = quoted(label);

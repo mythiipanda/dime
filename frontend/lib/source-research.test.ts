@@ -115,6 +115,26 @@ test("dates and team abbreviations filter repeated names, and a mixed season col
   assert.match(researchCells(data, filtered, [])[0].source, /"Season" = '2026'/);
 });
 
+test("a blank metric retains the exact player for comparison without resolving duplicate or filtered names", () => {
+  const data = sheet([
+    { Player: "Léa", Team: "EC", Points: null },
+    { Player: "Le\u0301a", Team: "WK", Points: 12 },
+    { Player: "Jia", Team: "EC", Points: 0 },
+  ]);
+  const all = rankTable(data, view);
+  assert.equal(all.comparisonRow("Léa"), undefined);
+  assert.equal(all.comparisonRow("Le\u0301a"), undefined);
+  assert.equal(all.rows[0].unique, false);
+  const current = { ...view, filters: [{ column: "Team", value: "EC" }] };
+  const filtered = rankTable(data, current);
+  assert.equal(filtered.comparisonRow("Le\u0301a"), undefined);
+  assert.equal(filtered.comparisonRow("Léa")?.row, data.rows[0]);
+  assert.equal(filtered.comparisonRow("Léa")?.value, undefined);
+  assert.equal(filtered.comparisonRow("Jia")?.value, 0);
+  assert.deepEqual(filtered.rows.map(row => row.name), ["Jia"]);
+  assert.throws(() => researchCells(data, current, ["Léa", "Jia"]), /Léa.*no matching row/);
+});
+
 test("numeric Excel percentages stay raw until the analyst chooses the scale, including the saved difference", () => {
   const data = sheet([{ Player: "A", "FG%": 0.4225 }, { Player: "B", "FG%": 0.5775 }]);
   const raw = { ...view, metric: "FG%" };

@@ -114,3 +114,42 @@ test("a restored Excel comparison uses the chosen percentage scale for the visib
   await act(async () => clear.click());
   assert.equal(document.activeElement?.getAttribute("aria-label"), "Compare B");
 });
+
+test("changing to an incomplete metric preserves both selected players without passing a different ranking to Ask", async t => {
+  const snapshot: SourceSnapshot = {
+    ...first, kind: "xlsx", columns: ["Player", "Points", "FT%"], row_count: 3,
+    rows: [{ Player: "Léa", Points: 15, "FT%": 0 }, { Player: "Jia", Points: 17, "FT%": null },
+      { Player: "Mía", Points: 21, "FT%": 0.75 }],
+  };
+  const { open, contexts } = workspace(t, snapshot, snapshot);
+  const key = `dime.analysis:${project}:${first.id}:1:`;
+  window.sessionStorage.setItem(key + "ranking", JSON.stringify({
+    label: "Player", metric: "FT%", percentage: "fraction", order: "Highest", search: "", limit: 10, page: 0, filters: [],
+  }));
+  window.sessionStorage.setItem(key + "comparison", JSON.stringify(["Léa", "Jia"]));
+  await open("1", "compare");
+  const comparison = document.querySelector('[aria-label="Comparison"]');
+  assert.ok(comparison);
+  assert.match(comparison.textContent!, /Missing FT% for Jia/);
+  assert.doesNotMatch(comparison.textContent!, /difference|NaN|Mía/);
+  const values = [...comparison.querySelectorAll("td")].map(cell => cell.textContent);
+  assert.deepEqual(values, ["0%", "—", "15", "17"]);
+  assert.deepEqual(contexts.at(-1)?.entities.selected, ["Léa", "Jia"]);
+  assert.equal(contexts.at(-1)?.entities.selection_sql, undefined);
+  async function rankBy(metric: string) {
+    const label = [...document.querySelectorAll("span")].find(item => item.textContent === "Rank by")!;
+    await act(async () => label.parentElement!.querySelector("button")!.click());
+    const options = document.querySelectorAll<HTMLButtonElement>('[role="option"]');
+    await act(async () => [...options].find(item => item.textContent === metric)!.click());
+  }
+  await rankBy("Points");
+  assert.match(comparison.textContent!, /Points difference · 2/);
+  assert.match(String(contexts.at(-1)?.entities.selection_sql), /"Player" IN \('Léa', 'Jia'\)/);
+  await rankBy("FT%");
+  assert.match(comparison.textContent!, /Missing FT% for Jia/);
+  assert.equal(contexts.at(-1)?.entities.selection_sql, undefined);
+  const remove = comparison.querySelector<HTMLButtonElement>('button[aria-label="Remove Jia"]')!;
+  await act(async () => remove.click());
+  assert.deepEqual(contexts.at(-1)?.entities.selected, ["Léa"]);
+  assert.match(String(contexts.at(-1)?.entities.selection_sql), /"Player" IN \('Léa'\)/);
+});

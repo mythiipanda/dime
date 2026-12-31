@@ -13,7 +13,7 @@ import { money } from "@/lib/contracts";
 import { sourceContext } from "@/lib/integrations";
 import { validRanking, type ResearchLink } from "@/lib/notebooks";
 import { openSourceTool } from "@/lib/open-work";
-import { metricValue, rankingMetric, rankingSql, rankTable, researchCells, researchColumns, type Metric, type RankedRow, type Ranking } from "@/lib/source-research";
+import { metricValue, rankingMetric, rankingSql, rankTable, researchCells, researchColumns, type ComparisonRow, type Metric, type Ranking } from "@/lib/source-research";
 import { SelectField } from "./ContractFields";
 import { SaveAnalysis } from "@/components/notebooks/SaveEvidence";
 import { AnalysisError, AnalysisOrigin, type Saved } from "./SavedAnalysis";
@@ -64,17 +64,18 @@ function RankingTable({ source, columns, header, saved }: ResearchProps & { colu
   const [view, setView] = useSheetDraft<Ranking>(source, "ranking" + scope, saved?.link.view ?? {
     label: columns.label, metric: columns.metric, order: "Highest", search: "", limit: 10, page: 0, filters: [],
   }, draft => matchesSource(draft, source, columns));
-  const { rows, matches, visible, omitted, totals } = useMemo(() => rankTable(source, view), [source, view]);
+  const { rows, matches, visible, omitted, totals, comparisonRow } = useMemo(() => rankTable(source, view), [source, view]);
   const format = columns.formats.get(view.metric)!;
   const spec = rankingMetric(view, format);
   const [selected, setSelected] = useSheetDraft<string[]>(source, "comparison" + scope, saved?.link.selected ?? [], names =>
     Array.isArray(names) && names.length <= 4 && new Set(names).size === names.length &&
-    names.every(name => rows.some(row => row.unique && row.name === name)));
+    names.every(name => typeof name === "string" && comparisonRow(name)));
   const changed = !!saved && (JSON.stringify(view) !== JSON.stringify(saved.link.view) ||
     selected.length !== saved.link.selected.length || selected.some((name, i) => name !== saved.link.selected[i]));
   const list = useRef<HTMLOListElement>(null);
   const limit = useRef<HTMLButtonElement>(null);
-  const active = selected.flatMap(name => rows.filter(row => row.name === name && row.unique));
+  const active = selected.flatMap(name => comparisonRow(name) ?? []);
+  const missing = selected.filter(name => comparisonRow(name)?.value === undefined);
   const values = rows.map(row => row.value);
   const min = Math.min(0, ...values);
   const max = Math.max(0, ...values);
@@ -87,7 +88,7 @@ function RankingTable({ source, columns, header, saved }: ResearchProps & { colu
   useToolSelection({
     ...context, summary: selected.length ? heading : heading + ` · v${source.revision}`,
     entities: { ...context.entities, analysis: "ranking", ...view,
-      selection_sql: rankingSql(source, view, active, format).select,
+      selection_sql: missing.length ? undefined : rankingSql(source, view, active, format).select,
       page: selected.length ? 0 : view.page + 1,
       search: selected.length ? "" : view.search, selected },
   });
@@ -95,7 +96,6 @@ function RankingTable({ source, columns, header, saved }: ResearchProps & { colu
   function update(patch: Partial<Ranking>) {
     if ("label" in patch || "filters" in patch) setSelected([]);
     const metric = patch.metric !== view.metric ? patch.metric : undefined;
-    if (metric) setSelected(active.filter(item => metricValue(item.row[metric]) !== undefined).map(item => item.name));
     setView(current => ({ ...current, page: 0, ...(metric && { percentage: undefined }), ...patch }));
   }
   function clearComparison() {
@@ -109,7 +109,7 @@ function RankingTable({ source, columns, header, saved }: ResearchProps & { colu
 
   const start = view.page * view.limit;
   const end = start + visible.length;
-  const save = <SaveAnalysis source={source} title={heading} disabled={!selected.length && !visible.length}
+  const save = <SaveAnalysis source={source} title={heading} disabled={!!missing.length || (!selected.length && !visible.length)}
     cells={() => researchCells(source, view, selected)} />;
   return <>
     {header(save)}
@@ -153,7 +153,7 @@ function RankingTable({ source, columns, header, saved }: ResearchProps & { colu
           options={counts.map(count => ({ value: String(count), label: `${count} rows` }))}
           onValueChange={n => update({ limit: counts.find(value => value === Number(n)) ?? 10 })} />
       </div>
-      {active.length > 0 && <Comparison active={active} columns={columns} metric={view.metric} spec={spec} remove={toggle} clear={clearComparison} />}
+      {active.length > 0 && <Comparison active={active} missing={missing} columns={columns} metric={view.metric} spec={spec} remove={toggle} clear={clearComparison} />}
       <p className="text-meta text-ink-2" role="status">
         {matches.length > 0 && (matches.length > view.limit ? `${start + 1}–${end} of ${matches.length}. ` : "")}
         {selected.length === 4 ? "Remove a name to compare another." : "Choose up to four names to compare."}
@@ -192,8 +192,8 @@ function RankingTable({ source, columns, header, saved }: ResearchProps & { colu
   </>;
 }
 
-function Comparison({ active, columns, metric, spec, remove, clear }: {
-  active: RankedRow[]; columns: Columns; metric: string; spec: Metric; remove: (name: string) => void; clear: () => void;
+function Comparison({ active, missing, columns, metric, spec, remove, clear }: {
+  active: ComparisonRow[]; missing: string[]; columns: Columns; metric: string; spec: Metric; remove: (name: string) => void; clear: () => void;
 }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   function removeAt(index: number) {
@@ -201,13 +201,15 @@ function Comparison({ active, columns, metric, spec, remove, clear }: {
     (buttons.current[index + 1] ?? buttons.current[index - 1])?.focus();
     remove(active[index].name);
   }
-  const gap = active.length === 2 ? Math.abs(active[0].value - active[1].value) : undefined;
+  const gap = active.length === 2 && active[0].value !== undefined && active[1].value !== undefined
+    ? Math.abs(active[0].value - active[1].value) : undefined;
   const difference = gap === undefined ? null : spec.unit === "%"
     ? `${number.format(gap)} percentage ${number.format(gap) === "1" ? "point" : "points"}` : formatted(spec, gap);
   return <section aria-label="Comparison" className="min-w-0 overflow-hidden rounded-control border border-line bg-surface">
     <div className="flex min-h-11 items-center justify-between gap-2 bg-inset px-2 text-ui">
-      <p role="status" className="pl-1 tabular-nums [overflow-wrap:anywhere]">
-        {difference ? `${spec.heading} difference · ${difference}` : `${active.length} selected`}
+      <p role="status" className="py-2 pl-1 tabular-nums [overflow-wrap:anywhere]">
+        {missing.length ? `Missing ${metric} for ${missing.join(", ")}. Change the metric or remove ${missing.length === 1 ? "that name" : "those names"} to save.`
+          : difference ? `${spec.heading} difference · ${difference}` : `${active.length} selected`}
       </p>
       <Button size="sm" variant="quiet" onClick={clear}>Clear</Button>
     </div>
