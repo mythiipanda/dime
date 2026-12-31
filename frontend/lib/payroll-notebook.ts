@@ -45,7 +45,7 @@ export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions):
   const group = crypto.randomUUID();
   const query = (output: PayrollLink["output"], ...args: Parameters<typeof sql>): NotebookCell => ({
     ...sql(...args),
-    payroll: { group, output, player, salary, units, filters, threshold, included, example },
+    analysis: { kind: "payroll", group, output, player, salary, units, filters, threshold, included, example },
   });
   const { table, base, sum, cost } = payrollSql(snapshot, roster, options);
   const payrollTitle = example ? (example === "all" ? "Payroll with team options" : "Payroll before team options")

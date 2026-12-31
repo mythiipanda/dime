@@ -89,7 +89,7 @@ export function shellUrl(href: string, tab: ShellTab, thread?: string): URL {
   if (thread) url.searchParams.set("thread", thread);
   url.searchParams.delete("replay");
   url.searchParams.delete("files");
-  url.searchParams.delete("payroll");
+  url.searchParams.delete("analysis");
   if (!teamContextTabs.has(tab)) url.searchParams.delete("team");
   if (tab !== "scout") url.searchParams.delete("opponent");
   if (tab !== "history") {

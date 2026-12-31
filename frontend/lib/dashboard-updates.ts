@@ -1,6 +1,7 @@
 import type { SqlSource } from "./api";
 import { getSource, type SourceSummary } from "./integrations";
 import { payrollCells } from "./payroll-notebook";
+import { researchCells } from "./source-research";
 import { mapSqlIdentifiers } from "./sql-identifiers";
 import { queryCell, type WaitNotice } from "./notebook-query";
 import type { DashboardPin, Notebook, NotebookCell } from "./notebooks";
@@ -32,9 +33,9 @@ export function affectedTiles(cells: NotebookCell[], sources: SourceSummary[]): 
 }
 
 export function linkedUpdates(selected: UpdatePlan[], available: UpdatePlan[]) {
-  const groups = new Set(selected.map(item => item.cell.payroll?.group).filter(Boolean));
+  const groups = new Set(selected.map(item => item.cell.analysis?.group).filter(Boolean));
   if (!groups.size) return selected;
-  return available.filter(item => selected.includes(item) || groups.has(item.cell.payroll?.group));
+  return available.filter(item => selected.includes(item) || groups.has(item.cell.analysis?.group));
 }
 
 export function sourceVersionsMatch(cell: NotebookCell, { sources = [], tables }: NotebookCell["result"] = {}, changes: SourceChange[] = []) {
@@ -67,15 +68,15 @@ function nextQuery({ cell, changes }: UpdatePlan) {
   return mapSqlIdentifiers(cell.source, name => pinned.get(name));
 }
 
-export class PayrollUpdateError extends Error {
+export class AnalysisUpdateError extends Error {
   constructor(message: string, readonly source: SourceSummary) { super(message); }
 }
 
-async function payrollReplacements(plan: UpdatePlan[], signal: AbortSignal) {
+async function analysisReplacements(plan: UpdatePlan[], signal: AbortSignal) {
   const groups = new Map<string, NotebookCell[]>();
   const replacements = new Map<NotebookCell, NotebookCell>();
   for (const { cell, changes } of plan) {
-    const link = cell.payroll;
+    const link = cell.analysis;
     if (!link) continue;
     signal.throwIfAborted();
     const { to } = changes[0];
@@ -84,16 +85,18 @@ async function payrollReplacements(plan: UpdatePlan[], signal: AbortSignal) {
       const source = await getSource(to.id, to.revision, signal);
       signal.throwIfAborted();
       if (source.id !== to.id || source.revision !== to.revision || source.project_id !== to.project_id)
-        throw new Error("The roster changed during review. Open the latest version and try again.");
+        throw new Error("The spreadsheet changed during review. Open the latest version and try again.");
       try {
-        queries = payrollCells(source, link);
+        queries = link.kind === "payroll" ? payrollCells(source, link) : researchCells(source, link.view, link.selected);
       } catch (error) {
-        throw new PayrollUpdateError(error instanceof Error ? error.message : "Check the updated roster.", to);
+        throw new AnalysisUpdateError(error instanceof Error ? error.message : "Check the updated spreadsheet.", to);
       }
       groups.set(link.group, queries);
     }
-    const query = queries.find(item => item.payroll?.output === link.output);
-    if (!query) throw new Error("This payroll changed. Reopen the plan to check the selected contracts.");
+    const query = queries.find(item => item.analysis?.output === link.output);
+    if (!query) throw new Error("Reopen the saved analysis to check which rows to include.");
+    if (link.kind === "research" && query.analysis?.kind === "research" && query.analysis.unit !== link.unit)
+      throw new AnalysisUpdateError(`The units for “${link.view.metric}” changed. Check the column and save a new analysis.`, to);
     const next = { ...cell, source: query.source };
     if (link.output === "largest" && cell.dashboard?.value_column && query.dashboard?.value_column)
       next.dashboard = { ...cell.dashboard, value_column: query.dashboard.value_column };
@@ -103,7 +106,7 @@ async function payrollReplacements(plan: UpdatePlan[], signal: AbortSignal) {
 }
 
 export async function previewUpdates(plan: UpdatePlan[], signal: AbortSignal, onWait?: WaitNotice) {
-  const replacements = await payrollReplacements(plan, signal);
+  const replacements = await analysisReplacements(plan, signal);
   const previews: TilePreview[] = [];
   for (const item of plan) {
     signal.throwIfAborted();
@@ -121,10 +124,10 @@ export async function previewUpdates(plan: UpdatePlan[], signal: AbortSignal, on
 export function applyUpdates(book: Notebook, previews: TilePreview[]): Notebook {
   const updates = new Map(previews.map(preview => [preview.cell.id, preview]));
   if (previews.some(({ cell }) => !book.cells.includes(cell))) return book;
-  const groups = new Set(previews.map(item => item.cell.payroll?.group).filter(Boolean));
+  const groups = new Set(previews.map(item => item.cell.analysis?.group).filter(Boolean));
   const sources = previews.flatMap(item => item.changes.map(change => change.to));
   if (groups.size && affectedTiles(book.cells, sources).some(({ cell }) =>
-    groups.has(cell.payroll?.group) && !updates.has(cell.id))) return book;
+    groups.has(cell.analysis?.group) && !updates.has(cell.id))) return book;
   return { ...book, cells: book.cells.map(cell => updates.get(cell.id)?.next ?? cell) };
 }
 

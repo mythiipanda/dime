@@ -14,18 +14,18 @@ export function openWorkLocation(tab: ShellTab, key: string, id: string | null) 
   window.dispatchEvent(new window.PopStateEvent("popstate"));
 }
 
-export type PlanLocation = { book: string; group: string };
+export type AnalysisLocation = { book: string; group: string };
 
-export function openSourceTool(tab: "sources" | "compare" | "cap" | "scout", source?: Pick<SourceSummary, "id" | "project_id" | "revision">, plan?: PlanLocation) {
+export function openSourceTool(tab: "sources" | "compare" | "cap" | "scout", source?: Pick<SourceSummary, "id" | "project_id" | "revision">, analysis?: AnalysisLocation) {
   const url = shellUrl(window.location.href, tab);
   if (tab !== "sources") url.searchParams.set("files", "1");
   if (source) {
     url.searchParams.set("project", source.project_id);
     url.searchParams.set("source", source.id);
     url.searchParams.set("sourceRevision", String(source.revision));
-    if (tab === "cap" && plan) {
-      url.searchParams.set("nb", plan.book);
-      url.searchParams.set("payroll", plan.group);
+    if ((tab === "cap" || tab === "compare") && analysis) {
+      url.searchParams.set("nb", analysis.book);
+      url.searchParams.set("analysis", analysis.group);
     }
   }
   window.history.pushState({}, "", url);

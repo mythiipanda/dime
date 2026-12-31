@@ -11,7 +11,7 @@ extension Session {
                 .contains(parts.path) else { return nil }
         let items = parts.queryItems ?? []
         guard !items.contains(where: { ["replay", "fixture"].contains($0.name) }) else { return nil }
-        let keys = ["project", "thread", "nb", "source", "sourceRevision", "payroll", "board", "artifact", "id",
+        let keys = ["project", "thread", "nb", "source", "sourceRevision", "analysis", "board", "artifact", "id",
                     "object", "md", "team", "opponent", "season", "pin_season"]
         let retained = items.filter { item in
             guard let value = item.value, (1...80).contains(value.count) else { return false }

@@ -50,8 +50,19 @@ export function validateObjectPayload(kind: string, payload: unknown): string | 
             return "notebook cell IDs must be unique";
         if (payload.cells.some(cell => cell.kind !== "sql" && cell.result?.tables !== undefined))
             return "only SQL cells can record query tables";
-        if (payload.cells.some(cell => cell.payroll && (cell.kind !== "sql" || (cell.payroll.included && cell.payroll.example))))
-            return "payroll plans require SQL and one roster selection";
+        for (const { kind: cellKind, analysis } of payload.cells) {
+            if (!analysis) continue;
+            if (cellKind !== "sql") return "only SQL cells can reopen an analysis";
+            if (analysis.kind === "payroll" && analysis.included && analysis.example)
+                return "payroll plans require one roster selection";
+            if (analysis.kind === "research") {
+                if (analysis.output === "difference" && analysis.selected.length !== 2)
+                    return "differences require two distinct names";
+                const filters = analysis.view.filters;
+                if (new Set(filters.map(filter => filter.column)).size !== filters.length)
+                    return "each column can have only one filter";
+            }
+        }
     }
     const byteLimit = kind === "notebook" ? 262144 : 32768;
     if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > byteLimit)

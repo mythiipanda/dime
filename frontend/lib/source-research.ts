@@ -1,4 +1,5 @@
 import type { SourceSnapshot } from "./integrations";
+import type { NotebookCell, ResearchLink } from "./notebooks";
 import { parseMeasure } from "./numeric-semantics";
 import { salaryHeaderUnit } from "./contracts";
 import { isBostonExample } from "./example-spreadsheets";
@@ -146,26 +147,39 @@ export function researchCells(source: SourceSnapshot, ranking: Ranking, compare:
   const { label, metric, filters } = ranking;
   const { labels, formats, groups } = researchColumns(source);
   const format = formats.get(metric);
-  if (!labels.includes(label) || !format) throw new Error("Choose a name and a numeric column.");
-  if (filters.some(filter => !groups.get(filter.column)?.includes(filter.value)))
-    throw new Error("Choose a filter from this source version.");
+  if (!labels.includes(label)) throw new Error(`Check the names in “${label}”. This version needs a text column.`);
+  if (!format) throw new Error(`Check “${metric}”. This version needs a numeric column with consistent units.`);
+  const missing = filters.find(filter => !groups.get(filter.column)?.includes(filter.value));
+  if (missing) throw new Error(`The filter “${missing.column} · ${missing.value}” isn’t available in this version.`);
   const { rows, visible } = rankTable(source, ranking);
   const picked = rows.filter(item => item.unique && compare.includes(item.name));
-  if (compare.length && (picked.length !== compare.length || picked.length > 4))
+  if (compare.length > 4 || new Set(compare).size !== compare.length)
     throw new Error("Select up to four distinct names in the same group.");
+  const unavailable = compare.find(name => !picked.some(row => row.name === name));
+  if (unavailable) {
+    if (rows.some(row => row.name === unavailable))
+      throw new Error(`“${unavailable}” appears more than once. Filter to one row per player or use distinct names.`);
+    throw new Error(`“${unavailable}” has no matching row with a value for ${metric}. Check the name and filters.`);
+  }
   if (!picked.length && !visible.length) throw new Error("Choose a ranking with matching rows.");
   const { spec, key, amount, from, query, headline, select } = rankingSql(source, ranking, picked, format);
-  const chart = analysisQuery(headline, "bar", select, {
+  const group = crypto.randomUUID();
+  const view = picked.length ? { ...ranking, page: 0, search: "" } : ranking;
+  const cell = (output: ResearchLink["output"], ...args: Parameters<typeof analysisQuery>): NotebookCell => ({
+    ...analysisQuery(...args),
+    analysis: { kind: "research", group, output, unit: format.unit, selected: compare, view },
+  });
+  const chart = cell("ranking", headline, "bar", select, {
     label_column: label, value_column: spec.heading, wide: picked.length !== 2,
   });
   const cells = [chart];
   if (picked.length === 2) {
     const units = spec.unit === "%" ? "Percentage points" : spec.heading;
     const gap = `MAX(${amount}) - MIN(${amount})`;
-    cells.push(analysisQuery("Difference", "metric",
+    cells.push(cell("difference", "Difference", "metric",
       `SELECT ${gap} AS ${quoted(units)}\n${from}\nHAVING COUNT(*) = 2 AND COUNT(DISTINCT ${key}) = 2`));
   }
   const fields = ranking.percentage === "fraction" ? `* REPLACE (${amount} AS ${quoted(metric)})` : "*";
-  cells.push(analysisQuery(picked.length ? "Comparison" : "Ranked rows", "table", `SELECT ${fields}\n${query}`, { wide: true }));
+  cells.push(cell("rows", picked.length ? "Comparison" : "Ranked rows", "table", `SELECT ${fields}\n${query}`, { wide: true }));
   return cells;
 }

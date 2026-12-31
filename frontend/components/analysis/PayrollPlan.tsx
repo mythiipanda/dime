@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
@@ -11,10 +11,8 @@ import { useToolSelection } from "@/components/shell/ToolAgent";
 import { bostonTax } from "@/lib/boston-tax";
 import { contractMapping, contractPreview, money, salaryUnits, type contracts, type ContractMapping } from "@/lib/contracts";
 import { sourceContext } from "@/lib/integrations";
-import { loadStoredNotebook } from "@/lib/notebook-store";
 import type { PayrollLink } from "@/lib/notebooks";
-import { openSourceTool, openWorkLocation, type PlanLocation } from "@/lib/open-work";
-import { validThread } from "@/lib/shell-navigation";
+import { AnalysisError, AnalysisOrigin, type Saved } from "./SavedAnalysis";
 import { payrollCells, payrollSql } from "@/lib/payroll-notebook";
 import { isBostonExample } from "@/lib/example-spreadsheets";
 import { folded } from "@/lib/table-analysis";
@@ -30,52 +28,24 @@ function spendingLimit(text: string) {
   return null;
 }
 
-type SavedPlan = { book: string; title: string; revision?: number; link: PayrollLink };
+type SavedPlan = Saved<PayrollLink>;
 
-export function PayrollPlan({ plan, ...props }: AnalysisProps & { plan?: PlanLocation }) {
-  if (plan) return <SavedPayroll {...props} plan={plan} />;
+export function PayrollPlan({ saved, ...props }: AnalysisProps & { saved?: SavedPlan }) {
+  if (saved) return <SavedPayroll {...props} saved={saved} />;
   return <NewPayroll {...props} />;
 }
 
-function SavedPayroll({ source, header, plan }: AnalysisProps & { plan: PlanLocation }) {
-  const [saved, setSaved] = useState<SavedPlan>();
-  const [error, setError] = useState("");
-  const { book, group } = plan;
-  useEffect(() => {
-    let active = true;
-    if (!validThread(book) || !validThread(group)) {
-      setError("This payroll plan link is incomplete.");
-      return;
-    }
-    loadStoredNotebook(book).then(current => {
-      if (!active) return;
-      const link = current.cells.find(cell => cell.payroll?.group === group && cell.result?.sources?.some(row =>
-        row.id === source.id && row.project_id === source.project_id && row.revision === source.revision))?.payroll;
-      if (!link) {
-        setError("The saved plan changed. Reopen it from the current dashboard.");
-        return;
-      }
-      setSaved({ book, title: current.title, revision: current.revision, link });
-    }).catch(() => { if (active) setError("Couldn’t open this plan. Check the dashboard or its version history."); });
-    return () => { active = false; };
-  }, [source, book, group]);
+function SavedPayroll({ source, header, saved }: AnalysisProps & { saved: SavedPlan }) {
   const mapping = useMemo(() => {
-    if (!saved) return;
     const { player, salary, units, filters } = saved.link;
     return { player, salary, units, filters };
-  }, [saved]);
-  const roster = useMemo(() => mapping && contractPreview(source, mapping), [source, mapping]);
-  const back = () => openWorkLocation("dashboards", "nb", validThread(book) ? book : null);
-  if (error || roster?.error) return <>
-    {header()}
-    <p role="alert" className="text-ui text-red">{error || roster?.error}</p>
-    <div className="mt-4 flex flex-wrap gap-2">
-      <Button size="sm" onClick={back}>View dashboard</Button>
-      <Button size="sm" variant="quiet" onClick={() => openSourceTool("cap", source)}>Start a new plan</Button>
-    </div>
-  </>;
-  if (!saved || !mapping || !roster || roster.error !== null)
-    return <>{header()}<p role="status" className="text-ui text-ink-2">Opening payroll plan…</p></>;
+  }, [saved.link]);
+  const roster = useMemo(() => contractPreview(source, mapping), [source, mapping]);
+  if (roster.error !== null)
+    return <AnalysisError source={source} header={header} book={saved.book} tab="cap" message={roster.error} />;
+  const names = new Set(roster.items.map(item => item.name));
+  if (saved.link.included?.some(name => !names.has(name)))
+    return <AnalysisError source={source} header={header} book={saved.book} tab="cap" message="This roster is missing a saved player." />;
   return <Roster source={source} header={header} mapping={mapping} roster={roster} saved={saved} />;
 }
 
@@ -150,13 +120,7 @@ function Roster({ source, header, mapping, roster, example, saved }: AnalysisPro
     cells={() => payrollCells(source, { ...mapping, included: names, threshold: threshold ?? undefined })} />;
   return <>
     {header(save)}
-    {saved && <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui text-ink-2">
-      <span>Based on</span>
-      <button type="button" className="text-left font-medium text-accent-ink underline-offset-4 hover:underline [overflow-wrap:anywhere]"
-        onClick={() => openWorkLocation("dashboards", "nb", saved.book)}>{saved.title}</button>
-      {saved.revision && <span className="text-meta">Version {saved.revision}</span>}
-      {changed && <span className="text-meta">· Unsaved changes</span>}
-    </div>}
+    {saved && <AnalysisOrigin saved={saved} changed={changed} />}
     <section aria-label="Plan totals" className="grid min-w-0 gap-4 border-y border-line py-6">
       <div className="grid min-w-0 gap-4 @lg:grid-cols-[minmax(0,1fr)_minmax(12rem,auto)] @lg:items-end">
         <div role="status" className="grid min-w-0 gap-1 tabular-nums">

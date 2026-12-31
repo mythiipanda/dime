@@ -28,10 +28,11 @@ test("a saved payroll retains its selection and limit, and a manual query edit l
   const saved = notebookFromPayload({ ...book, object_id: "saved", payload: notebookPayload(book) });
   assert.ok(saved);
   const cell = saved.cells[0];
-  assert.deepEqual(cell.payroll?.included, options.included);
-  assert.equal(cell.payroll?.threshold, 15000);
-  assert.equal(updateCell(saved, cell.id, { source: "SELECT 1" }).cells[0].payroll, undefined);
-  assert.equal(updateCell(saved, cell.id, { dashboard: undefined }).cells[0].payroll, cell.payroll);
+  assert.ok(cell.analysis?.kind === "payroll");
+  assert.deepEqual(cell.analysis.included, options.included);
+  assert.equal(cell.analysis.threshold, 15000);
+  assert.equal(updateCell(saved, cell.id, { source: "SELECT 1" }).cells[0].analysis, undefined);
+  assert.equal(updateCell(saved, cell.id, { dashboard: undefined }).cells[0].analysis, cell.analysis);
 });
 
 test("updating one tile includes its other payroll calculations, including unpinned queries, but leaves other plans alone", () => {
@@ -84,6 +85,6 @@ test("a valid replacement is checked once and the new queries use the replacemen
   assert.ok(updated.cells.every(cell => cell.source.includes("_v2") && cell.source.includes("REGEXP_REPLACE")));
   assert.equal(applyUpdates(book, previews.slice(1)), book);
   assert.deepEqual(updated.cells.map(cell => cell.id), cells.map(cell => cell.id));
-  assert.equal(updated.cells[0].payroll?.group, cells[0].payroll?.group);
+  assert.equal(updated.cells[0].analysis?.group, cells[0].analysis?.group);
   assert.ok(cells.every(cell => cell.source.includes("_v1")));
 });

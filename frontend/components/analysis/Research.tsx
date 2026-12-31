@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { XIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
 import { DataBar } from "@/components/ds/DataBar";
@@ -11,10 +11,12 @@ import { TextField } from "@/components/ds/TextField";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { money } from "@/lib/contracts";
 import { sourceContext } from "@/lib/integrations";
+import { validRanking, type ResearchLink } from "@/lib/notebooks";
 import { openSourceTool } from "@/lib/open-work";
 import { metricValue, rankingMetric, rankingSql, rankTable, researchCells, researchColumns, type Metric, type RankedRow, type Ranking } from "@/lib/source-research";
 import { SelectField } from "./ContractFields";
 import { SaveAnalysis } from "@/components/notebooks/SaveEvidence";
+import { AnalysisError, AnalysisOrigin, type Saved } from "./SavedAnalysis";
 import { useSheetDraft } from "./useSheetDraft";
 import type { AnalysisProps } from "./SpreadsheetWorkspace";
 
@@ -27,8 +29,25 @@ function formatted({ unit }: Metric, value: number) {
   return unit === "$" ? money(value) : number.format(value) + unit;
 }
 
-export function Research({ source, header }: AnalysisProps) {
+type ResearchProps = AnalysisProps & { saved?: Saved<ResearchLink> };
+
+function matchesSource(view: Ranking, source: AnalysisProps["source"], columns: Columns) {
+  return validRanking(view) && columns.labels.includes(view.label) && columns.metrics.includes(view.metric) &&
+    (!view.percentage || !!columns.formats.get(view.metric)?.rawPercentage) &&
+    view.filters.every(({ column, value }) => columns.groups.get(column)?.includes(value)) &&
+    (!view.page || rankTable(source, view).visible.length > 0);
+}
+
+export function Research({ source, header, saved }: ResearchProps) {
   const columns = useMemo(() => researchColumns(source), [source]);
+  if (saved) {
+    const { view, unit, selected } = saved.link;
+    const valid = matchesSource(view, source, columns) && columns.formats.get(view.metric)?.unit === unit;
+    const { rows, visible } = valid ? rankTable(source, view) : { rows: [], visible: [] };
+    if (!visible.length || selected.some(name => !rows.some(row => row.unique && row.name === name)))
+      return <AnalysisError source={source} header={header} book={saved.book} tab="compare"
+        message="These columns or players no longer match the saved analysis." />;
+  }
   if (!columns.label || !columns.metric) return <>
     {header()}
     <div className="grid justify-items-start gap-3 border-y border-line py-6">
@@ -37,23 +56,22 @@ export function Research({ source, header }: AnalysisProps) {
       <Button size="sm" onClick={() => openSourceTool("sources", source)}>Open in Sources</Button>
     </div>
   </>;
-  return <RankingTable header={header} source={source} columns={columns} />;
+  return <RankingTable header={header} source={source} columns={columns} saved={saved} />;
 }
 
-function RankingTable({ source, columns, header }: AnalysisProps & { columns: Columns }) {
-  const [view, setView] = useSheetDraft<Ranking>(source, "ranking", {
+function RankingTable({ source, columns, header, saved }: ResearchProps & { columns: Columns }) {
+  const scope = saved ? `:${saved.book}:${saved.link.group}` : "";
+  const [view, setView] = useSheetDraft<Ranking>(source, "ranking" + scope, saved?.link.view ?? {
     label: columns.label, metric: columns.metric, order: "Highest", search: "", limit: 10, page: 0, filters: [],
-  }, saved => columns.labels.includes(saved.label) && columns.metrics.includes(saved.metric) &&
-    ["Highest", "Lowest"].includes(saved.order) && counts.includes(saved.limit) &&
-    Number.isInteger(saved.page) && saved.page >= 0 && typeof saved.search === "string" &&
-    (saved.percentage === undefined || (["fraction", "points"].includes(saved.percentage) && !!columns.formats.get(saved.metric)?.rawPercentage)) &&
-    saved.filters.every(({ column, value }) => columns.groups.get(column)?.includes(value)) &&
-    (!saved.page || rankTable(source, saved).visible.length > 0));
+  }, draft => matchesSource(draft, source, columns));
   const { rows, matches, visible, omitted, totals } = useMemo(() => rankTable(source, view), [source, view]);
   const format = columns.formats.get(view.metric)!;
   const spec = rankingMetric(view, format);
-  const [selected, setSelected] = useSheetDraft<string[]>(source, "comparison", [], names =>
-    Array.isArray(names) && names.length <= 4 && names.every(name => rows.some(row => row.unique && row.name === name)));
+  const [selected, setSelected] = useSheetDraft<string[]>(source, "comparison" + scope, saved?.link.selected ?? [], names =>
+    Array.isArray(names) && names.length <= 4 && new Set(names).size === names.length &&
+    names.every(name => rows.some(row => row.unique && row.name === name)));
+  const changed = !!saved && (JSON.stringify(view) !== JSON.stringify(saved.link.view) ||
+    selected.length !== saved.link.selected.length || selected.some((name, i) => name !== saved.link.selected[i]));
   const list = useRef<HTMLOListElement>(null);
   const limit = useRef<HTMLButtonElement>(null);
   const active = selected.flatMap(name => rows.filter(row => row.name === name && row.unique));
@@ -95,6 +113,12 @@ function RankingTable({ source, columns, header }: AnalysisProps & { columns: Co
     cells={() => researchCells(source, view, selected)} />;
   return <>
     {header(save)}
+    {saved && <AnalysisOrigin saved={saved} changed={changed}>
+      <Button size="sm" variant="quiet" disabled={!changed} aria-label="Reset" title="Reset" className="@max-md:ml-auto @max-md:w-11 @max-md:p-0"
+        onClick={() => { setView(saved.link.view); setSelected(saved.link.selected); }}>
+        <ArrowCounterClockwiseIcon size={16} aria-hidden="true" /><span className="hidden @md:inline">Reset</span>
+      </Button>
+    </AnalysisOrigin>}
     <div className="grid min-w-0 grid-cols-2 gap-3 @xl:grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]">
       {columns.labels.length > 1 && <SelectField label="Names" options={fields(columns.labels)}
         value={view.label} onValueChange={label => update({ label, search: "" })} />}

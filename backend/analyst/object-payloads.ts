@@ -160,22 +160,46 @@ export const dashboardPinSchema = Type.Object({
     value_column: Type.Optional(Type.String({ maxLength: 120 })),
     wide: Type.Optional(Type.Boolean())
 }, { additionalProperties: false });
-const payrollField = Type.String({ minLength: 1, maxLength: 160, pattern: "\\S" });
-export const payrollLinkSchema = Type.Object({
-    group: Type.String({ minLength: 1, maxLength: 80 }),
+const analysisField = Type.String({ minLength: 1, maxLength: 160, pattern: "\\S" });
+const analysisGroup = Type.String({ minLength: 1, maxLength: 80, pattern: "^[A-Za-z0-9_-]+$" });
+const selectedName = Type.String({ minLength: 1, maxLength: 8000, pattern: "\\S" });
+const payrollLinkSchema = Type.Object({
+    kind: Type.Literal("payroll"),
+    group: analysisGroup,
     output: Type.Union([Type.Literal("total"), Type.Literal("room"), Type.Literal("largest"), Type.Literal("contracts")]),
-    player: payrollField,
-    salary: payrollField,
+    player: analysisField,
+    salary: analysisField,
     units: Type.Union([Type.Literal("dollars"), Type.Literal("thousands"), Type.Literal("millions")]),
     filters: Type.Record(Type.String(), Type.String({ maxLength: 8000 }), { maxProperties: 60 }),
     threshold: Type.Optional(Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
-    included: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 8000, pattern: "\\S" }),
-        { minItems: 1, maxItems: 1000, uniqueItems: true })),
+    included: Type.Optional(Type.Array(selectedName, { minItems: 1, maxItems: 1000, uniqueItems: true })),
     example: Type.Optional(Type.Union([Type.Literal("signed"), Type.Literal("all")]))
 }, { additionalProperties: false });
 
+const researchLinkSchema = Type.Object({
+    kind: Type.Literal("research"),
+    group: analysisGroup,
+    output: Type.Union([Type.Literal("ranking"), Type.Literal("difference"), Type.Literal("rows")]),
+    unit: Type.Union([Type.Literal(""), Type.Literal("$"), Type.Literal("%")]),
+    selected: Type.Array(selectedName, { maxItems: 4, uniqueItems: true }),
+    view: Type.Object({
+        label: analysisField,
+        metric: analysisField,
+        order: Type.Union([Type.Literal("Highest"), Type.Literal("Lowest")]),
+        limit: Type.Union([Type.Literal(5), Type.Literal(10), Type.Literal(25)]),
+        page: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+        search: Type.String({ maxLength: 100 }),
+        filters: Type.Array(Type.Object({
+            column: analysisField,
+            value: Type.Union([Type.Number(), Type.String({ maxLength: 8000 })])
+        }, { additionalProperties: false }), { maxItems: 60 }),
+        percentage: Type.Optional(Type.Union([Type.Literal("fraction"), Type.Literal("points")]))
+    }, { additionalProperties: false })
+}, { additionalProperties: false });
+export const notebookAnalysisSchema = Type.Union([payrollLinkSchema, researchLinkSchema]);
+
 const notebookCellSchema = Type.Object({
-    payroll: Type.Optional(payrollLinkSchema),
+    analysis: Type.Optional(notebookAnalysisSchema),
     dashboard: Type.Optional(dashboardPinSchema),
     id: Type.String({ minLength: 1, maxLength: 80 }),
     kind: Type.Union([Type.Literal("sql"), Type.Literal("ask"), Type.Literal("markdown")]),

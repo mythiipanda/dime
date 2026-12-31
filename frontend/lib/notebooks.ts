@@ -25,7 +25,16 @@ export interface DashboardPin {
   value_column?: string;
   wide?: boolean;
 }
+export type ResearchLink = {
+  kind: "research";
+  group: string;
+  output: "ranking" | "difference" | "rows";
+  unit: import("./source-research").Metric["unit"];
+  selected: string[];
+  view: import("./source-research").Ranking;
+};
 export type PayrollLink = {
+  kind: "payroll";
   group: string;
   output: "total" | "room" | "largest" | "contracts";
   player: string;
@@ -38,7 +47,7 @@ export type PayrollLink = {
 };
 
 export interface NotebookCell {
-  payroll?: PayrollLink;
+  analysis?: PayrollLink | ResearchLink;
   dashboard?: DashboardPin;
   id: string;
   kind: NotebookCellKind;
@@ -94,22 +103,44 @@ function validResult(value: unknown, kind: NotebookCellKind): value is NotebookC
   return true;
 }
 
-function validPayroll(value: unknown) {
-  if (!object(value) || !text(value.group) || !value.group || value.group.length > 80) return false;
+const field = (key: unknown) => text(key) && !!key.trim() && key.length <= 160;
+const validNames = (names: unknown, max: number): names is string[] => Array.isArray(names) && names.length <= max &&
+  names.every(name => text(name) && name.trim() && name.length <= 8000) && new Set(names).size === names.length;
+
+export function validRanking(view: unknown): view is ResearchLink["view"] {
+  if (!object(view) || !field(view.label) || !field(view.metric)) return false;
+  if (view.order !== "Highest" && view.order !== "Lowest") return false;
+  if (view.limit !== 5 && view.limit !== 10 && view.limit !== 25) return false;
+  if (typeof view.page !== "number" || !Number.isSafeInteger(view.page) || view.page < 0 ||
+    !text(view.search) || view.search.length > 100) return false;
+  if (view.percentage !== undefined && view.percentage !== "fraction" && view.percentage !== "points") return false;
+  return Array.isArray(view.filters) && view.filters.length <= 60 && view.filters.every(item =>
+    object(item) && field(item.column) && (Number.isFinite(item.value) || (text(item.value) && item.value.length <= 8000))) &&
+    new Set(view.filters.map(filter => filter.column)).size === view.filters.length;
+}
+
+function validAnalysis(value: unknown) {
+  if (!object(value) || !text(value.group) || !/^[A-Za-z0-9_-]{1,80}$/.test(value.group)) return false;
+  if (value.kind === "research") {
+    if (value.unit !== "" && value.unit !== "$" && value.unit !== "%") return false;
+    if (!validRanking(value.view) || !validNames(value.selected, 4)) return false;
+    return value.output === "ranking" || value.output === "rows" ||
+      (value.output === "difference" && value.selected.length === 2);
+  }
+  if (value.kind !== "payroll") return false;
   if (!text(value.output) || !["total", "room", "largest", "contracts"].includes(value.output)) return false;
   if (!text(value.units) || !["dollars", "thousands", "millions"].includes(value.units)) return false;
-  if (![value.player, value.salary].every(key => text(key) && key.trim() && key.length <= 160)) return false;
+  if (!field(value.player) || !field(value.salary)) return false;
   if (!object(value.filters) || Object.keys(value.filters).length > 60 || !Object.values(value.filters).every(v => text(v) && v.length <= 8000)) return false;
   if (value.threshold !== undefined && !(typeof value.threshold === "number" && Number.isSafeInteger(value.threshold) && value.threshold > 0)) return false;
   if (value.example !== undefined && (value.included !== undefined || (value.example !== "signed" && value.example !== "all"))) return false;
   const names = value.included;
-  return names === undefined || (Array.isArray(names) && names.length > 0 && names.length <= 1000 &&
-    names.every(name => text(name) && name.trim() && name.length <= 8000) && new Set(names).size === names.length);
+  return names === undefined || (validNames(names, 1000) && names.length > 0);
 }
 
 function validDraftCell(value: unknown): value is NotebookCell {
   if (!object(value) || !text(value.id) || !value.id || (value.kind !== "sql" && value.kind !== "ask" && value.kind !== "markdown") || !text(value.source)) return false;
-  if (value.payroll !== undefined && (value.kind !== "sql" || !validPayroll(value.payroll))) return false;
+  if (value.analysis !== undefined && (value.kind !== "sql" || !validAnalysis(value.analysis))) return false;
   if (value.dashboard !== undefined) {
     const pin = value.dashboard;
     if (!object(pin) || !text(pin.title) || !pin.title.trim() || pin.title.length > 120 || !text(pin.display)
@@ -210,7 +241,7 @@ export function updateCell(notebook: Notebook, cellId: string, patch: Partial<Om
   return { ...notebook, cells: notebook.cells.map(cell => {
     if (cell.id !== cellId) return cell;
     const next = { ...cell, ...patch };
-    if (next.source !== cell.source) delete next.payroll;
+    if (next.source !== cell.source) delete next.analysis;
     return next;
   }) };
 }

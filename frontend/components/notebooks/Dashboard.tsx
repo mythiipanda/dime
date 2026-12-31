@@ -94,28 +94,36 @@ function QueryList({ queries, sources, edit }: { queries: Tile[]; sources: Sourc
   </div>;
 }
 
-function ReopenPlan({ book, disabled }: { book: Notebook; disabled: boolean }) {
+function ReopenAnalysis({ book, disabled }: { book: Notebook; disabled: boolean }) {
   const seen = new Set<string>();
   const plans = book.cells.flatMap(cell => {
-    const link = cell.payroll;
+    const link = cell.analysis;
     const source = cell.result?.sources?.[0];
     if (!link || !source || !cell.dashboard || seen.has(link.group)) return [];
     seen.add(link.group);
     return [{ source, link, title: cell.dashboard.title }];
   });
   if (!plans.length) return null;
-  const open = ({ source, link }: typeof plans[number]) => openSourceTool("cap", source, { book: book.id, group: link.group });
-  if (plans.length === 1)
-    return <Button variant="quiet" size="sm" disabled={disabled} onClick={() => open(plans[0])}>Reopen plan</Button>;
-  return <OverflowMenu label="Reopen plan" align="start" trigger={<>Reopen plan<CaretDownIcon size={16} aria-hidden="true" /></>}>
-    {plans.map((plan, index) => <OverflowMenuItem key={plan.link.group} disabled={disabled} onSelect={() => open(plan)}>
-      <span className="max-w-64 text-left [overflow-wrap:anywhere]">
-        {index + 1}. {plan.title}
-        <span className="block text-meta text-ink-2">
-          {plan.source.title} · v{plan.source.revision}{plan.link.threshold ? ` · ${money(plan.link.threshold)} limit` : ""}
+  const open = ({ source, link }: typeof plans[number]) => openSourceTool(link.kind === "payroll" ? "cap" : "compare",
+    source, { book: book.id, group: link.group });
+  if (plans.length === 1) {
+    const { link } = plans[0];
+    const label = link.kind === "payroll" ? "Reopen plan" : link.selected.length ? "Reopen comparison" : "Reopen ranking";
+    return <Button variant="quiet" size="sm" disabled={disabled} onClick={() => open(plans[0])}>{label}</Button>;
+  }
+  return <OverflowMenu label="Reopen analysis" align="start" contentClassName="w-80 [&>button]:h-auto [&>button]:shrink-0 [&>button]:py-2"
+    trigger={<>Reopen analysis<CaretDownIcon size={16} aria-hidden="true" /></>}>
+    {plans.map(plan => {
+      const { link, source, title } = plan;
+      const summary = link.kind === "payroll" ? (link.threshold ? money(link.threshold) + " limit" : "")
+        : link.selected.join(" vs ") || link.view.search || link.view.filters.map(filter => filter.value).join(" · ");
+      return <OverflowMenuItem key={link.group} disabled={disabled} onSelect={() => open(plan)}>
+        <span className="min-w-0 whitespace-normal text-left [overflow-wrap:anywhere]">
+          {title}{summary && ` · ${summary}`}
+          <span className="block text-meta text-ink-2">{source.title} · v{source.revision}</span>
         </span>
-      </span>
-    </OverflowMenuItem>)}
+      </OverflowMenuItem>;
+    })}
   </OverflowMenu>;
 }
 
@@ -131,8 +139,8 @@ export function Dashboard({ book, running, refreshing, refreshQueries, cancel, s
   const busy = Object.values(running).some(Boolean);
   const firstRun = queries.length > 0 && queries.every(cell => !cell.result && !cell.error);
   const preview = firstRun && cells.length === queries.length;
-  const groups = new Set(queries.map(cell => cell.payroll?.group).filter(Boolean));
-  const linked = book.cells.filter(cell => cell.dashboard || groups.has(cell.payroll?.group));
+  const groups = new Set(queries.map(cell => cell.analysis?.group).filter(Boolean));
+  const linked = book.cells.filter(cell => cell.dashboard || groups.has(cell.analysis?.group));
   const { sources, plan, checking, failed, retry, recheck } = useSourceUpdates(book.id, linked, preview && queries.some(cell => /src_[a-f0-9]{32}/i.test(cell.source)));
   const [waiting, setWaiting] = useState(0);
   const [interrupted, setInterrupted] = useState(false);
@@ -154,7 +162,7 @@ export function Dashboard({ book, running, refreshing, refreshQueries, cancel, s
     <div className="dashboard-toolbar">
       <p className="flex flex-wrap items-center justify-between gap-2"><span role="status">{refreshing ? `Running query ${refreshing.current} of ${refreshing.total}…` :
         `${cells.length} ${cells.length === 1 ? "tile" : "tiles"}${book.revision ? ` · Version ${book.revision}` : ""}`}</span>
-        <ReopenPlan book={book} disabled={busy} />
+        <ReopenAnalysis book={book} disabled={busy} />
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {book.cells.length > 0 && <ChooseCells book={book} save={save} />}

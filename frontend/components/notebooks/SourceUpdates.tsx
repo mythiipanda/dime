@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ds/Button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { openSourceTool } from "@/lib/open-work";
-import { affectedTiles, applyUpdates, PayrollUpdateError, previewUpdates, sameResults, sourceChangeLabel, type TilePreview, type UpdatePlan } from "@/lib/dashboard-updates";
+import { affectedTiles, applyUpdates, AnalysisUpdateError, previewUpdates, sameResults, sourceChangeLabel, type TilePreview, type UpdatePlan } from "@/lib/dashboard-updates";
 import { dashboardData, metricText, shownRows } from "@/lib/dashboard";
 import { listSources, type SourceSummary } from "@/lib/integrations";
 import type { Notebook, NotebookCell } from "@/lib/notebooks";
@@ -112,8 +112,10 @@ export function SourceUpdates({ plan, book, save, close, restoreFocus, target = 
       <header>
         <DialogTitle className="font-head text-section font-semibold tracking-tight">Review source updates</DialogTitle>
         <DialogDescription className="mt-1 text-ui text-ink-2">
-          {plan.length > 1 && plan.every(item => item.cell.payroll)
-            ? "Linked payroll calculations update together. You can restore this version in History."
+          {plan.length > 1 && plan.every(item => item.cell.analysis)
+            ? (plan.every(item => item.cell.analysis?.kind === "payroll")
+              ? "Linked payroll calculations update together. You can restore this version in History."
+              : "Linked results update together. You can restore this version in History.")
             : "Save the updated queries and results as one notebook version. You can undo this in History."}
         </DialogDescription>
         <ul className="mt-3 text-meta font-medium [overflow-wrap:anywhere]">
@@ -129,7 +131,7 @@ export function SourceUpdates({ plan, book, save, close, restoreFocus, target = 
       </div>
       <footer>
         <Button variant="quiet" onClick={close}>{failure || changed ? "Close" : "Cancel"}</Button>
-        {failure instanceof PayrollUpdateError && !changed
+        {failure instanceof AnalysisUpdateError && !changed
           ? <Button variant="primary" onClick={() => { close(); openSourceTool("sources", failure.source); }}>Open source</Button>
           : failure && !changed ? <Button variant="primary" onClick={() => { setFailure(undefined); setAttempt(n => n + 1); }}>Try again</Button>
           : !changed && <Button variant="primary" disabled={!previews} onClick={() => {

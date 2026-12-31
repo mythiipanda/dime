@@ -52,7 +52,18 @@ test("a saved research comparison and a payroll plan share one versioned project
     await nextDay.setViewportSize({ width: 320, height: 680 });
     await nextDay.goto(page.url());
     const action = (name: string) => nextDay.getByRole("button", { name, exact: true });
-    await action("Reopen plan").click();
+    await action("Reopen analysis").click();
+    await nextDay.getByRole("button", { name: /Assists · Jayson Tatum vs Luka Dončić/ }).click();
+    const comparison = nextDay.getByRole("region", { name: "Comparison", exact: true });
+    await expect(comparison).toContainText("Assists difference · 6");
+    await action("Rank by Assists").click();
+    await nextDay.getByRole("option", { name: "Points", exact: true }).click();
+    await expect(comparison).toContainText("Points difference");
+    await action("Reset").click();
+    await expect(comparison).toContainText("Assists difference · 6");
+    await action(title).click();
+    await action("Reopen analysis").click();
+    await nextDay.getByRole("button", { name: /^Projected payroll ·/ }).click();
     await expect(nextDay.getByText("$3,689,578 remaining")).toBeVisible();
     await expect(nextDay.getByLabel("Spending limit (USD)")).toHaveValue("$197,000,000");
     const walsh = nextDay.getByRole("checkbox", { name: "Include Jordan Walsh" });
@@ -62,7 +73,7 @@ test("a saved research comparison and a payroll plan share one versioned project
     await action("Reset").click();
     await expect(walsh).toBeChecked();
     await action(title).click();
-    expect(new URL(nextDay.url()).searchParams.has("payroll")).toBe(false);
+    expect(new URL(nextDay.url()).searchParams.has("analysis")).toBe(false);
     await expect(nextDay.getByText("8 tiles · Version 2", { exact: true })).toBeVisible();
   } finally {
     await nextDay.close();

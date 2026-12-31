@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { rankTable, researchCells, researchColumns, type Ranking } from "./source-research";
 import type { SourceSnapshot } from "./integrations";
+import { affectedTiles, applyUpdates, linkedUpdates, previewUpdates } from "./dashboard-updates";
+import { newNotebook, notebookFromPayload, notebookPayload, updateCell } from "./notebooks";
 
 function sheet(rows: SourceSnapshot["rows"]): SourceSnapshot {
   return {
@@ -145,4 +147,57 @@ test("a USD header resolves mixed numeric and dollar cells without rescaling mil
   assert.equal(formats.has("Other"), false);
   assert.deepEqual(rankTable(data, { ...view, metric: "Budget USD" }).rows.map(row => row.value), [12000.5, 4000.25, -100.05]);
   assert.deepEqual(rankTable(data, { ...view, metric: "Rate" }).rows.map(row => row.value), [.42, .3, -.02]);
+});
+
+test("a paged ranking keeps its search, while a comparison saves only the selected players and active filters", () => {
+  const data = sheet(Array.from({ length: 10 }, (_, i) => ({ Player: "Name " + i, Points: i, Team: i < 8 ? "DC" : "NY" })));
+  const page = { ...view, page: 1, order: "Lowest" as const, search: "Name", filters: [{ column: "Team", value: "DC" }] };
+  const ranking = researchCells(data, page, []);
+  const compare = researchCells(data, page, ["Name 6", "Name 1"]);
+  const book = { ...newNotebook("DC ranking"), cells: [...ranking, ...compare] };
+  const stored = notebookFromPayload({ ...book, object_id: "saved", payload: notebookPayload(book) });
+  assert.ok(stored);
+  const [leaders, , chart, gap] = stored.cells;
+  assert.ok(leaders.analysis?.kind === "research" && chart.analysis?.kind === "research");
+  assert.deepEqual(leaders.analysis.view, page);
+  assert.notEqual(leaders.analysis.group, chart.analysis.group);
+  assert.equal(chart.analysis.group, gap.analysis?.group);
+  assert.deepEqual(chart.analysis.view, { ...page, page: 0, search: "" });
+  assert.deepEqual(chart.analysis.selected, ["Name 6", "Name 1"]);
+  assert.equal(updateCell(stored, chart.id, { source: "SELECT 2" }).cells[2].analysis, undefined);
+  assert.equal(updateCell(stored, chart.id, { dashboard: undefined }).cells[2].analysis, chart.analysis);
+});
+
+test("source review treats a comparison as one change and rejects ambiguous names or new units before any SQL", async t => {
+  const data = sheet([{ Player: "Alba", Points: 22 }, { Player: "Élan", Points: 15 }]);
+  const table = `src_${data.id}_v`;
+  const cells = researchCells(data, view, ["Alba", "Élan"]).map(cell => ({
+    ...cell, result: { sources: [{ ...data, table: table + "3" }] },
+  }));
+  const book = { ...newNotebook("Playoffs"), cells };
+  const next = { ...data, revision: 4 };
+  const updates = affectedTiles(cells, [next]);
+  assert.deepEqual(linkedUpdates([updates[1]], updates), updates);
+  let rows = [...data.rows, data.rows[0]];
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const body = JSON.parse(String(init.body));
+    calls.push(body.action ?? "sql");
+    if (body.action) return Response.json({ source: { ...next, rows, row_count: rows.length } });
+    return Response.json({ rows: { columns: ["Points"], rows: [{ Points: 27 }], sources: [{ ...next, table: table + "4" }] } });
+  });
+  const signal = new AbortController().signal;
+  await assert.rejects(previewUpdates(updates, signal), /Alba.*more than once/);
+  rows = data.rows.slice(1);
+  await assert.rejects(previewUpdates(updates, signal), /Alba.*no matching row/);
+  rows = data.rows.map(row => ({ ...row, Points: row.Points + "%" }));
+  await assert.rejects(previewUpdates(updates, signal), /units.*Points/);
+  assert.deepEqual(calls, ["get", "get", "get"]);
+  rows = data.rows.map(row => ({ ...row, Points: String(row.Points) }));
+  const preview = await previewUpdates(updates, signal);
+  assert.deepEqual(calls.slice(3), ["get", "sql", "sql", "sql"]);
+  assert.equal(applyUpdates(book, preview.slice(0, 2)), book);
+  const result = applyUpdates(book, preview);
+  assert.ok(result.cells.every(cell => cell.source.includes(table + "4") && cell.source.includes("REGEXP_REPLACE")));
+  assert.deepEqual(result.cells.map(cell => cell.analysis), cells.map(cell => cell.analysis));
 });

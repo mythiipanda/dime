@@ -211,9 +211,9 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         let session = page.session
         func path(_ value: String) -> String? { session.workspacePath(for: URL(string: session.origin + value)) }
         let notebook = "/notebooks?thread=thread-1&project=project_1&nb=obj-abc"
-        let source = "/compare?files=1&source=source-1&sourceRevision=2&project=project_1"
+        let source = "/compare?files=1&source=source-1&sourceRevision=2&project=project_1&nb=obj-abc&analysis=group-2"
         guard let current = page.workspacePath, current.hasPrefix("/dashboards?"), current.contains("nb="),
-              path(notebook + "&token=discard#private") == notebook, path(source) == source,
+              path(notebook + "&token=discard#private") == notebook, path(source + "&search=discard") == source,
               path("/ask?fixture=example") == nil, path("/ask?replay=example") == nil,
               path("/_dime/api/threads") == nil, path("/s/private") == nil,
               session.workspacePath(for: URL(string: "https://example.invalid/project")) == nil else {

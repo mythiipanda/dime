@@ -56,7 +56,7 @@
                   },
                   "payload": {
                     "type": "object",
-                    "description": "For notebooks, SQL cells can include a NotebookPayroll object in the payroll field. Queries with the same group form one payroll plan."
+                    "description": "For notebooks, SQL cells can include a NotebookAnalysis object in the analysis field. Queries with the same group form a saved ranking, comparison or payroll plan."
                   },
                   "project_id": {
                     "type": "string",
@@ -303,7 +303,7 @@
                   },
                   "payload": {
                     "type": "object",
-                    "description": "For notebooks, SQL cells can include a NotebookPayroll object in the payroll field. Queries with the same group form one payroll plan."
+                    "description": "For notebooks, SQL cells can include a NotebookAnalysis object in the analysis field. Queries with the same group form a saved ranking, comparison or payroll plan."
                   },
                   "archived": {
                     "type": "boolean"
@@ -6756,112 +6756,296 @@
   },
   "components": {
     "schemas": {
-      "NotebookPayroll": {
-        "description": "Saved roster assumptions for one generated payroll query. The result’s source identifies the spreadsheet and version. Use included for a fixed set of names or example for the sample status filter. Leave both out for the entire roster.",
-        "type": "object",
-        "required": [
-          "group",
-          "output",
-          "player",
-          "salary",
-          "units",
-          "filters"
-        ],
-        "properties": {
-          "group": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
-          },
-          "output": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "total"
-              },
-              {
-                "type": "string",
-                "const": "room"
-              },
-              {
-                "type": "string",
-                "const": "largest"
-              },
-              {
-                "type": "string",
-                "const": "contracts"
-              }
-            ]
-          },
-          "player": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160,
-            "pattern": "\\S"
-          },
-          "salary": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 160,
-            "pattern": "\\S"
-          },
-          "units": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "dollars"
-              },
-              {
-                "type": "string",
-                "const": "thousands"
-              },
-              {
-                "type": "string",
-                "const": "millions"
-              }
-            ]
-          },
-          "filters": {
+      "NotebookAnalysis": {
+        "description": "Saved inputs for a payroll plan, ranking or comparison. The result identifies the spreadsheet and version. Queries with the same group update together. For payroll, select names with included, filter the sample with example or omit both for the full roster. For research, unit describes the original cell notation and view.percentage sets the scale for unmarked percentages.",
+        "anyOf": [
+          {
             "type": "object",
-            "patternProperties": {
-              "^.*$": {
+            "required": [
+              "kind",
+              "group",
+              "output",
+              "player",
+              "salary",
+              "units",
+              "filters"
+            ],
+            "properties": {
+              "kind": {
                 "type": "string",
-                "maxLength": 8000
-              }
-            },
-            "maxProperties": 60
-          },
-          "threshold": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991
-          },
-          "included": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 8000,
-              "pattern": "\\S"
-            },
-            "minItems": 1,
-            "maxItems": 1000,
-            "uniqueItems": true
-          },
-          "example": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "signed"
+                "const": "payroll"
               },
-              {
+              "group": {
                 "type": "string",
-                "const": "all"
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "output": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "total"
+                  },
+                  {
+                    "type": "string",
+                    "const": "room"
+                  },
+                  {
+                    "type": "string",
+                    "const": "largest"
+                  },
+                  {
+                    "type": "string",
+                    "const": "contracts"
+                  }
+                ]
+              },
+              "player": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160,
+                "pattern": "\\S"
+              },
+              "salary": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160,
+                "pattern": "\\S"
+              },
+              "units": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "dollars"
+                  },
+                  {
+                    "type": "string",
+                    "const": "thousands"
+                  },
+                  {
+                    "type": "string",
+                    "const": "millions"
+                  }
+                ]
+              },
+              "filters": {
+                "type": "object",
+                "patternProperties": {
+                  "^.*$": {
+                    "type": "string",
+                    "maxLength": 8000
+                  }
+                },
+                "maxProperties": 60
+              },
+              "threshold": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "included": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8000,
+                  "pattern": "\\S"
+                },
+                "minItems": 1,
+                "maxItems": 1000,
+                "uniqueItems": true
+              },
+              "example": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "signed"
+                  },
+                  {
+                    "type": "string",
+                    "const": "all"
+                  }
+                ]
               }
-            ]
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "group",
+              "output",
+              "unit",
+              "selected",
+              "view"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "research"
+              },
+              "group": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "output": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": "ranking"
+                  },
+                  {
+                    "type": "string",
+                    "const": "difference"
+                  },
+                  {
+                    "type": "string",
+                    "const": "rows"
+                  }
+                ]
+              },
+              "unit": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "const": ""
+                  },
+                  {
+                    "type": "string",
+                    "const": "$"
+                  },
+                  {
+                    "type": "string",
+                    "const": "%"
+                  }
+                ]
+              },
+              "selected": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8000,
+                  "pattern": "\\S"
+                },
+                "maxItems": 4,
+                "uniqueItems": true
+              },
+              "view": {
+                "type": "object",
+                "required": [
+                  "label",
+                  "metric",
+                  "order",
+                  "limit",
+                  "page",
+                  "search",
+                  "filters"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160,
+                    "pattern": "\\S"
+                  },
+                  "metric": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160,
+                    "pattern": "\\S"
+                  },
+                  "order": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "Highest"
+                      },
+                      {
+                        "type": "string",
+                        "const": "Lowest"
+                      }
+                    ]
+                  },
+                  "limit": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "const": 5
+                      },
+                      {
+                        "type": "number",
+                        "const": 10
+                      },
+                      {
+                        "type": "number",
+                        "const": 25
+                      }
+                    ]
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "search": {
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "column",
+                        "value"
+                      ],
+                      "properties": {
+                        "column": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160,
+                          "pattern": "\\S"
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "string",
+                              "maxLength": 8000
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 60
+                  },
+                  "percentage": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "const": "fraction"
+                      },
+                      {
+                        "type": "string",
+                        "const": "points"
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
           }
-        },
-        "additionalProperties": false
+        ]
       },
       "BoardFillBody": {
         "type": "object",
@@ -7587,7 +7771,7 @@
           },
           "payload": {
             "type": "object",
-            "description": "For notebooks, SQL cells can include a NotebookPayroll object in the payroll field. Queries with the same group form one payroll plan."
+            "description": "For notebooks, SQL cells can include a NotebookAnalysis object in the analysis field. Queries with the same group form a saved ranking, comparison or payroll plan."
           },
           "revision": {
             "type": "integer",

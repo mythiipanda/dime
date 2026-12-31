@@ -8,11 +8,12 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { SourceForm } from "@/components/sources/SourceForm";
 import { bostonTax } from "@/lib/boston-tax";
 import { bostonContractsTitle, finalsReport, importBostonContracts, importFinalsStarters } from "@/lib/example-spreadsheets";
-import { openSourceTool, type PlanLocation } from "@/lib/open-work";
+import { openSourceTool, type AnalysisLocation } from "@/lib/open-work";
 import { spreadsheet } from "@/lib/table-analysis";
 import { notifyProjectItemsChanged } from "@/lib/project-selection";
 import type { SourceSnapshot } from "@/lib/integrations";
 import { PayrollPlan } from "./PayrollPlan";
+import { SavedAnalysis } from "./SavedAnalysis";
 import { Research } from "./Research";
 import { useSpreadsheet } from "./useSpreadsheet";
 
@@ -25,11 +26,11 @@ type Props = {
   tab: "compare" | "cap";
   projectId: string;
   sourceId: string | null;
-  plan?: PlanLocation;
+  analysis?: AnalysisLocation;
   revision: string | null;
 };
 
-export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision, plan }: Props) {
+export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision, analysis }: Props) {
   const payroll = tab === "cap";
   const version = revision === null ? undefined : /^[1-9]\d*$/.test(revision) ? Number(revision) : NaN;
   const sheet = useSpreadsheet(projectId, sourceId === null ? undefined : { id: sourceId, revision: version }, tab);
@@ -127,7 +128,13 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision, plan 
     {sheet.loading && <div className="grid gap-3" role="status" aria-label="Loading spreadsheet">
       <Skeleton className="h-8 w-64 max-w-full" /><Skeleton className="h-24" />
     </div>}
-    {source && (payroll ? <PayrollPlan key={source.id + source.revision} source={source} header={header} plan={plan} />
-      : <Research key={source.id + source.revision} source={source} header={header} />)}
+    {source && (analysis
+      ? <SavedAnalysis key={source.id + source.revision} source={source} header={header} location={analysis} tab={tab}>
+          {saved => saved.link.kind === "payroll"
+            ? <PayrollPlan source={source} header={header} saved={{ ...saved, link: saved.link }} />
+            : <Research source={source} header={header} saved={{ ...saved, link: saved.link }} />}
+        </SavedAnalysis>
+      : payroll ? <PayrollPlan key={source.id + source.revision} source={source} header={header} />
+        : <Research key={source.id + source.revision} source={source} header={header} />)}
   </section>;
 }

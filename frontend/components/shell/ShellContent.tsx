@@ -118,8 +118,8 @@ export function ShellContent(props: ShellContentProps) {
   const label = viewLabel(tab, localData);
   const sourceId = params.get("source");
   const revision = params.get("sourceRevision");
-  const payroll = tab === "cap" && params.has("payroll")
-    ? { book: params.get("nb") ?? "", group: params.get("payroll") ?? "" } : undefined;
+  const analysis = (tab === "cap" || tab === "compare") && params.has("analysis")
+    ? { book: params.get("nb") ?? "", group: params.get("analysis") ?? "" } : undefined;
   const chat = thread && (showingChat || agentOpen) ? <ChatView
             key={`${thread}-${replay ?? "live"}`}
             thread={replay ? `replay:${replay}:${thread}` : thread}
@@ -145,8 +145,8 @@ export function ShellContent(props: ShellContentProps) {
         </div> : (tool && index.checkingData) || (localData && !project) ? <ToolRouteLoading /> :
         localData && project && tab === "scout" ? <FilmRoom projectId={project.id} projects={index.projects} sourceId={sourceId} sourceRevision={revision} /> :
         localData && project && (tab === "compare" || tab === "cap") ? <SpreadsheetWorkspace
-          key={`${tab}:${project.id}:${sourceId}:${revision}:${payroll?.book}:${payroll?.group}`} tab={tab} projectId={project.id}
-          sourceId={sourceId} revision={revision} plan={payroll}
+          key={`${tab}:${project.id}:${sourceId}:${revision}:${analysis?.book}:${analysis?.group}`} tab={tab} projectId={project.id}
+          sourceId={sourceId} revision={revision} analysis={analysis}
         /> : localData ? <div className="project-home">
           <h1>{label}</h1>
           <p className="text-body text-ink-2">This view needs an NBA warehouse. You can use these tools with your own files.</p>
