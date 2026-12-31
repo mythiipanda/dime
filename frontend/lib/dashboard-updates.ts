@@ -1,5 +1,6 @@
 import type { SqlSource } from "./api";
 import type { SourceSummary } from "./integrations";
+import { mapSqlIdentifiers } from "./sql-identifiers";
 import { queryCell, type WaitNotice } from "./notebook-query";
 import type { DashboardPin, Notebook, NotebookCell } from "./notebooks";
 
@@ -56,13 +57,7 @@ function nextQuery({ cell, changes }: UpdatePlan) {
     pinned.set(from.table, `src_${from.id}_v${to.revision}`);
   }
   if (!pinned.size) return cell.source;
-  if (/\$(?:\w*)\$|\/\*|\bE'/i.test(cell.source))
-    throw new Error("This query uses complex SQL quoting. Update its source version in the notebook.");
-  return cell.source.replace(/--[^\n\r]*|'(?:''|[^'])*'|"(?:""|[^"])*"|[\p{L}\p{N}_$]+/gu, token => {
-    const quoted = token.startsWith('"');
-    const next = pinned.get((quoted ? token.slice(1, -1) : token).toLowerCase());
-    return next ? quoted ? `"${next}"` : next : token;
-  });
+  return mapSqlIdentifiers(cell.source, name => pinned.get(name));
 }
 
 export async function previewUpdates(plan: UpdatePlan[], signal: AbortSignal, onWait?: WaitNotice) {

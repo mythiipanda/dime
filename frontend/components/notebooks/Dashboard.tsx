@@ -1,13 +1,15 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowsClockwiseIcon, NotebookIcon, PlusIcon, PushPinIcon, SquaresFourIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CaretRightIcon, NotebookIcon, PlayIcon, PlusIcon, PushPinIcon, SquaresFourIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { type DashboardPin, type Notebook, type NotebookCell } from "@/lib/notebooks";
+import type { Notebook, NotebookCell } from "@/lib/notebooks";
 import { pinDefaults } from "@/lib/dashboard";
-import type { UpdatePlan } from "@/lib/dashboard-updates";
+import type { Tile, UpdatePlan } from "@/lib/dashboard-updates";
+import type { SourceSummary } from "@/lib/integrations";
+import { mapSqlIdentifiers, sourceIdentifier } from "@/lib/sql-identifiers";
 import { SourceUpdates, useSourceUpdates } from "./SourceUpdates";
 import { DashboardTile } from "./DashboardTile";
 import type { useNotebookRuns } from "./useNotebookRuns";
@@ -52,6 +54,43 @@ function ChooseCells({ book, save }: { book: Notebook; save: SavePins }) {
   </Dialog>;
 }
 
+function queryInputs(sql: string, sources: SourceSummary[]) {
+  const labels = new Set<string>();
+  try {
+    mapSqlIdentifiers(sql, name => {
+      const match = sourceIdentifier.exec(name);
+      const source = match && sources.find(item => item.id === match[1]);
+      if (source) labels.add(`${source.title} · ${match[2] ? "v" + match[2] : "Latest"}`);
+      return undefined;
+    });
+  } catch { return ""; }
+  return Array.from(labels).join(" · ");
+}
+
+const displayLabel = { auto: "Automatic", bar: "Bar chart", metric: "Single value", table: "Table" };
+
+function QueryList({ queries, sources, edit }: { queries: Tile[]; sources: SourceSummary[]; edit?: (id: string) => void }) {
+  return <div className="divide-y divide-line-soft border-y border-line-soft">
+    {queries.map(cell => {
+      const inputs = queryInputs(cell.source, sources);
+      return <details key={cell.id} className="group">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-control px-2 py-3 text-ui hover:bg-hover [&::-webkit-details-marker]:hidden">
+          <CaretRightIcon size={16} aria-hidden="true" className="shrink-0 text-ink-3 transition-transform duration-[var(--motion-fast)] group-open:rotate-90 motion-reduce:transition-none" />
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <span className="font-medium">{cell.dashboard.title}</span>
+            {inputs && <span className="mt-1 block text-meta text-ink-2">{inputs}</span>}
+          </span>
+          <span className="text-meta text-ink-2">{displayLabel[cell.dashboard.display]}</span>
+        </summary>
+        <div className="pb-4 pl-8">
+          <pre className="whitespace-pre-wrap rounded-control bg-inset p-3 text-meta [overflow-wrap:anywhere]">{cell.source}</pre>
+          {edit && <Button className="mt-2" size="sm" onClick={() => edit(cell.id)}>Edit in notebook</Button>}
+        </div>
+      </details>;
+    })}
+  </div>;
+}
+
 type DashboardProps = Pick<ReturnType<typeof useNotebookRuns>, "running" | "refreshing" | "refreshQueries" | "cancel"> & {
   book: Notebook;
   save: SavePins;
@@ -59,10 +98,12 @@ type DashboardProps = Pick<ReturnType<typeof useNotebookRuns>, "running" | "refr
 };
 
 export function Dashboard({ book, running, refreshing, refreshQueries, cancel, save, edit }: DashboardProps) {
-  const cells = book.cells.filter((cell): cell is NotebookCell & { dashboard: DashboardPin } => !!cell.dashboard);
+  const cells = book.cells.filter((cell): cell is Tile => !!cell.dashboard);
   const queries = cells.filter(cell => cell.kind === "sql");
   const busy = Object.values(running).some(Boolean);
-  const { plan, checking, failed, retry, recheck } = useSourceUpdates(book.id, queries);
+  const firstRun = queries.length > 0 && queries.every(cell => !cell.result && !cell.error);
+  const preview = firstRun && cells.length === queries.length;
+  const { sources, plan, checking, failed, retry, recheck } = useSourceUpdates(book.id, queries, preview && queries.some(cell => /src_[a-f0-9]{32}/i.test(cell.source)));
   const [waiting, setWaiting] = useState(0);
   const [interrupted, setInterrupted] = useState(false);
   const [review, setReview] = useState<UpdatePlan[]>();
@@ -81,13 +122,15 @@ export function Dashboard({ book, running, refreshing, refreshQueries, cancel, s
   }
   return <div className="dashboard">
     <div className="dashboard-toolbar">
-      <p>{cells.length} {cells.length === 1 ? "tile" : "tiles"}{book.revision ? ` · Version ${book.revision}` : ""}</p>
+      <p role="status">{refreshing ? `Running query ${refreshing.current} of ${refreshing.total}…` :
+        `${cells.length} ${cells.length === 1 ? "tile" : "tiles"}${book.revision ? ` · Version ${book.revision}` : ""}`}</p>
       <div className="flex flex-wrap items-center gap-2">
         {book.cells.length > 0 && <ChooseCells book={book} save={save} />}
         {refreshing ? <Button size="sm" variant="secondary" onClick={() => cancel(Object.keys(running)[0])}>Cancel refresh</Button>
           : plan.length > 0 ? <Button ref={action} variant="primary" size="sm" disabled={busy} onClick={() => reviewUpdates(plan)}>Review updates ({plan.length})</Button>
           : queries.length > 0 && <Button ref={action} variant="primary" size="sm" onClick={() => void refresh()} disabled={busy || checking}>
-          <ArrowsClockwiseIcon size={16} aria-hidden="true" />Refresh queries
+          {firstRun ? <><PlayIcon size={16} aria-hidden="true" />{queries.length === 1 ? "Run query" : `Run ${queries.length} queries`}</>
+            : <><ArrowsClockwiseIcon size={16} aria-hidden="true" />Refresh queries</>}
         </Button>}
       </div>
     </div>
@@ -106,7 +149,8 @@ export function Dashboard({ book, running, refreshing, refreshQueries, cancel, s
       {!book.cells.length && edit && <Button variant="primary" onClick={() => edit()} size="sm">
         <NotebookIcon size={16} aria-hidden="true" />Open notebook
       </Button>}
-    </div> : <div className="dashboard-grid">
+    </div> : preview ? <QueryList queries={queries} sources={sources ?? []} edit={!busy ? edit : undefined} /> :
+    <div className="dashboard-grid">
       {cells.map(cell => <DashboardTile key={cell.id} cell={cell} running={!!running[cell.id]}
         edit={edit && (() => edit(cell.id))}
         checking={busy || (checking && !!cell.result?.sources?.length)}

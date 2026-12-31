@@ -30,7 +30,7 @@ export function useNotebookRuns(notebookId: string, projectId?: string) {
   const [execOrder, setExecOrder] = useState<Record<string, number>>({});
   const counter = useRef(0);
   const active = useRef(new Map<string, AbortController>());
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState<{ current: number; total: number }>();
   const runningCell = Object.values(running).some(Boolean);
   const editor = useNotebookEditor(notebookId, runningCell);
   const { notebook, mutate } = editor;
@@ -75,11 +75,11 @@ export function useNotebookRuns(notebookId: string, projectId?: string) {
     if (!cells.length || cells.some(cell => cell.source.length > MAX_CELL_SOURCE)) return;
     const controller = new AbortController();
     for (const cell of cells) active.current.set(cell.id, controller);
-    setRefreshing(true);
     setRunning(Object.fromEntries(cells.map(cell => [cell.id, true])));
     const updates = new Map<string, CellPatch>();
     try {
-      for (const cell of cells) {
+      for (const [index, cell] of cells.entries()) {
+        setRefreshing({ current: index + 1, total: cells.length });
         const patch = await queryCell(cell, cell.result?.offset ?? 0, controller.signal, onWait);
         if (controller.signal.aborted) return;
         if (patch.result && !sourceVersionsMatch(cell, patch.result)) return "changed";
@@ -88,7 +88,7 @@ export function useNotebookRuns(notebookId: string, projectId?: string) {
       mutate(current => ({ ...current, cells: current.cells.map(cell => updates.has(cell.id) ? { ...cell, ...updates.get(cell.id) } : cell) }), true);
     } finally {
       active.current.clear();
-      setRefreshing(false);
+      setRefreshing(undefined);
       setRunning({});
     }
   }

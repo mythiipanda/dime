@@ -23,6 +23,7 @@ import { PAGE_SIZE } from "@/lib/notebook-query";
 import { useNotebookRuns } from "./notebooks/useNotebookRuns";
 import { ArchiveNotebook, RestoreNotebook } from "./notebooks/ArchiveNotebook";
 import { AddCell } from "./notebooks/AddCell";
+import { ExportTemplate, ImportTemplate } from "./notebooks/NotebookTemplate";
 import { useToolSelection } from "./shell/ToolAgent";
 import { NotebookPrint } from "./notebooks/NotebookPrint";
 import { NotebookMarkdown } from "./notebooks/NotebookMarkdown";
@@ -462,6 +463,8 @@ function NotebookList({ notebookId, projectId, projects, dashboard, onOpen, onSw
             : "Keep queries, questions and notes together. Pin results to a dashboard."}</p>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2 max-md:w-full">
+          {!dashboard && projectId && <ImportTemplate key={projectId} projectId={projectId}
+            projectName={projects?.find(item => item.id === projectId)?.name} onOpen={onOpen} onDashboard={onSwitch} />}
           {dashboard && projectId && <PayrollNotebook projectId={projectId} trigger={
             <Button variant="secondary" size="sm">Build a payroll dashboard</Button>
           } />}
@@ -527,6 +530,7 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
   const [panelError, setPanelError] = useState("");
   const [shareBusy, setShareBusy] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const actions = useRef<HTMLButtonElement>(null);
   const documentTitle = dashboard ? "Dashboards" : "Notebooks";
   useToolSelection(notebook ? {
@@ -615,6 +619,9 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
             {onPinArtifact && <OverflowMenuItem onSelect={() => onPinArtifact(notebookArtifact(notebook))}><PushPinIcon size={16} aria-hidden="true" />Pin notebook artifact</OverflowMenuItem>}
             <OverflowMenuItem onSelect={() => downloadText(filename + ".md", markdown(), "text/markdown")}><DownloadIcon size={16} aria-hidden="true" />Export Markdown</OverflowMenuItem>
             <OverflowMenuItem onSelect={() => exportDocumentFile(snapshot(), filename)}><DownloadIcon size={16} aria-hidden="true" /><span className="text-left">Download offline snapshot</span></OverflowMenuItem>
+            {notebook.cells.some(cell => cell.source.trim()) && <OverflowMenuItem onSelect={() => setTemplateOpen(true)}>
+              <NotebookIcon size={16} aria-hidden="true" />Download template
+            </OverflowMenuItem>}
             <OverflowMenuItem onSelect={() => window.print()}><PrinterIcon size={16} aria-hidden="true" />Print or save PDF</OverflowMenuItem>
             {!desktopApp && <OverflowMenuItem disabled={shareBusy || saveFailed} onSelect={() => { setShareBusy(true); void flushPendingSave().then(shareStoredNotebook).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><ShareNetworkIcon size={16} aria-hidden="true" />{dashboard ? "Share full notebook" : "Share"}</OverflowMenuItem>}
             {!desktopApp && <OverflowMenuItem disabled={shareBusy || saveFailed} onSelect={() => { if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(rotateStoredNotebookShare).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><ArrowsClockwiseIcon size={16} aria-hidden="true" />Rotate link</OverflowMenuItem>}
@@ -626,6 +633,8 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
           </OverflowMenu>
         </div>
       </header>
+      {templateOpen && <ExportTemplate book={notebook} onClose={() => setTemplateOpen(false)}
+        returnFocus={() => actions.current?.focus()} />}
       <ArchiveNotebook editor={editor} open={archiveOpen} onClose={() => setArchiveOpen(false)}
         returnFocus={() => actions.current?.focus()} onArchived={() => {
           if (window.localStorage.getItem(ACTIVE_KEY) === notebookId) window.localStorage.removeItem(ACTIVE_KEY);
