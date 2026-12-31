@@ -14,7 +14,7 @@ const sample: Notebook = {
       id: "pay", kind: "sql", source: `select * from ${table}`, ran_at: date,
       dashboard: { title: "Minutes / pay [plan]: a long sheet title?", display: "table" },
       result: {
-        columns: ["Player", "Jersey", "Salary", "Option", "Notes", "ID"], total_rows: 137, offset: 25,
+        columns: ["Player", "Jersey", "Salary ($)", "Option", "Notes", "ID"], total_rows: 137, offset: 25,
         rows: [["Nikola Jokić", "001", 1250.75, false, null, 1234567890123456], ["=2+3", "22", -128, true, "x < y & z", 1]],
         sources: [{ id, title: "Rotation.csv", project_id: "hidden", revision: 2, row_count: 137, table, updated_at: date }],
       },
@@ -36,6 +36,11 @@ test("a dashboard workbook contains pinned results with exact types, portable qu
   assert.deepEqual(result.autoFilter, { from: { row: 1, column: 1 }, to: { row: 3, column: 6 } });
   const values = result.data[1].map(cell => typeof cell === "object" && cell && "value" in cell ? cell.value : cell);
   assert.deepEqual(values, ["Nikola Jokić", "001", 1250.75, false, null, "1234567890123456"]);
+  const formats = result.data.slice(1).map(row => {
+    const salary = row[2];
+    return salary && typeof salary === "object" && "format" in salary ? salary.format : null;
+  });
+  assert.deepEqual(formats, ["#,##0.00", "#,##0"]);
   const literal = result.data[2][0];
   assert.ok(literal && typeof literal === "object" && "type" in literal && literal.type === String && literal.value === "=2+3");
   const file = await writeWorkbook(sample, true);

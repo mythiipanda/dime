@@ -1,4 +1,5 @@
 import writeExcelFile, { type Cell, type FileContent, type Row, type SheetOptions } from "write-excel-file/universal-single-thread";
+import { insertElementMarkupAccordingToOrderOfSiblings as insertElement } from "write-excel-file/utility";
 import { notebookDocument } from "./dashboard";
 import type { Notebook } from "./notebooks";
 
@@ -18,12 +19,15 @@ function header(columns: string[]): Row {
   }));
 }
 
-function valueCell(value: string | number | boolean | null, band: boolean): Cell {
+function valueCell(value: string | number | boolean | null, column: string, band: boolean): Cell {
   if (value === null) return null;
   const backgroundColor = band ? "#F0F4F9" : "#FFFFFF";
   // Excel rounds identifiers longer than 15 digits, even when JS still represents them exactly.
   if (typeof value === "number" && !(Number.isInteger(value) && Math.abs(value) >= 1e15)) {
-    return { value, type: Number, backgroundColor };
+    let format: string | undefined;
+    if (/\((\$|USD)\)$/.test(column)) format = Number.isInteger(value) ? "#,##0" : "#,##0.00";
+    if (column.endsWith("($M)")) format = "#,##0.00";
+    return { value, type: Number, backgroundColor, format };
   }
   if (typeof value === "boolean") return { value, type: Boolean, backgroundColor };
   return { ...text(String(value)), backgroundColor };
@@ -62,12 +66,23 @@ export function workbookSheets(book: Notebook, dashboard: boolean, generated: st
       columns: columns.map((title, column) => ({
         width: Math.min(52, Math.max(14, title.length + 6, ...rows.map(row => String(row[column] ?? "").length + 3))),
       })),
-      data: [header(columns), ...rows.map((row, rowIndex) => row.map(value => valueCell(value, rowIndex % 2 === 1)))],
+      data: [header(columns), ...rows.map((row, rowIndex) => row.map((value, col) => valueCell(value, columns[col] ?? "", rowIndex % 2 === 1)))],
     });
   });
   return sheets;
 }
 
+// The writer supplies cell-level formatting but no named default for spreadsheet readers.
+function addNormalStyle(xml: string) {
+  if (xml.includes("<cellStyles")) return xml;
+  const styles = insertElement(xml, "xl/styles.xml", "styleSheet",
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>');
+  return insertElement(styles, "xl/styles.xml", "styleSheet",
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>');
+}
+
 export function writeWorkbook(book: Notebook, dashboard: boolean) {
-  return writeExcelFile(workbookSheets(book, dashboard, new Date().toISOString())).toBlob();
+  const sheets = workbookSheets(book, dashboard, new Date().toISOString());
+  const styles = { "xl/styles.xml": { transform: addNormalStyle } };
+  return writeExcelFile(sheets, { features: [{ files: { transform: styles } }] }).toBlob();
 }
