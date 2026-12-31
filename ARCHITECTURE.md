@@ -12,9 +12,23 @@ The web app opens a single analyst’s project at `/project`. The browser sends 
 4. **Review.** The client runs candidate dashboard queries against an explicit new version. It keeps the preview separate until the analyst accepts the changes. A canceled review leaves the saved version intact.
 5. **Export.** Downloaded snapshots carry results and labels for offline reading. An external write uses a separate, short-lived, single-use confirmation tied to the destination and content. A model call cannot supply that confirmation.
 
+### Web and Mac
+
+The [web launcher](scripts/start.sh) starts the Next.js development server and the analyst host on separate loopback ports. A browser profile and origin identify the same single-analyst workspace on return. A browser identity is not an access-control system.
+
+[Dime for Mac](desktop/README.md) embeds the production client in WebKit. An AppKit process starts [one loopback service](desktop/server.mjs) for both the client and analyst API. [Session handling](desktop/session.mjs) checks a fresh per-launch credential and the request origin. Workspace files are separate from the app bundle. Keychain holds provider credentials across workspaces.
+
+[Saved-work transfer](desktop/saved-work.mjs) carries versioned source rows, projects and saved objects. The Mac app validates the selection again against the reviewed file digest, imports into a separate workspace and can reopen the original. A notebook template carries the query and layout for another analyst’s files. A snapshot carries a fixed result for readers.
+
+### Saving and recovery
+
+The notebook editor keeps an unsaved local draft until the host confirms a revision. A newer edit can supersede a pending save. A failed save stays available for retry. The cap, trade and roster editors keep their work tied to its originating project across navigation. Opening an existing scenario is a read. Changing it schedules a save.
+
+Queries can target the latest table or a fixed source version. The dashboard stages affected queries and preserves a comparison’s earlier baseline when refreshing the current side. User acceptance creates a new revision. Film captures retain the version of each observation and the link or local-file reference. The video itself stays outside the stores.
+
 ## Request path
 
-1. The frontend posts to `/api/v2/chat/stream`. `backend/analyst/http.ts` validates the request, applies mode and rate checks, creates a run ID, and owns SSE streaming and disconnect cancellation.
+1. The frontend posts to `/api/v2/chat/stream`. `backend/analyst/http-router.ts` handles the HTTP envelope and origin checks. `http.ts` validates the request, applies mode and rate checks, and tracks the run ID. A saved thread can finish after its stream disconnects. Reopening it recovers pending work or its saved answer. Stop targets the active run for that client and thread. It cannot undo an already committed edit.
 2. `createAnalyst().stream()` in `backend/analyst/analyst.ts` resolves the model policy, loads prior conversation turns and source summaries from SQLite, and provisions the thread workspace at `backend/data/pi-private/workspaces/<owner-thread hash>`.
 3. `backend/analyst/pi-execution.ts` and `backend/analyst/runtime.ts` start a Pi `AgentSession` with QuickJS Codemode (`mode: "only"`), semantic tool namespaces across the 114 Python MCP tools, progressive skill disclosure via `load_skill`, prior-run inspection via `read_source`, and structured deliverable submission via `submit_answer`.
 4. Python enforces DuckDB immutability at the `READ_ONLY` connection boundary, executes validated SQL and curated NBA domain tools, runs isolated subprocess Python (`duckdb`, `polars`, `numpy`, `scipy`, `scikit-learn`, `statsmodels`, `matplotlib`) inside the thread workspace, and returns structured results with actionable `recovery_hint` diagnostics on failure.
@@ -46,11 +60,12 @@ Completed thread runs deterministically extract structured memory rows from reso
 
 ## Quality gates
 
-All changes on `dev` enforce static and test gates in CI:
+The checks on `dev` include the following.
 - `scripts/gate.py` ratchets oversized files/functions toward the `<= 1,000` LOC file and `<= 150` line function limits, rejects duplicated team arrays/local `DataBar` implementations, and keeps warehouse-guide table contracts unique.
 - `backend/scripts/no_comments.py` zero restating comments rule.
 - `backend/scripts/deadcode_scan.py` rejects provably dead shared functions.
 - `backend/scripts/ts_deadcode_scan.py` ratchets unused TypeScript files, exports, and exported types through pinned knip scans.
 - `scripts/pr_hygiene.py` rejects cleanup diffs that repeat deletions already absent on `dev`.
 - Markdown links, frontend design-system constraints, and merge-conflict markers.
-- Full backend `pytest` suite, `backend/analyst` TypeScript build and test suite, and `frontend` TypeScript typecheck and test suite.
+- The local workspace checks exercise installation, project queries and desktop session boundaries without provider credentials or a warehouse. The analyst and frontend jobs build and test their respective packages.
+- Trusted backend jobs run the sharded Python suite against a checksum-verified warehouse. Fork pull requests use the public checks. The container smoke job builds a disposable fixture. Publishing an image containing the private warehouse requires an explicit maintainer dispatch.

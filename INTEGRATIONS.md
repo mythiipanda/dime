@@ -1,6 +1,6 @@
 # Sources and integrations
 
-Run the [web app and analyst host](README.md#quickstart) on your machine for a single analyst. Keep both servers on loopback or behind your own access controls. The browser's workspace identity separates saved data but does not authenticate users. Anyone with access to this host may be able to use its configured connections.
+Run the [web app and analyst host](README.md#quickstart) or [Dime for Mac](desktop/README.md) on your machine for one analyst. Keep both servers on loopback or behind your own access controls. The browser's workspace identity separates saved data but does not authenticate users. Anyone with access to this host may be able to use its configured connections.
 
 ## Bring research into a project
 
@@ -19,14 +19,23 @@ Use **Open version … in notebook** to query the displayed version. A source ha
 - **Excel** accepts saved `.xlsx` files. Select a visible sheet or a range such as `Rotation!A1:E100`. Leave it blank for the first visible sheet. Formula cells need cached results. Dime never evaluates formulas or macros. Export dates as ISO text if formatting matters.
 - **PDF** accepts unencrypted local files with selectable text. Choose one page or up to 20 consecutive pages, such as `3` or `3-8`. Leave the range blank to import a whole document of up to 20 pages. Refresh uses the same selection. Add a separate source to change the range. Passages retain their original page number and part. Check reading order against the original, especially for multi-column layouts. [Text extraction](https://pypdf.readthedocs.io/en/stable/user/extract-text.html) does not perform OCR on scans.
 - **Markdown and plain text** accept UTF-8 `.md`, `.markdown` and `.txt` files. Each passage retains its start and end lines. Markdown headings beginning with `#` also identify sections. Text, embedded HTML and links stay literal. Importing a local file does not contact linked sites.
-- **Film notes** keep your link, timecode (`mm:ss` or `h:mm:ss`) and observation. Dime reads the notes. The original player handles video playback and seeking. Use a timestamped link to open a particular play.
+- **Film notes** pair a timecode and observation with a local file or HTTPS link. A timestamped external link can open a particular play. The external player controls seeking.
 - **Limits** are 512 KiB per upload or provider response, 1,000 data rows or passages, 50 columns, 20,000 data cells and 1 MiB of normalized row JSON. Local notes allow 16,000 characters. Imported documents allow 32,000 characters of extracted text in passages of up to 4,000 characters. For larger sources, select a smaller range or create separate files.
 
 On a tabular source, **Download CSV** exports every row in the selected version, including rows beyond the visible page. The file contains imported values. Formulas, formatting and other worksheets stay in the original. Text that could run as a formula when opened in a spreadsheet gets a leading apostrophe.
 
+## Study film
+
+Open **Film notes**. A linked clip stores its URL. **Open local video** plays a file on this device. For a local clip, Dime records the filename, size and modification time so it can check the file you choose later. Saved notes and file details may reach your configured model. Dime does not upload the video.
+
+- Choose **Log this play** while reviewing a local video. Focus the player to use Space for play or pause and the left and right arrow keys to move one second. Use `[` and `]` to step through matching clips.
+- **Import plays** accepts a project spreadsheet. Map the title, timecode, notes and video columns. Use a secure video URL per row or open a local video first and select **Local file**. Times can be `mm:ss`, `h:mm:ss`, whole seconds or Excel times. For numeric values, specify the unit. The timecode measures elapsed video time. Put the game clock in the title.
+- Review the rows, search and select plays before importing. Dime skips duplicate times on the same video. If a request fails, **Retry** checks which plays made it into the project. Closing a partial import keeps those saves.
+- **Save to notebook** adds the selected notes to a new or existing notebook. Each entry points to the version you reviewed. **Download subtitles** lets you preview the cues and download `Scouting.vtt` for the open video.
+
 ## Configure a provider
 
-On a Mac, choose **Dime → Connections** or open Connections from the source or export dialog. Pick a service and paste just the read or write token you need. **Save** updates the local service immediately. The tokens live in Keychain, separate from the workspace files. To disconnect, choose **Remove** beside each saved token and save the change.
+On a Mac, choose **Dime → Connections** or open Connections from the source or export dialog. Pick a service and paste the read or write token you need. **Save** updates the local service immediately. Keychain stores these credentials for all Dime workspaces on this Mac, including imported copies. To disconnect, choose **Remove** beside each saved token and save the change.
 
 For a self-hosted workspace, set the variables below in the analyst host’s private environment, restart the host, then choose **Check again** in Dime. Keep secrets out of the browser, prompts and source links.
 
@@ -46,7 +55,17 @@ Use separate least-privileged credentials. Leaving all export tokens unset disab
 
 ## Review an export
 
-Choose **Export** on a note, notebook or dashboard, or **Export answer** under a completed response. Answer exports include the cited values and limitations. **This device** downloads a Markdown file without contacting a provider. Check the file name and edit the text before downloading.
+Choose **Export** on a note, notebook or dashboard, or **Export answer** under a completed response. Answer exports include cited values and limitations. Choose **This device** to download locally. Notes and answers use Markdown. Notebooks and dashboards also offer two other formats.
+
+| File format | What travels with it |
+| --- | --- |
+| Offline snapshot (`.html`) | Results, sources, units and queries that open in a browser without Dime. |
+| Excel workbook (`.xlsx`) | An overview and separate worksheets for tabular results. Numbers stay numeric where Excel can represent them safely. |
+| Markdown (`.md`) | Text you can review, edit and paste elsewhere. |
+
+A dashboard exports the pinned cells. Export the notebook for the full set. When a result is a limited page, the export contains the captured rows. Download the original table version from **Sources** for all imported rows.
+
+To reuse an analysis, choose **Download template** in the notebook. Review the queries, values written into filters and optional text. The `.dime.json` file omits source rows and computed results. Choose **Import template** in Notebooks to map the inputs to your project and inspect the queries before running them. A [Mac saved-work file](desktop/README.md#find-and-move-work) serves a different purpose and includes private source rows.
 
 To send a copy to an app, choose the destination, paste the link and edit the title and text. **Review export** prepares a local preview. Check the exact link, range and contents. Only **Send to …** initiates the write.
 

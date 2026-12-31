@@ -13,6 +13,7 @@ Use [beUI’s brand guidance](https://beui.dev/brand.md) and [component registry
 | [globals.css](frontend/app/globals.css) | Semantic colors, font families, focus rings and theme overrides |
 | [system.css](frontend/app/system.css) | Type scale, control heights, spacing, data marks and motion durations |
 | [dime.css](frontend/app/dime.css) | Sidebar, composer, transcript, activity, evidence and responsive layout |
+| [workspace.css](frontend/app/workspace.css) | Command menu, workspace controls and responsive project surfaces |
 | [PATTERNS.md](frontend/PATTERNS.md) | Basketball-specific display patterns |
 
 Use the existing button, input, checkbox and menu behavior. A component added from the registry should inherit the app’s theme and work without interaction sounds. Use Phosphor icons with an accessible name on the control. Hide decorative icons from assistive technology.
@@ -94,6 +95,14 @@ For a proposed trade or contract, show which team and rule determine the outcome
 Use the installed beUI interactions and the durations in the shared styles. Allow about 120ms for press feedback, 150ms for hover and focus, and 200ms for a panel change. Only animate sidebar width after the user toggles it. Avoid moving text on focus or streaming new answers into a moving container.
 
 Respect reduced motion. Remove travel, decorative transforms and smooth scrolling while keeping visible focus and state feedback. Restrict hover effects to fine pointers. Give touch users direct access to every action.
+
+Use the same primary action for keyboard and pointer input. When a tool inserts a question in Ask, restore the insertion point after the draft changes. Stop pauses queued work immediately. Keep the current answer visible until Dime confirms the stop or the run finishes. In a long import, keep the action row outside the scrolling preview so an error never covers the last selection.
+
+## Mac and exports
+
+The [Mac app](desktop/README.md) uses the same workspace and shortcuts as the web client. Use the system menu bar for window, file, zoom and find commands. Keep model credentials, warehouse selection and connection permissions in native settings. Reopening a workspace should preserve saved work even when its model is unavailable.
+
+[Offline documents](frontend/lib/export-document.ts) and [Excel workbooks](frontend/lib/notebook-workbook.ts) share a print palette. Use high contrast on paper, tabular figures and explicit units. Preserve numeric cell types in spreadsheets. Include the source revision and capture date with the result so a reader can check its scope without Dime.
 
 ## Public site
 

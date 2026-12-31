@@ -4,11 +4,11 @@ The product shell exposes the surfaces below. The navigation registry is `fronte
 
 ## Project
 
-`/project` opens the active project. Switch projects from the title, start a question, resume a recent item or choose Research, Scouting or Roster moves. With no warehouse, start with a file or the Boston payroll example. Work saved in other projects remains searchable by the assistant.
+`/project` opens the active project. Switch projects from the title, start a question, resume a recent item or choose Research, Scouting or Roster moves. Without a warehouse, try the Finals box score, a set of three linked plays or the Boston payroll example. An empty project also offers the recorded agent answer. Work saved in other projects remains searchable by the assistant.
 
 ## Ask
 
-`/ask` streams the response, tool activity, evidence and follow-ups. On a tool page, open Ask beside the current selection. Expanding the conversation keeps its draft and attached selection. Removing an attachment excludes it from the next message. The agent can still look up saved project work.
+`/ask` streams the response, tool activity, evidence and follow-ups. On a tool page, open Ask beside the current selection. Expanding the conversation keeps its draft and attached selection. Removing an attachment excludes it from the next message. The agent can still look up saved project work. Leave a conversation while the agent runs and return to read the result. Use Stop to cancel a pending run.
 
 ## Sources
 
@@ -16,19 +16,19 @@ The product shell exposes the surfaces below. The navigation registry is `fronte
 
 ## Compare
 
-Head-to-head player comparison across seasons, with pinned player-season slots, metric tables, shot-zone breakdowns, and a verdict section. Route `/compare`; selection serializes into the `players` parameter. Implementation: `CompareView.tsx` plus the `compare-*` modules.
+Research (`/compare`) ranks and filters spreadsheet rows, compares selected players and saves the view to a dashboard. `SpreadsheetWorkspace.tsx` opens a versioned source. With NBA data, `CompareView.tsx` adds player-season slots, metric tables and shot zones. The `players` parameter preserves the selection.
 
 ## Scout
 
-Prospect and player scouting: factor breakdowns, impact measurements, and edge-scale context for evaluation questions. Route `/scout`; implementation: `ScoutView.tsx` plus the `scout-*` modules.
+Film notes (`/scout`) pair observations with linked or local video. `FilmRoom.tsx` handles play logs, selected clips and notebook capture. `FilmPlayer.tsx` handles playback and timed subtitles. With NBA data, `ScoutView.tsx` adds player and prospect evaluation. See [Study film](INTEGRATIONS.md#study-film).
 
 ## Trades
 
-`/trades` compares the current roster with two proposals. Check player and pick terms, payroll, rule outcomes and unresolved inputs. Carry a proposal to Cap or save the comparison in a notebook. `TradesView.tsx` and the `trades/` modules own the editor.
+`/trades` compares the current roster with two proposals. Check player and pick terms, payroll, rule outcomes and unresolved inputs. Salary matches preview the entire outgoing package. Review what changes before applying a replacement. Carry a proposal to Cap or save the comparison in a notebook. `TradesView.tsx` and the `trades/` modules own the editor.
 
 ## Cap
 
-One team's cap sheet: the payroll matrix across seasons, holds, exceptions, and apron state, with scenario editing. Route `/cap`; implementation: `CapSheetView.tsx` plus the `cap-*` modules.
+Payroll (`/cap`) maps contract columns and salary units, lets the analyst select contracts, and compares the total with a spending limit. Reopen a saved plan from its dashboard. With the warehouse, `CapSheetView.tsx` models a team’s multi-season payroll, holds, exceptions and apron state.
 
 ## League cap
 
@@ -40,7 +40,7 @@ Multi-year roster and cap planning for one team, backed by the cap draft state i
 
 ## Scenarios
 
-The scenario simulator: chained transactions and roster moves evaluated step by step, with payroll and projection panels per step. Route `/scenarios`; implementation: `ScenarioSimulatorView.tsx` plus the `scenario-*` modules.
+`/scenarios` evaluates a sequence of roster moves. Edit or reorder a step to check its effect on the remaining roster, payroll and projections. `ScenarioSimulatorView.tsx` keeps the draft and `scenario-trajectory.tsx` presents the results.
 
 ## Draft
 
@@ -72,7 +72,7 @@ Curated metric boards: ranked player tables with pins, saved per owner and share
 
 ## Dashboards
 
-`/dashboards?nb=<id>` shows the selected notebook’s pinned metrics, charts and tables. Open the notebook to edit a calculation. When an imported source changes, review the affected results before saving them in one revision. Download a standalone HTML snapshot or export a table as CSV.
+`/dashboards?nb=<id>` shows the selected notebook’s pinned metrics, charts and tables. Open the notebook to edit a calculation. When an imported source changes, review the affected results before saving them in one revision. Export a standalone HTML snapshot, Excel workbook or Markdown file. Use CSV for an individual table.
 
 ## Data
 

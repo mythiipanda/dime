@@ -168,13 +168,15 @@ migration (options, two-way flags, per-season rows), not a re-pull.
 
 ## Workspace walkthrough
 
-Use a clean project and the [local launcher](README.md#quickstart). The payroll walkthrough needs no credentials.
+Start a clean project with the [local launcher](README.md#quickstart). The [payroll walkthrough](https://mythiipanda.github.io/dime/#walkthrough) uses the included example and needs no credentials.
 
-1. Name the project **Boston team options**. Choose **Try Boston payroll**, leave the example tax line at $200,428,000 and choose **Create dashboard**.
-2. Inspect the signed salaries, largest contracts and pending options. Open **Notebook** to show the source revision and SQL, then return to the dashboard.
-3. In **Sources**, open the Boston contracts and choose **Download CSV**. Change only Jordan Walsh’s status from `Option` to `Signed`. Use **Refresh** with that file. Give the scenario a recognizable title if you rename it.
-4. On the dashboard, choose **Review updates**. The four affected outputs should show $190,904,217 becoming $193,310,422 and $9,523,783 becoming $7,117,578. The all-contracts chart is unchanged. Save in one revision, inspect History and download the offline snapshot.
-5. Use the dashboard as the poster. Check playback, captions and the new duration in the page and README. Keep the MP4, poster and WebVTT track together in `site/public/media/`.
+1. Open **Payroll** and choose **Use Boston contracts**. The signed salaries total $190,904,217.
+2. Choose **Options (3)** and include Jordan Walsh at $2,406,205. The result should be $193,310,422, leaving $7,117,578 under the example limit of $200,428,000. Capture this view for the poster.
+3. Choose **Save dashboard** and name it **Boston · Walsh option**. Open the saved plan with **Reopen plan**. Walsh should still be selected.
+4. Return to the dashboard. Choose **Export → This device** and set **File format** to **Excel workbook**. Download it and compare the totals to the dashboard.
+5. Keep the video, poster and English captions together in `site/public/media/payroll-workspace.*`. Check all three against the exported site and update the duration in the page and README.
+
+For the separate **Review updates** screenshot, start with **Try Boston payroll → Create dashboard** in a new project. Download the contract CSV from **Sources**, change Jordan Walsh’s status from `Option` to `Signed` and choose **Refresh** with that file. **Review updates** should show the new payroll and the remaining amount falling from $9,523,783 to $7,117,578. The all-contracts chart stays the same. Save the results in one revision and check History.
 
 ## Agent recording
 
@@ -195,20 +197,13 @@ Start the app with [the quickstart](README.md#quickstart). Use Chromium in light
 | --- | --- |
 | Ask | Reopen the Boston options answer above. Inspect Jordan Walsh’s salary and show the source row, file name and revision. |
 | Cap | Open `/cap?team=DAL` and include the contract years through 2029–30. |
-| Trades | Open `/trades` and select Kyrie Irving and Jalen Brunson. Include the rule blocking the exchange. |
-| Scenarios | Open `/scenarios`, select Derrick White and Michael Porter Jr. using the typeahead, then add the proposed move. |
-| Scout | Open `/scout` and wait for the opponent report. |
-| Notebooks | Create a notebook, run the query below and expand the source in the same thread. |
-| Data | Open `/data` and show the table and season coverage being discussed. |
+| Trades | Open `/trades` and select Kyrie Irving and Jalen Brunson. Include the $1,751,761 salary matching overage and the rule that blocks the exchange. |
+| Scenarios | Open `/scenarios` and select Derrick White and Aaron Gordon. Add the proposed move. |
+| Scout | Open `/scout` with Boston and New York. Show the opponent report and rotation. |
+| Notebooks | In an empty project, choose **Try Boston payroll → Create dashboard → Notebook**. |
+| Data | In **Research**, select **Use Finals box score**. Compare Jayson Tatum and Luka Dončić, rank by assists and show the six-assist difference. |
+| Film notes | In **Scouting**, choose **Preview Finals plays → Import 3 plays**. Include the active note and the three selections for the notebook. |
 
-```sql
-SELECT player AS Player, printf('%.1f PPG', pts / gp) AS Scoring
-FROM silver_leaders_pts
-WHERE _season = '2025-26' AND gp >= 58
-ORDER BY pts / gp DESC
-LIMIT 5
-```
-
-Capture workspace images at twice the CSS resolution. On a 1192 × 580 desktop viewport, the 264px sidebar leaves a 928 × 580 crop for the workspace. Export 1856 × 1160 pixels. For Ask, allow extra viewport height for the header and composer. On a 390px phone capture a 384 × 240 window centered on the decisive numbers and export 768 × 480 pixels. The README evidence panel uses the full 1440 × 940 app.
+Use a device scale factor of two for each `crop-*.png`. On desktop, capture a 928 × 580 CSS pixel area of the app to the right of the 264px sidebar. On mobile, use a 384 × 448 area and keep the main result and its label together. Export at 1856 × 1160 and 768 × 896 respectively. Check the edges for clipped labels. The README agent screenshot shows the full 1440 × 940 app, including the evidence panel.
 
 For the social card, open the landing export under `/dime/` at 1680 × 882 with device scale factor `1200 / 1680`. Capture the hero to `site/public/og.png` at 1200 × 630. Run `npm run verify` from `site/` after replacing media.

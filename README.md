@@ -1,8 +1,8 @@
 # Dime
 
-Dime is an open-source NBA analysis workspace for one analyst. Ask the agent to investigate a player, scout a matchup or compare roster moves. Keep the sources, calculations and conclusions in an editable project.
+Dime is an open-source NBA workspace for analysts and serious fans. Ask a question, check the rows behind the answer and turn the work into a notebook or dashboard. Run it locally in a browser or as a [Mac app](desktop/README.md).
 
-[Watch the agent · 25s](https://mythiipanda.github.io/dime/#harness) · [Review a roster move · 42s](https://mythiipanda.github.io/dime/#walkthrough) · [Run locally](#quickstart) · [Connect a model](#connect-a-model) · [Integrations](INTEGRATIONS.md) · [Architecture](ARCHITECTURE.md)
+[Watch the agent · 25s](https://mythiipanda.github.io/dime/#harness) · [Model a roster move · 41s](https://mythiipanda.github.io/dime/#walkthrough) · [Web setup](#quickstart) · [Mac build](desktop/README.md) · [Integrations](INTEGRATIONS.md) · [Architecture](ARCHITECTURE.md)
 
 ## Ask the agent
 
@@ -12,31 +12,46 @@ Dime is an open-source NBA analysis workspace for one analyst. Ask the agent to 
 
 Dime queried the included December 2, 2026 contracts with Gemini 3.8 Flash. Baylor Scheierman ($2,744,040), Neemias Queta ($2,667,944) and Jordan Walsh ($2,406,205) add up to **$7,818,189**. Select any of the four amounts in Dime to inspect its row and source revision.
 
-The [recording](https://mythiipanda.github.io/dime/media/boston-options.mp4) skips the wait in a 59-second run and reopens the saved answer. To try the same question, [connect a model](#connect-a-model), create the Boston payroll example below and choose **Boston contracts** in the prompt bar.
+The [recording](https://mythiipanda.github.io/dime/media/boston-options.mp4) condenses a 59-second run and reopens the saved answer. On an empty project, **View agent answer** opens that example locally. To ask your own question, [connect a model](#connect-a-model) and choose **Boston contracts** in the prompt bar after trying Payroll.
 
 ## Try a roster decision
 
-**What changes if Boston picks up Jordan Walsh’s team option?** The [dashboard walkthrough](https://mythiipanda.github.io/dime/#walkthrough) uses the same contracts. Changing one option to a signed contract raises listed payroll by **$2,406,205** and reduces the gap to the example tax line by the same amount. These are listed salaries. A final tax calculation requires additional adjustments.
+**What changes if Boston picks up Jordan Walsh’s team option?** The [payroll walkthrough](https://mythiipanda.github.io/dime/#walkthrough) starts from the same contract sheet. You can follow it without a model key or a warehouse.
 
-1. Open **Project → Try Boston payroll**. Use the example tax line or set your own spending limit.
-2. Choose **Create dashboard**. Open **Notebook** to inspect the SQL behind each result.
-3. In **Sources**, open the contracts and choose **Download CSV**. Change Jordan Walsh’s status from `Option` to `Signed` and use **Refresh** to load your edited file. On the dashboard, choose **Review updates**. Compare the saved numbers with the proposed changes before saving them together.
-4. **History** restores an earlier version. **Dashboard actions → Download offline snapshot** saves a standalone HTML file that opens without Dime.
+1. Open **Payroll → Use Boston contracts**. Choose **Options (3)** and include Jordan Walsh.
+2. Listed payroll rises from **$190,904,217 to $193,310,422**. That leaves $7,117,578 under the example’s $200,428,000 limit. The calculation covers the salaries you selected. Actual tax charges can also depend on holds, guarantees and other adjustments.
+3. Choose **Save dashboard**, name the plan and save. **Reopen plan** returns to the selected contracts. **Notebook** shows the queries behind the results.
+4. Choose **Export → This device**. Under **File format**, choose **Excel workbook** for editable tables or **Offline snapshot** for a standalone HTML dashboard.
 
 <details>
-<summary>See the dashboard, notebook and four affected results</summary>
+<summary>See the plan, notebook and source update review</summary>
 
-<img src="site/public/media/payroll-workspace.png" alt="Boston's signed salaries, room below the example tax line, largest contracts and three pending options" width="100%">
+<img src="site/public/media/payroll-workspace.png" alt="Payroll planner with Jordan Walsh included and $7,117,578 remaining below the spending limit" width="100%">
 
-<img src="assets/readme/notebook.png" alt="The underlying notebook with editable payroll calculations and references to version 2 of the source" width="100%">
+<img src="assets/readme/notebook.png" alt="The saved notebook with payroll queries and source versions" width="100%">
 
-<img src="site/public/media/review-updates.png" alt="Dime compares both versions down to the dollar and identifies which results stayed the same" width="100%">
+To check a revised contract sheet, open its entry in **Sources**, download the CSV, edit it and choose **Refresh**. On the dashboard, **Review updates** compares the affected results before you save them together. **History** keeps the earlier version.
+
+<img src="site/public/media/review-updates.png" alt="The proposed dashboard update shows the exact change in each affected result" width="100%">
+
+</details>
+
+## Study a game
+
+Open **Research → Use Finals box score** to rank the ten starters from Boston vs. Dallas in Game 5 of the 2024 Finals. Switch to **Film notes → Preview Finals plays** to study three plays from the same [NBA game book](https://statsdmz.nba.com/pdfs/20240617/20240617_DALBOS_book.pdf). Choose the plays you want and import them. The titles show the game clock. Each video link opens a separate NBA clip.
+
+<details>
+<summary>See the scouting workspace</summary>
+
+<img src="assets/readme/scouting.png" alt="Three plays from the 2024 Finals selected for a scouting notebook, with a source, game clock and video link on the active play" width="100%">
+
+Select plays across searches and choose **Save to notebook**. Each note keeps its source version and video reference. For your own film, use **Open local video** or [import a play log](INTEGRATIONS.md#study-film). You can download the selected notes as timed subtitles.
 
 </details>
 
 ## Quickstart
 
-Use macOS, Linux or WSL with Node.js 22.19 or newer, npm, [uv](https://docs.astral.sh/uv/) and curl. The launcher prepares Python 3.11 and installs the dependencies on the first run.
+Use macOS, Linux or WSL with a current Node.js 22 or 24 LTS patch, npm, [uv](https://docs.astral.sh/uv/) and curl. The launcher prepares Python 3.11 and installs packages on first use. For a standalone Apple silicon app, follow the [Mac build guide](desktop/README.md).
 
 ```bash
 git clone https://github.com/mythiipanda/dime.git
@@ -44,7 +59,7 @@ cd dime
 ./scripts/start.sh
 ```
 
-Open [your project](http://127.0.0.1:3000/project). The app and analyst host run on your machine. You can import your own files, write SQL, save dashboards and run the Boston example without an account, a model key or the private warehouse.
+Open [your project](http://127.0.0.1:3000/project) when the launcher prints the address. The app and analyst host run on your machine. One analyst can import files, query them with SQL and save work without an account. The examples above use this setup.
 
 Stop both processes with Ctrl+C. To change the ports, set `DIME_WEB_PORT` and `DIME_API_PORT` when starting the app. Use the same browser profile and address to reopen saved work. Dime stores the workspace identity in the browser and the project data on the host. See [Security](SECURITY.md) before connecting a model or exposing either server.
 
@@ -52,7 +67,7 @@ Stop both processes with Ctrl+C. To change the ports, set `DIME_WEB_PORT` and `D
 
 Copy [backend/.env.example](backend/.env.example) to `backend/.env` if you don’t already have one. Set one provider key such as `GEMINI_API_KEY` or `NVIDIA_NIM_API_KEY`, or configure `DIME_CUSTOM_ENDPOINTS` for an OpenAI-compatible endpoint. Restart the launcher, then choose a model in the composer. Provider usage may incur charges.
 
-Ask **“Which contracts account for half the payroll? Show the supporting rows.”** Dime can search your projects, read saved sources and use the current tool selection. It can update notebooks and dashboard pins with version history. You can remove the attached selection before sending. Removing it leaves the underlying project available to the agent.
+Ask **“Which contracts account for half the payroll? Show the supporting rows.”** Dime can search your projects, read saved sources and use the current tool selection. It can update notebooks and dashboard pins with version history. You can remove the attached selection before sending. Saved project work remains searchable. You can leave a running question and return to its chat. **Stop** cancels a pending turn. Completed edits remain in History.
 
 <details>
 <summary>See the assistant beside a dashboard and inspect a salary</summary>
@@ -83,9 +98,11 @@ The download script verifies the published checksum before installing the file. 
 
 | Workflow | With your files | With the NBA warehouse |
 | --- | --- | --- |
-| Research | Query CSV, TSV and Excel snapshots. Compare results across versions. | Compare players and seasons, inspect shot zones and build metric boards. |
-| Scouting | Save notes, selected PDF pages and film links with timecodes. | Review player profiles, lineups, matchup context and draft measurements. |
-| Roster moves | Model payroll from a contract sheet and test a spending limit. | Compare the current roster with two trade proposals. Check picks, payroll and rule checks, then save the evidence in a notebook. |
+| Research | Rank, filter and compare rows from CSV, TSV and Excel snapshots. Save the view and review source updates. | Compare players and seasons, inspect shot zones and build metric boards. |
+| Scouting | Log local video or links, import plays, select clips and export subtitles. | Review player profiles, lineups, matchup context and draft measurements. |
+| Roster moves | Select contracts, test options and save a spending plan. | Compare trade proposals, find salary matches and reorder moves to check the payroll after each step. |
+
+Share a notebook’s queries and layout with a `.dime.json` template. The recipient maps the inputs to their own tables and reviews the queries before running them. Check filters and any included text for private information.
 
 Choose individual sources from Google Sheets, Drive, Slack or Notion. Outbound writes require separate credentials and a confirmation of the destination and content. The [integration guide](INTEGRATIONS.md) covers file limits, refreshes, connection scopes and the local MCP server.
 
@@ -97,7 +114,7 @@ The maintained warehouse includes 2026–27 data. Player and team seasons go bac
 
 The [Next.js client](frontend/) streams questions to the [TypeScript analyst host](backend/analyst/) over `POST /api/v2/chat/stream`. The host runs a Pi agent session with [18 on-demand basketball skills](backend/analyst/skills/), [114 Python tools](backend/analyst/tool-manifest.generated.ts) and project tools for reading evidence, querying sources and editing notebooks.
 
-DuckDB executes read-only queries. The host checks numerical claims against successful tool results and can send unsupported claims back for repair. Unresolved figures stay visible as warnings. See [Architecture](ARCHITECTURE.md), [Surfaces](SURFACES.md) and the [API contract](backend/analyst/http-assets/openapi.json).
+DuckDB executes read-only analysis queries. The host checks numerical claims against tool results, asks the model to repair unsupported figures and withholds answers that require evidence when no usable result came back. Follow the cited rows and coverage notes when reviewing a decision. See [Architecture](ARCHITECTURE.md), [Surfaces](SURFACES.md) and the [API contract](backend/analyst/http-assets/openapi.json).
 
 ## Evaluation and development
 
