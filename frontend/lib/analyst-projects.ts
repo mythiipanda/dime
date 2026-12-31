@@ -1,5 +1,6 @@
 import { getClientId, type ThreadInfo } from "./api";
 import { BACKEND } from "./chat";
+import type { ChatDraft } from "./chat-drafts";
 import type { ObjectMetadata } from "./objects-client";
 
 export interface Project {
@@ -67,14 +68,27 @@ export type RecentItem = {
   updated: string;
   detail?: string;
   pins?: number;
+  draft?: boolean;
 };
 
-export function recentItems(project: Project, projects: Project[], threads: ThreadInfo[], objects: ObjectMetadata[], sources: RecentItem[]): RecentItem[] {
+export function recentItems(project: Project, projects: Project[], threads: ThreadInfo[], objects: ObjectMetadata[], sources: RecentItem[], drafts: ChatDraft[] = []): RecentItem[] {
   const threadInProject = projectItems(project, projects, "thread");
   const objectInProject = projectItems(project, projects, "object");
+  const byThread = new Map(drafts.map(draft => [draft.id, draft]));
+  const conversations: RecentItem[] = [];
+  for (const { id, title, updated, archived } of threads) {
+    const draft = byThread.get(id);
+    byThread.delete(id);
+    if (archived || !threadInProject(id)) continue;
+    conversations.push({ id, kind: "thread", title: title || "Untitled conversation", updated: draft?.updated ?? updated, draft: !!draft });
+  }
+  for (const { id, title, updated, first } of byThread.values()) {
+    if (first && !projects.some(item => item.member_thread_ids.includes(id))) {
+      conversations.push({ id, kind: "thread", title, updated, draft: true });
+    }
+  }
   return [
-    ...threads.filter(item => !item.archived && threadInProject(item.id))
-      .map(item => ({ id: item.id, kind: "thread", title: item.title || "Untitled conversation", updated: item.updated })),
+    ...conversations,
     ...objects.filter(item => !item.archived && objectInProject(item.object_id) && item.kind !== "thread_grant")
       .map(item => ({ id: item.object_id, kind: item.kind, title: item.title, updated: item.updated_at, pins: item.dashboard_cells })),
     ...sources,

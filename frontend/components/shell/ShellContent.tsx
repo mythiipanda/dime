@@ -131,7 +131,7 @@ export function ShellContent(props: ShellContentProps) {
             besideTool={showingChat ? undefined : { onClose: closeAgent, onExpand: () => navigate("chat") }}
             selection={showingChat ? undefined : selection}
             renderStart={tab === "project" ? composer =>
-              <ProjectHome index={index} threads={threads} composer={composer} navigate={navigate} open={openRecent} />
+              <ProjectHome index={index} thread={thread} threads={threads} composer={composer} navigate={navigate} open={openRecent} />
               : undefined}
           /> : null;
   return (

@@ -8,6 +8,7 @@ import {
 import { Button } from "@/components/ds/Button";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { recentItems, type RecentItem } from "@/lib/analyst-projects";
+import { listChatDrafts, type ChatDraft } from "@/lib/chat-drafts";
 import type { ThreadInfo } from "@/lib/api";
 import { listSources, sourceLabels, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
 import { SourceForm } from "@/components/sources/SourceForm";
@@ -46,6 +47,7 @@ const kinds: Record<string, [string, typeof FileTextIcon]> = {
 
 type Props = {
   index: ProjectIndex;
+  thread?: string;
   threads: ThreadInfo[];
   composer: ReactNode;
   navigate: (tab: ShellTab) => void;
@@ -85,9 +87,9 @@ export function ImportStarts({ navigate }: Pick<Props, "navigate">) {
   </nav>;
 }
 
-function useRecentWork(index: ProjectIndex, threads: ThreadInfo[]) {
+function useRecentWork(index: ProjectIndex, threads: ThreadInfo[], currentThread?: string) {
   const project = index.current;
-  const [work, setWork] = useState<{ id: string; entries: ObjectMetadata[]; sources: RecentItem[]; error: boolean }>();
+  const [work, setWork] = useState<{ id: string; entries: ObjectMetadata[]; sources: RecentItem[]; drafts: ChatDraft[]; error: boolean }>();
   useEffect(() => {
     if (!project) return;
     const controller = new AbortController();
@@ -100,14 +102,15 @@ function useRecentWork(index: ProjectIndex, threads: ThreadInfo[]) {
       setWork({
         id: project.id, entries: objects ?? [],
         sources: (sources ?? []).map(sourceEntry),
+        drafts: listChatDrafts(project.id).filter(draft => draft.id !== currentThread),
         error: !objects || !sources,
       });
     };
     void request();
     return () => controller.abort();
-  }, [project]);
+  }, [project, currentThread]);
   if (!project || work?.id !== project.id) return null;
-  return { items: recentItems(project, index.projects, threads, work.entries, work.sources), error: work.error };
+  return { items: recentItems(project, index.projects, threads, work.entries, work.sources, work.drafts), error: work.error };
 }
 
 function recentDate(raw: string) {
@@ -128,7 +131,8 @@ function RecentWork({ items, open }: { items: RecentItem[]; open: Props["open"] 
   const active = options.includes(filter) ? filter : "";
   const drafts = useDraftNotebooks();
   const displayed = active ? items.filter(item => item.kind === active) : items;
-  const matches = drafts.size ? [...displayed].sort((a, b) => Number(drafts.has(b.id)) - Number(drafts.has(a.id))) : displayed;
+  const hasDraft = (item: RecentItem) => !!item.draft || drafts.has(item.id);
+  const matches = [...displayed].sort((a, b) => Number(hasDraft(b)) - Number(hasDraft(a)));
   return <>
     <div className="project-section-title">
       <h2>Recent work</h2>
@@ -162,7 +166,7 @@ function RecentWork({ items, open }: { items: RecentItem[]; open: Props["open"] 
         }}>
           <Icon size={20} aria-hidden="true" />
           <span><strong title={item.title}>{item.title}</strong><span>
-            {drafts.has(item.id) && <span className="font-medium text-orange">Unsaved draft · </span>}{detail}<time className="compact-time" dateTime={item.updated}> · {recentDate(item.updated)}</time>
+            {hasDraft(item) && <span className="font-medium text-orange">{item.draft ? "Unsent" : "Unsaved"} draft · </span>}{detail}<time className="compact-time" dateTime={item.updated}> · {recentDate(item.updated)}</time>
           </span></span>
         </button>
         {dashboard && <Button variant="quiet" size="sm" className="project-dashboard" aria-label={`Open dashboard for ${item.title}`}
@@ -178,8 +182,8 @@ function RecentWork({ items, open }: { items: RecentItem[]; open: Props["open"] 
   </>;
 }
 
-export function ProjectHome({ index, threads, navigate, open, composer }: Props) {
-  const work = useRecentWork(index, threads);
+export function ProjectHome({ index, thread, threads, navigate, open, composer }: Props) {
+  const work = useRecentWork(index, threads, thread);
   const project = index.current;
   return <div className="project-home">
     <div className="project-heading">

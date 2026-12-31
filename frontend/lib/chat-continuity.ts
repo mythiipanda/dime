@@ -1,3 +1,4 @@
+import { threadStorage } from "./thread-storage";
 import { MAX_ATTACHMENTS, PER_ATTACHMENT_CAP, type ComposerAttachment } from "./attachments";
 import type { AskSeedRange } from "./ask-handoff";
 import { isViewContext, type ViewContext } from "./view-context";
@@ -31,8 +32,6 @@ export type ChatContinuity = {
   selectionMuted?: boolean;
   stagedContext?: { context: ViewContext; seed: AskSeedRange | null } | null;
 };
-
-const continuityKey = (thread: string) => `dime.chat-continuity:${thread || "new"}`;
 
 function validAttachment(value: unknown): value is ComposerAttachment {
   if (typeof value !== "object" || value === null) return false;
@@ -106,7 +105,7 @@ function sanitize(raw: unknown): ChatContinuity | null {
 export function loadChatContinuity(thread: string): ChatContinuity | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(continuityKey(thread));
+    const raw = threadStorage("chat-continuity", thread)?.read();
     if (!raw) return null;
     return sanitize(JSON.parse(raw));
   } catch {
@@ -117,8 +116,9 @@ export function loadChatContinuity(thread: string): ChatContinuity | null {
 export function patchChatContinuity(thread: string, patch: ChatContinuity): void {
   if (typeof window === "undefined") return;
   try {
-    const key = continuityKey(thread);
-    const current = sanitize(JSON.parse(window.localStorage.getItem(key) ?? "null")) ?? {};
+    const store = threadStorage("chat-continuity", thread);
+    if (!store) return;
+    const current = sanitize(JSON.parse(store.read() ?? "null")) ?? {};
     const next: ChatContinuity = { ...current };
     if (patch.attachments !== undefined) {
       if (patch.attachments.length) next.attachments = patch.attachments;
@@ -144,15 +144,14 @@ export function patchChatContinuity(thread: string, patch: ChatContinuity): void
       if (patch.stagedContext) next.stagedContext = patch.stagedContext;
       else delete next.stagedContext;
     }
-    if (Object.keys(next).length) window.localStorage.setItem(key, JSON.stringify(next));
-    else window.localStorage.removeItem(key);
+    store.write(Object.keys(next).length ? JSON.stringify(next) : null);
   } catch {
   }
 }
 
 export function clearChatContinuity(thread: string): void {
   try {
-    window.localStorage.removeItem(continuityKey(thread));
+    threadStorage("chat-continuity", thread)?.write(null);
   } catch {
   }
 }

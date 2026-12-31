@@ -1,3 +1,4 @@
+import { threadStorage } from "./thread-storage";
 import { isViewContext, splitViewContext, type ViewContext } from "./view-context";
 export interface WorkflowDraft {
   threadId: string;
@@ -8,17 +9,15 @@ export interface WorkflowDraft {
   context?: ViewContext;
 }
 
-const draftKey = (thread: string) => `dime.workflow-draft:${thread}`;
-
 export function loadWorkflowDraft(thread: string): WorkflowDraft | null {
   try {
-    const draft = JSON.parse(window.localStorage.getItem(draftKey(thread)) || "null");
+    const draft = JSON.parse(threadStorage("workflow-draft", thread)?.read() || "null");
     return draft && draft.threadId === thread && typeof draft.request === "string" && typeof draft.text === "string" && typeof draft.edited === "boolean" && typeof draft.createdAt === "number" && Number.isFinite(draft.createdAt) && (!draft.context || isViewContext(draft.context)) ? draft : null;
   } catch { return null; }
 }
 
 export function saveWorkflowDraft(draft: WorkflowDraft): void {
-  try { window.localStorage.setItem(draftKey(draft.threadId), JSON.stringify(draft)); } catch { }
+  try { threadStorage("workflow-draft", draft.threadId)?.write(JSON.stringify(draft)); } catch { }
 }
 
 export function createWorkflowDraft(threadId: string, request: string, context?: ViewContext): WorkflowDraft {
@@ -38,5 +37,5 @@ export function workflowDraftWasSent(draft: WorkflowDraft, messages: readonly { 
 }
 
 export function clearWorkflowDraft(thread: string): void {
-  try { window.localStorage.removeItem(draftKey(thread)); } catch { }
+  try { threadStorage("workflow-draft", thread)?.write(null); } catch { }
 }

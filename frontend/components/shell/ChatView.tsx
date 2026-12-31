@@ -583,6 +583,7 @@ export function ChatView(props: ChatViewProps) {
   const composer = guided ? (
     <SampleComposer messages={chat.messages} busy={busy} onFollowUp={question => chat.submit(question)} />
   ) : <div className="composer-stack">
+    {chat.draftSaveFailed && <p role="alert" className="composer-edit text-red">Couldn’t save this draft. Copy your question before leaving.</p>}
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
     {pendingContext && <ComposerContextChip context={pendingContext}
       onRemove={chat.editing || workflowDraft?.context ? undefined : () => {

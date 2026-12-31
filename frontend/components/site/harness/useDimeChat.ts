@@ -9,7 +9,7 @@ import { modelDisplayName } from "@/lib/modelNames";
 import { AUTO_MODEL_ID } from "@/lib/modelCapability";
 import { streamDimeChat } from "@/lib/dime-stream";
 import { serializeViewContext, splitViewContext, type ViewContext } from "@/lib/view-context";
-import { clearChatDraft, loadChatDraft, saveChatDraft } from "@/lib/chat-drafts";
+import { loadChatDraft, saveChatDraft } from "@/lib/chat-drafts";
 import { loadChatContinuity, patchChatContinuity } from "@/lib/chat-continuity";
 import { isAtBottom, scrolledUp } from "@/lib/scroll";
 import { answerContentEmpty } from "@/lib/stream/sanitize";
@@ -118,9 +118,10 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const [pendingRunChecking, setPendingRunChecking] = useState(false);
   const [pendingRunCheck, setPendingRunCheck] = useState(0);
   const [draft, setDraftState] = useState(() => loadChatDraft(options?.thread ?? "") ?? "");
+  const [draftSaveFailed, setDraftSaveFailed] = useState(false);
   const setDraft = (text: string) => {
     setDraftState(text);
-    saveChatDraft(options?.thread ?? "", text);
+    setDraftSaveFailed(!saveChatDraft(thread ?? "", text, !historyLoading && !historyError && !messages.length));
   };
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -366,8 +367,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
         setPending({ text: raw ?? draft, context: context ?? editTarget?.context ?? undefined, seed: queueMeta?.seed ?? null });
         editEndReason.current = "submit";
         setEditTarget(null);
-        setDraftState("");
-        clearChatDraft(options?.thread ?? "");
+        setDraft("");
         return true;
       }
       return false;
@@ -573,6 +573,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     pendingRunChecking,
     refreshPendingRun: () => setPendingRunCheck(value => value + 1),
     draft,
+    draftSaveFailed,
     setDraft,
     modelOptions,
     modelsLoading,
