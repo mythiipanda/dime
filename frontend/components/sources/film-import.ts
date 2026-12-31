@@ -42,7 +42,7 @@ function playKey(time: string, url?: string) {
   return seconds(time) + " " + (url ? new URL(url).href : "");
 }
 
-export function previewPlays(sheet: SourceSnapshot, columns: PlayColumns, clips: Clip[], video?: LocalVideo, unit: TimeUnit = ""): Preview[] {
+export function previewPlays(sheet: Pick<SourceSnapshot, "rows" | "project_id">, columns: PlayColumns, clips: Clip[], video?: LocalVideo, unit: TimeUnit = ""): Preview[] {
   if (!columns.title || !columns.timecode || !columns.notes || (!columns.video && !video)) return [];
   const seen = new Map<string, string>();
   for (const clip of clips) {

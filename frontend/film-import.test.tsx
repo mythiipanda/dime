@@ -132,6 +132,29 @@ test("stop and project navigation both prevent the next write", async t => {
   assert.equal(posted, 2);
 });
 
+test("previewing Finals plays creates no files and excludes clips already in the project", async t => {
+  const saved = filmClip({ ...first, url: "https://www.nba.com/watch/video/derrick-white-with-a-phenomenal-block",
+    selection: "00:00", rows: [{ timecode: "00:00", notes: "Weak-side help" }] });
+  const requests: unknown[] = [];
+  host(t, body => {
+    requests.push(body);
+    return { sources: [] };
+  });
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  document.body.innerHTML = "<main></main>";
+  const root = createRoot(document.querySelector("main")!);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<FilmImport projectId={project} clips={[saved]} example onImported={() => assert.fail("Unexpected import")} />));
+  await act(async () => document.querySelector("button")!.click());
+  const dialog = document.querySelector('[role="dialog"]')!;
+  assert.equal(dialog.querySelectorAll('input[type="checkbox"]:checked').length, 2);
+  assert.equal(dialog.querySelectorAll('input[type="checkbox"]:disabled').length, 1);
+  assert.match(dialog.textContent!, /Already in Film notes/);
+  assert.match(dialog.textContent!, /Import 2 plays/);
+  await act(async () => [...dialog.querySelectorAll("button")].find(b => b.textContent === "Cancel")!.click());
+  assert.deepEqual(requests, [{ action: "list", project_id: project }]);
+});
+
 test("changing or losing the loaded video clears a draft before the user can save it", async t => {
   const localSheet = { ...sheet, columns: sheet.columns.filter(column => column !== "Video") };
   const requests: unknown[] = [];

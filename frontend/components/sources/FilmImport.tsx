@@ -8,6 +8,7 @@ import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
 import { TextField } from "@/components/ds/TextField";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { finalsPlays, finalsReport } from "@/lib/example-spreadsheets";
 import type { SourceSnapshot } from "@/lib/integrations";
 import { notifyProjectItemsChanged } from "@/lib/project-selection";
 import type { Clip } from "./film";
@@ -18,7 +19,8 @@ type Props = { projectId: string; video?: LocalVideo; clips: Clip[]; onImported:
 type Controls = { busy: boolean; setBusy: (value: boolean) => void; close: () => void };
 
 // Keep a large checklist stable while individual saves report progress.
-const PlayList = memo(function PlayList({ rows, chosen, change }: {
+const PlayList = memo(function PlayList({ rows, chosen, change, example }: {
+  example: boolean;
   rows: ReturnType<typeof previewPlays>; chosen: Set<number>; change: (selection: Set<number>) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -45,7 +47,7 @@ const PlayList = memo(function PlayList({ rows, chosen, change }: {
         change(next);
       }}>{all ? "Clear" : "Select"} {term ? "matches" : "all"}</Button>}
     </div>
-    <div role="region" aria-label="Spreadsheet plays" tabIndex={0}
+    <div role="region" aria-label={example ? "Finals plays" : "Spreadsheet plays"} tabIndex={0}
       className="max-h-[min(20rem,36dvh)] divide-y divide-line overflow-y-auto border-t border-line">
       {!visible.length && <p className="py-4 text-ui text-ink-2">No matching plays</p>}
       {visible.map(play => {
@@ -59,11 +61,11 @@ const PlayList = memo(function PlayList({ rows, chosen, change }: {
             change(next);
           }} />
           <span className="grid min-w-0 gap-1 [overflow-wrap:anywhere]">
-            <span className={ready ? "font-medium" : "line-clamp-2 font-medium"}><span className="mr-1 text-ink-2 tabular-nums">{play.timecode || "—"}</span>{" "}
+            <span className={ready ? "font-medium" : "line-clamp-2 font-medium"}>{!example && <span className="mr-1 text-ink-2 tabular-nums">{play.timecode || "—"} </span>}
               <bdi>{play.title || "Untitled play"}</bdi></span>
             {ready ? <>
               <bdi className={`whitespace-pre-wrap text-ink-2 ${checked ? "" : "line-clamp-2"}`}>{play.notes}</bdi>
-              {"url" in play.input && <bdi className={`text-meta text-ink-2 ${checked ? "" : "truncate"}`}>{play.input.url}</bdi>}
+              {!example && "url" in play.input && <bdi className={`text-meta text-ink-2 ${checked ? "" : "truncate"}`}>{play.input.url}</bdi>}
             </> : <span className="text-meta">Row {play.row} · {play.issue}</span>}
           </span>
         </label>;
@@ -72,21 +74,27 @@ const PlayList = memo(function PlayList({ rows, chosen, change }: {
   </>;
 });
 
-function PlayPreview({ sheet, clips, video, onImported, busy, setBusy, close }: Omit<Props, "projectId"> & Controls & { sheet: SourceSnapshot }) {
-  const [mapping, setMapping] = useState(() => playColumns(sheet.columns));
+const exampleColumns = Object.keys(finalsPlays[0]);
+
+function PlayPreview({ sheet, projectId, clips, video, onImported, busy, setBusy, close }: Props & Controls & { sheet: SourceSnapshot | "finals" }) {
+  const example = sheet === "finals";
+  const columns = example ? exampleColumns : sheet.columns;
+  const data = example ? finalsPlays : sheet.rows;
+  const [mapping, setMapping] = useState(() => playColumns(columns));
   const [unit, setUnit] = useState<TimeUnit>("");
-  const [chosen, setChosen] = useState(new Set<number>());
   const [error, setError] = useState("");
   const [done, setDone] = useState(0);
   const operation = useRef<AbortController | null>(null);
   useEffect(() => () => operation.current?.abort(), []);
-  const rows = useMemo(() => previewPlays(sheet, mapping, clips, video, unit), [sheet, mapping, clips, video, unit]);
+  const rows = useMemo(() => previewPlays({ project_id: projectId, rows: data }, mapping, clips, video, unit),
+    [projectId, data, mapping, clips, video, unit]);
+  const [chosen, setChosen] = useState(() => new Set(example ? rows.filter(row => "input" in row).map(row => row.row) : []));
   const selected = rows.filter(row => "input" in row).filter(row => chosen.has(row.row));
   const change = useCallback((selection: Set<number>) => {
     setChosen(selection);
     setError("");
   }, []);
-  const options = sheet.columns.map(value => ({ value, label: value }));
+  const options = columns.map(value => ({ value, label: value }));
 
   function field(key: keyof PlayColumns, label: string) {
     const local = key === "video" && video;
@@ -109,12 +117,12 @@ function PlayPreview({ sheet, clips, video, onImported, busy, setBusy, close }: 
     setError("");
     setDone(0);
     try {
-      const write = () => importPlays(sheet.project_id, selected, clips, controller.signal, clip => {
+      const write = () => importPlays(projectId, selected, clips, controller.signal, clip => {
         saved.push(clip);
         setDone(saved.length);
       });
       // Keep the duplicate check and writes together across tabs in the same project.
-      if (navigator.locks) await navigator.locks.request(`dime:film:${sheet.project_id}`, { signal: controller.signal }, write);
+      if (navigator.locks) await navigator.locks.request(`dime:film:${projectId}`, { signal: controller.signal }, write);
       else await write();
       close();
     } catch (cause) {
@@ -128,13 +136,16 @@ function PlayPreview({ sheet, clips, video, onImported, busy, setBusy, close }: 
   }
 
   return <>
-    <div className="grid min-w-0 grid-cols-2 gap-3">
+    {example ? <p className="text-ui text-ink-2">
+      Boston vs. Dallas · <a href={finalsReport} target="_blank" rel="noreferrer" className="text-accent-ink underline underline-offset-4">Game 5 box score</a>.
+      {" "}Each NBA.com clip starts at 0:00. Titles show the game clock.
+    </p> : <div className="grid min-w-0 grid-cols-2 gap-3">
       {field("title", "Title")}
       {field("timecode", "Timecode")}
       {field("notes", "Notes")}
       {field("video", "Video")}
-    </div>
-    {sheet.rows.some(row => typeof row[mapping.timecode] === "number") &&
+    </div>}
+    {data.some(row => typeof row[mapping.timecode] === "number") &&
       <SelectField label="Numeric timecodes" value={unit} disabled={busy} placeholder="Choose units"
         options={[{ value: "seconds", label: "Seconds" }, { value: "excel", label: "Excel time" }]}
         onValueChange={value => {
@@ -150,7 +161,7 @@ function PlayPreview({ sheet, clips, video, onImported, busy, setBusy, close }: 
       {!video && !mapping.video && " For a file on this device, open the video in Scouting first."}
     </p> : <fieldset className="min-w-0" disabled={busy}>
       <legend className="sr-only">Play preview</legend>
-      <PlayList key={JSON.stringify(mapping)} rows={rows} chosen={chosen} change={change} />
+      <PlayList example={example} key={JSON.stringify(mapping)} rows={rows} chosen={chosen} change={change} />
     </fieldset>}
     {error && <p role="alert" className="text-ui text-red">{error}</p>}
     <div className="sticky -bottom-4 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface py-4 sm:-bottom-6 sm:-mb-6 sm:pb-6">
@@ -167,28 +178,31 @@ function PlayPreview({ sheet, clips, video, onImported, busy, setBusy, close }: 
   </>;
 }
 
-function ImportDialog({ projectId, ...props }: Props & Controls) {
-  const sheet = useSpreadsheet(projectId);
+function ImportDialog({ projectId, example, ...props }: Props & Controls & { example: boolean }) {
+  const sheet = useSpreadsheet(projectId, example ? { id: "sample" } : undefined);
+  const finals = sheet.selected === "sample";
   const file = props.video?.file;
   return <>
     <div>
-      <DialogTitle className="font-head text-section leading-7 font-semibold">Import plays</DialogTitle>
+      <DialogTitle className="font-head text-section leading-7 font-semibold">{finals ? "2024 Finals plays" : "Import plays"}</DialogTitle>
       <DialogDescription className="mt-1 text-ui text-ink-2">
-        Save rows as film notes. Dime can use them across projects and send them to your chosen model.
+        Dime saves selected plays as film notes and can share them with your chosen model across projects.
       </DialogDescription>
     </div>
     {!!sheet.options.length && <SelectField label="Spreadsheet" disabled={props.busy}
-      options={sheet.options} value={sheet.selected ?? ""} onValueChange={id => { if (id !== sheet.selected) sheet.select(id); }} />}
+      options={[...sheet.options, { value: "sample", label: "Example · 2024 Finals plays" }]} value={sheet.selected ?? ""} onValueChange={id => { if (id !== sheet.selected) sheet.select(id); }} />}
     {sheet.loading && <p role="status" className="text-meta text-ink-2">Loading spreadsheet…</p>}
     {sheet.error && <p role="alert" className="text-ui text-red">{sheet.error}</p>}
-    {sheet.tables?.length === 0 && <p className="text-ui text-ink-2">
+    {!finals && sheet.tables?.length === 0 && <p className="text-ui text-ink-2">
       Add a spreadsheet with titles, timecodes, notes and video links to this project. You can also use a local video.
     </p>}
-    {sheet.source ? <PlayPreview {...props} sheet={sheet.source}
+    {finals ? <PlayPreview {...props} key="finals" projectId={projectId} sheet="finals" />
+      : sheet.source ? <PlayPreview {...props} projectId={projectId} sheet={sheet.source}
       key={JSON.stringify([sheet.source.id, sheet.source.revision, file?.name, file?.size, file?.lastModified, props.video?.duration])} />
       : <div className="flex flex-wrap justify-end gap-2">
         <DialogClose asChild><Button variant="quiet">Cancel</Button></DialogClose>
         {sheet.error && <Button onClick={sheet.retry}>Retry</Button>}
+        {sheet.tables?.length === 0 && <Button onClick={() => sheet.select("sample")}>Preview Finals plays</Button>}
         {sheet.tables?.length === 0 && <SourceForm projectId={projectId} spreadsheetsOnly
           trigger={<Button variant="accent">Add spreadsheet</Button>}
           onSaved={file => { sheet.add(file); notifyProjectItemsChanged(); }} />}
@@ -196,15 +210,15 @@ function ImportDialog({ projectId, ...props }: Props & Controls) {
   </>;
 }
 
-export function FilmImport({ disabled, ...props }: Props & { disabled: boolean }) {
+export function FilmImport({ disabled, example = false, ...props }: Props & { disabled?: boolean; example?: boolean }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   return <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
-    <DialogTrigger asChild><Button disabled={disabled} variant="quiet">
+    <DialogTrigger asChild>{example ? <Button>Preview Finals plays</Button> : <Button disabled={disabled} variant="quiet">
       <TableIcon size={20} className="@max-xs:hidden" aria-hidden="true" />Import plays
-    </Button></DialogTrigger>
+    </Button>}</DialogTrigger>
     <DialogContent className="@container grid min-w-0 scroll-pb-20 gap-4 p-4 sm:p-6">
-      <ImportDialog {...props} busy={busy} setBusy={setBusy} close={() => setOpen(false)} />
+      <ImportDialog {...props} example={example} busy={busy} setBusy={setBusy} close={() => setOpen(false)} />
     </DialogContent>
   </Dialog>;
 }

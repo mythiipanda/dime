@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowUpRightIcon, CaretDownIcon, CaretUpIcon, FilmStripIcon, FolderOpenIcon, LinkIcon, MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
+import { ArrowUpRightIcon, CaretDownIcon, CaretUpIcon, FolderOpenIcon, LinkIcon, MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
+import { Checkbox } from "@/components/ds/Checkbox";
 import { Button } from "@/components/ds/Button";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { TextField } from "@/components/ds/TextField";
@@ -20,19 +21,23 @@ import { FirstClipForm, SourceForm } from "./SourceForm";
 type RoomProps = { projectId: string; projects?: Project[]; sourceId?: string | null; sourceRevision?: string | null };
 type OnSave = (source: SourceSnapshot) => void;
 
-function ClipRow({ clip, query, expanded, toggle, onSaved, video, openVideo }: {
+function ClipRow({ clip, query, expanded, toggle, checked, onCheck, onSaved, video, openVideo }: {
   clip: Clip; query: string; expanded: boolean; toggle: () => void; onSaved: OnSave;
   video?: VideoSelection; openVideo: (clip: Clip) => void;
+  checked: boolean; onCheck: () => void;
 }) {
   const id = useId();
   const { source, url, file, newer } = clip;
   const Caret = expanded ? CaretUpIcon : CaretDownIcon;
   const date = new Date(source.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  return <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 px-3 @md:grid-cols-[7rem_minmax(0,1fr)]">
-    <button id={`clip-${source.id}`} className="group col-span-full grid min-h-11 grid-cols-subgrid items-start gap-y-1 rounded-control py-4 text-left"
+  return <li className="grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] @md:grid-cols-[auto_6rem_minmax(0,1fr)]">
+    <label className="group mt-1 flex size-11 cursor-pointer items-center justify-center">
+      <Checkbox checked={checked} onChange={onCheck} aria-label={`Include ${source.title} at ${source.selection} in notebook`} />
+    </label>
+    <button id={`clip-${source.id}`} className="group col-span-2 grid min-h-11 grid-cols-subgrid items-start gap-y-1 rounded-control py-4 pr-2 text-left"
       type="button" aria-expanded={expanded} aria-controls={id} onClick={toggle}>
-      <span className={`inline-flex items-center gap-2 text-ui font-medium leading-6 tabular-nums ${expanded ? "text-accent-ink" : "text-ink-2"}`}>
-        <FilmStripIcon size={16} aria-hidden="true" className="hidden @md:block" />{source.selection}
+      <span className={`pr-3 text-ui font-medium leading-6 tabular-nums ${expanded ? "text-accent-ink" : "text-ink-2"}`}>
+        {source.selection}
       </span>
       <span className="flex min-w-0 items-start justify-between gap-2 text-body font-semibold">
         <span className="line-clamp-2 [overflow-wrap:anywhere] group-hover:text-accent-ink group-aria-expanded:line-clamp-none">{source.title}</span>
@@ -40,7 +45,7 @@ function ClipRow({ clip, query, expanded, toggle, onSaved, video, openVideo }: {
       </span>
       {!expanded && <FilmNote clip={clip} query={query} mode="excerpt" />}
     </button>
-    <div id={id} hidden={!expanded} className="col-span-full min-w-0 pb-4 @md:col-start-2">
+    <div id={id} hidden={!expanded} className="col-span-full min-w-0 pb-4 pr-2 @md:col-start-3">
       {expanded && <>
         <FilmNote clip={clip} query={query} mode="full" />
         <p className="mt-2 text-meta text-ink-2 [overflow-wrap:anywhere]">
@@ -161,7 +166,9 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
     setClips(previous => [...plays.slice().reverse(), ...previous]);
     setSelected(previous => new Set([...previous, ...plays.map(clip => clip.source.id)]));
     setQuery("");
-    setExpanded(plays[0].source.id);
+    const latest = plays[plays.length - 1].source;
+    setExpanded(latest.id);
+    if (firstClip) setSaved({ source: latest, fromPlayer: false });
     notifyProjectItemsChanged();
   }
 
@@ -190,7 +197,6 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
   }
 
   function toggleSelected(id: string) {
-    setExpanded(id);
     setSelected(previous => {
       const next = new Set(previous);
       if (next.has(id)) next.delete(id);
@@ -232,7 +238,7 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
     {fileError && <p ref={fileAlert} tabIndex={-1} role="alert" className="mb-4 text-ui text-red [overflow-wrap:anywhere]">{fileError}</p>}
     {video && !!clips.length && searchField}
     {video && <FilmPlayer projectId={projectId} video={video} onClose={closeVideo} onDurationChange={setDuration} onSaved={source => onSaved(source, true)}
-      visible={visible} query={query} onReview={openVideo} selected={selected} onSelect={toggleSelected} loading={loading || incomplete} />}
+      visible={visible} query={query} onReview={openVideo} selected={selected} onSelect={id => { setExpanded(id); toggleSelected(id); }} loading={loading || incomplete} />}
     <p className="sr-only" role="status">{saved && `Saved ${saved.source.title}, version ${saved.source.revision}.`}</p>
     {loading && <p role="status" className="mb-4 text-ui text-ink-2">Loading film notes…</p>}
     {error && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-ui text-ink-2">
@@ -245,6 +251,7 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
         <p className="text-ui leading-6 text-ink-2">Open a video to mark plays as you watch, or log a link with a timecode. Collect your notes in a scouting notebook.</p>
         {choose}
         <p className="text-meta text-ink-2">Local videos stay on this device.</p>
+        <FilmImport projectId={projectId} example clips={clips} onImported={onImported} />
       </div>
       <FirstClipForm projectId={projectId} onSaved={onSaved} />
     </div>}
@@ -263,6 +270,7 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
       </div>}
       <ul className="divide-y divide-line border-y border-line" aria-label="Film notes">{visible.map(clip =>
         <ClipRow key={clip.source.id} clip={clip} query={query} expanded={clip === active} onSaved={onSaved} video={video} openVideo={openVideo}
+          checked={selected.has(clip.source.id)} onCheck={() => toggleSelected(clip.source.id)}
           toggle={() => setExpanded(clip === active ? null : clip.source.id)} />
       )}</ul>
       {!visible.length && !loading && <div className="grid justify-items-center gap-3 py-8">

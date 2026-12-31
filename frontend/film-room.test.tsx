@@ -395,7 +395,7 @@ test("search crosses titles, notes and times, and the notebook contains only che
   await enter('input[type="search"]', "wing");
   await click("Save to notebook");
   await click("Clear all");
-  const checkbox = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  const checkbox = document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!;
   await act(async () => checkbox.click());
   await click("Create notebook");
   assert.equal(requests.length, 4);
@@ -408,6 +408,21 @@ test("search crosses titles, notes and times, and the notebook contains only che
   assert.ok(cells[0].source.includes(sourcePath(first)));
   assert.ok(cells[0].source.includes("1:05"));
   assert.equal(window.location.pathname, "/notebooks");
+});
+
+test("pick a linked play for a notebook independently of the expanded clip and search", async t => {
+  serve(t, request => request.action === "list" ? { sources: [first, next] } : { source: request.id === first.id ? first : next });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  const boxes = document.querySelectorAll<HTMLInputElement>('[aria-label="Film notes"] input[type="checkbox"]');
+  assert.equal(boxes.length, 2);
+  await act(async () => boxes[1].click());
+  assert.equal(document.querySelector("a")?.getAttribute("href"), video);
+  await enter('input[type="search"]', "garcia");
+  assert.match(document.body.textContent!, /1 selected for notebook · 1 outside this search/);
+  await click("Save to notebook");
+  assert.equal(document.querySelectorAll('[role="dialog"] input[type="checkbox"]:checked').length, 1);
+  assert.ok(document.querySelector('[role="dialog"]')?.textContent?.includes(next.title));
+  assert.ok(!document.querySelector('[role="dialog"]')?.textContent?.includes(first.title));
 });
 
 test("film notebooks escape embedded Markdown and carry source links through long notes", () => {

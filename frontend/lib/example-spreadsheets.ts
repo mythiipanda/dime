@@ -5,6 +5,27 @@ export const bostonContractsTitle = `Boston contracts · ${bostonTax.date}`;
 export const finalsTitle = "2024 Finals · Game 5 starters";
 export const finalsReport = "https://statsdmz.nba.com/pdfs/20240617/20240617_DALBOS_book.pdf";
 
+export const finalsPlays = [
+  {
+    Title: "Q2 0:00 · Pritchard beats the buzzer",
+    Notes: "Horford grabbed the rebound with 2.1 seconds left and assisted Pritchard’s three for a 67–46 halftime lead. How quickly does Boston get the ball up the floor?",
+    Timecode: "00:00",
+    Video: "https://www.nba.com/watch/video/payton-pritchard-beats-the-buzzer-2",
+  },
+  {
+    Title: "Q4 11:21 · White blocks Lively",
+    Notes: "White blocked Lively’s putback. Porziņģis secured the rebound two seconds later. Where is White when Lively grabs the offensive rebound?",
+    Timecode: "00:00",
+    Video: "https://www.nba.com/watch/video/derrick-white-with-a-phenomenal-block",
+  },
+  {
+    Title: "Q4 9:09 · Porziņģis cuts for a dunk",
+    Notes: "Brown found Porziņģis for a dunk to put Boston up 88–67. When does Porziņģis start his cut relative to Brown’s pass?",
+    Timecode: "00:00",
+    Video: "https://www.nba.com/watch/video/kristaps-porzingis-with-the-slam-3",
+  },
+];
+
 function saveCsv(projectId: string, title: string, lines: string[], url?: string) {
   const data = btoa(String.fromCharCode(...new TextEncoder().encode(lines.join("\r\n"))));
   return importSource(projectId, title, { kind: "csv", data, url });
