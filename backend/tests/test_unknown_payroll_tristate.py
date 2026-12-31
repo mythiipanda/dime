@@ -84,6 +84,28 @@ def test_trade_check_null_roster_salary_is_tri_state_not_exact(monkeypatch):
     assert exact["hard_cap_nonviolation_provable"] is True
 
 
+def test_analyst_trade_check_preserves_possible_issues_for_unknown_payroll(monkeypatch):
+    from analyst.tools.cba import register
+
+    con = _use_rows(monkeypatch, [
+        _memory_salary_row("Derrick White", "BOS", 10_000_000),
+        _memory_salary_row("Unknown Salary", "BOS", None),
+        _memory_salary_row("Bam Adebayo", "MIA", 10_000_000),
+    ])
+    args = {"team_a": "BOS", "players_a": "Derrick White",
+            "team_b": "MIA", "players_b": "Bam Adebayo", "season": "2025-26"}
+    try:
+        source = get_trade_check.invoke(args)["rows"]
+        result = register()["get_trade_check"].invoke(args)
+    finally:
+        con.close()
+    assert result["ok"] is True, result
+    assert result["legal"] is None
+    assert result["issues"] == []
+    assert source["possible_issues"]
+    assert result["possible_issues"] == source["possible_issues"]
+
+
 def test_trade_legality_null_roster_salary_contract_is_mutation_proof(monkeypatch):
     con = _use_rows(monkeypatch, _trade_rows())
     try:

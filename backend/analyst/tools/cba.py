@@ -74,7 +74,7 @@ def _trade_check_impl(orig: Any, team_a: str, players_a: str, team_b: str,
     res["rows"] = rows
     res["columns"] = list(rows[0].keys()) if rows else default_cols
     if isinstance(raw_rows, dict):
-        for key in ("legal", "issues", "checks", "salary_date"):
+        for key in ("legal", "issues", "possible_issues", "checks", "salary_date"):
             if key in raw_rows:
                 res[key] = raw_rows[key]
     _attach_trade_verdict(res, "get_trade_check", raw_rows, rows)
