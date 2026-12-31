@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { cache } from "react";
 import { BACKEND } from "@/lib/chat";
 import { loadSharedScenario } from "@/lib/shared";
 import { SharedArtifactView, SharedReportView, SharedScenarioNotice, SharedScenarioView, SharedThreadView, SharedTradeView } from "@/components/dime/views/SharedScenarioView";
@@ -12,6 +14,20 @@ import { SharedWorkflowTemplateView } from "@/components/dime/views/SharedWorkfl
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ token: string }> };
+
+const sharedState = cache(async (token: string) => {
+  const origin = process.env.DIME_DESKTOP_ORIGIN;
+  if (BACKEND !== "/_dime" || !origin) return loadSharedScenario(BACKEND, token);
+
+  const session = (await cookies()).get("dime_session");
+  const api = origin + BACKEND;
+  return loadSharedScenario(api, token, (url, init) => {
+    if (!session || !String(url).startsWith(api + "/")) throw new Error("Local session unavailable");
+    const headers = new Headers(init?.headers);
+    headers.set("cookie", `dime_session=${session.value}`);
+    return fetch(url, { ...init, headers, redirect: "error" });
+  });
+});
 
 const OG_DESCRIPTIONS: Record<string, string> = {
   artifact: "A capture-time snapshot from a Dime analysis, pinned to the exact evidence rows it was built from.",
@@ -28,7 +44,7 @@ const OG_DESCRIPTIONS: Record<string, string> = {
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { token } = await params;
-  const state = await loadSharedScenario(BACKEND, token);
+  const state = await sharedState(token);
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
   const metadataBase = siteUrl ? { metadataBase: new URL(siteUrl) } : {};
   if (state.status === "ok" || state.status === "ok-report" || state.status === "ok-trade" || state.status === "ok-thread" || state.status === "ok-board" || state.status === "ok-ranked-board" || state.status === "ok-notebook" || state.status === "ok-comparison-board" || state.status === "ok-matchup-dossier" || state.status === "ok-workflow-template" || state.status === "ok-artifact" || state.status === "archived") {
@@ -57,7 +73,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function SharedScenarioPage({ params }: Params) {
   const { token } = await params;
-  const state = await loadSharedScenario(BACKEND, token);
+  const state = await sharedState(token);
   switch (state.status) {
     case "ok":
       return <SharedScenarioView object={state.object} evaluation={state.evaluation} token={token} />;

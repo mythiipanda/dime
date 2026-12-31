@@ -1,0 +1,161 @@
+import AppKit
+import WebKit
+
+private struct Failure: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+@main @MainActor
+private final class Smoke: NSObject, NSApplicationDelegate {
+    let resources = URL(fileURLWithPath: CommandLine.arguments[1])
+    let output = URL(fileURLWithPath: CommandLine.arguments[2])
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1360, height: 864),
+                          styleMask: [.borderless], backing: .buffered, defer: false)
+
+    static func main() {
+        let system = NSApplication.shared
+        let run = Smoke()
+        system.setActivationPolicy(.accessory)
+        system.delegate = run
+        withExtendedLifetime(run) { system.run() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        window.ignoresMouseEvents = true
+        window.alphaValue = 0
+        window.orderBack(nil)
+        Task {
+            do {
+                try await run()
+                print("Mac smoke passed")
+                exit(0)
+            } catch {
+                print("Mac smoke failed", error.localizedDescription)
+                exit(1)
+            }
+        }
+    }
+
+    func run() async throws {
+        let folder = output.appendingPathComponent("Analyst profile")
+        guard !FileManager.default.fileExists(atPath: folder.path) else { throw Failure("Use a fresh test folder.") }
+        let client: UUID
+        do {
+            let workspace = try Workspace(directory: folder)
+            client = workspace.profile.client
+            try await visit(workspace, firstLaunch: true)
+        }
+        let reopened = try Workspace(directory: folder)
+        guard client == reopened.profile.client else { throw Failure("Workspace identity changed.") }
+        try await visit(reopened, firstLaunch: false)
+    }
+
+    func visit(_ workspace: Workspace, firstLaunch: Bool) async throws {
+        let service = Service()
+        var browser: Browser?
+        let start = ContinuousClock.now
+        do {
+            let session = try await service.start(in: workspace, resources: resources, key: nil)
+            let page = Browser(session: session, client: workspace.profile.client)
+            browser = page
+            window.contentView = page.view
+            try await page.load()
+            let view = page.view
+            try await wait(view, firstLaunch ? "Try Boston payroll" : "Boston payroll, 2026")
+            print("Opened in", start.duration(to: .now))
+            let identity = try await view.evaluateJavaScript("localStorage.getItem('dime_client')")
+            guard identity as? String == "anon:" + workspace.profile.client.uuidString.lowercased() else {
+                throw Failure("Unexpected browser identity.")
+            }
+            let hidden = try await view.evaluateJavaScript("!document.cookie.includes('dime_session')")
+            guard hidden as? Bool == true else { throw Failure("The session cookie is readable.") }
+            if firstLaunch {
+                try await snapshot(view, "home")
+                try await click(view, "Try Boston payroll")
+                try await wait(view, "Create dashboard")
+                try await click(view, "Create dashboard")
+                try await wait(view, "Jordan Walsh")
+                try await snapshot(view, "dashboard")
+                try await downloadDashboard(page)
+                print("Created the Boston dashboard using the bundled host.")
+            } else {
+                try await snapshot(view, "reopened")
+                print("Recovered saved work after restarting.")
+            }
+            guard await page.readyToLeave() else { throw Failure("A clean project blocked quit.") }
+            _ = try await view.evaluateJavaScript("""
+                window.addEventListener('dime:prepare-close', e => e.detail.waitUntil(Promise.resolve(false)), { once: true })
+                """)
+            if await page.readyToLeave() { throw Failure("A rejected edit did not block quit.") }
+        } catch {
+            if let view = browser?.view {
+                try? await snapshot(view, "problem")
+                if let text = try? await view.evaluateJavaScript("document.body.innerText.slice(0, 650)") { print(text) }
+            }
+            await service.stop()
+            throw error
+        }
+        window.contentView = nil
+        browser = nil
+        await service.stop()
+    }
+
+    func downloadDashboard(_ page: Browser) async throws {
+        let file = output.appendingPathComponent("Boston snapshot.html")
+        page.saveDestination = { _, name in name.hasSuffix(".html") ? file : nil }
+        try await click(page.view, "Dashboard actions")
+        try await click(page.view, "Download offline snapshot")
+        let deadline = ContinuousClock.now + .seconds(10)
+        while ContinuousClock.now < deadline {
+            if let html = try? String(contentsOf: file, encoding: .utf8) {
+                guard html.contains("Jordan Walsh"), html.contains("Boston payroll"),
+                      !html.contains(page.session.credential) else {
+                    throw Failure("The exported dashboard did not contain the expected evidence.")
+                }
+                print("Downloaded a portable HTML snapshot through WebKit.")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw Failure("The dashboard download did not finish.")
+    }
+
+    func wait(_ view: WKWebView, _ text: String) async throws {
+        let deadline = ContinuousClock.now + .seconds(24)
+        while ContinuousClock.now < deadline {
+            let result = try? await view.callAsyncJavaScript(
+                "return document.body?.innerText.includes(text)", arguments: ["text": text], in: nil, contentWorld: .page
+            )
+            if result as? Bool == true { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw Failure("Timed out waiting for \(text).")
+    }
+
+    func click(_ view: WKWebView, _ label: String) async throws {
+        let deadline = ContinuousClock.now + .seconds(8)
+        while ContinuousClock.now < deadline {
+            let clicked = try await view.callAsyncJavaScript("""
+                const button = [...document.querySelectorAll('button')].find(b =>
+                  (b.textContent.trim() === label || b.getAttribute("aria-label") === label)
+                    && !b.disabled && b.getBoundingClientRect().width)
+                button?.click()
+                return !!button
+                """, arguments: ["label": label], in: nil, contentWorld: .page)
+            if clicked as? Bool == true { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw Failure("No enabled button for \(label).")
+    }
+
+    func snapshot(_ view: WKWebView, _ name: String) async throws {
+        _ = try? await view.callAsyncJavaScript("await document.fonts.ready", arguments: [:], in: nil, contentWorld: .page)
+        try await Task.sleep(for: .milliseconds(250))
+        let image = try await view.takeSnapshot(configuration: nil)
+        guard let data = image.tiffRepresentation, let bitmap = NSBitmapImageRep(data: data),
+              let png = bitmap.representation(using: .png, properties: [:]) else { throw Failure("Missing snapshot.") }
+        try png.write(to: output.appendingPathComponent(name + ".png"))
+    }
+}

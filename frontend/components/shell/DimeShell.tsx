@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { desktopApp } from "@/lib/desktop";
 import { FoldersIcon, PaperclipIcon, SquaresFourIcon, ChatDotsIcon, TrophyIcon, BookOpenIcon, ClipboardTextIcon, ColumnsIcon, DatabaseIcon, HouseIcon, ListIcon, ChatCircleIcon, MoonIcon, NotebookIcon, MagnifyingGlassIcon, SunIcon, SwordIcon, TargetIcon, BankIcon, ClockCounterClockwiseIcon, ArrowsLeftRightIcon, FlowArrowIcon, TableIcon, CalendarDotsIcon, ScalesIcon, ListNumbersIcon } from "@phosphor-icons/react";
 import { Button } from "../motion/button/base";
 import { SidebarNav } from "../ds/SidebarNav";
@@ -285,6 +286,24 @@ export function DimeShell() {
     freshThreads.current.add(id);
     navigate("chat", id);
   };
+  const desktopCommand = useEffectEvent((event: Event) => {
+    const command = (event as CustomEvent<string>).detail;
+    if (command === "palette") setPalette(current => !current);
+    else if (command === "new") newChat();
+    else if (shellNavigation.some(item => item.id === command)) navigate(parseShellTab(command));
+  });
+  useEffect(() => {
+    if (!desktopApp) return;
+    const run = (event: Event) => desktopCommand(event);
+    window.addEventListener("dime:command", run);
+    return () => window.removeEventListener("dime:command", run);
+  }, []);
+  useEffect(() => {
+    if (!desktopApp || !working.length) return;
+    const protect = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", protect);
+    return () => window.removeEventListener("beforeunload", protect);
+  }, [working.length]);
   const [paletteBoards, setPaletteBoards] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
   const [paletteNotebooks, setPaletteNotebooks] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
   useEffect(() => {

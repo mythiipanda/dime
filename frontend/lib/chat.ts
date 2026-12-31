@@ -175,47 +175,10 @@ export function createStreamBatcher(
   };
 }
 
-export const BACKEND =
-  process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+const endpoint = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+export const BACKEND = endpoint === "/_dime" && typeof window !== "undefined"
+  ? new URL(endpoint, window.location.origin).href
+  : endpoint;
 
 export function isFailureFinal(text: string, carry?: unknown): boolean {
   const t = text.trim();

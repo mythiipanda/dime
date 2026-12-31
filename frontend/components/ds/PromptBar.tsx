@@ -5,6 +5,7 @@ import { ArrowUpIcon, ArrowUpRightIcon, ListPlusIcon, CheckIcon, CaretDownIcon, 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
+import { desktopApp, openDesktopSettings } from "@/lib/desktop";
 import { Button } from "@/components/motion/button/base";
 import { EASE_OUT, SPRING_SWAP } from "@/lib/ease";
 import { isTextLikeFile, looksTabular, makeAttachment, MAX_ATTACHMENTS, PASTE_AS_ATTACHMENT_CHARS, type ComposerAttachment } from "@/lib/attachments";
@@ -138,7 +139,7 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
   const selected = replay ? { id: "replay", label: "Sample answers" }
     : autoSelected && availableModels.length ? { id: AUTO_MODEL_ID, label: "Auto" }
     : availableModels.find(item => item.id === model) ?? availableModels[0];
-  const setup = compactSetup && !modelsLoading && !modelError && !selected;
+  const setup = (compactSetup || desktopApp) && !modelsLoading && !modelError && !selected;
   const modelLabel = selected?.label ?? (modelsLoading ? "Loading models…" : setup ? "Connect model" : "No model");
   const liveResponse = streaming ?? busy;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !modelError && !!selected;
@@ -329,6 +330,11 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
             {sourcePicker}
           </div>
           <div className="composer-right-actions">
+            {desktopApp && setup && !replay ? (
+              <Button variant="ghost" size="sm" className="composer-model" onClick={openDesktopSettings}>
+                Connect model
+              </Button>
+            ) : (
             <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
               <Button variant="ghost" size="sm" className="composer-model" aria-label={replay ? "About sample answers" : setup ? modelLabel : `${modelLabel}, choose model`} disabled={!setup && !replay && models.length === 0} title={modelLabel}>
@@ -398,7 +404,11 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
                 })}
               </div>
               )}
-              {unavailableModels.length > 0 ? (
+              {desktopApp && !replay ? (
+                <Button variant="ghost" size="sm" onClick={() => { setOpen(false); openDesktopSettings(); }}>
+                  Model settings…
+                </Button>
+              ) : unavailableModels.length > 0 ? (
                 <div className="mt-1 pt-1">
                   <button type="button" className="composer-model-option w-full" aria-expanded={showUnavailable} onClick={() => setShowUnavailable(value => !value)}>
                     <span className="min-w-0 flex-1 text-left text-meta text-ink-2">{showUnavailable ? "Hide" : "Show"} {unavailableProviderCount} unavailable {unavailableProviderCount === 1 ? "provider" : "providers"}</span>
@@ -428,6 +438,7 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
               ) : null}
             </PopoverContent>
             </Popover>
+            )}
           {liveResponse && value.trim().length > 0 ? (
             <button
               type="button"
