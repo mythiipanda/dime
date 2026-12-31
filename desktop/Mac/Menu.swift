@@ -31,6 +31,10 @@ extension App: NSMenuItemValidation {
 
         let file = menu("File")
         item(file, "New Chat", "n", "new")
+        file.addItem(.separator())
+        item(file, "Export Saved Work…", "", "exportWork")
+        item(file, "Import Saved Work…", "", "importWork")
+        item(file, "Reopen Workspace…", "", "reopenWork")
         item(file, "Show Workspace in Finder", "", "folder")
         file.addItem(.separator())
         item(file, "Print…", "p", "print")
@@ -80,6 +84,9 @@ extension App: NSMenuItemValidation {
         switch action {
         case "back": return browser?.view.canGoBack == true
         case "forward": return browser?.view.canGoForward == true
+        case "exportWork": return canImportWork && browser != nil
+        case "importWork": return canImportWork
+        case "reopenWork": return canReopenWork
         case "folder", "help", "integrations": return true
         default: return browser != nil
         }
@@ -89,6 +96,9 @@ extension App: NSMenuItemValidation {
         guard let action = sender.representedObject as? String else { return }
         switch action {
         case "connections": connections(.google)
+        case "exportWork": exportSavedWork()
+        case "importWork": chooseSavedWork()
+        case "reopenWork": reopenWorkspace()
         case "folder": showFolder()
         case "print": browser?.printPage()
         case "back": browser?.view.goBack()

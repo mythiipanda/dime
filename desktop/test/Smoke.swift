@@ -50,6 +50,35 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         let reopened = try Workspace(directory: folder)
         guard client == reopened.profile.client else { throw Failure("Workspace identity changed.") }
         try await visit(reopened, firstLaunch: false)
+
+        let transfer = SavedWork(resources: resources, file: output.appendingPathComponent("Boston.dimework"))
+        let preview = try await transfer.inspect()
+        guard preview.projects > 0, preview.sources > 0, preview.dashboards > 0 else {
+            throw Failure("Saved work preview missed the local dashboard.")
+        }
+        try reopened.update { $0.preferences.model = "original-settings" }
+        try await transfer.openCopy(in: reopened, preview: preview)
+        let copy = try Profile.load(from: folder)
+        guard reopened.profile.client != client, reopened.directory != folder, copy.client == reopened.profile.client,
+              reopened.profile.preferences == Preferences(),
+              let original = copy.previous?.first, original.id == client else {
+            throw Failure("Import replaced the current workspace.")
+        }
+        try await visit(reopened, firstLaunch: false)
+        try reopened.activate(original)
+        let current = try Profile.load(from: folder)
+        guard current.client == client, reopened.directory == folder, current.previous?.count == 1,
+              current.preferences.model == "original-settings", current.port == original.port else {
+            throw Failure("Couldn’t recover the original workspace.")
+        }
+        let missing = WorkspaceEntry(id: UUID(), importedName: "Missing", port: nil,
+                                     preferences: Preferences(), lastUsed: Date())
+        do {
+            try reopened.activate(missing)
+            throw Failure("Switched to a missing copy.")
+        } catch WorkspaceError.missingCopy {}
+        guard try Profile.load(from: folder).client == client else { throw Failure("Original workspace lost.") }
+        print("Imported source and dashboard opened under a fresh identity. Original workspace recovered.")
     }
 
     func visit(_ workspace: Workspace, firstLaunch: Bool) async throws {
@@ -86,10 +115,21 @@ private final class Smoke: NSObject, NSApplicationDelegate {
                 try await wait(view, "Jordan Walsh")
                 try await snapshot(view, "dashboard")
                 try await downloadDashboard(page)
+                guard await page.readyToLeave() else { throw Failure("Pending dashboard edit blocked export.") }
+                let temp = SavedWork(resources: resources, file: output.appendingPathComponent("Export.tmp"))
+                _ = try await temp.export(from: workspace.directory, client: workspace.profile.client)
+                do {
+                    try await temp.save(to: workspace.root.appending(path: "Unsafe.dimework"), outside: workspace.root)
+                    throw Failure("Export wrote to the active profile.")
+                } catch is SavedWork.Issue {}
+                try await temp.save(to: output.appendingPathComponent("Boston.dimework"), outside: workspace.root)
                 print("Created the Boston dashboard using the bundled host.")
             } else {
                 try await snapshot(view, "reopened")
-                print("Recovered saved work after restarting.")
+                try await click(view, "Dashboard")
+                try await wait(view, "Jordan Walsh")
+                try await snapshot(view, workspace.profile.importedName == nil ? "reopened-dashboard" : "imported-dashboard")
+                print("Opened the saved dashboard with its original evidence.")
             }
             guard await page.readyToLeave() else { throw Failure("A clean project blocked quit.") }
             _ = try await view.evaluateJavaScript("""

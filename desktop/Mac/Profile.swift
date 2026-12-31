@@ -31,13 +31,43 @@ struct Preferences: Codable, Equatable {
     var useWarehouse = false
 }
 
+struct WorkspaceEntry: Codable, Identifiable {
+    let id: UUID
+    let importedName: String?
+    let port: UInt16?
+    let preferences: Preferences
+    let lastUsed: Date
+
+    func directory(in root: URL) -> URL {
+        importedName == nil ? root : root.appending(path: "Work-\(id.uuidString)")
+    }
+
+    // The service creates missing databases. Never turn a damaged copy into an empty workspace.
+    func checkCopy(in root: URL) throws {
+        guard importedName != nil else { return }
+        let folder = directory(in: root)
+        guard let attrs = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey]),
+              attrs.isDirectory == true, attrs.isSymbolicLink == false else { throw WorkspaceError.missingCopy }
+        for name in ["objects", "workspaces", "sources"] {
+            let file = folder.appending(path: "\(name).sqlite3")
+            guard let db = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
+                  db.isRegularFile == true, db.isSymbolicLink == false, (db.fileSize ?? 0) > 0 else {
+                throw WorkspaceError.missingCopy
+            }
+        }
+    }
+}
+
 struct Profile: Codable {
-    let client: UUID
+    var client = UUID()
     var port: UInt16?
     var preferences = Preferences()
+    var importedName: String?
+    var previous: [WorkspaceEntry]?
 
-    init() {
-        client = UUID()
+    var current: WorkspaceEntry {
+        WorkspaceEntry(id: client, importedName: importedName, port: port,
+                       preferences: preferences, lastUsed: Date())
     }
 
     static func load(from directory: URL) throws -> Profile {
@@ -59,6 +89,7 @@ struct Profile: Codable {
 enum WorkspaceError: LocalizedError {
     case inUse
     case missingData
+    case missingCopy
     case keychain(OSStatus)
     case missingKey
     case launch
@@ -69,11 +100,12 @@ enum WorkspaceError: LocalizedError {
         switch self {
         case .inUse: "This workspace is already open. Switch to the other Dime window or quit it first."
         case .missingData: "Choose a Dime warehouse file or switch back to imported sources in Settings."
+        case .missingCopy: "This workspace is missing data. Reopen another workspace or import a saved copy."
         case .keychain(let status):
             "Dime couldn’t access the saved key. \(SecCopyErrorMessageString(status, nil) as String? ?? "Check Keychain Access.")"
         case .missingKey: "Your model key is missing. Add it in Settings or choose No model."
         case .launch: "The local service stopped. Try again or check your warehouse in Settings."
-        case .unsaved: "Finish the current edit, analysis or download before saving settings."
+        case .unsaved: "Finish the current edit, analysis or download before continuing."
         case .timedOut: "The local service took too long to start. Check the available disk space and try again."
         }
     }
@@ -153,12 +185,13 @@ struct Keychain {
 }
 
 final class Workspace {
-    let directory: URL
+    let root: URL
+    var directory: URL { profile.current.directory(in: root) }
     private let lock: Int32
     private(set) var profile: Profile
 
     init(directory: URL) throws {
-        self.directory = directory
+        self.root = directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         let fd = open(directory.appendingPathComponent("workspace.lock").path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
@@ -181,8 +214,21 @@ final class Workspace {
     func update(_ changes: (inout Profile) -> Void) throws {
         var next = profile
         changes(&next)
-        try next.save(in: directory)
+        try next.save(in: root)
         profile = next
+    }
+
+    // Switch the profile atomically. Each workspace keeps its own data, WebKit identity and preferences.
+    func activate(_ entry: WorkspaceEntry) throws {
+        guard entry.id != profile.client else { return }
+        try entry.checkCopy(in: root)
+        try update { next in
+            next.previous = [next.current] + (next.previous ?? []).filter { $0.id != entry.id }
+            next.client = entry.id
+            next.preferences = entry.preferences
+            next.port = entry.port
+            next.importedName = entry.importedName
+        }
     }
 
     static func importWarehouse(_ input: URL, into directory: URL, resources: URL) throws -> Warehouse {

@@ -33,6 +33,7 @@ final class Service {
 
     func start(in workspace: Workspace, resources: URL, key: String?, connections: [String: String] = [:]) async throws -> Session {
         let profile = workspace.profile
+        try profile.current.checkCopy(in: workspace.root)
         let prefs = profile.preferences
         let data = prefs.useWarehouse ? prefs.warehouse?.id : nil
         if prefs.useWarehouse {

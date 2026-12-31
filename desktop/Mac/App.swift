@@ -6,6 +6,7 @@ private struct LaunchView: View {
     let issue: String?
     let retry: () -> Void
     let settings: (() -> Void)?
+    let reopen: (() -> Void)?
     let showFolder: () -> Void
 
     var body: some View {
@@ -16,6 +17,7 @@ private struct LaunchView: View {
                 Text(issue).foregroundStyle(.secondary).frame(maxWidth: 360).multilineTextAlignment(.center)
                 HStack {
                     Button("Show in Finder", action: showFolder)
+                    if let reopen { Button("Reopen Workspace…", action: reopen) }
                     if let settings { Button("Settings…", action: settings) }
                     Button("Try Again", action: retry).keyboardShortcut(.defaultAction)
                 }
@@ -42,6 +44,10 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private(set) var browser: Browser?
     private var launchID = UUID()
     private var terminating = false
+    private var opening = false
+
+    var canImportWork: Bool { workspace != nil && !opening && !terminating }
+    var canReopenWork: Bool { canImportWork && workspace?.profile.previous?.isEmpty == false }
 
     init(directory: URL, resources: URL, credentials: Keychain = Keychain()) {
         self.credentials = credentials
@@ -100,9 +106,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func showStatus(_ issue: String? = nil) {
+        opening = issue == nil
         let settings: (() -> Void)? = workspace == nil ? nil : { [weak self] in self?.settings() }
+        let reopen: (() -> Void)? = canReopenWork ? { [weak self] in self?.reopenWorkspace() } : nil
         let state = LaunchView(issue: issue, retry: { [weak self] in self?.open() },
-                               settings: settings, showFolder: { [weak self] in self?.showFolder() })
+                               settings: settings, reopen: reopen, showFolder: { [weak self] in self?.showFolder() })
         window.contentView = NSHostingView(rootView: state)
     }
 
@@ -135,6 +143,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 page.onReady = { [weak self, weak page] in
                     guard let self, let page, self.browser === page else { return }
                     page.onReady = nil
+                    self.opening = false
                     self.window.contentView = page.view
                     self.window.makeFirstResponder(page.view)
                 }
@@ -153,14 +162,14 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     @objc func showFolder() {
-        NSWorkspace.shared.open(directory)
+        NSWorkspace.shared.open(workspace?.directory ?? directory)
     }
 
     @objc func settings() {
         guard let workspace, window.attachedSheet == nil else { return }
         let editor = SettingsView(
             change: SettingsChange(preferences: workspace.profile.preferences),
-            directory: directory, hasKey: credentials.contains,
+            directory: workspace.directory, hasKey: credentials.contains,
             apply: { [weak self] change in try await self?.save(change, in: workspace) },
             close: { [weak self] in self?.dismissSettings() }
         )
@@ -212,7 +221,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if let browser, !(await browser.readyToLeave()) { throw WorkspaceError.unsaved }
         if let file = change.warehouseFile, prefs.useWarehouse {
-            prefs.warehouse = try await Task.detached(priority: .userInitiated) { [directory, resources] in
+            prefs.warehouse = try await Task.detached(priority: .userInitiated) { [directory = workspace.directory, resources] in
                 try Workspace.importWarehouse(file, into: directory, resources: resources)
             }.value
         }
@@ -226,5 +235,96 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let route = browser?.view.url.map { $0.path + ($0.query.map { "?" + $0 } ?? "") } ?? "/project"
         dismissSettings()
         open(route)
+    }
+}
+
+extension App {
+    func exportSavedWork() {
+        guard canImportWork, let workspace, let browser, window.attachedSheet == nil else { return }
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).dimework")
+        let transfer = SavedWork(resources: resources, file: file)
+        let close = { [weak self] in
+            try? FileManager.default.removeItem(at: file)
+            self?.dismissSettings()
+        }
+        present(SavedWorkSheet(
+            importing: false, name: workspace.profile.importedName ?? "Current workspace",
+            prepare: {
+                guard await browser.readyToLeave() else { throw WorkspaceError.unsaved }
+                return try await transfer.export(from: workspace.directory, client: workspace.profile.client)
+            }, confirm: { [weak self] summary in
+                guard let sheet = self?.window.attachedSheet else { return }
+                let panel = NSSavePanel()
+                panel.allowedContentTypes = [SavedWork.fileType]
+                panel.canCreateDirectories = true
+                let timestamp = DateFormatter()
+                timestamp.locale = Locale(identifier: "en_US_POSIX")
+                timestamp.dateFormat = "yyyy-MM-dd HH.mm.ss"
+                panel.nameFieldStringValue = "Dime \(timestamp.string(from: summary.created)).dimework"
+                guard await panel.beginSheetModal(for: sheet) == .OK, let destination = panel.url else { return }
+                try await transfer.save(to: destination, outside: workspace.root)
+                close()
+            }, close: close
+        ))
+    }
+
+    func chooseSavedWork() {
+        guard canImportWork, window.attachedSheet == nil else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [SavedWork.fileType]
+        panel.canChooseDirectories = false
+        panel.prompt = "Review"
+        panel.beginSheetModal(for: window) { [weak self] result in
+            if result == .OK, let file = panel.url { self?.reviewSavedWork(file) }
+        }
+    }
+
+    private func reviewSavedWork(_ file: URL) {
+        guard let workspace else { return }
+        let transfer = SavedWork(resources: resources, file: file)
+        present(SavedWorkSheet(
+            importing: true, name: file.lastPathComponent,
+            prepare: { try await transfer.inspect() },
+            confirm: { [weak self] summary in
+                guard let self else { return }
+                if let browser, !(await browser.readyToLeave()) { throw WorkspaceError.unsaved }
+                try await transfer.openCopy(in: workspace, preview: summary)
+                dismissSettings()
+                open()
+            }, close: { [weak self] in self?.dismissSettings() }
+        ))
+    }
+
+    func reopenWorkspace() {
+        guard canReopenWork, let workspace, let choices = workspace.profile.previous,
+              window.attachedSheet == nil else { return }
+        let alert = NSAlert()
+        alert.messageText = "Reopen a workspace"
+        let current = workspace.profile.importedName ?? "Original workspace"
+        alert.informativeText = "“\(current)” is open. You can return to it here after switching."
+        let picker = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 340, height: 26))
+        picker.setAccessibilityLabel("Previous workspace")
+        for choice in choices {
+            let date = choice.lastUsed.formatted(date: .abbreviated, time: .shortened)
+            picker.menu?.addItem(withTitle: "\(choice.importedName ?? "Original workspace") · \(date)",
+                                 action: nil, keyEquivalent: "")
+        }
+        picker.selectItem(at: 0)
+        alert.accessoryView = picker
+        alert.addButton(withTitle: "Reopen")
+        alert.addButton(withTitle: "Cancel")
+        Task {
+            guard await alert.beginSheetModal(for: window) == .alertFirstButtonReturn,
+                  choices.indices.contains(picker.indexOfSelectedItem) else { return }
+            do {
+                let id = launchID
+                if let browser, !(await browser.readyToLeave()) { throw WorkspaceError.unsaved }
+                guard launchID == id, canReopenWork, window.attachedSheet == nil else { return }
+                try workspace.activate(choices[picker.indexOfSelectedItem])
+                open()
+            } catch {
+                _ = await NSAlert(error: error).beginSheetModal(for: window)
+            }
+        }
     }
 }

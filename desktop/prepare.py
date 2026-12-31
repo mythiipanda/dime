@@ -97,6 +97,7 @@ def prepare_analyst(cache, destination):
          "routing-catalog.json", "artifact-catalog.json",
          *(p.name for p in (API / "analyst").glob("*.py") if "fixture" not in p.name and p.name != "verify.py")])
     copy(root, target, ["dist", "node_modules"])
+    copy(DESKTOP, target, ["saved-work.mjs"])
     return root
 
 

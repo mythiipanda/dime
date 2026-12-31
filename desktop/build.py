@@ -63,6 +63,8 @@ def application(app, cache):
 
 
 def smoke(app, cache):
+    run(app / "Contents/MacOS/node", DESKTOP / "test/SavedWork.mjs", app / "Contents/Resources", cache,
+        env=clean_environment())
     target = cache / "TestMac"
     swift = [p for p in sorted((DESKTOP / "Mac").glob("*.swift")) if p.name != "main.swift"]
     run(*SWIFT, "-parse-as-library", *swift, DESKTOP / "test/Smoke.swift", "-o", target)
