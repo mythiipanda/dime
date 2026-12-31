@@ -55,6 +55,26 @@ test("auditAnswerNumbers matches supported literals across units and flags unsup
   assert.equal(audit.evidence_count > 0, true);
 });
 
+test("saved dashboard pins count only for the requested dashboard and matching table", async () => {
+  const source = makeSourceRecord("pay", { rows: [{ salary: 5150000 }] });
+  const dashboard = { hasPins: true, hasTable: true };
+  async function verify(question, saved, text = "The payroll total is $5,150,000.") {
+    const tool = createVerifyAnswerNumbersTool(() => [source], question, undefined, saved);
+    const result = await tool.execute("check", { blocks: [{ text }] });
+    return result.details;
+  }
+  const missing = async (question, saved) => (await verify(question, saved)).no_artifacts_on_artifact_ask;
+  assert.deepEqual(await missing("Create a dashboard."), ["artifact"]);
+  assert.deepEqual(await missing("Create a dashboard.", { hasPins: false, hasTable: false }), ["artifact"]);
+  assert.deepEqual(await missing("Create a dashboard with a table.", dashboard), []);
+  assert.deepEqual(await missing("Create a dashboard with a table.", { hasPins: true, hasTable: false }), ["table"]);
+  assert.deepEqual(await missing("Save the dashboard and show a table in chat.", dashboard), ["table"]);
+  assert.deepEqual(await missing("Show a table.", dashboard), ["table"]);
+  assert.deepEqual(await missing("Make a dashboard with a table and a chart.", dashboard), ["chart"]);
+  const wrong = await verify("Create a dashboard.", dashboard, "The payroll total is $8,400,000.");
+  assert.ok(wrong.unsupported.length > 0);
+});
+
 test("createVerifyAnswerNumbersTool returns a JSON audit without submitting", async () => {
   const source = makeSourceRecord("src-1", { rows: [{ pts: 30.5 }] });
   const tool = createVerifyAnswerNumbersTool(() => [source]);

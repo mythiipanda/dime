@@ -1338,11 +1338,14 @@ function unsupportedClaimFlagMapper(
     };
 }
 
+export type SavedDashboard = Readonly<{ hasPins: boolean; hasTable: boolean }>;
+
 export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
     question?: string,
-    extraEvidenceText?: string
+    extraEvidenceText?: string,
+    savedDashboard?: SavedDashboard
 ): NumericAudit {
     const proseClaims: NumericClaim[] = [];
     const proseSeen = new Set<string>();
@@ -1419,8 +1422,16 @@ export function auditAnswerNumbers(
             const blocksText = (input.blocks ?? []).map(block => block.text ?? "").join("\n");
             for (const match of blocksText.matchAll(/"kind"\s*:\s*"([a-z_]+)"/gi))
                 inlineKinds.add(match[1].toLowerCase());
-            if (artifacts.length === 0 && inlineKinds.size === 0)
+            if (artifacts.length === 0 && inlineKinds.size === 0) {
+                // The host attaches a link only after verification. Count the saved work
+                // here without treating it as evidence for a separate in-chat visual.
+                if (savedDashboard?.hasPins && tokens.some(token => /^dashboards?$/.test(token))) {
+                    const inline = /\binline\b|\bin (?:the |this |your |my )?(?:chat|answer|reply|response)\b/i.test(question);
+                    return tokens.filter(token => !/^dashboards?$/.test(token)
+                        && !(savedDashboard.hasTable && !inline && /^tables?$/.test(token)));
+                }
                 return concrete.length > 0 ? tokens.filter(token => token in ARTIFACT_KIND_TOKENS || !/^(artifacts?|artefacts?|specs?)$/.test(token)) : ["artifact"];
+            }
             const kinds = new Set(artifacts.map(artifact => String(artifact.kind ?? "").toLowerCase()));
             inlineKinds.forEach(kind => kinds.add(kind));
             const wantedKinds = [...new Set(concrete.map(token => ARTIFACT_KIND_TOKENS[token.replace(/ /g, "_")]))];
@@ -1511,14 +1522,14 @@ export function unauditedGapDisclosures(
     return disclosures;
 }
 
-export function createVerifyAnswerNumbersTool(getContextSources: () => SourceRecord[], question?: string, getPlanSummary?: () => unknown) {
+export function createVerifyAnswerNumbersTool(getContextSources: () => SourceRecord[], question?: string, getPlanSummary?: () => unknown, savedDashboard?: SavedDashboard) {
     return defineTool({
         name: "verify_answer_numbers",
         label: "Verify answer numbers",
         description: "Audit a draft submit_answer payload: numeric literals vs successful tool results, prose figures missing from artifact payloads, question clauses with no matching terms in the answer, required stat/metric terms from the question absent from both prose and payloads, asks for tables/compares/charts with zero artifacts, stat-shaped figures tracing to no tool output (unsupported_claims), and ask facets narrated in the answer but absent from every tool result and call (unevidenced_asks); it does not submit the answer. The plan_ledger field is the run ledger's open steps and pending deliverables — informational, never a rejection cause.",
         parameters: submitAnswerSchema,
         async execute(_callId, args) {
-            const audit = auditAnswerNumbers(args, getContextSources(), question) as Record<string, unknown>;
+            const audit = auditAnswerNumbers(args, getContextSources(), question, undefined, savedDashboard) as Record<string, unknown>;
             if (getPlanSummary) {
                 try {
                     audit.plan_ledger = getPlanSummary();

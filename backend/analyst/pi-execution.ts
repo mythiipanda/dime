@@ -11,6 +11,7 @@ import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js
 import { namespacedOwner } from "./product-store.js";
 import { createProjectTools } from "./project-tools.js";
 import { agentRevision } from "./object-store.js";
+import { notebookPayloadSchema } from "./object-payloads.js";
 import type { ProjectSession } from "./project-session.js";
 import { withProjectResult } from "./project-query-result.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
@@ -1503,12 +1504,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             };
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
-            let compiledNotebookDelivered = false;
-            let compiledNotebookLink: { object_id: string; title: string; owner_token?: string } | undefined;
+            let compiledNotebookLink: { object_id: string; title: string } | undefined;
+            const savedDashboard = { hasPins: false, hasTable: false };
             let autoCompileHook: ((submission: AnswerSubmission) => void) | undefined;
             let auditTerminalSubmission: ((submission: AnswerSubmission) => string[]) | undefined;
             const deliverableCoveredByCompile = (clause: string): boolean => {
-                if (/\bnotebook\b|\brerun\b|\breproducib/i.test(clause) && compiledNotebookDelivered)
+                if (/\bnotebook\b|\brerun\b|\breproducib/i.test(clause) && compiledNotebookLink)
                     return true;
                 if (/\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(clause) && compiledReportLink)
                     return true;
@@ -1525,7 +1526,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 if (compiledReportLink && !artifacts.some(artifact => objectValue(artifact)?.kind === "report_link"))
                     artifacts.push({ kind: "report_link", title: compiledReportLink.title, object_id: compiledReportLink.object_id } as (typeof artifacts)[number]);
                 if (compiledNotebookLink && !artifacts.some(artifact => objectValue(artifact)?.kind === "notebook_link"))
-                    artifacts.push({ kind: "notebook_link", title: compiledNotebookLink.title, object_id: compiledNotebookLink.object_id } as (typeof artifacts)[number]);
+                    artifacts.push({ kind: "notebook_link", title: compiledNotebookLink.title, object_id: compiledNotebookLink.object_id,
+                        ...(savedDashboard.hasPins ? { dashboard: true } : {}) } as (typeof artifacts)[number]);
                 const omitted = (out.omitted ?? []).filter(clause => !deliverableCoveredByCompile(clause));
                 const artifactsChanged = artifacts.length !== (out.artifacts ?? []).length;
                 const omittedChanged = omitted.length !== (out.omitted ?? []).length;
@@ -1737,6 +1739,15 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         return;
                     // Mentioning a selected notebook or report is not a request to create a new draft.
                     const implicitDrafts = Boolean(compileContext && !compileContext.project?.hasSelectedWork);
+                    const rememberNotebook = (saved: { object_id: string; title: string }) => {
+                        compiledNotebookLink = saved;
+                        // An edit can leave existing pins untouched or remove the last one.
+                        const payload = compileContext?.objects.get(saved.object_id)?.payload;
+                        const cells = Value.Check(notebookPayloadSchema, payload) ? payload.cells : [];
+                        savedDashboard.hasPins = cells.some(cell => !!cell.dashboard);
+                        savedDashboard.hasTable = cells.some(cell => cell.kind === "sql" && cell.dashboard?.display === "table"
+                            && !cell.error && cell.result?.columns?.length && cell.result.rows?.length);
+                    };
                     autoCompileHook = (submission: AnswerSubmission) => {
                         if (!compileContext || !implicitDrafts)
                             return;
@@ -1757,7 +1768,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         }
                         const owner = namespacedOwner(compileContext.identity.owner);
                         try {
-                            if (!compiledNotebookDelivered && /\bnotebook\b|\brerun\b|\breproducib/i.test(question)) {
+                            if (!compiledNotebookLink && /\bnotebook\b|\brerun\b|\breproducib/i.test(question)) {
                                 const seenSql = new Set<string>();
                                 const sqlCells: { kind: "sql"; source: string }[] = [];
                                 for (const record of compileSources) {
@@ -1793,8 +1804,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                         }
                                     }, agentRevision(compileContext.run));
                                     compileContext.project?.capture(notebook.object_id);
-                                    compiledNotebookDelivered = true;
-                                    compiledNotebookLink = { object_id: notebook.object_id, title, owner_token: notebook.owner_token };
+                                    compiledNotebookLink = { object_id: notebook.object_id, title };
                                     hostLog("auto_compile", { kind: "notebook", object_id: notebook.object_id, cells: cells.length });
                                 }
                             }
@@ -1850,6 +1860,7 @@ createSubmissionPreAudit({
                             toolArgsText,
                             consultedTables,
                             hasCompileContext: implicitDrafts,
+                            savedDashboard,
                             deliverableCoveredByCompile,
                             dataToolCalls: () => dataToolCalls,
                             connectedResultCount: () => connected.results.size,
@@ -1862,7 +1873,8 @@ createSubmissionPreAudit({
                     const verifyTool = createVerifyAnswerNumbersTool(
                         () => [...(start.sources ?? []), ...connected.results.values()],
                         start.q,
-                        () => ledgerProgressSummary(planLedger)
+                        () => ledgerProgressSummary(planLedger),
+                        savedDashboard
                     );
                     let skillTelemetry: ReturnType<typeof createSkillInjectionTelemetry> | undefined;
                     try {
@@ -1906,10 +1918,7 @@ createSubmissionPreAudit({
                             ...(compileContext?.project ? createProjectTools(
                                 compileContext.project, start.q, connected.results,
                                 () => [...(start.sources ?? []), ...connected.results.values()], emit,
-                                saved => {
-                                    compiledNotebookDelivered = true;
-                                    compiledNotebookLink = saved;
-                                }
+                                rememberNotebook
                             ).map(tool => countToolCall(tool, tracker)) : []),
                             ...(compileContext ? [tracedCompile(countToolCall(createCompileReportTool(
                                 () => compileContext.identity,
@@ -1937,9 +1946,8 @@ createSubmissionPreAudit({
                                 () => [...(start.sources ?? []), ...connected.results.values()],
                                 start.q,
                                 (compiled) => {
-                                    compiledNotebookDelivered = true;
                                     compileContext.project?.capture(compiled.object_id);
-                                    compiledNotebookLink = compiled;
+                                    rememberNotebook(compiled);
                                     emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
                                 },
                                 compileContext.run

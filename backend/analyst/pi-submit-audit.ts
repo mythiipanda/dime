@@ -20,6 +20,7 @@ import {
     loadWarehouseInventory,
     missingRequiredTables,
     type NumericAudit,
+    type SavedDashboard,
     ZERO_EVIDENCE_DATA_ASK_FLAG,
 } from "./verify-answer.js";
 import { validateRewrittenSubmissionArtifacts, type AnswerSubmission } from "./submit-tool.js";
@@ -55,6 +56,7 @@ export type SubmissionPreAuditParams = {
     toolArgsText: readonly string[];
     consultedTables: ReadonlySet<string>;
     hasCompileContext: boolean;
+    savedDashboard?: SavedDashboard;
     deliverableCoveredByCompile: (clause: string) => boolean;
     dataToolCalls: () => number;
     connectedResultCount: () => number;
@@ -78,6 +80,10 @@ function unsupportedRepairFlag(flag: string): string {
         .replace("recompute it in sql_exec or delete it from the text", "recompute it in sql_exec and replace the figure; delete it only when the ask does not need it");
 }
 
+function auditSubmission(params: SubmissionPreAuditParams, submission: AnswerSubmission, sources = params.contextSources()) {
+    return auditAnswerNumbers(submission, sources, params.start.q, params.toolArgsText.join(" "), params.savedDashboard);
+}
+
 function mirrorArtifactsIntoSubmission(params: SubmissionPreAuditParams, submission: AnswerSubmission, audit: NumericAudit): NumericAudit {
     if (audit.missing_in_artifacts.length === 0)
         return audit;
@@ -93,12 +99,7 @@ function mirrorArtifactsIntoSubmission(params: SubmissionPreAuditParams, submiss
     if (mirror.mirrored === 0)
         return audit;
     submission.artifacts = mirror.artifacts;
-    return auditAnswerNumbers(
-        submission,
-        mirrorSources,
-        params.start.q,
-        params.toolArgsText.join(" ")
-    );
+    return auditSubmission(params, submission, mirrorSources);
 }
 
 const DELIVERABLE_CLAUSE_RE = /\bnotebook\b|\brerun\b|\breproducib|\bwrite.?up\b|\bmemo\b|\bbriefing\b|\ba\s+(?:\w+\s+)?report\b|\bdeliverable\b/i;
@@ -282,24 +283,14 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
             params.emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: "identical_resubmission" });
             return `Not submitted — this submission is byte-identical to the one the honesty audit already rejected, so every gap it flagged still applies unchanged; re-running the audit adds nothing and those flags are already in your context above. Do not resubmit the same content: correct each flagged figure with the evidence already in hand. Presentation and completeness gaps may be acknowledged with an explicit in-prose caveat plus an entry in omitted, but fatal correctness gaps are never cleared lexically; remove only the unsupported claim when it is not needed. Never clear the audit by deleting correct neighboring rows, requested constants, or whole artifact sections; repair the flagged values narrowly, then submit the REVISED answer.`;
         }
-        const initialAudit = auditAnswerNumbers(
-            submission,
-            params.contextSources(),
-            params.start.q,
-            params.toolArgsText.join(" ")
-        );
+        const initialAudit = auditSubmission(params, submission);
         let audit = mirrorArtifactsIntoSubmission(params, submission, initialAudit);
         const fastFacts = params.fastPathFacts?.();
         if (fastFacts && (audit.missing_in_artifacts.length > 0 || audit.no_artifacts_on_artifact_ask.length > 0)) {
             if (mergeCapSheetFastPathArtifacts(submission, fastFacts)) {
                 params.emit({ type: "tool_call", name: "fastpath_capsheet_repair", args: { team: fastFacts.team, season: fastFacts.season } });
                 params.emit({ type: "tool_result", name: "fastpath_capsheet_repair", status: "ok" });
-                audit = auditAnswerNumbers(
-                    submission,
-                    params.contextSources(),
-                    params.start.q,
-                    params.toolArgsText.join(" ")
-                );
+                audit = auditSubmission(params, submission);
             }
         }
         const rewriteSources = params.contextSources();
@@ -310,12 +301,7 @@ export function createSubmissionPreAudit(params: SubmissionPreAuditParams): (sub
             params.emit({ type: "tool_call", name: "artifact_postrewrite_validation", args: { dropped: postRewrite.dropped.length } });
             params.emit({ type: "tool_result", name: "artifact_postrewrite_validation", status: "ok", result: postRewrite.dropped.join("; ") });
         }
-        audit = auditAnswerNumbers(
-            submission,
-            rewriteSources,
-            params.start.q,
-            params.toolArgsText.join(" ")
-        );
+        audit = auditSubmission(params, submission, rewriteSources);
         const flags = collectSubmissionAuditFlags(params, submission, audit);
         const zeroEvidenceOnSubmit = flags.zeroEvidenceOnSubmit;
         if (!zeroEvidenceOnSubmit && auditFlagsClean(flags))

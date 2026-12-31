@@ -486,6 +486,7 @@ const artifactPayloadSchemas = {
         kind: Type.Literal("notebook_link"),
         title: label,
         object_id: label,
+        dashboard: Type.Optional(Type.Literal(true)),
         source: streamSource,
         provenance: Type.Optional(streamProvenance())
     }, { additionalProperties: false, tsName: "NotebookLinkArtifactPayload" }),

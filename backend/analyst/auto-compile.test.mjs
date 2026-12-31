@@ -26,7 +26,7 @@ function makeSourceRecord(ref, { rows = [], sql } = {}) {
   };
 }
 
-async function fixtureRuntime(agentDir, code) {
+async function fixtureRuntime(agentDir, steps) {
   const runtime = await ModelRuntime.create({
     authPath: join(agentDir, "auth.json"),
     modelsPath: null,
@@ -50,17 +50,16 @@ async function fixtureRuntime(agentDir, code) {
       },
     ],
     streamSimple(model) {
-      calls++;
-      const isFirst = calls === 1;
+      const step = steps[calls++];
       const msg = {
         role: "assistant",
         api: model.api,
         provider: model.provider,
         model: model.id,
-        content: isFirst
-          ? [{ type: "toolCall", id: "call-1", name: "codemode", arguments: { code } }]
+        content: step
+          ? [{ type: "toolCall", id: "call-" + calls, name: step.name, arguments: step.args }]
           : [{ type: "text", text: "trailing" }],
-        stopReason: isFirst ? "toolUse" : "stop",
+        stopReason: step ? "toolUse" : "stop",
         timestamp: Date.now(),
         usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
       };
@@ -95,7 +94,7 @@ function mockBridgeWith(record) {
   };
 }
 
-async function driveStream({ question, compile, record }) {
+async function driveStream({ question, compile, record, steps }) {
   const cwd = await mkdtemp(join(tmpdir(), "pi-autocompile-"));
   const agentDir = join(cwd, "agent");
   await mkdir(agentDir, { recursive: true });
@@ -108,7 +107,7 @@ async function driveStream({ question, compile, record }) {
     });
     return { done: true };
   `;
-  const runtime = await fixtureRuntime(agentDir, code);
+  const runtime = await fixtureRuntime(agentDir, steps ?? [{ name: "codemode", args: { code } }]);
   const pi = createPiExecution({
     resolveRuntime: async () => ({ runtime, model: runtime.getModel("fixture", "fixture") }),
     connectTools: async () => mockBridgeWith(record),
@@ -131,6 +130,52 @@ async function driveStream({ question, compile, record }) {
   }
   return events;
 }
+
+test("saving a dashboard delivers its pins in Ask without requiring a second visual", async t => {
+  const root = await mkdtemp(join(tmpdir(), "pi-saved-dashboard-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const owner = "anon:payroll";
+  const objects = new ObjectStore(join(root, "objects.sqlite"));
+  const workspaces = new WorkspaceStore(join(root, "projects.sqlite"));
+  const project_id = workspaces.create("Roster", owner).workspace.id;
+  const id = "a".repeat(32), table = "src_" + id + "_v1";
+  const sql = "SELECT SUM(Salary) AS payroll FROM " + table;
+  const record = makeSourceRecord("total", { sql, rows: [{ payroll: 5150000 }] });
+  record.tool = "query_project_source";
+  Object.assign(record.response.structuredContent, {
+    columns: ["payroll"], tables: [table], ran_at: new Date().toISOString(),
+    sources: [{ table, id, project_id, revision: 1, row_count: 3, title: "Roster", updated_at: new Date().toISOString() }],
+  });
+  const total = "The payroll total is $5,150,000.";
+  async function run(question, text, ...actions) {
+    const submit = { blocks: [{ text, anchors: [{ ref: record.ref, row: 0, columns: ["payroll"] }] }] };
+    const project = new ProjectSession(owner, project_id, "run", { objects, workspaces });
+    const events = await driveStream({
+      question, record, compile: { identity: { owner, thread: "payroll" }, objects, project, readRunArtifacts: () => null },
+      steps: [...actions, { name: "verify_answer_numbers", args: submit }, { name: "submit_answer", args: submit }],
+    });
+    assert.deepEqual(events.filter(e => e.type === "tool_result" && e.status === "fail"), []);
+    const answer = events.find(e => e.type === "answer");
+    assert.equal(answer?.path, "submit");
+    return answer.submission.artifacts.find(a => a.kind === "notebook_link");
+  }
+  const cells = [{ kind: "markdown", source: total },
+    { kind: "sql", source: sql, dashboard: { title: "Payroll", display: "table" } }];
+  const saved = await run("Create a saved dashboard with a payroll table. Reply with just the total.", total,
+    { name: "compile_notebook", args: { title: "Payroll", cells } });
+  assert.equal(saved.dashboard, true);
+  const notebook = objects.get(saved.object_id);
+  assert.deepEqual(notebook.payload.cells[1].result.rows, [[5150000]]);
+  const read = { name: "read_project_work", args: { kind: "object", id: saved.object_id } };
+  const edit = args => ({ name: "edit_notebook", args: { id: saved.object_id, ...args } });
+  const changed = await run("Rename this dashboard to July.", "Renamed this dashboard to July.",
+    read, edit({ revision: 1, title: "July", changes: [] }));
+  assert.deepEqual(changed, { ...saved, title: "July" });
+  const plain = await run("Unpin the final cell in this notebook.", "Unpinned the final cell in this notebook.",
+    read, edit({ revision: 2, changes: [{ cell_id: notebook.payload.cells[1].id, dashboard: null }] }));
+  assert.deepEqual(plain, { kind: "notebook_link", title: "July", object_id: saved.object_id });
+  assert.equal(objects.list(owner).length, 1);
+});
 
 test("auto-compile mints a notebook when the ask wants one and the model never compiles", async () => {
   const root = await mkdtemp(join(tmpdir(), "pi-autocompile-store-"));

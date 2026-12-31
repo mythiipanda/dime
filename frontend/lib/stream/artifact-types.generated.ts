@@ -313,6 +313,7 @@ export interface NotebookLinkArtifactPayload {
   kind: "notebook_link";
   title: string;
   object_id: string;
+  dashboard?: true;
   source?: string;
   provenance?: DimeProvenance;
 }
