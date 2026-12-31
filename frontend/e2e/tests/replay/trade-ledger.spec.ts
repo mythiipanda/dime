@@ -26,6 +26,26 @@ test("scrolling the player ledger keeps both teams aligned with their rosters", 
   expect(await rosters.evaluateAll(positions)).toEqual(await headers.evaluateAll(positions));
 });
 
+test("expanded salary rules leave the full verdict and player controls reachable on short screens", async ({ page }) => {
+  const side = { out: 20_000_000, payroll: 180_000_000, allowed_in: 20_000_000, outgoing_needed: 20_000_000 };
+  await page.route("**/api/trade/check", route => route.fulfill({ json: { ok: true, rows: {
+    team_a: { ...side, team: "BOS" }, team_b: { ...side, team: "DAL" },
+    legal: null, issues: [], possible_issues: ["An unknown salary could change the apron calculation."],
+    salary_date: "2026-12-14", disclaimer: "Check salary guarantees against the original contracts.",
+  } } }));
+  await page.goto("/trades?team=BOS");
+  for (const team of ["BOS", "DAL"]) await page.getByTitle(`Add ${team} Fixture to the package`).tap();
+  const verdict = page.getByRole("region", { name: "Trade salary evaluation" });
+  const method = verdict.locator("summary");
+  await method.tap();
+  await expect(verdict.getByText(/Check salary guarantees/)).toBeVisible();
+  expect(await verdict.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+  await page.setViewportSize({ width: 1100, height: 600 });
+  const player = page.locator('[data-roster-row][data-player-name="BOS Fixture"]');
+  await player.tap();
+  await expect(player).toHaveAttribute("aria-pressed", "false");
+});
+
 test("two checked trades retain separate terms, verdicts and assumptions on a phone", async ({ page }) => {
   const project = { id: "a".repeat(32), name: "Fixture project", member_thread_ids: [], member_object_ids: [] };
   const other = { ...project, id: "b".repeat(32), name: "Another project" };

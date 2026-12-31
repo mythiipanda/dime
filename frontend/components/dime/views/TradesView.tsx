@@ -204,7 +204,7 @@ export default function TradesView({
   const tradeContext = boundedViewContext(buildTradeContext(teams, pkgs, check, season, inventory));
   useToolSelection(tradeContext);
   return (
-    <div className="flex min-h-full w-full flex-col px-3 py-3 max-lg:flex-none! max-lg:pb-8 sm:px-4 sm:py-4 lg:h-full lg:min-h-0">
+    <div className="flex min-h-full! w-full flex-none! flex-col px-3 py-3 max-lg:pb-8 sm:px-4 sm:py-4">
       <section className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col overflow-hidden rounded-card border border-line bg-page lg:min-h-0" aria-labelledby="trade-builder-title">
         <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-line px-3 py-3 sm:px-4 lg:px-6">
           <div className="flex min-w-0 flex-col gap-x-3 gap-y-1 sm:flex-row sm:items-baseline">

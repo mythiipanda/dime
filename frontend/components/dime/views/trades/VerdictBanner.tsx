@@ -126,7 +126,7 @@ function EvaluationBody({
       )}
       {hasDetails && (
         <details className="group">
-          <summary className="-mx-1 flex w-fit cursor-pointer list-none items-center gap-1 rounded-control px-1 py-0 text-meta font-medium text-ink-3 transition-colors duration-100 hover:bg-hover-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+          <summary className="-mx-1 flex min-h-7 w-fit cursor-pointer list-none items-center gap-1 rounded-control px-1 text-meta any-pointer-coarse:min-h-11 font-medium text-ink-3 transition-colors duration-100 hover:bg-hover-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
             <CaretDownIcon
               width={14}
               height={14}
@@ -167,13 +167,12 @@ export function VerdictBanner({
     <div
       className={
         check.state === "ok" || check.state === "ok-legs"
-          ? "border-b border-material-line px-4 py-3 max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain sm:px-6"
-          : "px-4 py-2 max-md:sticky max-md:top-2 max-md:z-20 sm:px-6"
+          ? "border-b border-material-line px-4 py-3 sm:px-6"
+          : "px-4 py-2 sm:px-6"
       }
       aria-live="polite"
       role="region"
       aria-label="Trade salary evaluation"
-      tabIndex={0}
     >
       {check.state === "loading" && (
         <div className="text-meta text-ink-3">

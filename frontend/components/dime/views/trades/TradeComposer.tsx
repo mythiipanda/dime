@@ -129,12 +129,12 @@ function PlayerLedgerRegion({
   addPlayer: (side: number, name: string) => void;
 }) {
   return (
-    <div className="relative flex min-h-0 min-w-full flex-1 flex-col">
+    <div className="relative flex min-h-0 min-w-full flex-1 flex-col lg:min-h-64">
       <div
         role="region"
         aria-label="Available players comparison"
         tabIndex={0}
-        className="min-h-0 min-w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-material-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="min-h-0 min-w-full flex-1 scroll-py-12 overflow-x-hidden overflow-y-auto bg-material-canvas lg:absolute lg:inset-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
         data-player-ledger-scroll
       >
         <div className="flex min-w-full items-stretch">
