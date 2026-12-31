@@ -85,7 +85,6 @@ export function contracts(source: SourceSnapshot, mapping: ContractMapping) {
   const players = playerRows(source.rows, player);
   const conditions: string[] = players.condition ? [players.condition] : [];
   let rows = players.rows;
-  // A replacement may have only one team or season left, so the selector disappears.
   for (const [column, value] of Object.entries(filters)) {
     if (!source.columns.includes(column) || !rows.some(row => inGroup(row[column], value)))
       throw new Error(`This version has no contracts for ${column} “${value}”. Check the spreadsheet or choose a different roster.`);

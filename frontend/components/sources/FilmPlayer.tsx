@@ -58,7 +58,6 @@ export function FilmPlayer({ projectId, video, onClose, onSaved, onDurationChang
   }, [duration, video, seek, error]);
 
   function returnToPlayer() {
-    // The dialog returns focus to its trigger after closing. Only a save should resume review.
     if (!resumeReview.current) return;
     resumeReview.current = false;
     media.current?.focus({ preventScroll: true });
@@ -83,7 +82,6 @@ export function FilmPlayer({ projectId, video, onClose, onSaved, onDurationChang
     }
     const player = media.current;
     if (!player || event.target !== player || ![" ", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
-    // Chromium also toggles playback on keyup inside its native controls.
     event.preventDefault();
     event.stopPropagation();
     if (event.type === "keyup") return;

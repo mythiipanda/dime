@@ -122,7 +122,6 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
       const session = active.current;
       if (!session?.dirty) return;
       const { waitUntil } = (event as CustomEvent<{ waitUntil: (save: Promise<boolean>) => void }>).detail;
-      // A dirty session with no queue or write is waiting for the analyst to resolve a failure.
       const saving = session.writing ?? (session.timer !== undefined ? flush(session) : undefined);
       waitUntil(saving ? saving.then(() => !session.dirty, () => false) : Promise.resolve(false));
     }

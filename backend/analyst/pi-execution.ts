@@ -1557,8 +1557,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 controller.abort();
             async function run() {
                 let session: Awaited<ReturnType<typeof createAnalystSession>> | undefined;
-                // Replayed conversation and saved codemode values are context for the model.
-                // Recover only messages and draft writes produced after this question began.
                 let turnStartMessageCount: number | undefined;
                 let restoredBranchLength = 0;
                 const turnMessages = () => turnStartMessageCount === undefined ? [] : session?.messages.slice(turnStartMessageCount) ?? [];
@@ -1718,11 +1716,9 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     tracker.signal = controller.signal;
                     if (!start.prompt && await tryLeaderFastPathSubmission({ question: start.q, connected, emit, tracker, deterministicFastPath, adoptSalvageSubmission, emitAcceptedAnswer }))
                         return;
-                    // Mentioning a selected notebook or report is not a request to create a new draft.
                     const implicitDrafts = Boolean(compileContext && !compileContext.project?.hasSelectedWork);
                     const rememberNotebook = (saved: { object_id: string; title: string }) => {
                         compiledNotebookLink = saved;
-                        // An edit can leave existing pins untouched or remove the last one.
                         const payload = compileContext?.objects.get(saved.object_id)?.payload;
                         const cells = Value.Check(notebookPayloadSchema, payload) ? payload.cells : [];
                         savedDashboard.hasPins = cells.some(cell => !!cell.dashboard);

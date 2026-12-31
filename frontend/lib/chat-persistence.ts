@@ -22,7 +22,6 @@ export function rememberChatModel(thread: string, model: string) {
   try {
     window.localStorage.setItem(modelKey(thread), model);
   } catch {
-    // The current session can still use the selection when storage is full.
   }
 }
 
@@ -182,7 +181,6 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
     if (run.snapshot) {
       const snapshot = run.snapshot;
       const { carry } = snapshot;
-      // Older local snapshots include every result from every previous question.
       if (carry?.submission && carry.sources && !snapshot.artifacts?.length) {
         const cited = new Set(carry.submission.blocks.flatMap(block => block.anchors.map(anchor => anchor.ref)));
         if (cited.size) {

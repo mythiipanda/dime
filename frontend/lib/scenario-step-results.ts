@@ -84,7 +84,6 @@ export function reviewStep(step: SimulationStep) {
     if (typeof season.hard_cap === "string" && season.hard_cap && season.hard_cap !== "none") caps.add(hardCapLabel(season.hard_cap));
     for (const cap of caps) capNotes.push(`${season.season}: Assumes a hard cap at the ${cap}.`);
   }
-  // Only the current roster has a present-day deadline. Forecast rows show who is still on the books.
   const roster = new Set([...strings(validation?.roster_issues), ...strings(seasons[0]?.roster_issues)]);
   const issues = [...new Set([
     ...blocking, ...strings(validation?.issues), ...tradeIssues, ...hardCap,

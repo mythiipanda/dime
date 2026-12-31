@@ -2,7 +2,6 @@ import { sameResults } from "./dashboard-updates";
 import type { Notebook, NotebookCell } from "./notebooks";
 import type { ObjectVersion } from "./objects-client";
 
-// Sharing records a snapshot, but only an edit or restore advances the notebook's revision.
 export function versionName(version: ObjectVersion) {
   if (version.trigger === "share") return "Shared copy";
   return "Version " + (version.revision ?? version.seq);
@@ -25,7 +24,6 @@ function comparisonFields(cell: NotebookCell) {
 export function notebookChanges(before: Notebook, after: Notebook) {
   const old = new Map(before.cells.map((cell, index) => [cell.id, { cell, index }]));
   const current = new Map(after.cells.map((cell, index) => [cell.id, { cell, index }]));
-  // Compare relative order among surviving cells so an insertion doesn't mark the whole notebook as moved.
   const retained = [...old.keys()].filter(id => current.has(id));
   const ordered = [...current.keys()].filter(id => old.has(id));
   const ids = [...current.keys(), ...[...old.keys()].filter(id => !current.has(id))];

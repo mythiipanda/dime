@@ -18,7 +18,6 @@ import { SourceForm } from "./SourceForm";
 type Props = { projectId: string; video?: LocalVideo; clips: Clip[]; onImported: (clips: Clip[]) => void };
 type Controls = { busy: boolean; setBusy: (value: boolean) => void; close: () => void };
 
-// Keep a large checklist stable while individual saves report progress.
 const PlayList = memo(function PlayList({ rows, chosen, change, example }: {
   example: boolean;
   rows: ReturnType<typeof previewPlays>; chosen: Set<number>; change: (selection: Set<number>) => void;
@@ -121,7 +120,6 @@ function PlayPreview({ sheet, projectId, clips, video, onImported, busy, setBusy
         saved.push(clip);
         setDone(saved.length);
       });
-      // Keep the duplicate check and writes together across tabs in the same project.
       if (navigator.locks) await navigator.locks.request(`dime:film:${projectId}`, { signal: controller.signal }, write);
       else await write();
       close();

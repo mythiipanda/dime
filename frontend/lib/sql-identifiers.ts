@@ -1,6 +1,5 @@
 export const sourceIdentifier = /^src_([a-f0-9]{32})(?:_v([1-9]\d*))?$/;
 
-// These queries can carry notes and player names. Rewrite only whole SQL identifiers.
 export function mapSqlIdentifiers(sql: string, replace: (name: string) => string | undefined) {
   if (/\$(?:\w*)\$|\/\*|\bE'/i.test(sql))
     throw new Error("This query uses complex SQL quoting. Update its source version in the notebook.");

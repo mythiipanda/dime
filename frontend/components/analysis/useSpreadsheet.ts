@@ -72,7 +72,6 @@ export function useSpreadsheet(projectId: string, initial?: Selection, tool?: To
       if (controller.signal.aborted) return;
       const sources = list.filter(source => source.project_id === projectId && spreadsheetKind(source));
       const next = id !== undefined ? { id, revision } : initialTable(sources, key, tool);
-      // A replacement can have fewer columns. Validate the requested snapshot against its own schema.
       const available = sources.filter(row => spreadsheet(row) ||
         (row.id === next?.id && next.revision !== undefined && next.revision > 0 && next.revision < row.revision));
       setTables(available);

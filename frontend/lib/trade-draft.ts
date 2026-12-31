@@ -70,7 +70,6 @@ function legsForPayload(legs: TradeLegInput[]) {
 }
 
 export function forgetLastTrade(scope: string) {
-  // The saved construction stays in Library. Only the pointer that reopens it is cleared.
   try {
     window.localStorage.removeItem("dime_trade_last" + scope);
     return true;

@@ -8,7 +8,6 @@ type Cell = Static<typeof notebookPayloadSchema>["cells"][number];
 
 export function withProjectResult(cell: Cell, records: SourceRecord[]): Cell {
     if (cell.kind !== "sql" || !referencesSource(cell.source)) return cell;
-    // Case or whitespace changes inside quoted values can change the selected rows.
     const sql = cell.source.trim();
     const matches = records.filter(record => record.tool === "query_project_source"
         && typeof record.args?.sql === "string" && record.args.sql.trim() === sql).reverse();

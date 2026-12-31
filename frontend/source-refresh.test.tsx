@@ -51,7 +51,6 @@ async function click(label: string) {
   const target = button(label);
   assert.equal(target.disabled, false, label);
   await act(async () => {
-    // jsdom's native file validation cannot see the File supplied to the change event.
     if (target.type === "submit") target.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     else target.click();
   });

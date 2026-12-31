@@ -127,7 +127,6 @@ export function scenarioContext(
 ): ViewContext {
   const scenario = vm.evaluating || vm.scenarioError ? null : vm.scenario;
   const evaluationSeason = scenario?.season ?? vm.scenarioSeason ?? "mixed seasons";
-  // Cap evaluates one team. The imported result also checked the trade partner.
   const importedIssues = Object.values(pruneGroups(vm.moves, vm.groups)).flatMap(group => {
     const trade = group.partner ? `Trade with ${group.partner}` : "Trade";
     if (group.verdict === false) return [`${trade} was illegal when imported.`];

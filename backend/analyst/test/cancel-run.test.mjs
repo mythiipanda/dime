@@ -25,7 +25,6 @@ async function fixture(t) {
                 turn.signal = signal;
                 turn.started.resolve();
                 yield { type: "status", text: "Reading" };
-                // A late provider result must not be persisted after an explicit stop.
                 await turn.release.promise;
                 if (turn.crash) throw new Error("Fixture interrupted");
                 yield { type: "answer", text: "Result for " + q };

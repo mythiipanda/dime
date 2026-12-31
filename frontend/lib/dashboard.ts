@@ -70,7 +70,6 @@ export function shownRows(cell: NotebookCell) {
   return `${count} ${count === 1 ? "row" : "rows"}`;
 }
 
-// Keep cents in amounts expressed in millions and significant digits in very small rates.
 const snapshotNumber = new Intl.NumberFormat("en-US", {
   useGrouping: false, maximumFractionDigits: 8, maximumSignificantDigits: 12, roundingPriority: "morePrecision",
 });

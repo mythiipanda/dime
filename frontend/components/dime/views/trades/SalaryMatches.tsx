@@ -37,7 +37,6 @@ function MatchDialog({ team, incoming, outgoing, season, choose }: Search) {
         setError(result.error || "Couldn’t load salary matches.");
         return;
       }
-      // Each suggestion is the entire outgoing package, including any players already selected.
       const options: Match[] = result.rows.flatMap((row: PackageRow) => {
         if (row.team !== team || !row.legal) return [];
         const players = row.players.split(", ").filter(Boolean);

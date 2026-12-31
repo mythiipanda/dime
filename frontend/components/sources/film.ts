@@ -66,7 +66,6 @@ export function seconds(time: string) {
 
 export function matchesFile(file: Pick<File, "name" | "size" | "lastModified">, saved: LocalFilmFile) {
   if (file.name !== saved.file_name || file.size !== saved.file_size) return false;
-  // WebKit can expose the same local modification time at whole-second precision.
   const step = file.lastModified % 1000 === 0 || saved.file_modified % 1000 === 0 ? 1000 : 1;
   return Math.floor(file.lastModified / step) === Math.floor(saved.file_modified / step);
 }
@@ -114,7 +113,6 @@ function noteMatch(notes: string, query: string) {
   const end = start + term.length;
   if (search.length === notes.length) return [start, end];
 
-  // A name with combining marks can be shorter in the search index than in the original.
   let offset = 0;
   let first = 0;
   for (const { segment, index } of new Intl.Segmenter().segment(notes)) {
@@ -151,7 +149,6 @@ export function filmExport(source: SourceSnapshot) {
     const { heading, text, origin } = filmEvidence(filmClip(source));
     return `${heading}\n\n*${origin} · Film note · version ${source.revision} · ${source.updated_at.slice(0, 10)}*\n\n${text}`;
   } catch {
-    // Incomplete old records can still be read, but cannot provide a safe video reference.
     return "";
   }
 }

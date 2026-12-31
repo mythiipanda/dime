@@ -15,7 +15,6 @@ type Props = {
 function Preview({ filename, duration, sequence, selected, currentId, filtered }: Props) {
   const [notes, setNotes] = useState(false);
   const cues = useMemo(() => subtitleCues(sequence, selected, notes), [sequence, selected, notes]);
-  // A citation opens one play in the full film. Don't include adjacent plays by default.
   const [chosen, setChosen] = useState(() => {
     if (selected.size || filtered || cues.length === 1) return new Set(cues.map(cue => cue.id));
     return new Set(currentId ? [currentId] : []);

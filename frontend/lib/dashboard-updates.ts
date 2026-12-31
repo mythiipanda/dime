@@ -23,7 +23,6 @@ export function affectedTiles(cells: NotebookCell[], sources: SourceSummary[]): 
     if (cell.kind !== "sql") return [];
     const saved = cell.result?.sources ?? [];
     const changes = saved.flatMap(from => {
-      // Comparisons intentionally pin their baselines. Only advance a floating alias.
       if (from.table !== `src_${from.id}` && saved.some(other => other !== from && other.id === from.id)) return [];
       const to = latest.get(from.id);
       return to && to.project_id === from.project_id && to.revision > from.revision ? [{ from, to }] : [];

@@ -105,7 +105,6 @@ export function rankTable(source: SourceSnapshot, ranking: Ranking) {
   const { label, metric, order, filters, limit, page } = ranking;
   const filtered = source.rows.filter(row => filters.every(filter => inGroup(row[filter.column], filter.value)));
   const { rows: data, totals } = playerRows(filtered, label);
-  // A player can stay in the comparison even when this metric is blank.
   const names = new Map<string, ComparisonRow | null>();
   const valid: Omit<RankedRow, "rank" | "unique">[] = [];
   for (const row of data) {

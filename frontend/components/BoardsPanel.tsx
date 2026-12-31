@@ -511,7 +511,6 @@ export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: { pro
     let skipped = 0;
     for (const pin of current.pins ?? []) {
       if (scope !== boardScope() || current.id !== latest.current?.id) return;
-      // The working draft may have changed since a scenario was pinned.
       const objectId = !desktopApp && pin.ref && !pin.refreshed_at ? await mintPinObject(pin) : null;
       const section = objectId ? { kind: "pin" as const, object_id: objectId } : captureBoardPin(pin);
       if (section) sections.push(section);

@@ -27,7 +27,6 @@ interface BoardCitation {
 export interface BoardCell { value: number | null; reason?: string; citation: BoardCitation }
 type BoardCells = Record<string, Record<string, BoardCell>>;
 export interface BoardRow { player_id: number; name: string; team: string }
-// Spread edits keep their originating project without exporting client IDs in board JSON.
 const origin = Symbol("board project");
 export interface Board {
   [origin]?: string;
@@ -107,8 +106,6 @@ const legacy = new WeakMap<Window, { owner: string; project: string; groups: Map
 const storage = () => { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } };
 
 export function boardScope(projectId = selectedProjectId()) {
-  // An old bookmark may lack a project. Once assigned, never expose the
-  // browser-wide document again, even while the project index is offline.
   if (!projectId && typeof window !== "undefined") {
     try {
       const home = legacy.get(window) ?? JSON.parse(storage()?.getItem(legacyHome) ?? "null");
@@ -130,8 +127,6 @@ function parseBoards(raw: string | null): Board[] {
   } catch { return []; }
 }
 
-// The old browser-wide document stays untouched. Only use it until a project saves
-// its own copy, including an intentionally empty one after deleting its last board.
 export function registerBrowserBoards(projects: Project[]) {
   if (!projects.length) return;
   const store = storage();

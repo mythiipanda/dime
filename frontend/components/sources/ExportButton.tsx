@@ -39,7 +39,6 @@ function ExportForm({ initialTitle, content, onBusy, onDownload }: {
 }) {
   const destinationLabel = useId();
   const formatLabel = useId();
-  // A background save or refresh must not change what the analyst reviewed.
   const [{ report, text: initialText }] = useState(content);
   const [format, setFormat] = useState(report ? "html" : "md");
   const [kind, setKind] = useState<RemoteKind | null>(null);

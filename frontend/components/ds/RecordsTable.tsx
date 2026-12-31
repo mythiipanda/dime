@@ -58,9 +58,7 @@ function RecordValue({ nbaId, column, value, profile, playerCol, teamCols }: { n
 
 export function RecordsTable({ rows, title, source, showHeading = true, nbaPlayerIds = false, sourceColumns }: {
   rows: Record<string, unknown>[]; title: string; source?: string; showHeading?: boolean;
-  /** Enable only for known NBA identifiers. Photo requests forward IDs to an external CDN. */
   nbaPlayerIds?: boolean;
-  /** Preserve the supplied header order, column names and literal text in a source preview. */
   sourceColumns?: readonly string[];
 }) {
   const columns = sourceColumns ?? [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((key) => rows.some((row) => row[key] == null || typeof row[key] !== "object"));

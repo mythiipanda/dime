@@ -1,6 +1,5 @@
 import { seconds, type Clip } from "./film";
 
-// Keep the preview and the file identical. A line break must never create a new cue.
 function line(text: string) {
   const value = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
   if (value.length <= 100) return value;
@@ -14,7 +13,6 @@ function line(text: string) {
   return value;
 }
 
-// The player's review sequence already matches the open file, duration and search.
 export function subtitleCues(sequence: Clip[], selected: ReadonlySet<string>, notes: boolean) {
   return sequence.filter(({ source }) => !selected.size || selected.has(source.id)).map(({ source, notes: text, newer }) => ({
     id: source.id, timecode: source.selection, title: line(source.title), note: notes ? line(text) : "",
@@ -34,7 +32,6 @@ function escapeCue(text: string) {
 
 export function webVtt(cues: ReturnType<typeof subtitleCues>, duration: number) {
   const blocks: string[] = [];
-  // Stop at the next included play. Marks in the same second appear together.
   let next = Math.round(duration * 1000);
   let start = next;
   for (let i = cues.length - 1; i >= 0; i--) {

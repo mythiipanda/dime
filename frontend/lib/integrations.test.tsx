@@ -52,7 +52,6 @@ async function choose(label: string, option: string) {
   await act(async () => trigger.click());
   const target = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === option);
   assert.ok(target, option);
-  // Radix restores focus asynchronously. Opening another picker first can dismiss it.
   const restored = new Promise(resolve => trigger.addEventListener("focus", resolve, { once: true }));
   await act(async () => {
     target.focus();

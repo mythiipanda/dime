@@ -81,7 +81,6 @@ function PinCard({ pin, local, onChange, onRemove }: { pin: BoardPin; local: boo
 export default function BoardPins({ board, onCommit }: { board: Board; onCommit: (board: Board) => void }) {
   const pins = board.pins ?? [];
   if (!pins.length) return null;
-  // boardPayload saves original chat references for the first 20 pins, never refreshed values.
   const local = pins.map((pin, index) => desktopApp && (!pin.ref || !!pin.refreshed_at || index >= 20));
   const allLocal = local.every(Boolean);
   return <section className="mt-8">

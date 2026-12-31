@@ -11,7 +11,6 @@ import { RecordsTable } from "../ds/RecordsTable";
 import { PayrollNotebook } from "./PayrollNotebook";
 import { EvidenceBlockMarkdown } from "./PiAnswer";
 
-// The run shown in site/public/media/boston-options.mp4, with the local table ID shortened to contracts.
 const question = "How much would it cost Boston to pick up all three team options? Show each salary and the total.";
 const answer = "Exercising all three team options would cost Boston a total of $7,818,189 according to the team's contract ledger (version 1). The three options are Baylor Scheierman at $2,744,040, Neemias Queta at $2,667,944, and Jordan Walsh at $2,406,205.";
 const sql = `SELECT Player, Salary, Status FROM contracts WHERE Status = 'Option'

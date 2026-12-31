@@ -45,7 +45,6 @@ export async function fetchWarehouseBasis(): Promise<string | null> {
   }
 }
 
-// Serialize successive edits, including a clear immediately after the first mint.
 const writes = new Map<string, Promise<boolean>>();
 type DraftTarget = { scope?: string | null; preserve?: string | null; projectId?: string };
 
@@ -140,7 +139,6 @@ export async function loadLastCapDraft(team: string, preferredSeason: string, sc
 }
 
 export async function openSavedCapDraft(team: string, season: string, objectId: string, scope: string) {
-  // Finish pending edits against their original object before changing the team's working draft.
   const pending = writes.get(latestKey(scope, team));
   if ((pending && !await pending) || scope !== toolDraftScope()) return false;
   retainMapping(scope, team, season, objectId);

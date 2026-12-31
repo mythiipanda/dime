@@ -150,7 +150,6 @@ export class ProjectSession {
                 const rows = error ? undefined : result?.rows?.slice(0, 3);
                 const columns = result?.columns;
                 const start = evidence.length;
-                // Citation selectors address the top-level rows of this response, not the SQL page offset.
                 if (kind === "sql" && columns?.length && new Set(columns).size === columns.length && rows?.every(row => row.length === columns.length))
                     for (const row of rows) evidence.push(Object.fromEntries(columns.map((column, index) => [column, row[index]])));
                 return { id, kind, source, dashboard, ran_at, error, error_kind, columns, rows,
@@ -199,7 +198,6 @@ export class ProjectSession {
             else delete cell.dashboard;
             cells[index] = cell;
         }
-        // Only new prose makes notebook claims. SQL and the chat answer have their own checks.
         const prose = changes.filter(c => c.kind === "markdown").map(c => ({ text: c.source, anchors: [] }));
         if (prose.length) {
             const audit = auditAnswerNumbers({ blocks: prose, artifacts: [] }, records, question);

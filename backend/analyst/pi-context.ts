@@ -484,8 +484,6 @@ export async function resolvedRuntime(input: unknown) {
     if (!Value.Check(modelConfigSchema, input) || (!input.apiKey && input.provider !== "custom"))
         throw new Error("Explicit resolved provider configuration required");
     const config = input;
-    // Pi and its OpenAI client require a nonempty key and can add OPENAI_CUSTOM_HEADERS.
-    // For a keyless endpoint send only the two headers for a streaming JSON request.
     const keyless = !config.apiKey ? await import("@earendil-works/pi-ai/api/openai-completions") : undefined;
     const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
     runtime.registerProvider(config.provider, {

@@ -175,7 +175,6 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
   function onSaved(source: SourceSnapshot, fromPlayer = false) {
     const clip = filmClip(source);
     if (linked.current?.id === source.id && linked.current.revision != null) {
-      // Advance the saved link without remounting the player or dropping the selected file.
       const url = new URL(window.location.href);
       if (url.searchParams.get("source") === source.id && url.searchParams.get("sourceRevision") === linked.current.revision) {
         linked.current.revision = String(source.revision);

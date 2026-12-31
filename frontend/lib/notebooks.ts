@@ -316,7 +316,6 @@ function notebookSources(cells: NotebookCell[]) {
       else warehouse.add(table);
     }
   }
-  // The public "mixed" origin is reserved for live feeds combined with warehouse data.
   const origin: DimeProvenance["origin"] = warehouse.size ? labels.size ? "partly-undeclared" : "warehouse" : "undeclared";
   if (warehouse.size) labels.set("warehouse", `Dime warehouse · ${[...warehouse].join(", ")}`);
   return { labels: [...labels.values()], origin };

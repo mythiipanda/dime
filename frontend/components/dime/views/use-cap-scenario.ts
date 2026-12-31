@@ -327,7 +327,6 @@ export function useCapScenario({
     setGroups(groups);
     setBasisNote("");
     setHandoffNote(note);
-    // Imports create a separate working copy. A fork already has its own object.
     const preserve = forked ? null : capDraftObjectFor(nextTeam, scenarioSeasonForMoves(next, season) ?? season);
     setDraft({ moves: next, edited: true, preserve });
   }, [setTeam]);
@@ -389,7 +388,6 @@ export function useCapScenario({
         toast.dismiss(toastId);
         if (!moves.length && scenarioSeason !== DEFAULT_SCENARIO_SEASON) {
           imported.current = false;
-          // After clearing a future option, reopen the current draft without editing it.
           setDraft({ moves: [], edited: false });
           setDraftSeason(DEFAULT_SCENARIO_SEASON);
           setRestoreAttempt(attempt => attempt + 1);

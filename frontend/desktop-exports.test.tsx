@@ -5,7 +5,6 @@ import { createRoot } from "react-dom/client";
 import { testDom } from "./test-dom";
 import { serializeViewContext } from "./lib/view-context";
 
-// This test file runs in a separate process. Set the desktop build flag before importing any client.
 process.env.NEXT_PUBLIC_BACKEND_URL = "/_dime";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, localStorage: window.localStorage });
 

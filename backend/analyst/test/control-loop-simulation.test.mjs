@@ -1710,7 +1710,6 @@ function bankAnswerThenRepeat() {
 }
 
 test("mutant: forgetting a terminal failure violates terminal-outcome-uniqueness", async () => {
-    // The answer emitter and the event gate both consult the recorded outcome.
     const sim = await runMutant("terminal-gate", {
         file: "pi-terminal.js",
         search: "outcome = next;",

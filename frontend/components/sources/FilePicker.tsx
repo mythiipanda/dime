@@ -38,7 +38,6 @@ export function FilePicker({ input, file, replace, spreadsheetsOnly, disabled, o
   const description = [file && id + "-file", (error || hint) && id + "-hint"].filter(Boolean).join(" ");
 
   useEffect(() => {
-    // An unhandled file drop navigates away from the draft in desktop browsers.
     function preventNavigation(event: DragEvent) {
       if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
       event.preventDefault();
@@ -67,7 +66,6 @@ export function FilePicker({ input, file, replace, spreadsheetsOnly, disabled, o
       return clear(replace ? `Choose the same file type (${formats}).` : `Choose a ${formats} file.`);
     if (!next.size) return clear("This file is empty. Choose a file with data.");
     if (next.size > MAX_SOURCE_FILE_BYTES) return clear("This file exceeds 512 KiB. Choose a smaller file.");
-    // Keep the native control's accessible value in sync with the file used for preview and save.
     if (input.current.files !== files && files instanceof window.FileList) input.current.files = files;
     setError("");
     onChange(next);

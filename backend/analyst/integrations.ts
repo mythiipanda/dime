@@ -40,7 +40,6 @@ export class IntegrationService {
     ) {}
 
     replaceCredentials(env: NodeJS.ProcessEnv) {
-        // A preview may only be sent with the account it was prepared for.
         this.pending.clear();
         this.env = env;
     }

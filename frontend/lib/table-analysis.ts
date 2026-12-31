@@ -48,7 +48,6 @@ export function inGroup(value: Value, selected: string | number) {
 }
 
 export function groupCondition(source: SourceSnapshot, column: string, value: string | number) {
-  // A mix of numbers and text is a VARCHAR column in the imported DuckDB table.
   const text = typeof value === "string" || source.rows.some(row => typeof row[column] === "string");
   return `${quoted(column)} = ${literal(text ? String(value) : value)}`;
 }

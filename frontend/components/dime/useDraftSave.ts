@@ -35,7 +35,6 @@ export function useDraftSave(scope: string, delay = 600) {
         while (session.pending) {
           const submitted = session.pending;
           const ok = await attempt(submitted.save);
-          // A newer edit supersedes this snapshot, even if this request failed.
           if (session.pending !== submitted) continue;
           if (ok) session.pending = undefined;
           if (session.active) setStatus(ok ? "synced" : "save-failed");
@@ -68,7 +67,6 @@ export function useDraftSave(scope: string, delay = 600) {
     function prepareClose(event: Event) {
       if (!session.pending) return;
       const { waitUntil } = (event as CustomEvent<{ waitUntil: (save: Promise<boolean>) => void }>).detail;
-      // A failed save waits for an explicit retry.
       savePending();
       waitUntil(session.writing ?? Promise.resolve(false));
     }

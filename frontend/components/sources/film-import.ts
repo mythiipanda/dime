@@ -27,7 +27,6 @@ export function playColumns(columns: string[]): PlayColumns {
   };
 }
 
-// Match the host's film-link rules without contacting the video site.
 function videoLink(value: string) {
   if (value.length > 2048 || !/^https:\/\/[^/]/i.test(value) || /[\s\\\x00-\x1f]/.test(value)) return false;
   try {
@@ -55,7 +54,6 @@ export function previewPlays(sheet: Pick<SourceSnapshot, "rows" | "project_id">,
     let timecode = String(stamp ?? "").trim();
     if (typeof stamp === "number" && unit) {
       const elapsed = unit === "excel" ? stamp * 86400 : stamp;
-      // Excel stores time as a fraction of a day. Allow floating point noise, never round a partial second.
       if (elapsed >= 0 && Math.abs(Math.round(elapsed) - elapsed) < 1e-6) timecode = playheadTime(Math.round(elapsed), Infinity);
     }
     const notes = String(row[columns.notes] ?? "");
@@ -83,7 +81,6 @@ export function previewPlays(sheet: Pick<SourceSnapshot, "rows" | "project_id">,
   });
 }
 
-// A lost response may have saved a clip. Check the project before writing or retrying.
 export async function importPlays(projectId: string, selected: ReadyPlay[], clips: Clip[], signal: AbortSignal,
   onSaved: (clip: Clip) => void) {
   function check() {

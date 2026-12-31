@@ -115,7 +115,6 @@ export async function searchLineups(input: { query: string; season: string; team
   return body.rows as LineupSearchRow[];
 }
 
-// A mint can finish just before the refreshed project index reaches the shell.
 const createdHere = new Map<string, string>();
 
 export function boardMembership(project?: Project, projects?: Project[]) {

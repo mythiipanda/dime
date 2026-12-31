@@ -1423,8 +1423,6 @@ export function auditAnswerNumbers(
             for (const match of blocksText.matchAll(/"kind"\s*:\s*"([a-z_]+)"/gi))
                 inlineKinds.add(match[1].toLowerCase());
             if (artifacts.length === 0 && inlineKinds.size === 0) {
-                // The host attaches a link only after verification. Count the saved work
-                // here without treating it as evidence for a separate in-chat visual.
                 if (savedDashboard?.hasPins && tokens.some(token => /^dashboards?$/.test(token))) {
                     const inline = /\binline\b|\bin (?:the |this |your |my )?(?:chat|answer|reply|response)\b/i.test(question);
                     return tokens.filter(token => !/^dashboards?$/.test(token)

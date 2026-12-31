@@ -22,7 +22,6 @@ function header(columns: string[]): Row {
 function valueCell(value: string | number | boolean | null, column: string, band: boolean): Cell {
   if (value === null) return null;
   const backgroundColor = band ? "#F0F4F9" : "#FFFFFF";
-  // Excel rounds identifiers longer than 15 digits, even when JS still represents them exactly.
   if (typeof value === "number" && !(Number.isInteger(value) && Math.abs(value) >= 1e15)) {
     let format: string | undefined;
     if (/\((\$|USD)\)$/.test(column)) format = Number.isInteger(value) ? "#,##0" : "#,##0.00";
@@ -72,7 +71,6 @@ export function workbookSheets(book: Notebook, dashboard: boolean, generated: st
   return sheets;
 }
 
-// The writer supplies cell-level formatting but no named default for spreadsheet readers.
 function addNormalStyle(xml: string) {
   if (xml.includes("<cellStyles")) return xml;
   const styles = insertElement(xml, "xl/styles.xml", "styleSheet",

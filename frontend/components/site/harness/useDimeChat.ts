@@ -399,7 +399,6 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           })),
         );
         const available = res.models.filter(m => m.available !== false);
-        // An offline selection must not redirect the next question to a different provider.
         const remembered = thread && chatModel(thread);
         setModel(remembered || available.find(item => item.default)?.id || available[0]?.id || null);
         if (modelsAttempt > 0 && remembered && remembered !== AUTO_MODEL_ID && !available.some(item => item.id === remembered)) {

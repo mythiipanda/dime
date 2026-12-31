@@ -82,8 +82,6 @@ async function boardPayload(board: Board): Promise<{ intent: ReturnType<typeof b
   return { intent: { ...boardIntent(board), pins }, omitted };
 }
 
-// Two edits during the first mint must update the same object. A queued delete
-// must also wait for that mint rather than looking for the mapping too soon.
 const writes = new Map<string, Promise<unknown>>();
 async function enqueue<T>(id: string, scope: string, action: () => Promise<T>) {
   const key = mappingKey(id, scope);

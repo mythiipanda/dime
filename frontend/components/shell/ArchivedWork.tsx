@@ -86,7 +86,6 @@ export function ArchivedWork({ project, projects, query, onThread, onChanged }: 
         if (!result.ok) throw new Error(result.error || "Couldn’t restore the conversation. Try again.");
         window.dispatchEvent(new window.Event("dime:threads-changed"));
       }
-      // An outstanding full-text search may still return the archived copy.
       setRestored(ids => new Set(ids).add(item.id));
       onChanged();
       toast(`Restored “${item.title.slice(0, 60)}”`);

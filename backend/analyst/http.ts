@@ -244,7 +244,6 @@ export function createProductServer(options: {
         json(res, result); });
     route("GET", /^\/api\/threads\/([^/]+)\/runs$/, async ({ res, url, params: [thread] }) => {
         const client = url.searchParams.get("client") ?? "";
-        // Read live turns first so one finishing during the database read can't disappear between snapshots.
         const pending = [];
         for (const [id, active] of activeRuns) {
             if (active.client === client && active.thread === thread)
@@ -973,7 +972,6 @@ export function createProductServer(options: {
         };
         resetHeartbeat();
         try {
-            // Disconnecting a thread leaves it running. Only Stop cancels the exact request.
             if (input.thread && input.client) activeRuns.set(run, {
                 client: input.client, thread: input.thread,
                 stop() {

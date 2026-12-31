@@ -96,7 +96,6 @@ export default function ArtifactTable<T extends (string | number | null | number
   footnote?: string;
   registerExport?: (exportCsv: (() => void) | null) => void;
   numericBars?: boolean;
-  /** Enable only for known NBA identifiers. Photo requests forward IDs to an external CDN. */
   nbaPlayerIds?: boolean;
 }) {
   const profiles = useMemo(() => rawColumns.map((column, i) => measureColumnProfile(rows.map(row => row[i]), column.key, column.label, column.numeric === true)), [rawColumns, rows]);

@@ -27,7 +27,6 @@ export function tableData(grid: unknown, selection: string, inferNumbers = false
         throw new IntegrationError(422, "Include one header row followed by data.");
     const columns = grid[0].map((key: unknown) => {
         const name = String(key ?? "").trim();
-        // CSV downloads protect spreadsheet formulas, including headings like +/-.
         if (csvHeaders && /^'[=+@-]/.test(name) && !csvHeaders.includes(name) && csvHeaders.includes(name.slice(1)))
             return name.slice(1);
         return name;

@@ -148,7 +148,6 @@ export async function loadAnswerSources(thread: string, run: string, signal?: Ab
       ...(artifact.submission ? { submission: artifact.submission } : {}),
     };
   } catch {
-    // The answer is still readable when the source request fails.
     return;
   }
 }
@@ -181,7 +180,6 @@ export async function cancelChatRun(run: string, thread: string, client = getCli
   }
 }
 
-// Leaving a tab disconnects the stream. Only an explicit Stop cancels the analyst’s work.
 export class ChatRequest extends AbortController {
   onRunId?: (run: string) => void;
   private cancelRun?: () => Promise<boolean>;

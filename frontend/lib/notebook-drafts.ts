@@ -17,7 +17,6 @@ function blockClose(event: Event) {
   (event as CustomEvent<{ waitUntil: (save: Promise<boolean>) => void }>).detail.waitUntil(Promise.resolve(false));
 }
 
-// When the device runs out of storage, keep the editor recoverable after a route change.
 function keepTemporary(key: string, raw?: string, base: string | null = null) {
   if (raw === undefined) temporary.delete(key);
   else temporary.set(key, { raw, base });
@@ -54,7 +53,6 @@ export function notebookDrafts() {
 export function rememberDraft(notebook: Notebook, previous?: DraftHandle): DraftHandle {
   const storage = window.localStorage;
   const start = prefix() + notebook.id + ":";
-  // A second window may have edited the recovered draft since this one opened.
   const pending = previous && temporary.get(previous.key);
   const persisted = previous ? storage.getItem(previous.key) : null;
   const current = pending ? pending.raw === previous?.raw && pending.base === persisted : persisted === previous?.raw;

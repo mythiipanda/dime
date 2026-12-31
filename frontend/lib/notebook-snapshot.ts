@@ -7,7 +7,6 @@ export function isFilmNoteLink(label: unknown, href: string) {
   return !!match && label === `Film note · version ${match[1]}`;
 }
 
-// A local source path has no destination in a downloaded file. Keep its revision.
 export function portableNote(source: string) {
   return source.replace(/\[([^\]\n]+)\]\((\/sources\?[^)\n]+)\)/g, (link, label, href) => {
     const match = sourcePath.exec(href);
@@ -35,7 +34,6 @@ export function noteSnapshot(source: string) {
   const note = portableNote(source).trim();
   const stamp = note.match(/\n\n\*(.+ · Captured \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC)\*$/);
   const body = stamp ? note.slice(0, stamp.index) : note;
-  // Film captures store literal text in Markdown. Other notes are authored Markdown.
   const literal = !!stamp && /^(?:Local video · |\[Open video\]\(<https:\/\/).+ · Film note · version \d+ · Captured /.test(stamp[1]);
   const origin = stamp?.[1].replace(/^\[Open video\]\(<(https?:\/\/[^<>\s]+)>\)/, (_, url: string) => "Video · " + url.replaceAll("&amp;", "&"));
   return {

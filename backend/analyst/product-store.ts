@@ -320,7 +320,6 @@ export class ProductStore {
         }
         const records = new Map(artifact.sources.map(record => [record.ref, record]));
         const missing = new Set(refs.filter(ref => !records.has(ref)));
-        // A follow-up can cite an earlier turn. Skip unrelated files for self-contained answers.
         for (let i = index - 1; i >= 0 && missing.size; i--) {
             const prior = runs[i];
             if (!prior) continue;
