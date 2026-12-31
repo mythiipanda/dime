@@ -11,6 +11,7 @@ import { openSourceTool } from "@/lib/open-work";
 import { sourceContext, type SourceSnapshot } from "@/lib/integrations";
 import { notifyProjectItemsChanged } from "@/lib/project-selection";
 import { byTimecode, filmClip, filterClips, loadFilm, matchesFile, sourcePath, validVideoName, type Clip } from "./film";
+import { FilmImport } from "./FilmImport";
 import { FilmNote } from "./FilmNote";
 import { FilmNotebook } from "./FilmNotebook";
 import { FilmPlayer, type VideoSelection } from "./FilmPlayer";
@@ -78,6 +79,7 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
   const [expanded, setExpanded] = useState<string | null | undefined>(sourceId ?? undefined);
   const [saved, setSaved] = useState<{ source: SourceSnapshot; fromPlayer: boolean }>();
   const [video, setVideo] = useState<VideoSelection>();
+  const [duration, setDuration] = useState<number>();
   const [selected, setSelected] = useState(() => new Set<string>());
   const [fileError, setFileError] = useState("");
   const linked = useRef(sourceId == null ? undefined : { id: sourceId, revision: sourceRevision });
@@ -142,15 +144,25 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
     } else if (!file.size || !validVideoName(file.name)) {
       setFileError("Choose a nonempty video with a valid filename.");
     } else {
+      setDuration(undefined);
       setVideo({ file, cue: clip?.source });
       if (clip) setExpanded(clip.source.id);
     }
   }
 
   function closeVideo() {
+    setDuration(undefined);
     setVideo(undefined);
     setFileError("");
     requestAnimationFrame(() => chooseButton.current?.focus());
+  }
+
+  function onImported(plays: Clip[]) {
+    setClips(previous => [...plays.slice().reverse(), ...previous]);
+    setSelected(previous => new Set([...previous, ...plays.map(clip => clip.source.id)]));
+    setQuery("");
+    setExpanded(plays[0].source.id);
+    notifyProjectItemsChanged();
   }
 
   function onSaved(source: SourceSnapshot, fromPlayer = false) {
@@ -202,14 +214,16 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
       selectFile(event.currentTarget.files?.[0]);
       event.currentTarget.value = "";
     }} />
-    <header className="mb-4 flex flex-wrap items-center justify-between gap-3 @md:mb-6">
-      <div>
+    <header className="mb-4 flex flex-wrap items-center gap-2 @md:mb-6">
+      <div className="mr-auto">
         <h1 className="font-head text-2xl leading-8 font-semibold tracking-tight sm:text-title">Scouting</h1>
         {!!clips.length && <p role="status" className="mt-1 text-meta text-ink-2 tabular-nums">
           {query.trim() ? `${visible.length} of ${clips.length}` : clips.length} {clips.length === 1 ? "clip" : "clips"}
         </p>}
       </div>
-      {(!!clips.length || video) && <div className="flex flex-wrap gap-2">
+      <FilmImport projectId={projectId} disabled={loading || !!error} clips={clips} onImported={onImported}
+        video={video && duration ? { file: video.file, duration } : undefined} />
+      {(!!clips.length || video) && <div className="flex flex-wrap gap-2 @max-2xl:basis-full">
         {choose}
         <SourceForm projectId={projectId} initialKind="film" onSaved={onSaved}
           trigger={<Button variant="quiet"><LinkIcon size={20} aria-hidden="true" className="@max-xs:hidden" />Log a link</Button>} />
@@ -217,7 +231,7 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
     </header>
     {fileError && <p ref={fileAlert} tabIndex={-1} role="alert" className="mb-4 text-ui text-red [overflow-wrap:anywhere]">{fileError}</p>}
     {video && !!clips.length && searchField}
-    {video && <FilmPlayer projectId={projectId} video={video} onClose={closeVideo} onSaved={source => onSaved(source, true)}
+    {video && <FilmPlayer projectId={projectId} video={video} onClose={closeVideo} onDurationChange={setDuration} onSaved={source => onSaved(source, true)}
       visible={visible} query={query} onReview={openVideo} selected={selected} onSelect={toggleSelected} loading={loading || incomplete} />}
     <p className="sr-only" role="status">{saved && `Saved ${saved.source.title}, version ${saved.source.revision}.`}</p>
     {loading && <p role="status" className="mb-4 text-ui text-ink-2">Loading film notes…</p>}

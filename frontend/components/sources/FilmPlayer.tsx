@@ -12,8 +12,9 @@ import { SourceForm } from "./SourceForm";
 
 export type VideoSelection = { file: File; cue?: Pick<SourceSnapshot, "id" | "selection">; keepPosition?: boolean };
 
-export function FilmPlayer({ projectId, video, onClose, onSaved, visible, query, onReview, selected, onSelect, loading }: {
+export function FilmPlayer({ projectId, video, onClose, onSaved, onDurationChange, visible, query, onReview, selected, onSelect, loading }: {
   projectId: string; video: VideoSelection; onClose: () => void; onSaved: (source: SourceSnapshot) => void;
+  onDurationChange: (duration?: number) => void;
   visible: Clip[]; query: string; onReview: (clip: Clip) => void;
   selected: ReadonlySet<string>; onSelect: (id: string) => void; loading: boolean;
 }) {
@@ -32,6 +33,8 @@ export function FilmPlayer({ projectId, video, onClose, onSaved, visible, query,
   const current = sequence[index];
   const error = failed ? "Couldn’t play this file. Choose a video this browser supports, such as an H.264 MP4."
     : duration && !(seek >= 0 && seek < duration) ? "This clip starts beyond the end of the selected video." : "";
+
+  useEffect(() => { onDurationChange(duration); }, [duration, onDurationChange]);
 
   useEffect(() => {
     const player = media.current!;
