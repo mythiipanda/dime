@@ -165,6 +165,48 @@ for (const kind of ["report", "ranked_board"] as const) {
   });
 }
 
+test("rotated report links show Copied only after the current link reaches the clipboard", async t => {
+  const { api } = await mount(t, "report");
+  const read = api.read;
+  let rotation = 0;
+  api.read = async id => id === "rotate-share"
+    ? Response.json({ read_token: "rotated-" + ++rotation })
+    : read(id);
+  window.localStorage.setItem("dime_object_rtoken:first", "original");
+
+  const delayed = Promise.withResolvers<void>();
+  const writes: string[] = [];
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+    async writeText(link: string) {
+      writes.push(link);
+      if (writes.length === 1) return delayed.promise;
+      if (writes.length === 2) throw new Error("Clipboard access denied");
+    },
+  } });
+  t.after(() => {
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  const button = (label: string) => [...document.querySelectorAll("button")].find(node => node.textContent === label);
+  async function press(label: string) {
+    const target = button(label);
+    assert.ok(target, label);
+    await act(async () => target.click());
+  }
+  await press("Share report");
+  await press("Rotate");
+  assert.ok(button("Copy"), "the clipboard write is pending");
+  await press("Rotate");
+  assert.ok(button("Copy"), "the new link could not be copied");
+  await act(async () => delayed.resolve());
+  assert.ok(button("Copy"), "the previous link finished copying after it was retired");
+  await press("Copy");
+  assert.ok(button("Copied"));
+  assert.deepEqual(writes, ["rotated-1", "rotated-2", "rotated-2"].map(token => window.location.origin + "/s/" + token));
+});
+
 test("a rejected save blocks close without automatic retries and stays isolated to its scope", async t => {
   document.body.innerHTML = "<div id='root'></div>";
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });

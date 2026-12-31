@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { ArchivedNotebook, loadStoredNotebook, saveNotebookCopy, saveStoredNotebook } from "@/lib/notebook-store";
 import { MAX_CELL_SOURCE, type Notebook } from "@/lib/notebooks";
 import { draftsChanged, forgetDraft, isTemporary, notebookDrafts, rememberDraft, type DraftHandle } from "@/lib/notebook-drafts";
@@ -38,12 +38,8 @@ export function useDraftNotebooks() {
   return ids;
 }
 
-export function useNotebookEditor(notebookId: string | null, pauseRefresh = false) {
-  const [state, setState] = useState<EditorState>({ notebook: null, status: notebookId ? "loading" : "saved" });
-  const [attempt, setAttempt] = useState(0);
-  const active = useRef<Session | null>(null);
-
-  const flush = useCallback(async (session: Session): Promise<Notebook> => {
+function useNotebookSave(active: RefObject<Session | null>, setState: (state: EditorState) => void) {
+  return useCallback(async (session: Session): Promise<Notebook> => {
     window.clearTimeout(session.timer);
     session.timer = undefined;
     if (session.conflict) throw new ObjectRevisionConflict();
@@ -83,7 +79,15 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
     };
     session.writing = save();
     return session.writing;
-  }, []);
+  }, [active, setState]);
+}
+
+export function useNotebookEditor(notebookId: string | null, pauseRefresh = false) {
+  const [state, setState] = useState<EditorState>({ notebook: null, status: notebookId ? "loading" : "saved" });
+  const [attempt, setAttempt] = useState(0);
+  const active = useRef<Session | null>(null);
+
+  const flush = useNotebookSave(active, setState);
 
   const replaceNotebook = useCallback((next: Notebook) => {
     if (next.id !== notebookId) return;

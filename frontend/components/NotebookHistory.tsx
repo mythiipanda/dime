@@ -26,9 +26,37 @@ function versionLabel(version: ObjectVersion, versions: ObjectVersion[]) {
   return [event, author[version.actor], date].join(" · ");
 }
 
+type VersionHistory = Awaited<ReturnType<typeof listObjectVersions>>;
+
+function VersionList({ history, onSelect }: {
+  history: VersionHistory;
+  onSelect: (version: ObjectVersion, latest?: boolean) => void;
+}) {
+  const { versions, revision } = history;
+  const previous = previousSave(versions, revision);
+  return <>
+    {previous && <div className="border-b border-line-soft px-4 py-3 sm:px-6">
+      <Button size="sm" variant="secondary" data-return="latest" onClick={() => onSelect(previous, true)}>Review latest changes</Button>
+    </div>}
+    <ol className="divide-y divide-line-soft">
+      {versions.map(version => <li key={version.seq}>
+        <button type="button" onClick={() => onSelect(version)} data-return={version.seq}
+          className="flex min-h-14 w-full items-center justify-between gap-2 px-4 py-3 text-left text-ui hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-6">
+          <span className="min-w-0">
+            <span className="block truncate font-medium">{versionName(version)} · {version.title}</span>
+            <span className="mt-1 block text-meta text-ink-2">{versionLabel(version, versions)}</span>
+          </span>
+          {version.revision === revision && <span className="ml-auto text-meta font-semibold text-ink">Current</span>}
+          <CaretRightIcon size={16} aria-hidden="true" className="shrink-0 text-ink-3" />
+        </button>
+      </li>)}
+    </ol>
+  </>;
+}
+
 export function NotebookHistory({ editor, disabled }: { editor: NotebookEditor; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [history, setHistory] = useState<Awaited<ReturnType<typeof listObjectVersions>>>();
+  const [history, setHistory] = useState<VersionHistory>();
   const [selected, setSelected] = useState<ObjectVersion>();
   const [preview, setPreview] = useState<Notebook>();
   const [mode, setMode] = useState<"Snapshot" | "Changes">("Snapshot");
@@ -113,7 +141,6 @@ export function NotebookHistory({ editor, disabled }: { editor: NotebookEditor; 
 
   if (!notebook) return null;
   const isCurrent = selected?.revision === history?.revision;
-  const previous = history && previousSave(history.versions, history.revision);
   const stale = history && !loading && notebook.revision !== history.revision;
   return <Dialog open={open} onOpenChange={next => { if (!restoring) toggle(next); }}>
     <DialogTrigger asChild>
@@ -152,24 +179,8 @@ export function NotebookHistory({ editor, disabled }: { editor: NotebookEditor; 
                 <VersionSnapshot book={preview} />
               </div>}
           </div> :
-          history?.versions.length ? <>
-            {previous && <div className="border-b border-line-soft px-4 py-3 sm:px-6">
-              <Button size="sm" variant="secondary" data-return="latest" onClick={() => show(previous, true)}>Review latest changes</Button>
-            </div>}
-            <ol className="divide-y divide-line-soft">
-              {history.versions.map(version => <li key={version.seq}>
-                <button type="button" onClick={() => show(version)} data-return={version.seq}
-                  className="flex min-h-14 w-full items-center justify-between gap-2 px-4 py-3 text-left text-ui hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent sm:px-6">
-                  <span className="min-w-0">
-                    <span className="block truncate font-medium">{versionName(version)} · {version.title}</span>
-                    <span className="mt-1 block text-meta text-ink-2">{versionLabel(version, history.versions)}</span>
-                  </span>
-                  {version.revision === history.revision && <span className="ml-auto text-meta font-semibold text-ink">Current</span>}
-                  <CaretRightIcon size={16} aria-hidden="true" className="shrink-0 text-ink-3" />
-                </button>
-              </li>)}
-            </ol>
-          </> : <p className="p-6 text-ui text-ink-2">No versions yet.</p>}
+          history?.versions.length ? <VersionList history={history} onSelect={show} /> :
+            <p className="p-6 text-ui text-ink-2">No versions yet.</p>}
       </div>
       {selected && preview && !error && !stale && !isCurrent && <footer className="border-t border-line-soft">
         <Button variant="accent" size="sm" loading={restoring} onClick={() => void restore()}>

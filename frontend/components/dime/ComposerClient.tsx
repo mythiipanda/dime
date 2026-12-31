@@ -7,8 +7,8 @@ import { composeReady } from "@/lib/report-compose";
 import { desktopApp } from "@/lib/desktop";
 import { exportDocumentFile } from "@/lib/export-file";
 import { buildReportDraftExport } from "@/lib/report-export";
-import { pinShare, shareLink, readTokenFor, fetchOwnedObject, rotateObjectShare } from "@/lib/objects-client";
-import { copyToClipboard } from "@/components/dime/MintedLink";
+import { fetchOwnedObject } from "@/lib/objects-client";
+import { useDraftShare } from "./useDraftShare";
 import { ComposerSections } from "@/components/dime/ComposerSections";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
@@ -28,34 +28,10 @@ export function ComposerClient() {
   return <ReportEditor key={objectId} objectId={objectId} skipped={skipped} />;
 }
 
-function ReportEditor({ objectId, skipped }: { objectId: string; skipped: number }) {
-  const [state, setState] = useState<LoadState>({ phase: "loading" });
-  const { queue, flush, status, onNavigate } = useDraftSave(objectId);
-  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; rotating?: boolean } | { phase: "error" }>({ phase: "idle" });
+function useLinkedPins(linkedSections: ReportSection[] | undefined) {
   const [stalePins, setStalePins] = useState<Record<number, boolean>>({});
   const [titlesById, setTitlesById] = useState<Record<string, string>>({});
-  const shareAttempt = useRef(0);
-  const ownerAtLoad = useRef("");
 
-  useEffect(() => {
-    if (!objectId) {
-      setState({ phase: "error", reason: "No report id in the link. Compose starts from a board or an existing report." });
-      return;
-    }
-    let cancelled = false;
-    ownerAtLoad.current = getClientId();
-    loadReport(objectId).then((loaded) => {
-      if (cancelled) return;
-      if (!loaded) {
-        setState({ phase: "error", reason: "This report could not be loaded. It may belong to another browser, or the link is incomplete." });
-        return;
-      }
-      setState({ phase: "ready", ...loaded });
-    });
-    return () => { cancelled = true; shareAttempt.current++; };
-  }, [objectId]);
-
-  const linkedSections = state.phase === "ready" ? state.payload.sections : undefined;
   useEffect(() => {
     if (!linkedSections) return;
     let cancelled = false;
@@ -76,56 +52,42 @@ function ReportEditor({ objectId, skipped }: { objectId: string; skipped: number
     };
   }, [linkedSections]);
 
+  return { stalePins, titlesById };
+}
+
+function ReportEditor({ objectId, skipped }: { objectId: string; skipped: number }) {
+  const [state, setState] = useState<LoadState>({ phase: "loading" });
+  const { queue, flush, status, onNavigate } = useDraftSave(objectId);
+  const { share, clearShare, mintShare, copyShare, rotateShare } = useDraftShare(state.phase === "ready" ? objectId : null, flush);
+  const ownerAtLoad = useRef("");
+
+  useEffect(() => {
+    if (!objectId) {
+      setState({ phase: "error", reason: "No report id in the link. Compose starts from a board or an existing report." });
+      return;
+    }
+    let cancelled = false;
+    ownerAtLoad.current = getClientId();
+    loadReport(objectId).then((loaded) => {
+      if (cancelled) return;
+      if (!loaded) {
+        setState({ phase: "error", reason: "This report could not be loaded. It may belong to another browser, or the link is incomplete." });
+        return;
+      }
+      setState({ phase: "ready", ...loaded });
+    });
+    return () => { cancelled = true; };
+  }, [objectId]);
+
+  const { stalePins, titlesById } = useLinkedPins(state.phase === "ready" ? state.payload.sections : undefined);
+
   function commit(payload: ReportPayload, title?: string) {
     if (state.phase !== "ready") return;
     const next = { ...state, payload, title: title ?? state.title };
     const owner = ownerAtLoad.current;
     queue(async () => owner === getClientId() && syncReport(objectId, payload, next.title.trim() || "Untitled report"));
-    shareAttempt.current++;
-    setShare({ phase: "idle" });
+    clearShare();
     setState(next);
-  }
-
-  async function rotateReportLink() {
-    if (share.phase !== "minted" || share.rotating) return;
-    const attempt = ++shareAttempt.current;
-    setShare({ ...share, rotating: true });
-    const pinned = await pinShare(objectId);
-    if (attempt !== shareAttempt.current) return;
-    const token = pinned ? await rotateObjectShare(objectId) : null;
-    if (attempt !== shareAttempt.current) return;
-    if (!token) {
-      setShare({ phase: "error" });
-      return;
-    }
-    const link = shareLink(token);
-    void copyToClipboard(link, () => {});
-    setShare({ phase: "minted", link, copied: true });
-  }
-
-  async function shareReport() {
-    if (state.phase !== "ready" || share.phase === "minting") return;
-    const attempt = ++shareAttempt.current;
-    setShare({ phase: "minting" });
-    const synced = await flush();
-    if (attempt !== shareAttempt.current) return;
-    const pinned = synced && await pinShare(objectId);
-    if (attempt !== shareAttempt.current) return;
-    if (!pinned) {
-      setShare({ phase: "error" });
-      return;
-    }
-    let token = readTokenFor(objectId);
-    if (!token) {
-      const owned = await fetchOwnedObject(objectId);
-      if (attempt !== shareAttempt.current) return;
-      token = owned?.read_token ?? null;
-    }
-    if (!token) {
-      setShare({ phase: "error" });
-      return;
-    }
-    setShare({ phase: "minted", link: shareLink(token), copied: false });
   }
 
   if (state.phase === "loading")
@@ -192,7 +154,7 @@ function ReportEditor({ objectId, skipped }: { objectId: string; skipped: number
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <SyncStatus state={status} />
-        <Button variant="accent" size="sm" disabled={!composeReady(sections) || share.phase === "minting"} onClick={desktopApp ? downloadReport : shareReport}>
+        <Button variant="accent" size="sm" disabled={!composeReady(sections) || share.phase === "minting"} onClick={desktopApp ? downloadReport : mintShare}>
           {desktopApp ? "Download HTML" : share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share report"}
         </Button>
         {!composeReady(sections) && <span className="text-meta text-ink-3">{sections.length ? "Complete or remove empty sections" : "Add a section"} before {action}.</span>}
@@ -202,10 +164,10 @@ function ReportEditor({ objectId, skipped }: { objectId: string; skipped: number
         {share.phase === "minted" && (
           <span className="flex items-center gap-2">
             <input readOnly className="w-[300px] max-w-full rounded-control border border-line-soft bg-transparent px-2 py-1 text-meta text-ink-2" value={share.link} onFocus={(event) => event.target.select()} />
-            <Button variant="quiet" size="sm" onClick={() => copyToClipboard(share.link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current))}>
+            <Button variant="quiet" size="sm" onClick={copyShare}>
               {share.copied ? "Copied" : "Copy"}
             </Button>
-            <Button variant="quiet" size="sm" title="Retire this link and mint a new one" disabled={Boolean(share.rotating)} onClick={() => void rotateReportLink()}>
+            <Button variant="quiet" size="sm" title="Retire this link and mint a new one" disabled={Boolean(share.rotating)} onClick={() => void rotateShare()}>
               <ArrowsClockwiseIcon size={16} aria-hidden="true" />{share.rotating ? "Rotating…" : "Rotate"}
             </Button>
           </span>

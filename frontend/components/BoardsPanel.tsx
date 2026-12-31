@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ArrowLeftIcon, CopyIcon, DownloadIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, XIcon } from "@phosphor-icons/react";
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolveEntities, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
 import { boardShareToken, mintPinObject } from "../lib/board-objects";
+import type { ViewContext } from "../lib/view-context";
 import type { Project } from "../lib/analyst-projects";
 import { listValidatedObjects, shareLink as objectShareLink, rotateObjectShare, type ObjectMetadata } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
@@ -392,7 +393,221 @@ function duplicateBoardForOpen(board: Board, onOpen: (id: string | null) => void
   onOpen(saveBoard(copy).id);
 }
 
-export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: { project?: Project; projects?: Project[]; boardId: string | null; onOpen: (id: string | null) => void; onAsk: (prompt: string, context?: import("../lib/view-context").ViewContext) => void }) {
+interface BoardsPanelProps {
+  project?: Project;
+  projects?: Project[];
+  boardId: string | null;
+  onOpen: (id: string | null) => void;
+  onAsk: (prompt: string, context?: ViewContext) => void;
+}
+
+function useBoardIndex({ boardId, scope, belongs, onOpen, setError }: {
+  boardId: string | null;
+  scope: string;
+  belongs: (id: string) => boolean;
+  onOpen: BoardsPanelProps["onOpen"];
+  setError: (message: string) => void;
+}) {
+  const [savedBoardCount, setSavedBoardCount] = useState<number | null>(null);
+  const [comparisons, setComparisons] = useState<ObjectMetadata[] | null>();
+  const [comparisonAttempt, setComparisonAttempt] = useState(0);
+  const [creatingComparison, setCreatingComparison] = useState<ComparisonEntityType | null>(null);
+
+  useEffect(() => {
+    const update = () => setSavedBoardCount(listBoards(scope).length);
+    update();
+    window.addEventListener("dime:boards", update);
+    window.addEventListener("storage", update);
+    return () => {
+      window.removeEventListener("dime:boards", update);
+      window.removeEventListener("storage", update);
+    };
+  }, [scope]);
+  useEffect(() => {
+    if (boardId) return;
+    let active = true;
+    setComparisons(undefined);
+    void listValidatedObjects("comparison_board", "Comparison boards could not be loaded.").then(objects => {
+      if (!active) return;
+      setComparisons(objects.filter(object => !object.archived && belongs(object.object_id))
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
+    }).catch(() => { if (active) setComparisons(null); });
+    return () => { active = false; };
+  }, [boardId, comparisonAttempt, belongs]);
+
+  async function createComparisonWorkspace(entityType: ComparisonEntityType) {
+    if (creatingComparison || scope !== boardScope()) return;
+    const kind = comparisonTypes.find(entry => entry.type === entityType);
+    setCreatingComparison(entityType);
+    setError("");
+    try {
+      const minted = await createComparisonBoard(`Untitled ${kind?.noun || entityType} comparison`, emptyComparisonBoard(entityType));
+      if (scope === boardScope()) onOpen(comparisonBoardUrlSegment(minted.object_id));
+    } catch {
+      setError("Could not create the comparison board. Try again.");
+    } finally {
+      setCreatingComparison(null);
+    }
+  }
+
+  const retryComparisons = () => setComparisonAttempt(attempt => attempt + 1);
+  return { savedBoardCount, comparisons, retryComparisons, creatingComparison, createComparisonWorkspace };
+}
+
+type BoardShare =
+  | { phase: "idle" }
+  | { phase: "minting" }
+  | { phase: "minted"; link: string; copied: boolean; omittedPins: number; objectId: string; rotating?: boolean; rotated?: boolean }
+  | { phase: "error" };
+
+function useBoardActions({ boardId, scope, latest, metrics, commit, setError, setStaleValues }: {
+  boardId: string | null;
+  scope: string;
+  latest: RefObject<Board | null>;
+  metrics: BoardMetric[];
+  commit: (board: Board) => void;
+  setError: (message: string) => void;
+  setStaleValues: (stale: boolean) => void;
+}) {
+  const [exporting, setExporting] = useState(false);
+  const [share, setShare] = useState<BoardShare>({ phase: "idle" });
+
+  async function exportReport(format: "md" | "print") {
+    const current = latest.current;
+    if (!current) return;
+    setExporting(true);
+    setError("");
+    try {
+      const { board: refreshed, failed } = desktopApp
+        ? { board: current, failed: [] }
+        : await refreshBoardPins(current, sql => rerunSql(sql));
+      if (refreshed !== current) commit(refreshed);
+      if (failed.length) setError(`Could not refresh ${failed.join(", ")}; the export uses the pinned values.`);
+      const report = buildBoardReport(refreshed, metrics);
+      const base = current.title.replace(/[^a-z0-9-]/gi, "-");
+      if (!exportDocumentFile(report, `${base}-report`, format)) {
+        setError("The browser blocked the PDF window. Allow pop-ups for Dime, then export again.");
+      }
+    } finally { setExporting(false); }
+  }
+
+  async function compileReport() {
+    setStaleValues(false);
+    const current = latest.current;
+    if (!current) return;
+    const sections: ReportSection[] = [];
+    let skipped = 0;
+    for (const pin of current.pins ?? []) {
+      if (scope !== boardScope() || current.id !== latest.current?.id) return;
+      const objectId = !desktopApp && pin.ref && !pin.refreshed_at ? await mintPinObject(pin) : null;
+      const section = objectId ? { kind: "pin" as const, object_id: objectId } : captureBoardPin(pin);
+      if (section) sections.push(section);
+      else skipped += 1;
+    }
+    if (sections.length === 0) {
+      setError(skipped ? "None of this board’s pins can be included in a report." : "Save a pin to the board before compiling a report.");
+      return;
+    }
+    if (scope !== boardScope() || current.id !== latest.current?.id) return;
+    const minted = await mintReport(`${current.title} report`, { season: current.season, sections });
+    if (scope !== boardScope() || current.id !== latest.current?.id) return;
+    if (!minted) {
+      setStaleValues(false);
+      setError("Could not create the report. The board is unchanged. Try again.");
+      return;
+    }
+    try {
+      window.localStorage.setItem(`dime_board_report${scope}:${current.id}`, minted.object_id);
+    } catch {}
+    window.location.href = `/compose?id=${encodeURIComponent(minted.object_id)}${skipped > 0 ? `&skipped=${skipped}` : ""}`;
+  }
+
+  useEffect(() => { setShare({ phase: "idle" }); }, [boardId]);
+
+  function mintBoardShare() {
+    const current = latest.current;
+    if (!current || share.phase === "minting") return;
+    setShare({ phase: "minting" });
+    boardShareToken(current)
+      .then((result) => {
+        if (current.id !== latest.current?.id || scope !== boardScope()) return;
+        if (!result) throw new Error("share failed");
+        setShare({ phase: "minted", link: objectShareLink(result.readToken), copied: false, omittedPins: result.omittedPins, objectId: result.objectId });
+      })
+      .catch(() => setShare({ phase: "error" }));
+  }
+
+  function rotateBoardShare() {
+    if (share.phase !== "minted" || share.rotating) return;
+    const objectId = share.objectId;
+    setShare({ ...share, rotating: true });
+    rotateObjectShare(objectId)
+      .then((token) => {
+        if (!token) throw new Error("rotate failed");
+        setShare((current) => current.phase === "minted" ? { ...current, link: objectShareLink(token), copied: false, rotating: false, rotated: true } : current);
+      })
+      .catch(() => setShare((current) => current.phase === "minted" ? { ...current, rotating: false } : current));
+  }
+
+  function copyBoardShareLink(link: string) {
+    copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
+  }
+
+  return { exporting, exportReport, compileReport, share, mintBoardShare, rotateBoardShare, copyBoardShareLink };
+}
+
+function BoardToolbar({ board, metrics, onOpen, onAsk, loading, refresh, actions, children }: {
+  board: Board;
+  metrics: BoardMetric[];
+  onOpen: BoardsPanelProps["onOpen"];
+  onAsk: BoardsPanelProps["onAsk"];
+  loading: boolean;
+  refresh: () => void;
+  actions: ReturnType<typeof useBoardActions>;
+  children: ReactNode;
+}) {
+  const { exporting, exportReport, compileReport, share, mintBoardShare, rotateBoardShare, copyBoardShareLink } = actions;
+  const hasGrid = board.rows.length > 0 && board.columns.length > 0;
+  const canShare = !desktopApp && (hasGrid || board.pins?.some(pin => pin.ref));
+  const reportDisabled = exporting || (desktopApp && !hasGrid && !board.pins?.length);
+
+  return <>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1">
+      <div className="flex flex-wrap gap-2">{children}</div>
+      <div className="flex flex-wrap items-center gap-2">
+        <AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title}, ${board.rows.length} players, ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} />
+        <OverflowMenu label="Board actions">
+          {canShare && share.phase !== "minted" && (
+            <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}>
+              <ShareNetworkIcon size={16} />{share.phase === "minting" ? "Sharing…" : "Share"}
+            </OverflowMenuItem>
+          )}
+          <OverflowMenuItem onSelect={refresh} disabled={loading}><ArrowsClockwiseIcon size={16} />Refresh</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => exportCsv(board, metrics)} disabled={desktopApp && !board.rows.length}><DownloadIcon size={16} />Export CSV</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => void compileReport()} disabled={desktopApp && !board.pins?.length}>Compile report</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => void exportReport("md")} disabled={reportDisabled}>Report (.md)</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => void exportReport("print")} disabled={reportDisabled}>{desktopApp ? "Report (.html)" : "Report (PDF)"}</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => duplicateBoardForOpen(board, onOpen)}><CopyIcon size={16} />Duplicate</OverflowMenuItem>
+        </OverflowMenu>
+      </div>
+    </div>
+    {share.phase === "minted" && (
+      <div className="mb-6 max-w-xl">
+        <MintedLink
+          link={share.link}
+          copied={share.copied}
+          onCopy={copyBoardShareLink}
+          onRotate={rotateBoardShare}
+          rotating={share.rotating}
+          note={`Share link created. Recipients see this board recomputed with current stats when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included. Only artifacts pinned from a chat answer can be shared.` : ""}${share.rotated ? " The previous link was retired. Only this link works now." : ""}`}
+        />
+      </div>
+    )}
+    {share.phase === "error" && <p role="alert" className="mb-6 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
+  </>;
+}
+
+export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: BoardsPanelProps) {
   const [scope] = useState(() => boardScope(project?.id));
   const belongs = useMemo(() => boardMembership(project, projects), [project, projects]);
   const [board, setBoard] = useState<Board | null>(null);
@@ -400,17 +615,13 @@ export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: { pro
   const [catalogError, setCatalogError] = useState("");
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogAttempt, setCatalogAttempt] = useState(0);
-  const [error, setError] = useState(""); const [staleValues, setStaleValues] = useState(false);
+  const [error, setError] = useState("");
+  const [staleValues, setStaleValues] = useState(false);
   const [busy, setBusy] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [retry, setRetry] = useState(0);
   const [sort, setSort] = useState<{ id: string; best: boolean } | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
-  const [exporting, setExporting] = useState(false);
-  const [savedBoardCount, setSavedBoardCount] = useState<number | null>(null);
-  const [comparisons, setComparisons] = useState<ObjectMetadata[] | null>();
-  const [comparisonAttempt, setComparisonAttempt] = useState(0);
-  const [creatingComparison, setCreatingComparison] = useState<ComparisonEntityType | null>(null);
   const latest = useRef<Board | null>(null);
   const seedAbort = useRef<AbortController | null>(null);
   const commit = useCallback((next: Board, cacheOnly = false) => {
@@ -425,23 +636,8 @@ export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: { pro
     seedAbort.current?.abort();
     latest.current = null;
   }, []);
-  useEffect(() => {
-    const update = () => setSavedBoardCount(listBoards(scope).length);
-    update();
-    window.addEventListener("dime:boards", update); window.addEventListener("storage", update);
-    return () => { window.removeEventListener("dime:boards", update); window.removeEventListener("storage", update); };
-  }, [scope]);
-  useEffect(() => {
-    if (boardId) return;
-    let active = true;
-    setComparisons(undefined);
-    void listValidatedObjects("comparison_board", "Comparison boards could not be loaded.").then(objects => {
-      if (!active) return;
-      setComparisons(objects.filter(object => !object.archived && belongs(object.object_id))
-        .sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
-    }).catch(() => { if (active) setComparisons(null); });
-    return () => { active = false; };
-  }, [boardId, comparisonAttempt, belongs]);
+  const { savedBoardCount, comparisons, retryComparisons, creatingComparison, createComparisonWorkspace } =
+    useBoardIndex({ boardId, scope, belongs, onOpen, setError });
   useEffect(() => { if (latest.current && metrics.length) commit(latest.current, true); }, [metrics, boardId, commit]);
   const signature = board ? boardShape(board) : "";
   useEffect(() => {
@@ -470,96 +666,10 @@ export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: { pro
     finally { if (!ctrl.signal.aborted) setSeeding(false); }
   }
   function create(template: BoardTemplate) { const next = saveBoard(newBoard(template), metrics); latest.current = next; setBoard(next); setError(""); onOpen(next.id); if (template.seed) void populate(next, template); }
-  async function createComparisonWorkspace(entityType: ComparisonEntityType) {
-    if (creatingComparison || scope !== boardScope()) return;
-    const kind = comparisonTypes.find(entry => entry.type === entityType);
-    setCreatingComparison(entityType); setError("");
-    try {
-      const minted = await createComparisonBoard(`Untitled ${kind?.noun || entityType} comparison`, emptyComparisonBoard(entityType));
-      if (scope === boardScope()) onOpen(comparisonBoardUrlSegment(minted.object_id));
-    } catch {
-      setError("Could not create the comparison board. Try again.");
-    } finally {
-      setCreatingComparison(null);
-    }
-  }
   const template = boardTemplates.find((t) => t.id === board?.template_id);
   const blankTemplate = boardTemplates.find((entry) => !entry.seed);
   function refresh() { if (board && !board.rows.length && template?.seed) void populate(board, template); else setRetry((n) => n + 1); }
-  async function exportReport(format: "md" | "print") {
-    const current = latest.current;
-    if (!current) return;
-    setExporting(true); setError("");
-    try {
-      const { board: refreshed, failed } = desktopApp
-        ? { board: current, failed: [] }
-        : await refreshBoardPins(current, sql => rerunSql(sql));
-      if (refreshed !== current) commit(refreshed);
-      if (failed.length) setError(`Could not refresh ${failed.join(", ")}; the export uses the pinned values.`);
-      const report = buildBoardReport(refreshed, metrics);
-      const base = current.title.replace(/[^a-z0-9-]/gi, "-");
-      if (!exportDocumentFile(report, `${base}-report`, format)) {
-        setError("The browser blocked the PDF window. Allow pop-ups for Dime, then export again.");
-      }
-    } finally { setExporting(false); }
-  }
-  async function compileReport() {
-    setStaleValues(false);
-    const current = latest.current;
-    if (!current) return;
-    const sections: ReportSection[] = [];
-    let skipped = 0;
-    for (const pin of current.pins ?? []) {
-      if (scope !== boardScope() || current.id !== latest.current?.id) return;
-      const objectId = !desktopApp && pin.ref && !pin.refreshed_at ? await mintPinObject(pin) : null;
-      const section = objectId ? { kind: "pin" as const, object_id: objectId } : captureBoardPin(pin);
-      if (section) sections.push(section);
-      else skipped += 1;
-    }
-    if (sections.length === 0) {
-      setError(skipped ? "None of this board’s pins can be included in a report." : "Save a pin to the board before compiling a report.");
-      return;
-    }
-    if (scope !== boardScope() || current.id !== latest.current?.id) return;
-    const minted = await mintReport(`${current.title} report`, { season: current.season, sections });
-    if (scope !== boardScope() || current.id !== latest.current?.id) return;
-    if (!minted) {
-      setStaleValues(false); setError("Could not create the report. The board is unchanged. Try again.");
-      return;
-    }
-    try {
-      window.localStorage.setItem(`dime_board_report${scope}:${current.id}`, minted.object_id);
-    } catch {}
-    window.location.href = `/compose?id=${encodeURIComponent(minted.object_id)}${skipped > 0 ? `&skipped=${skipped}` : ""}`;
-  }
-  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; omittedPins: number; objectId: string; rotating?: boolean; rotated?: boolean } | { phase: "error" }>({ phase: "idle" });
-  useEffect(() => { setShare({ phase: "idle" }); }, [boardId]);
-  function mintBoardShare() {
-    const current = latest.current;
-    if (!current || share.phase === "minting") return;
-    setShare({ phase: "minting" });
-    boardShareToken(current)
-      .then((result) => {
-        if (current.id !== latest.current?.id || scope !== boardScope()) return;
-        if (!result) throw new Error("share failed");
-        setShare({ phase: "minted", link: objectShareLink(result.readToken), copied: false, omittedPins: result.omittedPins, objectId: result.objectId });
-      })
-      .catch(() => setShare({ phase: "error" }));
-  }
-  function rotateBoardShare() {
-    if (share.phase !== "minted" || share.rotating) return;
-    const objectId = share.objectId;
-    setShare({ ...share, rotating: true });
-    rotateObjectShare(objectId)
-      .then((token) => {
-        if (!token) throw new Error("rotate failed");
-        setShare((current) => current.phase === "minted" ? { ...current, link: objectShareLink(token), copied: false, rotating: false, rotated: true } : current);
-      })
-      .catch(() => setShare((current) => current.phase === "minted" ? { ...current, rotating: false } : current));
-  }
-  function copyBoardShareLink(link: string) {
-    copyToClipboard(link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current));
-  }
+  const actions = useBoardActions({ boardId, scope, latest, metrics, commit, setError, setStaleValues });
   const notice = catalogError || error;
   const comparisonObjectId = boardId ? comparisonObjectIdFromSegment(boardId) : null;
   if (comparisonObjectId) return belongs(comparisonObjectId)
@@ -580,7 +690,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: { pro
         ? <p role="status" className="mb-6 text-ui text-ink-3">Loading boards…</p>
         : savedBoardCount || comparisons?.length || comparisons === null ? (
           <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0">
-            <ComparisonBoardsIndex onOpen={onOpen} boards={comparisons} retry={() => setComparisonAttempt(attempt => attempt + 1)} />
+            <ComparisonBoardsIndex onOpen={onOpen} boards={comparisons} retry={retryComparisons} />
             <SavedBoards onOpen={onOpen} scope={scope} />
           </div>
         ) : null}
@@ -591,11 +701,6 @@ export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: { pro
     </div>;
   }
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
-  const hasGrid = board.rows.length > 0 && board.columns.length > 0;
-  const canShare = !desktopApp && (hasGrid || board.pins?.some(pin => pin.ref));
-  const reportDisabled = exporting || (desktopApp && !hasGrid && !board.pins?.length);
-  const playerControl = <AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} />;
-  const metricControl = <MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} catalogError={catalogError} catalogLoading={catalogLoading} onRetryCatalog={() => setCatalogAttempt(value => value + 1)} />;
   return <div className="workspace-page workspace-page-compact">
     <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
       <Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeftIcon size={16} />All boards</Button>
@@ -627,42 +732,15 @@ export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: { pro
         {" "}compiled from this board&apos;s pins.
       </p>
     )}
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1">
-      <div className="flex flex-wrap gap-2">{playerControl}{metricControl}</div>
-      <div className="flex flex-wrap items-center gap-2">
-        <AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title}, ${board.rows.length} players, ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} />
-        <OverflowMenu label="Board actions">
-          {canShare && share.phase !== "minted" && (
-            <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}>
-              <ShareNetworkIcon size={16} />{share.phase === "minting" ? "Sharing…" : "Share"}
-            </OverflowMenuItem>
-          )}
-          <OverflowMenuItem onSelect={refresh} disabled={busy || seeding}><ArrowsClockwiseIcon size={16} />Refresh</OverflowMenuItem>
-          <OverflowMenuItem onSelect={() => exportCsv(board, metrics)} disabled={desktopApp && !board.rows.length}><DownloadIcon size={16} />Export CSV</OverflowMenuItem>
-          <OverflowMenuItem onSelect={() => void compileReport()} disabled={desktopApp && !board.pins?.length}>Compile report</OverflowMenuItem>
-          <OverflowMenuItem onSelect={() => void exportReport("md")} disabled={reportDisabled}>Report (.md)</OverflowMenuItem>
-          <OverflowMenuItem onSelect={() => void exportReport("print")} disabled={reportDisabled}>{desktopApp ? "Report (.html)" : "Report (PDF)"}</OverflowMenuItem>
-          <OverflowMenuItem onSelect={() => duplicateBoardForOpen(board, onOpen)}><CopyIcon size={16} />Duplicate</OverflowMenuItem>
-        </OverflowMenu>
-      </div>
-    </div>
-    {share.phase === "minted" && (
-      <div className="mb-6 max-w-xl">
-        <MintedLink
-          link={share.link}
-          copied={share.copied}
-          onCopy={copyBoardShareLink}
-          onRotate={rotateBoardShare}
-          rotating={share.rotating}
-          note={`Share link created. Recipients see this board recomputed with current stats when they open it. Future edits appear on the same link.${share.omittedPins > 0 ? ` ${share.omittedPins} pinned artifact${share.omittedPins === 1 ? " is" : "s are"} not included. Only artifacts pinned from a chat answer can be shared.` : ""}${share.rotated ? " The previous link was retired. Only this link works now." : ""}`}
-        />
-      </div>
-    )}
-    {share.phase === "error" && <p role="alert" className="mb-6 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
+    <BoardToolbar board={board} metrics={metrics} onOpen={onOpen} onAsk={onAsk}
+      loading={busy || seeding} refresh={refresh} actions={actions}>
+      <AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} />
+      <MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))}
+        catalogError={catalogError} catalogLoading={catalogLoading} onRetryCatalog={() => setCatalogAttempt(value => value + 1)} />
+    </BoardToolbar>
     {notice && <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{notice}{staleValues && board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
     {(busy || seeding) && <p role="status" className="mb-4 text-meta text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling in current stats…"}</p>}
     {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <EmptyBoardComposer board={board} seeding={seeding} template={template} onPopulate={() => { if (template) void populate(board, template); }} />}
     <BoardPins board={board} onCommit={commit} />
-    
   </div>;
 }

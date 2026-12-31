@@ -8,8 +8,7 @@ import { useDraftSave } from "./useDraftSave";
 import { downloadText } from "@/lib/download";
 import { desktopApp } from "@/lib/desktop";
 import { loadRankedBoard, syncRankedBoard, mintRankedBoard, moveEntry, POPULATION_LABELS, type RankedBoardPayload, type RankedBoardEntry } from "@/lib/ranked-board-client";
-import { pinShare, shareLink, readTokenFor, fetchOwnedObject } from "@/lib/objects-client";
-import { copyToClipboard } from "@/components/dime/MintedLink";
+import { useDraftShare } from "./useDraftShare";
 import { Button } from "@/components/ds/Button";
 import { CaretUpIcon, CaretDownIcon, XIcon, PlusIcon } from "@phosphor-icons/react";
 
@@ -28,8 +27,7 @@ export function BoardClient() {
 function BoardEditor({ objectId }: { objectId: string }) {
   const [state, setState] = useState<LoadState>({ phase: objectId ? "loading" : "create" });
   const { queue, flush, status, onNavigate } = useDraftSave(state.phase === "ready" ? state.objectId : objectId);
-  const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
-  const shareAttempt = useRef(0);
+  const { share, clearShare, mintShare, copyShare } = useDraftShare(state.phase === "ready" ? state.objectId : null, flush);
   const ownerAtLoad = useRef("");
 
   useEffect(() => {
@@ -43,7 +41,7 @@ function BoardEditor({ objectId }: { objectId: string }) {
       }
       setState({ phase: "ready", objectId, ...loaded });
     });
-    return () => { cancelled = true; ownerAtLoad.current = ""; shareAttempt.current++; };
+    return () => { cancelled = true; ownerAtLoad.current = ""; };
   }, [objectId]);
 
   function commit(payload: RankedBoardPayload, title?: string) {
@@ -51,28 +49,8 @@ function BoardEditor({ objectId }: { objectId: string }) {
     const next = { ...state, payload, title: title ?? state.title };
     const owner = ownerAtLoad.current;
     queue(async () => owner === getClientId() && syncRankedBoard(next.objectId, payload, next.title.trim() || "Untitled board"));
-    shareAttempt.current++;
-    setShare({ phase: "idle" });
+    clearShare();
     setState(next);
-  }
-
-  async function shareBoard() {
-    if (state.phase !== "ready" || share.phase === "minting") return;
-    const attempt = ++shareAttempt.current;
-    setShare({ phase: "minting" });
-    const synced = await flush();
-    if (attempt !== shareAttempt.current) return;
-    const pinned = synced && await pinShare(state.objectId);
-    if (attempt !== shareAttempt.current) return;
-    if (!pinned) { setShare({ phase: "error" }); return; }
-    let token = readTokenFor(state.objectId);
-    if (!token) {
-      const owned = await fetchOwnedObject(state.objectId);
-      if (attempt !== shareAttempt.current) return;
-      token = owned?.read_token ?? null;
-    }
-    if (!token) { setShare({ phase: "error" }); return; }
-    setShare({ phase: "minted", link: shareLink(token), copied: false });
   }
 
   if (state.phase === "loading")
@@ -108,10 +86,6 @@ function BoardEditor({ objectId }: { objectId: string }) {
     downloadText((title.trim() || "Ranked board") + ".csv", csv, "text/csv");
   }
 
-  function updateEntry(index: number, patch: Partial<RankedBoardEntry>) {
-    commit({ ...payload, entries: payload.entries.map((entry, i) => i === index ? { ...entry, ...patch } : entry) });
-  }
-
   return (
     <main className="mx-auto max-w-[760px] px-4 py-8">
       <header className="mb-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -136,7 +110,7 @@ function BoardEditor({ objectId }: { objectId: string }) {
           {desktopApp ? (
             <Button size="sm" variant="secondary" onClick={exportBoard} disabled={!payload.entries.length}>Export CSV</Button>
           ) : (
-            <Button size="sm" variant="secondary" onClick={() => void shareBoard()} disabled={share.phase === "minting"}>
+            <Button size="sm" variant="secondary" onClick={() => void mintShare()} disabled={share.phase === "minting"}>
               {share.phase === "minting" ? "Sharing…" : "Share board"}
             </Button>
           )}
@@ -151,12 +125,29 @@ function BoardEditor({ objectId }: { objectId: string }) {
           <span className="min-w-0 flex-1 truncate text-ui text-ink-2">{share.link}</span>
           <button
             className="shrink-0 text-meta text-ink-3 transition-colors hover:text-ink"
-            onClick={() => copyToClipboard(share.link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current))}
+            onClick={copyShare}
           >{share.copied ? "Copied" : "Copy link"}</button>
         </div>
       ) : null}
       {share.phase === "error" ? <p className="mt-3 text-meta text-red">The share link could not be created. Try again.</p> : null}
 
+      <RankedBoardFields payload={payload} commit={commit} />
+    </main>
+  );
+}
+
+function RankedBoardFields({ payload, commit }: {
+  payload: RankedBoardPayload;
+  commit: (next: RankedBoardPayload) => void;
+}) {
+  const tierLabels = payload.tiers ?? [];
+
+  function updateEntry(index: number, patch: Partial<RankedBoardEntry>) {
+    commit({ ...payload, entries: payload.entries.map((entry, i) => i === index ? { ...entry, ...patch } : entry) });
+  }
+
+  return (
+    <>
       <ol className="mt-6 space-y-2">
         {payload.entries.map((entry, index) => (
           <li key={index} className="flex flex-wrap items-center gap-3 rounded-control bg-surface px-3 py-2 shadow-hairline">
@@ -218,7 +209,7 @@ function BoardEditor({ objectId }: { objectId: string }) {
           </ol>
         </section>
       ) : null}
-    </main>
+    </>
   );
 }
 
