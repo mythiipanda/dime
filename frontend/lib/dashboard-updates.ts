@@ -12,7 +12,7 @@ type SourceChange = { from: SqlSource; to: SourceSummary };
 export type UpdatePlan = { cell: NotebookCell; changes: SourceChange[] };
 export type TilePreview = UpdatePlan & { next: NotebookCell };
 
-export function sourceChangeLabel({ from, to }: SourceChange) {
+export function sourceChangeLabel({ from, to }: { from: SqlSource; to: Pick<SourceSummary, "revision" | "title"> }) {
   const renamed = from.title !== to.title ? to.title + " · " : "";
   return `${from.title} · v${from.revision} → ${renamed}v${to.revision}`;
 }
@@ -131,7 +131,8 @@ export function applyUpdates(book: Notebook, previews: TilePreview[]): Notebook 
   return { ...book, cells: book.cells.map(cell => updates.get(cell.id)?.next ?? cell) };
 }
 
-export function sameResults({ cell, next }: TilePreview) {
-  const values = ({ result }: NotebookCell) => [result?.columns, result?.rows, result?.total_rows, result?.capped, result?.bytes_capped];
+export function sameResults({ cell, next }: Pick<TilePreview, "cell" | "next">) {
+  const values = ({ result }: NotebookCell) =>
+    [result?.columns, result?.rows, result?.offset ?? 0, result?.total_rows, !!result?.capped, !!result?.bytes_capped];
   return JSON.stringify(values(cell)) === JSON.stringify(values(next));
 }

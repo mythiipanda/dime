@@ -232,7 +232,12 @@ test("a newer source previews the affected results and applies them as one resto
   await page.getByRole("main").getByRole("button", { name: "History", exact: true }).click();
   const history = page.getByRole("dialog", { name: "Version history" });
   await history.getByRole("button", { name: /^Version 1 · Payroll/ }).click();
-  await history.getByRole("button", { name: "Restore this version" }).click();
+  await history.getByRole("radio", { name: "Changes" }).click();
+  const changes = history.getByRole("region", { name: "Version changes" });
+  await expect(changes).toContainText("+$500,123.45");
+  await expect(changes).toContainText("-$500,123.45");
+  await expect(changes).toContainText(`${filename} · v1 → v2`);
+  await history.getByRole("button", { name: "Restore version 1" }).click();
   await expect(history).toBeHidden();
   await expect(payroll).toContainText("$3.40M");
   await expect(button("Review updates (4)")).toBeVisible();

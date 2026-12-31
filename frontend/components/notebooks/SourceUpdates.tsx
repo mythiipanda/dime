@@ -4,11 +4,10 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ds/Button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { openSourceTool } from "@/lib/open-work";
-import { affectedTiles, applyUpdates, AnalysisUpdateError, previewUpdates, sameResults, sourceChangeLabel, type TilePreview, type UpdatePlan } from "@/lib/dashboard-updates";
-import { dashboardData, metricText, shownRows } from "@/lib/dashboard";
+import { affectedTiles, applyUpdates, AnalysisUpdateError, previewUpdates, sourceChangeLabel, type TilePreview, type UpdatePlan } from "@/lib/dashboard-updates";
+import { ResultChange } from "./ResultChange";
 import { listSources, type SourceSummary } from "@/lib/integrations";
 import type { Notebook, NotebookCell } from "@/lib/notebooks";
-import { QueryResult } from "./DashboardTile";
 
 export function useSourceUpdates(bookId: string, cells: NotebookCell[], includeCatalog = false) {
   const [sources, setSources] = useState<SourceSummary[]>();
@@ -48,34 +47,10 @@ export function useSourceUpdates(bookId: string, cells: NotebookCell[], includeC
   };
 }
 
-function MetricChange({ cell, next }: TilePreview) {
-  const before = dashboardData(cell);
-  const after = dashboardData(next);
-  const from = before.series[0]?.value;
-  const to = after.series[0]?.value;
-  const change = from != null && to != null ? to - from : null;
-  return <dl className="update-metrics grid grid-cols-3 gap-2 tabular-nums">
-    <div><dt>Saved</dt><dd>{metricText(before.value, from, "exact")}</dd></div>
-    <div><dt>Preview</dt><dd>{metricText(after.value, to, "exact")}</dd></div>
-    <div><dt>Change</dt><dd>{change != null && change > 0 ? "+" : ""}{metricText(before.value, change, "exact")}</dd></div>
-  </dl>;
-}
-
-function PreviewTile({ preview }: { preview: TilePreview }) {
-  const { cell, next } = preview;
-  const before = dashboardData(cell);
-  const after = dashboardData(next);
-  const scale: readonly [number, number] = [Math.min(before.domain[0], after.domain[0]), Math.max(before.domain[1], after.domain[1])];
-  const metric = before.display === "metric" && after.display === "metric" && before.value === after.value && before.valid && after.valid;
+function PreviewTile({ preview: { cell, next } }: { preview: TilePreview }) {
   return <section className="update-tile">
     <h3 className="mb-2 font-medium">{cell.dashboard?.title || "Query result"}</h3>
-    {sameResults(preview) ? <p className="text-ink-2">The displayed values are unchanged.</p> :
-      metric ? <MetricChange {...preview} /> : <div className="update-pair">
-        {[cell, next].map((item, i) => <div className="min-w-0" key={i}>
-          <p className="mb-2 text-meta text-ink-2">{i === 0 ? "Saved" : "Preview"} · {shownRows(item)}</p>
-          <QueryResult cell={item} scale={scale} />
-        </div>)}
-      </div>}
+    <ResultChange cell={cell} next={next} labels={["Saved", "Preview"]} />
   </section>;
 }
 

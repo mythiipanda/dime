@@ -445,12 +445,12 @@ export function notebookArtifact(notebook: Notebook): DimeArtifact {
 }
 
 const day = (iso?: string) => iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "never";
-export function notebookMarkdown(notebook: Notebook, destination: "file" | "history" = "file"): string {
+export function notebookMarkdown(notebook: Notebook): string {
   const lines: string[] = [`# ${notebook.title}`, "", `Notebook · ${notebook.cells.length} ${notebook.cells.length === 1 ? "cell" : "cells"} · updated ${day(notebook.updated_at)}`, ""];
   notebook.cells.forEach((cell, index) => {
     lines.push(`## ${cellLabel(index, cell.kind)}`, "");
     if (cell.dashboard) lines.push(`On dashboard · ${cell.dashboard.title}`, "");
-    const snapshot = destination === "file" && cell.kind === "sql" ? portableSql(cell.source, cell.result?.sources, cell.error) : undefined;
+    const snapshot = cell.kind === "sql" ? portableSql(cell.source, cell.result?.sources, cell.error) : undefined;
     const error = snapshot?.error ?? cell.error;
     if (error && cell.result) lines.push(`**Last run failed. Showing the previous result.** ${error}`, "");
     if (cell.kind === "sql") {
@@ -465,7 +465,7 @@ export function notebookMarkdown(notebook: Notebook, destination: "file" | "hist
         lines.push(`Not run${error ? `: ${error}` : "."}`);
       }
     } else if (cell.kind === "markdown") {
-      lines.push(destination === "file" ? portableNote(cell.source) : cell.source, "");
+      lines.push(portableNote(cell.source), "");
     } else {
       lines.push(`**Question:** ${cell.source}`, "");
       if (cell.result?.answer) lines.push(cell.result.answer, "", `Source: Dime answer · ran ${day(cell.ran_at)}`);

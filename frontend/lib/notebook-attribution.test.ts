@@ -1,4 +1,7 @@
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { VersionSnapshot } from "../components/notebooks/VersionChanges";
 import assert from "node:assert/strict";
 import { buildBoardReport, captureBoardPin } from "./board-report";
 import { newBoard, pinArtifact } from "./boards";
@@ -27,7 +30,7 @@ test("a local revision survives notebook, dashboard, board and frozen report exp
   assert.equal(artifact.provenance?.origin, "undeclared");
   assert.equal(artifact.provenance?.dataset, artifact.footnote);
   assert.equal(artifact.provenance?.sql, cell.source);
-  assert.ok(notebookMarkdown(book, "history").includes(table));
+  assert.ok(renderToStaticMarkup(createElement(VersionSnapshot, { book })).includes(table));
   assert.match(notebookMarkdown(book), /import_1_wing_grades_v1/);
   assert.equal(notebookArtifact(book).source, artifact.source);
   const board = pinArtifact(newBoard(), artifact);
@@ -78,7 +81,7 @@ test("a captured film note keeps its revision and timestamp in a file without ex
   const film = { ...book, cells };
   const doc = notebookDocument(film, true);
   assert.equal(notebookArtifact(film).provenance?.origin, "undeclared");
-  assert.ok(notebookMarkdown(film, "history").includes(link));
+  assert.ok(renderToStaticMarkup(createElement(VersionSnapshot, { book: film })).includes(link.replaceAll("&", "&amp;")));
   assert.equal(doc.blocks[0].heading, "Set the angle");
   assert.deepEqual(doc.blocks[0].lines, ["Watch the screen."]);
   for (const text of [notebookMarkdown(film), exportDocumentMarkdown(doc), exportDocumentHtml(doc)]) {
@@ -134,5 +137,7 @@ test("a failed refresh retains earlier evidence without exposing private table n
     assert.match(text, /import_1_wing_grades_v1/);
     assert.ok(!text.includes(id));
   }
-  assert.ok(notebookMarkdown(failed, "history").includes(failed.cells[0].error));
+  const history = renderToStaticMarkup(createElement(VersionSnapshot, { book: failed }));
+  assert.match(history, /Last run failed. Showing the previous result/);
+  assert.ok(history.includes(table));
 });
