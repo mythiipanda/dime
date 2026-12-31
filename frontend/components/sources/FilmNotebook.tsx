@@ -48,7 +48,7 @@ function NotebookForm({ clips, projectId, title, busy, setBusy }: Props & { busy
     <div>
       <DialogTitle className="font-head text-section leading-7 font-semibold">Scouting notebook</DialogTitle>
       <DialogDescription className="mt-1 text-ui text-ink-2">
-        Save a copy of each note with its timecode, original video link and source version.
+        Save each note with its timecode, video link or filename, and source version.
       </DialogDescription>
     </div>
     <label className={fieldClass}>Notebook title
@@ -64,7 +64,7 @@ function NotebookForm({ clips, projectId, title, busy, setBusy }: Props & { busy
       </div>
       {count > maxClips && <p className="mb-2 text-meta text-ink-2" role="status">Choose up to {maxClips} clips per notebook.</p>}
       <div className="max-h-[min(16rem,30dvh)] divide-y divide-line overflow-y-auto overscroll-contain border-y border-line">
-        {clips.map(({ source }) => <label key={source.id} className="flex min-h-11 items-start gap-3 px-2 py-3 text-ui hover:bg-hover">
+        {clips.map(({ source, file }) => <label key={source.id} className="flex min-h-11 items-start gap-3 px-2 py-3 text-ui hover:bg-hover">
           <Checkbox checked={chosen.has(source.id)} onChange={event => {
             const next = new Set(chosen);
             if (event.target.checked) next.add(source.id);
@@ -72,7 +72,10 @@ function NotebookForm({ clips, projectId, title, busy, setBusy }: Props & { busy
             changeSelection(next);
           }} />
           <span className="shrink-0 text-ink-2 tabular-nums">{source.selection}</span>
-          <span className="min-w-0 [overflow-wrap:anywhere]">{source.title}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            <span className="line-clamp-2" title={source.title}>{source.title}</span>
+            {file && <bdi className="line-clamp-2 text-meta text-ink-2" title={file.file_name}>{file.file_name}</bdi>}
+          </span>
         </label>)}
       </div>
     </fieldset>

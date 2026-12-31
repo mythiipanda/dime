@@ -232,6 +232,38 @@ test("links and film notes never trigger a network read, and updating notes reta
     assert.equal(calls.length, 0);
 });
 
+test("local film notes retain file details and time across edits without storing media or opening a link", async t => {
+    const { handle, calls, store } = setup(t);
+    const file = { file_name: "Practice.mp4", file_size: 9800000000, file_modified: 1798531200000 };
+    const film = { kind: "film", ...file, timecode: "01:12:10", notes: "Low man tags the roller." };
+    const { source } = await handle(input(film));
+    assert.equal(source.url, null);
+    assert.equal(source.selection, film.timecode);
+    assert.deepEqual(source.rows, [{ timecode: film.timecode, notes: film.notes, ...file }]);
+    assert.deepEqual(source.columns, ["timecode", "notes", "file_name", "file_size", "file_modified"]);
+    const request = { action: "refresh", id: source.id, revision: 1, notes: "Early tag." };
+    const { source: updated } = await handle(request);
+    assert.equal(updated.revision, 2);
+    assert.deepEqual(updated.rows, [{ ...source.rows[0], notes: request.notes }]);
+    assert.equal(updated.url, null);
+    assert.deepEqual(store.get("owner", source.id, 1), source);
+    await reject(handle({ ...request, revision: 2, file_name: "Game.mp4" }), 422);
+    assert.deepEqual(calls, []);
+});
+
+test("local film import rejects paths, missing metadata, ambiguous links and embedded data", async t => {
+    const { handle, calls, store } = setup(t);
+    const film = { kind: "film", file_name: "Practice.mp4", file_size: 32001, file_modified: 0, timecode: "0:17", notes: "Tag." };
+    for (const change of [
+        { file_name: "/tmp/Practice.mp4" }, { file_name: "C:\\Games\\Practice.mp4" }, { file_name: ".." },
+        { file_name: "   " }, { file_name: "Team\nX" }, { file_name: "blob:abc" },
+        { file_size: 0 }, { file_modified: -1 }, { file_modified: undefined }, { timecode: "2:60" },
+        { url: "https://example.org/video" }, { data: encoded("media") },
+    ]) await reject(handle(input({ ...film, ...change })), 422);
+    assert.equal(store.list("owner").length, 0);
+    assert.deepEqual(calls, []);
+});
+
 test("selected remote reads keep the original link and target only the chosen range, file, message or page", async t => {
     const { handle, calls } = setup(t, [
         { values: [["Player", "PTS"], ["A", 0]] }, { values: [["Player", "PTS"], ["A", 6]] },

@@ -10,10 +10,12 @@ type SourceKind = keyof typeof sourceLabels;
 const localKinds = ["csv", "tsv", "xlsx", "pdf", "md", "txt"] as const;
 export type LocalKind = typeof localKinds[number];
 export type RemoteKind = "drive" | "sheets" | "slack" | "notion";
+export type LocalFilmFile = { file_name: string; file_size: number; file_modified: number };
 export type SourceInput =
   | { kind: LocalKind; data: string; selection?: string; url?: string }
   | { kind: "note"; notes: string; url?: string }
   | { kind: "film"; notes: string; url: string; timecode: string }
+  | ({ kind: "film"; notes: string; timecode: string } & LocalFilmFile)
   | { kind: RemoteKind; url: string; selection?: string };
 export type SourceSummary = {
   id: string; project_id: string; title: string; kind: SourceKind; url: string | null; selection: string;
@@ -25,6 +27,9 @@ export function sourceContext(source: SourceSummary): ViewContext {
     summary: `${source.title}, version ${source.revision}`,
     entities: {
       source_id: source.id,
+      source_kind: source.kind,
+      source_title: source.title,
+      ...(source.kind === "film" ? { timecode: source.selection } : {}),
       row_count: source.row_count,
       ...(JSON.stringify(source.columns).length <= 4096 ? { columns: source.columns } : {}),
       revision: source.revision,

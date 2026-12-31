@@ -1,5 +1,6 @@
 import "./test-dom";
 import assert from "node:assert/strict";
+import { resolveObjectURL } from "node:buffer";
 import test, { type TestContext } from "node:test";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -7,7 +8,7 @@ import { renderToString } from "react-dom/server";
 import { SelectionContext } from "./components/shell/ToolAgent";
 import { FilmRoom } from "./components/sources/FilmRoom";
 import { SourcesPanel } from "./components/sources/SourcesPanel";
-import { filmClip, filterClips, loadFilm, noteExcerpt, scoutingCells, sourcePath } from "./components/sources/film";
+import { filmClip, filterClips, loadFilm, matchesFile, noteExcerpt, playheadTime, scoutingCells, sourcePath } from "./components/sources/film";
 import type { SourceSnapshot } from "./lib/integrations";
 import { validCell } from "./lib/notebooks";
 import type { ViewContext } from "./lib/view-context";
@@ -21,6 +22,8 @@ const first: SourceSnapshot = {
 };
 const next = { ...first, id: "c".repeat(32), title: "Corner switch", selection: "0:59",
   rows: [{ timecode: "0:59", notes: "The wing stays home." }] };
+const file = { file_name: "Practice [2].mp4", file_size: 1234567, file_modified: 123456789 };
+const local: SourceSnapshot = { ...first, url: null, columns: ["timecode", "notes", ...Object.keys(file)], rows: [{ ...first.rows[0], ...file }] };
 
 function serve(t: TestContext, reply: (request: Record<string, unknown>, url: string) => unknown) {
   const previous = globalThis.fetch;
@@ -79,6 +82,7 @@ test("scouting lists only this project's clips and requests their exact versions
   assert.equal(document.querySelector("a")?.getAttribute("href"), video);
   assert.equal(document.querySelectorAll("a")[1].getAttribute("href"), sourcePath(first));
   assert.equal(context.at(-1)?.entities.table, `src_${first.id}_v2`);
+  assert.equal(context.at(-1)?.entities.source_kind, "film");
   await enter('input[type="search"]', "no match");
   assert.equal(context.at(-1), undefined);
   await click("Clear search");
@@ -116,6 +120,95 @@ test("a new play reuses only the video and editing it keeps its timecode and his
   assert.deepEqual(requests[3], { action: "refresh", id: next.id, revision: 2, title: next.title, notes: "Switch late." });
   assert.equal(document.querySelectorAll("li").length, 2);
   assert.match(document.querySelectorAll("a")[1].href, /sourceRevision=3/);
+});
+
+test("local notes stay searchable by filename and keep a versioned reference in the notebook", () => {
+  const clip = filmClip(local);
+  assert.deepEqual(clip.file, file);
+  assert.deepEqual(filterClips([filmClip(next), clip], "practice 1:05", "Recent"), [clip]);
+  const [cell] = scoutingCells([clip], new Date());
+  assert.ok(validCell(cell));
+  assert.ok(cell.source.includes("Practice \\[2\\].mp4"));
+  assert.ok(cell.source.includes("1:05"));
+  assert.ok(cell.source.includes(sourcePath(local)));
+  assert.doesNotMatch(cell.source, /Open video|file:|blob:|1234567/);
+  assert.throws(() => filmClip({ ...local, rows: first.rows }), /incomplete/);
+});
+
+test("a local clip checks the selected file before seeking and never marks beyond the final frame", () => {
+  const chosen = { name: file.file_name, size: file.file_size, lastModified: file.file_modified };
+  assert.ok(matchesFile(chosen, file));
+  for (const change of [{ name: "Wrong.mp4" }, { size: chosen.size + 1 }, { lastModified: chosen.lastModified + 1 }])
+    assert.equal(matchesFile({ ...chosen, ...change }, file), false);
+  const webkit = { ...chosen, lastModified: 123456000 };
+  assert.ok(matchesFile(webkit, file));
+  assert.ok(matchesFile(chosen, { ...file, file_modified: webkit.lastModified }));
+  assert.equal(matchesFile({ ...chosen, lastModified: 123457000 }, file), false);
+  assert.equal(playheadTime(0, 10), "00:00");
+  assert.equal(playheadTime(10, 10), "00:09");
+  assert.equal(playheadTime(68.8, 180), "01:08");
+  assert.equal(playheadTime(3600.8, 3700), "1:00:00");
+});
+
+test("a local clip remains readable and editable after reload with no video attached", async t => {
+  const requests = serve(t, request => {
+    if (request.action === "list") return { sources: [local] };
+    if (request.action === "get") return { source: local };
+    return { source: { ...local, revision: 3, rows: [{ ...local.rows[0], notes: request.notes }] } };
+  });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  assert.equal(document.querySelector("video"), null);
+  assert.equal(document.querySelectorAll("a").length, 1);
+  assert.equal(document.querySelector("a")?.getAttribute("href"), sourcePath(local));
+  assert.match(document.body.textContent ?? "", /Practice \[2\].mp4/);
+  await click("Edit notes");
+  await enter("textarea", "Tag earlier.");
+  await click("Save version");
+  assert.deepEqual(requests.at(-1), { action: "refresh", id: local.id, revision: 2, title: local.title, notes: "Tag earlier." });
+  assert.match(document.body.textContent ?? "", /Tag earlier/);
+});
+
+test("a local play sends only file metadata and notes, and closing the player releases its object URL", async t => {
+  const requests = serve(t, request => request.action === "list" ? { sources: [] } : { source: local });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const selected = new File([new Uint8Array(file.file_size)], file.file_name, { type: "video/mp4", lastModified: file.file_modified });
+  Object.defineProperty(picker, "files", { value: [selected] });
+  await act(async () => picker.dispatchEvent(new Event("change", { bubbles: true })));
+  const media = document.querySelector("video")!;
+  const url = media.src;
+  assert.equal(resolveObjectURL(url)?.size, selected.size);
+  Object.defineProperties(media, {
+    duration: { value: 90 }, videoWidth: { value: 640 },
+    pause: { value() {} }, load: { value() {} },
+  });
+  await act(async () => media.dispatchEvent(new Event("loadedmetadata")));
+  media.currentTime = 64.3;
+  await act(async () => media.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  assert.equal(media.currentTime, 65);
+  assert.equal(requests.length, 1);
+  await click("Log this play");
+  assert.match(document.querySelector('[role="dialog"]')?.textContent ?? "", /01:05/);
+  await enter('input[maxlength="160"]', local.title);
+  await enter("textarea", "Late tag.");
+  await click("Save clip");
+  assert.deepEqual(requests[1], { action: "import", project_id: projectId, title: local.title,
+    source: { kind: "film", timecode: "01:05", notes: "Late tag.", ...file } });
+  await click("Close video");
+  assert.equal(document.querySelector("video"), null);
+  assert.equal(resolveObjectURL(url), undefined);
+});
+
+test("a file URL pasted in the link form is rejected before sending the path", async t => {
+  const requests = serve(t, () => ({ sources: [] }));
+  await mount(t, <FilmRoom projectId={projectId} />);
+  await enter('input[type="url"]', "file:///private/Practice.mp4");
+  await enter('[name="timecode"]', "0:25");
+  await enter('input[maxlength="160"]', "Rotation");
+  await enter("textarea", "Cut to the corner.");
+  await click("Save clip");
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /HTTPS/);
+  assert.equal(requests.length, 1);
 });
 
 test("a conflicting edit keeps the draft and requires another save against the newer revision", async t => {

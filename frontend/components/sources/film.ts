@@ -1,12 +1,21 @@
-import { getSource, listSources, type SourceSnapshot } from "@/lib/integrations";
+import { getSource, listSources, type LocalFilmFile, type SourceSnapshot } from "@/lib/integrations";
 import { evidenceCells } from "@/lib/notebook-evidence";
 
-export type Clip = { source: SourceSnapshot; notes: string; url: string };
+export type Clip = { source: SourceSnapshot; notes: string } & (
+  { url: string; file?: never } | { file: LocalFilmFile; url?: never }
+);
 
 export function filmClip(source: SourceSnapshot): Clip {
   const notes = source.rows[0]?.notes;
-  if (source.kind !== "film" || !source.url || typeof notes !== "string" || !notes.trim() ||
+  if (source.kind !== "film" || typeof notes !== "string" || !notes.trim() ||
     source.rows[0].timecode !== source.selection) throw new Error("This film note is incomplete.");
+  if (!source.url) {
+    const { file_name, file_size, file_modified } = source.rows[0];
+    if (typeof file_name !== "string" || !file_name.trim() || typeof file_size !== "number" || !Number.isSafeInteger(file_size) ||
+      file_size <= 0 || typeof file_modified !== "number" || !Number.isSafeInteger(file_modified) || file_modified < 0)
+      throw new Error("This film note is incomplete.");
+    return { source, notes, file: { file_name, file_size, file_modified } };
+  }
   const video = new URL(source.url);
   if (video.protocol !== "https:" || video.username || video.password) throw new Error("This video link is unavailable.");
   return { source, notes, url: source.url };
@@ -32,8 +41,22 @@ export async function loadFilm(projectId: string, signal: AbortSignal, append: (
   return missing;
 }
 
-function seconds(time: string) {
+export function seconds(time: string) {
   return time.split(":").reduce((acc, part) => acc * 60 + Number(part), 0);
+}
+
+export function matchesFile(file: Pick<File, "name" | "size" | "lastModified">, saved: LocalFilmFile) {
+  if (file.name !== saved.file_name || file.size !== saved.file_size) return false;
+  // WebKit can expose the same local modification time at whole-second precision.
+  const step = file.lastModified % 1000 === 0 || saved.file_modified % 1000 === 0 ? 1000 : 1;
+  return Math.floor(file.lastModified / step) === Math.floor(saved.file_modified / step);
+}
+
+export function playheadTime(current: number, duration: number) {
+  const total = Math.max(0, Math.min(Math.floor(current), Math.ceil(duration) - 1));
+  const hours = Math.floor(total / 3600);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (hours ? hours + ":" : "") + pad(Math.floor(total / 60) % 60) + ":" + pad(total % 60);
 }
 
 function normalized(text: string) {
@@ -42,9 +65,9 @@ function normalized(text: string) {
 
 export function filterClips(clips: Clip[], query: string, order: "Recent" | "Timecode") {
   const terms = normalized(query).split(/\s+/).filter(Boolean);
-  const matched = clips.filter(({ source, notes }) => {
+  const matched = clips.filter(({ source, notes, file }) => {
     if (!terms.length) return true;
-    const text = normalized([source.title, source.selection, notes].join("\n"));
+    const text = normalized([source.title, source.selection, notes, file?.file_name].join("\n"));
     return terms.every(term => text.includes(term));
   });
   if (order === "Timecode") matched.sort((a, b) => seconds(a.source.selection) - seconds(b.source.selection));
@@ -96,12 +119,12 @@ function plainText(text: string) {
 export const maxClips = 40;
 
 export function scoutingCells(clips: Clip[], captured: Date) {
-  const cells = clips.flatMap(({ source, url, notes }) => {
-    const video = new URL(url).href.replaceAll("&", "&amp;");
+  const cells = clips.flatMap(({ source, url, file, notes }) => {
+    const video = file ? `Local video · ${plainText(file.file_name)}` : `[Open video](<${new URL(url).href.replaceAll("&", "&amp;")}>)`;
     return evidenceCells({
       title: source.title,
       body: `## ${plainText(source.title)}\n\n${plainText(notes)}`,
-      origin: `[Open video](<${video}>) · ${source.selection} · [Film note · version ${source.revision}](${sourcePath(source)})`,
+      origin: `${video} · ${source.selection} · [Film note · version ${source.revision}](${sourcePath(source)})`,
     }, false, captured);
   });
   if (cells.length > maxClips || new TextEncoder().encode(JSON.stringify({ cells })).byteLength > 250000)

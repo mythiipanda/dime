@@ -14,9 +14,18 @@ const fileKind = Type.Union([
 ]);
 export type LocalFileKind = Static<typeof fileKind>;
 const remoteKind = Type.Union([Type.Literal("drive"), Type.Literal("slack"), Type.Literal("notion")]);
+const timecode = Type.String({ pattern: "^(?:\\d{1,3}:)?[0-5]?\\d:[0-5]\\d$" });
+const localFilm = Type.Object({
+    kind: Type.Literal("film"),
+    file_name: Type.String({ minLength: 1, maxLength: 255, pattern: "^(?!\\.{1,2}$)(?=.*\\S)[^/\\\\:\\x00-\\x1f\\x7f]+$" }),
+    file_size: Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
+    file_modified: Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
+    timecode, notes: label(16000),
+}, closed);
 const source = Type.Union([
     Type.Object({ kind: fileKind, data: localFile, selection, url: Type.Optional(link) }, closed),
-    Type.Object({ kind: Type.Literal("film"), url: link, timecode: Type.String({ pattern: "^(?:\\d{1,3}:)?[0-5]?\\d:[0-5]\\d$" }), notes: label(16000) }, closed),
+    Type.Object({ kind: Type.Literal("film"), url: link, timecode, notes: label(16000) }, closed),
+    localFilm,
     Type.Object({ kind: Type.Literal("note"), notes: label(16000), url: Type.Optional(link) }, closed),
     Type.Object({ kind: remoteKind, url: link, selection }, closed),
     Type.Object({ kind: Type.Literal("sheets"), url: link, selection: label(150) }, closed),

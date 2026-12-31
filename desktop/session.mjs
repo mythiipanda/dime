@@ -33,7 +33,7 @@ export async function startSession(preferredPort, load) {
       "default-src 'self'", "frame-ancestors 'none'", "frame-src 'none'", "base-uri 'self'",
       "form-action 'self'", "object-src 'none'", "connect-src 'self'", "img-src 'self' data: blob: https:",
       "font-src 'self' data:", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'",
-      "worker-src 'self' blob:",
+      "worker-src 'self' blob:", "media-src 'self' blob:",
     ].join("; "));
     routes.page(req, res);
   });

@@ -23,7 +23,11 @@ test("the desktop workspace requires its own private session, including for muta
       assert.equal(response.status, 403);
     }
   }
-  assert.equal(await (await fetch(origin + "/project", { headers: { cookie } })).text(), origin);
+  const page = await fetch(origin + "/project", { headers: { cookie } });
+  assert.equal(await page.text(), origin);
+  const policy = page.headers.get("content-security-policy")?.split("; ");
+  assert.ok(policy?.includes("media-src 'self' blob:"), "the film player can use local clips without allowing remote media");
+  assert.ok(policy.includes("connect-src 'self'"));
   const req = await fetch(origin + "/_dime/api/workspaces?name=A%20B", {
     method: "POST", headers: { cookie, origin },
   });

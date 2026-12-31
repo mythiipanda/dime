@@ -6,7 +6,7 @@ import { Button } from "@/components/ds/Button";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { encodeFile, fileKind, importSource, isLocalKind, refreshSource, SourceChangedError, sourceLabels, type RemoteKind, type SourceInput, type SourceSnapshot } from "@/lib/integrations";
+import { encodeFile, fileKind, importSource, isLocalKind, refreshSource, SourceChangedError, sourceLabels, type LocalFilmFile, type RemoteKind, type SourceInput, type SourceSnapshot } from "@/lib/integrations";
 import { FileReplacement, newerSource, useFileReplacement } from "./FileReplacement";
 import { areaClass, fieldClass, LinkFields, serviceOptions, SheetField } from "./SourceFields";
 
@@ -21,6 +21,7 @@ const choices: { value: Choice; label: string }[] = [
 type Props = {
   projectId: string; current?: SourceSnapshot; onSaved: (source: SourceSnapshot) => void;
   initialKind?: "film" | "file"; initialVideo?: string; trigger?: ReactElement; onConflictCancel?: () => void;
+  localFilm?: LocalFilmFile & { timecode: string };
 };
 
 function FilmLink({ link, timecode, setLink, setTimecode }: {
@@ -46,14 +47,14 @@ function FilmLink({ link, timecode, setLink, setTimecode }: {
   </div>;
 }
 
-function SourceEditor({ projectId, current, initialKind = "file", initialVideo, onSaved, onBusy, inline, conflict, onConflict }: Props & {
+function SourceEditor({ projectId, current, initialKind = "file", initialVideo, localFilm, onSaved, onBusy, inline, conflict, onConflict }: Props & {
   onBusy?: (busy: boolean) => void; inline?: boolean;
   conflict?: SourceSnapshot; onConflict?: (source: SourceSnapshot) => void;
 }) {
   const [kind, setKind] = useState<Choice>(current ? isLocalKind(current.kind) ? "file" : current.kind : initialKind);
   const [editedTitle, setTitle] = useState<string>();
   const [link, setLink] = useState(current?.url ?? initialVideo ?? "");
-  const [timecode, setTimecode] = useState(current?.kind === "film" ? current.selection : "");
+  const [timecode, setTimecode] = useState(current?.kind === "film" ? current.selection : localFilm?.timecode ?? "");
   const [notes, setNotes] = useState(current ? String(current.rows[0]?.notes ?? "") : "");
   const [file, setFile] = useState<File | null>(null);
   const [selection, setSelection] = useState(current?.selection ?? "");
@@ -70,11 +71,13 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
   }, [conflict]);
   const isNote = kind === "film" || kind === "note";
   const loggingFilm = !current && initialKind === "film";
-  const sourceNotice = loggingFilm ? "Dime can use these notes across projects and send them to your chosen model."
+  const sourceNotice = localFilm ? "Dime saves the filename, size and modification time with your notes. Your chosen model may see these details. The video stays on this device."
+    : loggingFilm ? "Dime can use these notes across projects and send them to your chosen model."
     : "Dime can use saved sources in any of your projects. Relevant data may reach your chosen model.";
   const remote = kind !== "file" && !isNote;
+  const needsLink = remote || (kind === "film" && !current && !localFilm);
   const ready = (!replacement.table || !!replacement.checked) && !!title.trim() && (kind !== "file" || !!file) && (!isNote || !!notes.trim()) &&
-    (kind !== "film" || !!timecode.trim()) && (kind === "note" || kind === "file" || !!link.trim()) && (kind !== "sheets" || !!selection.trim());
+    (kind !== "film" || !!timecode.trim()) && (!needsLink || !!link.trim()) && (kind !== "sheets" || !!selection.trim());
 
   async function save() {
     if (!ready || busy) return;
@@ -83,6 +86,10 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
     onBusy?.(true);
     setError("");
     try {
+      if (base && isNote) {
+        onSaved(await refreshSource(base, { title: title.trim(), notes }));
+        return;
+      }
       const url = link.trim();
       let source: SourceInput;
       if (kind === "file") {
@@ -91,10 +98,13 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
         if (current && current.kind !== format) throw new Error("Choose the same file type as the saved source.");
         source = { kind: format, data: replacement.checked?.data ?? await encodeFile(file), selection: selection.trim() || undefined, url: url || undefined };
       } else if (kind === "note") source = { kind, notes, url: url || undefined };
-      else if (kind === "film") source = { kind, notes, url, timecode: timecode.trim() };
+      else if (kind === "film") {
+        if (!localFilm && !/^https:\/\//i.test(url)) throw new Error("Use an HTTPS link, or open a local video in Film notes.");
+        source = localFilm ? { kind, notes, ...localFilm } : { kind, notes, url, timecode: timecode.trim() };
+      }
       else source = { kind, url, selection: selection.trim() || undefined };
       const saved = base
-        ? await refreshSource(base, { title: title.trim(), ...("data" in source ? { data: source.data } : "notes" in source ? { notes: source.notes } : {}) })
+        ? await refreshSource(base, { title: title.trim(), ...("data" in source ? { data: source.data } : {}) })
         : await importSource(projectId, title.trim(), source);
       onSaved(saved);
     } catch (cause) {
@@ -123,6 +133,7 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
     <fieldset disabled={busy} className="grid min-w-0 gap-4">
       {current && (!replacement.table || link || selection) && <div className="text-ui [overflow-wrap:anywhere]">
         {!replacement.table && <strong>{sourceLabels[current.kind]}</strong>}
+        {current.kind === "film" && typeof current.rows[0]?.file_name === "string" && <p><bdi>{current.rows[0].file_name}</bdi></p>}
         {link && <p className="text-ink-2">{link}</p>}
         {selection && <p className="text-ink-2">{current.kind === "pdf" ? "PDF pages " : current.kind === "xlsx" ? "Using " : ""}{selection}</p>}
       </div>}
@@ -155,7 +166,10 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
           <span className="font-normal text-ink-3">Choose up to 20 pages, such as 3 or 3-8. Leave blank for the whole PDF. Only selectable text is imported.</span>
         </label>}
       </div>}
-      {!current && (remote ? <LinkFields kind={kind} link={link} setLink={setLink} selection={selection} setSelection={setSelection} />
+      {localFilm && <p className="text-ui [overflow-wrap:anywhere]">
+        <strong className="tabular-nums">{timecode}</strong> · <bdi>{localFilm.file_name}</bdi>
+      </p>}
+      {!current && !localFilm && (remote ? <LinkFields kind={kind} link={link} setLink={setLink} selection={selection} setSelection={setSelection} />
         : kind === "film" ? <FilmLink link={link} setLink={setLink} timecode={timecode} setTimecode={setTimecode} />
         : <label className={fieldClass}>Original link (optional)
           <TextField type="url" maxLength={2048} value={link} onChange={event => setLink(event.target.value)} />
@@ -191,7 +205,7 @@ export function FirstClipForm(props: Pick<Props, "projectId" | "onSaved">) {
   return <SourceEditor {...props} inline initialKind="film" />;
 }
 
-export function SourceForm({ projectId, current, initialKind, initialVideo, trigger, onSaved, onConflictCancel }: Props) {
+export function SourceForm({ projectId, current, initialKind, initialVideo, localFilm, trigger, onSaved, onConflictCancel }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<SourceSnapshot>();
@@ -211,7 +225,7 @@ export function SourceForm({ projectId, current, initialKind, initialVideo, trig
       const timecode = event.target.querySelector<HTMLInputElement>('[name="timecode"]');
       if (timecode) { event.preventDefault(); timecode.focus(); }
     }}>
-      <SourceEditor projectId={projectId} current={current} initialKind={initialKind} initialVideo={initialVideo} onBusy={setBusy}
+      <SourceEditor projectId={projectId} current={current} initialKind={initialKind} initialVideo={initialVideo} localFilm={localFilm} onBusy={setBusy}
         conflict={conflict} onConflict={setConflict}
         onSaved={source => { setOpen(false); onSaved(source); }} />
     </DialogContent>

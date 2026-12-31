@@ -18,6 +18,9 @@ function repeatSource(prior: SourceSnapshot, data?: string, notes?: string): Imp
         if (!notes) throw new IntegrationError(422, "Provide the revised notes.");
         if (kind === "note") return { kind, notes, ...(url ? { url } : {}) };
         if (url) return { kind, notes, url, timecode: selection };
+        const { file_name, file_size, file_modified } = prior.rows[0] ?? {};
+        if (typeof file_name === "string" && typeof file_size === "number" && typeof file_modified === "number")
+            return { kind, notes, timecode: selection, file_name, file_size, file_modified };
     }
     if (!url || notes || kind === "film") throw new IntegrationError(422, "Refresh the original link.");
     return { kind, url, selection };
@@ -76,7 +79,7 @@ export class IntegrationService {
                 const data = await readSelection(input.source, this.python, this.env, this.request);
                 requireAccess(input.project_id);
                 return { source: this.store.save(owner, { project_id: input.project_id, title: input.title.trim(),
-                    kind: input.source.kind, url: input.source.url ?? null, ...data }) };
+                    kind: input.source.kind, url: "url" in input.source ? input.source.url ?? null : null, ...data }) };
             }
             case "preview": {
                 const preview = prepareExport(input.destination, input.title.trim(), input.text, this.env);

@@ -43,10 +43,15 @@ async function readMessage(raw: string, channel: string, api: ReturnType<typeof 
 }
 
 export async function readSelection(source: ImportSource, python: string, env: NodeJS.ProcessEnv, request: typeof fetch): Promise<SourceData> {
-    if (source.url) safeLink(source.url);
+    if ("url" in source && source.url) safeLink(source.url);
     switch (source.kind) {
         case "film": {
             if (source.notes.includes("\0")) throw new IntegrationError(422, "Use plain text in the film note.");
+            if ("file_name" in source) {
+                const { timecode, notes, file_name, file_size, file_modified } = source;
+                const row = { timecode, notes, file_name, file_size, file_modified };
+                return { columns: Object.keys(row), rows: [row], selection: timecode };
+            }
             return { columns: ["timecode", "notes"], rows: [{ timecode: source.timecode, notes: source.notes }], selection: source.timecode };
         }
         case "note": return notesData(source.notes, "");
