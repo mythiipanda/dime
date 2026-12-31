@@ -47,12 +47,12 @@ export async function fetchWarehouseBasis(): Promise<string | null> {
 
 // Serialize successive edits, including a clear immediately after the first mint.
 const writes = new Map<string, Promise<boolean>>();
-type DraftTarget = { scope?: string | null; preserve?: string | null };
+type DraftTarget = { scope?: string | null; preserve?: string | null; projectId?: string };
 
-export async function syncCapDraft(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap, { scope = toolDraftScope(), preserve }: DraftTarget = {}): Promise<boolean> {
+export async function syncCapDraft(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap, { scope = toolDraftScope(), preserve, projectId }: DraftTarget = {}): Promise<boolean> {
   if (scope === null) return false;
   const key = latestKey(scope, team);
-  const write = Promise.resolve(writes.get(key)).then(() => writeCapDraft(scope, team, season, moves, groups, preserve));
+  const write = Promise.resolve(writes.get(key)).then(() => writeCapDraft(scope, team, season, moves, groups, preserve, projectId));
   writes.set(key, write);
   try {
     return await write;
@@ -61,8 +61,8 @@ export async function syncCapDraft(team: string, season: string, moves: Scenario
   }
 }
 
-async function writeCapDraft(scope: string, team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap, preserve?: string | null) {
-  if (scope !== toolDraftScope()) return false;
+async function writeCapDraft(scope: string, team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap, preserve?: string | null, projectId?: string) {
+  if (scope !== toolDraftScope(projectId)) return false;
   const key = mappingKey(scope, team, season);
   const mapped = readKey(key);
   const existing = mapped === preserve ? null : mapped;
@@ -78,12 +78,12 @@ async function writeCapDraft(scope: string, team: string, season: string, moves:
     return true;
   }
   const revision = await fetchWarehouseBasis();
-  if (scope !== toolDraftScope() || readKey(key) !== mapped) return false;
+  if (scope !== toolDraftScope(projectId) || readKey(key) !== mapped) return false;
   const basis = revision ? { warehouse_revision: revision, evaluated_at: new Date().toISOString() } : undefined;
   const payload = payloadFor(team, season, moves, groups, basis);
   if (existing) {
     const updated = await updateObjectDetailed(existing, { payload });
-    if (readKey(key) !== existing || scope !== toolDraftScope()) return false;
+    if (readKey(key) !== existing || scope !== toolDraftScope(projectId)) return false;
     if (updated.ok) {
       retainMapping(scope, team, season, existing);
       return true;
@@ -94,9 +94,9 @@ async function writeCapDraft(scope: string, team: string, season: string, moves:
   try {
     const partner = moves[0]?.group && groups?.[moves[0].group]?.partner;
     const title = partner ? `${team} trade with ${partner}` : `${team} working scenario`;
-    const minted = await mintObject("cap_scenario", `${title} · ${season}`, payload);
+    const minted = await mintObject("cap_scenario", `${title} · ${season}`, payload, projectId);
     const current = readKey(key);
-    if (current && current !== preserve) return false;
+    if (scope !== toolDraftScope(projectId) || (current && current !== preserve)) return false;
     retainMapping(scope, team, season, minted.object_id);
     return true;
   } catch {

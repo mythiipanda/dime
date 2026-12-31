@@ -23,7 +23,8 @@ import {
   type ScenarioMove,
   type ScenarioResponse,
 } from "@/lib/capsheet-fixture";
-import type { SyncStatusState } from "@/components/ds/SyncStatus";
+import { useDraftSave } from "../useDraftSave";
+import { selectedProjectId } from "@/lib/project-selection";
 import type { CapScenarioSeed } from "@/lib/workbench-navigation";
 
 export const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
@@ -305,7 +306,7 @@ export function useCapScenario({
   const movesVersion = useRef(0);
   const [{ moves, edited, preserve }, setDraft] = useState<{ moves: ScenarioMove[]; edited: boolean; preserve?: string | null }>({ moves: [], edited: false });
   const [restoreAttempt, setRestoreAttempt] = useState(0);
-  const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
+  const { queue, flush, status } = useDraftSave(`${scope}:${team}`, 0);
   const setMoves = useCallback((next: SetStateAction<ScenarioMove[]>) => {
     movesVersion.current += 1;
     setDraft(current => ({ ...current, moves: typeof next === "function" ? next(current.moves) : next, edited: true }));
@@ -371,32 +372,34 @@ export function useCapScenario({
   }, [scope, team, restoreAttempt]);
 
   useEffect(() => {
-    if (!edited) return;
-    if (scope === null || scenarioSeason === null) {
-      setDraftSyncState("session-only");
-      return;
-    }
+    if (!edited || scope === null || scenarioSeason === null) return;
     if (moves.length) setDraftSeason(scenarioSeason);
     let active = true;
-    setDraftSyncState("syncing");
-    void syncCapDraft(team, scenarioSeason, moves, pruneGroups(moves, groups), { scope, preserve }).then(ok => {
-      if (!active) return;
-      setDraftSyncState(ok ? "synced" : "save-failed");
+    const projectId = selectedProjectId();
+    const toastId = `cap-sync-${team}:${scenarioSeason}`;
+    queue(async () => {
+      const ok = await syncCapDraft(team, scenarioSeason, moves, pruneGroups(moves, groups), { scope, preserve, projectId });
+      if (!active) return ok;
       if (!ok) {
         toast.error("Scenario changes aren't saving", {
-          id: `cap-sync-${team}:${scenarioSeason}`,
-          description: "Dime could not save the working scenario. It will retry as you keep editing.",
+          id: toastId,
+          description: "Keep this tab open. Choose Retry save or edit the scenario to try again.",
         });
-      } else if (!moves.length && scenarioSeason !== DEFAULT_SCENARIO_SEASON) {
-        imported.current = false;
-        // After clearing a future option, reopen the current draft without editing it.
-        setDraft({ moves: [], edited: false });
-        setDraftSeason(DEFAULT_SCENARIO_SEASON);
-        setRestoreAttempt(attempt => attempt + 1);
+      } else {
+        toast.dismiss(toastId);
+        if (!moves.length && scenarioSeason !== DEFAULT_SCENARIO_SEASON) {
+          imported.current = false;
+          // After clearing a future option, reopen the current draft without editing it.
+          setDraft({ moves: [], edited: false });
+          setDraftSeason(DEFAULT_SCENARIO_SEASON);
+          setRestoreAttempt(attempt => attempt + 1);
+        }
       }
+      return ok;
     });
+    void flush();
     return () => { active = false; };
-  }, [scope, team, scenarioSeason, moves, groups, edited, preserve]);
+  }, [scope, team, scenarioSeason, moves, groups, edited, preserve, queue, flush]);
 
   const { scenario, scenarioError, evaluating } = useScenarioEvaluation({
     moves,
@@ -436,7 +439,6 @@ export function useCapScenario({
     setGroups({});
     setBasisNote("");
     setHandoffNote(null);
-    setDraftSyncState("synced");
     signing.setSigningAmount("");
     signing.setSigningLabel("");
   }
@@ -452,7 +454,8 @@ export function useCapScenario({
     basisNote,
     restoreFailed: !!preserve && !edited,
     retryRestore: () => setRestoreAttempt(attempt => attempt + 1),
-    draftSyncState,
+    draftSyncState: scenarioSeason && scope !== null ? status : "session-only" as const,
+    retrySave: flush,
     scenarioSeason,
     saveState,
     share,

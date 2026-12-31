@@ -307,3 +307,31 @@ for (const status of [404, 403]) {
     }
   });
 }
+test("a save bound to an open cap sheet finishes in its original project after navigation", async () => {
+  freshDom();
+  const { syncCapDraft } = await import("./lib/cap-draft");
+  const { toolDraftScope } = await import("./lib/tool-draft-scope");
+  const projectId = "a".repeat(32);
+  const previous = globalThis.fetch;
+  const sent: string[] = [];
+  window.localStorage.setItem("dime_client", "anon:first");
+  const scope = toolDraftScope(projectId);
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("/warehouse/basis")) {
+      window.history.replaceState({}, "", "/project?project=" + "b".repeat(32));
+      return Response.json({ warehouse_revision: "fixture" });
+    }
+    if (init?.method === "POST") sent.push(JSON.parse(String(init.body)).project_id);
+    return Response.json({ object_id: "obj-original", owner_token: "owner", read_token: "read" });
+  };
+  try {
+    window.history.replaceState({}, "", "/cap?project=" + projectId);
+    assert.equal(await syncCapDraft("BOS", "2026-27", moves, {}, { scope, projectId }), true);
+    assert.deepEqual(sent, [projectId]);
+    window.localStorage.setItem("dime_client", "anon:another");
+    assert.equal(await syncCapDraft("BOS", "2026-27", moves, {}, { scope, projectId }), false);
+    assert.equal(sent.length, 1);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});

@@ -607,7 +607,7 @@ test("roster rows without player_ids render distinctly — no key collapse for u
   }
 });
 
-test("draft sync failure surfaces a sonner toast instead of dying silently", async () => {
+test("a failed option save blocks quit and offers an explicit retry", async () => {
   const mounted = await mountCapSheet();
   try {
     const { default: DimeToaster } =
@@ -629,9 +629,22 @@ test("draft sync failure surfaces a sonner toast instead of dying silently", asy
     );
     assert.match(
       toastText,
-      /retry as you keep editing/i,
+      /Retry save or edit the scenario/i,
       "the toast states the honest recovery behavior",
     );
+    function closeRequests() {
+      const saves: Promise<boolean>[] = [];
+      window.dispatchEvent(new window.CustomEvent("dime:prepare-close", {
+        detail: { waitUntil: (save: Promise<boolean>) => saves.push(save) },
+      }));
+      return Promise.all(saves);
+    }
+    assert.deepEqual(await closeRequests(), [false]);
+    forceObjectError.value = false;
+    const retry = [...mounted.host.querySelectorAll("button")].find(b => b.textContent === "Retry save")!;
+    await act(async () => retry.click());
+    assert.deepEqual(await closeRequests(), []);
+    assert.doesNotMatch(mounted.host.textContent!, /save failed/i);
     await act(async () => toasterRoot.unmount());
   } finally {
     forceObjectError.value = false;

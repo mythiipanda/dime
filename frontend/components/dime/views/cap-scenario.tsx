@@ -349,7 +349,8 @@ export function ScenarioWorkspace({
     if (signingOpen) signingNameInputRef.current?.focus();
   }, [signingOpen]);
 
-  if (!signingOpen && moves.length === 0) return null;
+  const failed = vm.draftSyncState === "save-failed";
+  if (!signingOpen && moves.length === 0 && !failed) return null;
   return (
     <section
       aria-labelledby="cap-scenario-title"
@@ -359,9 +360,13 @@ export function ScenarioWorkspace({
         <h2 id="cap-scenario-title" className="text-meta font-semibold text-ink-2">
           Scenario
         </h2>
+        {failed && <span role="alert" className="inline-flex flex-wrap items-center gap-2 text-meta text-red">
+          {moves.length ? "Save failed" : "Couldn’t clear the saved scenario"}
+          <Button variant="quiet" size="sm" onClick={() => void vm.retrySave()}>Retry save</Button>
+        </span>}
         {moves.length > 0 && (
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-            {vm.draftSyncState !== "session-only" && (
+            {!failed && vm.draftSyncState !== "session-only" && (
               <SyncStatus state={vm.draftSyncState} />
             )}
             <span className="text-meta tabular-nums text-ink-3">
