@@ -87,6 +87,7 @@ export default function ArtifactTable<T extends (string | number | null | number
   footnote,
   registerExport,
   numericBars = true,
+  nbaPlayerIds = false,
 }: {
   columns: ArtifactColumn[];
   rows: T[];
@@ -95,6 +96,8 @@ export default function ArtifactTable<T extends (string | number | null | number
   footnote?: string;
   registerExport?: (exportCsv: (() => void) | null) => void;
   numericBars?: boolean;
+  /** Enable only for known NBA identifiers. Photo requests forward IDs to an external CDN. */
+  nbaPlayerIds?: boolean;
 }) {
   const profiles = useMemo(() => rawColumns.map((column, i) => measureColumnProfile(rows.map(row => row[i]), column.key, column.label, column.numeric === true)), [rawColumns, rows]);
   const columns = useMemo(() => rawColumns.map((column, i) => {
@@ -271,7 +274,7 @@ export default function ArtifactTable<T extends (string | number | null | number
     return widest;
   }, [columns, rows, emphasisCol, emphasisBarScale, precisionByColumn, profiles]);
 
-  const playerIdIdx = useMemo(() => columns.findIndex(c => /^player_?id$/i.test(c.key ?? "")), [columns]);
+  const playerIdIdx = useMemo(() => nbaPlayerIds ? columns.findIndex(c => /^player_?id$/i.test(c.key ?? "")) : -1, [columns, nbaPlayerIds]);
 
   const visibleColIdx = useMemo(() => {
     if (rows.length < 4 || columns.length < 3) return columns.map((_, i) => i);

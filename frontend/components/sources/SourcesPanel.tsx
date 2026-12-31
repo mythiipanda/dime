@@ -119,7 +119,7 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook }: {
     </section>
     {notes ? <p className="max-w-prose whitespace-pre-wrap text-body leading-relaxed [overflow-wrap:anywhere]">{notes}</p> : <>
       {isDocument(source) ? <DocumentPreview rows={visible} />
-        : <RecordsTable rows={visible} title={source.title} showHeading={false} source={`${source.row_count} rows · ${source.columns.length} columns`} />}
+        : <RecordsTable rows={visible} sourceColumns={source.columns} title={source.title} showHeading={false} source={`${source.row_count} rows · ${source.columns.length} columns`} />}
       {source.row_count > count && <div className="flex flex-wrap items-center justify-end gap-3 text-meta">
         <span aria-live="polite">{isDocument(source) ? "Passages" : "Rows"} {first + 1}–{last} of {source.row_count}</span>
         <Button size="sm" disabled={!first} onClick={() => setPage(page - 1)}>Previous</Button>

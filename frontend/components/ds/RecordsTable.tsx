@@ -5,15 +5,14 @@ import { cn } from "../../lib/utils";
 import { EvidenceTd, EvidenceTh } from "./EvidenceTable";
 import { formatMeasure, measureColumnProfile, measureHeaderLabel, parseMeasure } from "../../lib/numeric-semantics";
 
-function playerColumnKey(columns: string[]): string | null {
+function playerColumnKey(columns: readonly string[]): string | null {
   const exact = ["PLAYER", "player", "PLAYER_NAME", "player_name", "Player", "name", "Name"];
   for (const key of exact) if (columns.includes(key)) return key;
   return columns.find((c) => /^player$/i.test(c)) ?? null;
 }
 
-function PlayerCell({ row, column, children }: { row: Record<string, unknown>; column: string; children: ReactNode }) {
-  const idKey = Object.keys(row).find((k) => /^player_?id$/i.test(k));
-  const url = idKey ? playerHeadshotUrl(row[idKey]) : null;
+function PlayerCell({ nbaId, children }: { nbaId: unknown; children: ReactNode }) {
+  const url = playerHeadshotUrl(nbaId);
   if (!url) return <>{children}</>;
   return (
     <span className="ds-player-cell">
@@ -44,9 +43,9 @@ function TeamCell({ value }: { value: unknown }) {
   );
 }
 
-function RecordValue({ row, column, value, profile, playerCol, teamCols }: { row: Record<string, unknown>; column: string; value: unknown; profile: ReturnType<typeof measureColumnProfile>; playerCol: string | null; teamCols: Set<string> }) {
+function RecordValue({ nbaId, column, value, profile, playerCol, teamCols }: { nbaId: unknown; column: string; value: unknown; profile: ReturnType<typeof measureColumnProfile>; playerCol: string | null; teamCols: Set<string> }) {
   if (value == null || typeof value === "object") return <span className="text-ink-3" aria-label="Not available">-</span>;
-  if (column === playerCol) return <PlayerCell row={row} column={column}>{String(value)}</PlayerCell>;
+  if (column === playerCol) return <PlayerCell nbaId={nbaId}>{String(value)}</PlayerCell>;
   if (teamCols.has(column)) return <TeamCell value={value} />;
   const formatted = formatMeasure(value, profile);
   if (formatted) {
@@ -57,18 +56,27 @@ function RecordValue({ row, column, value, profile, playerCol, teamCols }: { row
   return <>{String(value)}</>;
 }
 
-export function RecordsTable({ rows, title, source, showHeading = true }: { rows: Record<string, unknown>[]; title: string; source?: string; showHeading?: boolean }) {
-  const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((key) => rows.some((row) => row[key] == null || typeof row[key] !== "object"));
+export function RecordsTable({ rows, title, source, showHeading = true, nbaPlayerIds = false, sourceColumns }: {
+  rows: Record<string, unknown>[]; title: string; source?: string; showHeading?: boolean;
+  /** Enable only for known NBA identifiers. Photo requests forward IDs to an external CDN. */
+  nbaPlayerIds?: boolean;
+  /** Preserve the supplied header order, column names and literal text in a source preview. */
+  sourceColumns?: readonly string[];
+}) {
+  const columns = sourceColumns ?? [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((key) => rows.some((row) => row[key] == null || typeof row[key] !== "object"));
   const numStats = new Map<string, { min: number; max: number }>();
   const playerCol = playerColumnKey(columns);
+  const nbaIdKey = nbaPlayerIds ? columns.find(key => /^player_?id$/i.test(key)) : undefined;
   const teamCols = new Set(columns.filter((c) => /^(team|tm|team_abbrev|teamabbr|abbreviation)$/i.test(c)));
+  const profiles = new Map<string, ReturnType<typeof measureColumnProfile>>();
   for (const column of columns) {
-    const vals = rows.map((r) => parseMeasure(r[column])?.sortValue).filter((v): v is number => typeof v === "number");
+    const values = rows.map(row => sourceColumns && typeof row[column] === "string" ? null : row[column]);
+    profiles.set(column, measureColumnProfile(values, column, column.replaceAll("_", " ")));
+    const vals = values.map(value => parseMeasure(value)?.sortValue).filter((v): v is number => typeof v === "number");
     if (vals.length >= 3 && vals.length === rows.length) {
       numStats.set(column, { min: Math.min(...vals), max: Math.max(...vals) });
     }
   }
-  const profiles = new Map(columns.map((column) => [column, measureColumnProfile(rows.map((row) => row[column]), column, column.replaceAll("_", " "))]));
   const numeric = new Set(columns.filter((column) => profiles.get(column)?.numeric));
   const identity = playerCol ?? columns.find(column => teamCols.has(column));
   const cellClass = (column: string, header = false) => cn(
@@ -87,7 +95,7 @@ export function RecordsTable({ rows, title, source, showHeading = true }: { rows
             <caption className="sr-only">{title}</caption>
             <thead><tr>{columns.map(column => (
               <EvidenceTh numeric={numeric.has(column)} key={column} scope="col" className={cellClass(column, true)}>
-                {measureHeaderLabel(column.replaceAll("_", " "), profiles.get(column)!)}
+                {sourceColumns ? column : measureHeaderLabel(column.replaceAll("_", " "), profiles.get(column)!)}
               </EvidenceTh>
             ))}</tr></thead>
             <tbody>
@@ -95,7 +103,9 @@ export function RecordsTable({ rows, title, source, showHeading = true }: { rows
                 <tr key={rowIndex}>
                   {columns.map((column) => (
                     <EvidenceTd numeric={numeric.has(column)} key={column} className={cellClass(column)} style={heatStyle(row, column, numStats)}>
-                      <RecordValue row={row} column={column} value={row[column]} profile={profiles.get(column)!} playerCol={playerCol} teamCols={teamCols} />
+                      {sourceColumns && typeof row[column] === "string"
+                        ? <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{row[column]}</span>
+                        : <RecordValue nbaId={nbaIdKey ? row[nbaIdKey] : undefined} column={column} value={row[column]} profile={profiles.get(column)!} playerCol={playerCol} teamCols={teamCols} />}
                     </EvidenceTd>
                   ))}
                 </tr>
