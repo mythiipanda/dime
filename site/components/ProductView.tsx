@@ -7,7 +7,7 @@ export function ProductView({ view, alt, backdrop = "clay" }: {
 }) {
   return (
     <picture className="product-view" style={{ backgroundImage: `url(${publicAsset(`/media/${backdrop}.webp`)})` }}>
-      <source media="(max-width: 639px)" srcSet={publicAsset(`/media/${view}-mobile.png`)} />
+      <source media="(max-width: 639px)" width={768} height={896} srcSet={publicAsset(`/media/${view}-mobile.png`)} />
       <img src={publicAsset(`/media/${view}.png`)} alt={alt} width={1856} height={1160} loading="lazy" decoding="async" />
     </picture>
   );

@@ -73,7 +73,7 @@ export function ProjectWalkthrough() {
     <section id="walkthrough" className="chapter" aria-labelledby="walkthrough-title">
       <div className="agent-heading">
         <h2 id="walkthrough-title">What if Boston picks up Jordan Walsh’s option?</h2>
-        <p id="walkthrough-summary">In this 42-second example, one contract changes. Review the $2,406,205 increase in payroll, save the new dashboard and export a copy that opens offline.</p>
+        <p id="walkthrough-summary">Watch the 41-second walkthrough. Include Walsh’s $2,406,205 option, check the new payroll and export the dashboard to Excel.</p>
       </div>
       <Recording name="payroll-workspace" label="walkthrough" backdrop="harbor" />
     </section>
@@ -83,17 +83,17 @@ export function ProjectWalkthrough() {
 export function Research() {
   return (
     <section id="research" className="chapter" aria-labelledby="research-title">
-      <h2 id="research-title">Keep the query with the answer</h2>
+      <h2 id="research-title">Keep the evidence with the answer</h2>
       <div className="research-pair">
         <article>
-          <ProductView view="crop-data" backdrop="harbor" alt="Player impact data with a minutes filter and the source visible" />
-          <h3>Explore the source data</h3>
-          <p>Compare player seasons back to 1946–47. For newer metrics, check coverage and filter by minutes before ranking players.</p>
+          <ProductView view="crop-data" backdrop="harbor" alt="2024 Finals Game 5 comparison showing 11 assists for Jayson Tatum and five for Luka Dončić" />
+          <h3>Compare two players</h3>
+          <p>Jayson Tatum had six more assists than Luka Dončić in Game 5 of the 2024 Finals. Compare the starters in the included box score or rank players from your own spreadsheet.</p>
         </article>
         <article>
-          <ProductView view="crop-notebooks" alt="A SQL notebook listing scoring leaders for the 2025–26 season" />
-          <h3>Run the analysis again</h3>
-          <p>Ask the agent for a notebook, then edit the SQL and rerun it for a different season. Your notes stay with the results.</p>
+          <ProductView view="crop-notebooks" alt="A Boston payroll notebook with the largest contracts, salary amounts and source versions" />
+          <h3>Revisit a calculation</h3>
+          <p>Open a dashboard in its notebook to see the query and source version. After a contract changes, compare the new results with the saved ones before you update the dashboard.</p>
         </article>
       </div>
     </section>

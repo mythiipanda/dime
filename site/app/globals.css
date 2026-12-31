@@ -69,7 +69,9 @@ summary::-webkit-details-marker { display: none; }
 .intro h1 { font-size: clamp(3.125rem, 5.45vw, 5.5rem); line-height: .98; }
 .intro-copy { padding-bottom: .5rem; }
 .intro-copy p { max-width: 50ch; font-size: clamp(1.125rem, 1.45vw, 1.375rem); letter-spacing: -.02em; line-height: 1.4; color: #3d3b37; }
-.intro-copy a { margin-top: 2rem; }
+.intro-actions, .setup-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.5rem; }
+.intro-actions { margin-top: 2rem; }
+.intro-actions .text-link, .setup-actions .text-link { font-size: 1rem; }
 
 .demo-frame {
   background: #36575d center center/cover;
@@ -148,6 +150,7 @@ summary::-webkit-details-marker { display: none; }
 .workspace-label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: clamp(1.25rem, 1.7vw, 1.625rem); line-height: 1.25; letter-spacing: -.025em; }
 .workspace-detail { max-width: 42ch; margin-top: .75rem; color: var(--color-ink-2); font-size: 1rem; font-weight: 400; line-height: 1.5; text-wrap: pretty; }
 .workspace-image { margin-top: 0; }
+.workspace-short, .workspace-caption { display: none; }
 
 .research-pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3rem 2rem; }
 .research-pair article { font-size: 1rem; }
@@ -162,6 +165,8 @@ summary::-webkit-details-marker { display: none; }
 }
 .closing-action { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding-block: clamp(3rem, 5.5vw, 6rem); border-bottom: 1px solid rgb(255 255 255 / .18); }
 .closing-action h2 { font-size: clamp(2.5rem, 4vw, 4rem); }
+.closing-action p { max-width: 52ch; margin-top: .75rem; color: #c4c3bc; font-size: 1rem; line-height: 1.5; }
+.setup-actions { flex-shrink: 0; }
 .footer-links { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; align-items: start; gap: 1.5rem; padding: 3rem 0; }
 .footer-links nav { display: flex; flex-direction: column; align-items: start; }
 .footer-links .wordmark { width: fit-content; font-size: 3rem; }
@@ -189,15 +194,20 @@ summary::-webkit-details-marker { display: none; }
   .intro h1 { font-size: clamp(2rem, 10.7vw, 4.5rem); }
   .intro h1 span { display: block; }
   .intro-copy { padding: 0; }
-  .intro-copy a { margin-top: 1.5rem; }
+  .intro-actions { margin-top: 1.5rem; }
   .example-grid { min-height: 0; padding-top: 1.5rem; }
   .answer { max-width: 24ch; margin: .75rem 0; }
   .comparison { max-width: 34rem; justify-self: center; }
   .comparison thead img { max-width: min(8rem, 100%); }
   .agent-heading { gap: 1rem; }
   .agent-heading p, .agent-copy, .research-pair p { max-width: 60ch; }
-  .workspace-image { grid-row: 1; }
-  .workspace-detail { max-width: 55ch; }
+  .workspaces { gap: 1rem; }
+  .workspace-list { flex-direction: row; border-bottom: 1px solid var(--color-line-strong); }
+  .workspace-tab, .workspace-tab:last-child { flex: 1; min-height: 48px; padding: .5rem 0; align-items: center; border: none; }
+  .workspace-short { display: inline; font-size: 1rem; }
+  .workspace-label, .workspace-detail { display: none; }
+  .workspace-caption { display: block; margin-top: 1rem; max-width: 55ch; color: var(--color-ink-2); font-size: 1rem; }
+  .closing-action { flex-direction: column; align-items: start; }
   .footer-links { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .footer-links .wordmark { grid-column: 1 / -1; }
   .footer-links nav a { min-height: 44px; }
@@ -212,11 +222,17 @@ summary::-webkit-details-marker { display: none; }
   .comparison thead th { padding-bottom: .75rem; }
   .comparison thead img { margin-bottom: .5rem; }
   .product-view { padding: 1rem; border-radius: 1.5rem; }
-  .closing-action { flex-direction: column; align-items: start; }
+  .product-view img { aspect-ratio: auto 6 / 7; }
   .footer-links { grid-template-columns: 1fr 1fr; gap: 1.5rem .75rem; padding-block: 2.5rem; }
   .footer-links .wordmark { grid-column: auto; }
 }
 
+@media (max-width: 23rem) {
+  .intro-actions, .setup-actions { column-gap: .75rem; }
+  .intro-actions a:first-child, .intro-actions .text-link,
+  .setup-actions a:first-child, .setup-actions .text-link { font-size: .875rem; }
+  .intro-actions a:first-child, .setup-actions a:first-child { padding-inline: 1rem; }
+}
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   html:not(:has([role="tab"]:focus-visible)) { scroll-behavior: smooth; }
 }

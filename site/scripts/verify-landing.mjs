@@ -103,7 +103,7 @@ for (const href of links) {
 for (const id of ["main", "agent", "harness", "capabilities", "walkthrough", "research", "docs", "quickstart"]) {
   assert.ok(ids.has(id), "Missing landing section: " + id);
 }
-for (const path of ["", "#quickstart", "#data-coverage", "/blob/main/ARCHITECTURE.md", "/blob/main/LICENSE"]) {
+for (const path of ["", "#quickstart", "#data-coverage", "/blob/main/desktop/README.md", "/blob/main/ARCHITECTURE.md", "/blob/main/LICENSE"]) {
   assert.ok(links.has("https://github.com/mythiipanda/dime" + path), "Missing project link: " + path);
 }
 for (const name of ["Dime product views", "Workspaces"]) assert.ok(tablists.has(name), "Missing tablist: " + name);

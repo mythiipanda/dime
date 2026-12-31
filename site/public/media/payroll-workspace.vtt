@@ -1,37 +1,35 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:04.700
-Start the Boston payroll example.
-Use the example’s $200,428,000 tax line.
+00:00:00.000 --> 00:00:02.730
+Open Payroll from the project.
 
-00:00:04.700 --> 00:00:08.800
-The dashboard shows $190.90M in signed salaries
-and $9.52M below the line.
+00:00:02.730 --> 00:00:05.210
+Choose the Boston contracts example.
 
-00:00:08.800 --> 00:00:13.800
-The notebook holds the calculations
-and the source version behind each result.
+00:00:05.210 --> 00:00:09.300
+Signed salaries total $190,904,217.
+Select Options to see pending contracts.
 
-00:00:13.900 --> 00:00:18.700
-Open the contracts file.
-Jordan Walsh has a pending option.
+00:00:09.300 --> 00:00:14.980
+Include Jordan Walsh at $2,406,205.
+That leaves $7,117,578 below the limit.
 
-00:00:18.700 --> 00:00:24.400
-Import a second version that treats
-Walsh’s option as a signed contract.
+00:00:14.980 --> 00:00:21.740
+Save this plan as a dashboard
+called Boston with Jordan Walsh.
 
-00:00:24.400 --> 00:00:28.500
-Return to the dashboard and review
-the four results using the old file.
+00:00:21.740 --> 00:00:26.540
+Five tiles show the updated payroll
+and the contracts behind it.
 
-00:00:28.500 --> 00:00:32.900
-Payroll rises by $2,406,205.
-Room below the line falls by the same amount.
+00:00:26.540 --> 00:00:30.370
+Reopen the plan.
+Walsh’s option is still selected.
 
-00:00:32.900 --> 00:00:37.800
-Save all four results in version 2.
-The original remains available in History.
+00:00:30.370 --> 00:00:36.860
+Back on the dashboard, choose Export.
+Set the file format to Excel workbook.
 
-00:00:37.800 --> 00:00:42.300
-Download a snapshot to open the dashboard
-offline without running Dime.
+00:00:36.860 --> 00:00:40.900
+Download the workbook to review
+the results outside Dime.

@@ -18,10 +18,13 @@ export default function HomePage() {
         <section aria-labelledby="title" className="intro">
           <h1 id="title">An AI workspace <span className="inline-block">for NBA analysts</span></h1>
           <div className="intro-copy">
-            <p>Ask Dime to compare players, scout a matchup or test a trade. Follow the numbers to their sources and keep the results in a project.</p>
-            <ButtonLink href="#agent" size="lg">
-              Explore examples <ArrowDownIcon className="size-4" aria-hidden="true" />
-            </ButtonLink>
+            <p>Compare players, scout opponents and test roster moves. Ask Dime to trace a number back to its source, then save the analysis in a notebook or dashboard.</p>
+            <div className="intro-actions">
+              <ButtonLink href="#agent" size="lg">
+                Explore examples <ArrowDownIcon className="size-4" aria-hidden="true" />
+              </ButtonLink>
+              <a className="text-link" href="#quickstart">Set up Dime</a>
+            </div>
           </div>
         </section>
         <HeroStage />

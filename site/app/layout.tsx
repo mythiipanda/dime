@@ -10,7 +10,7 @@ export const viewport: Viewport = {
 };
 
 const title = "Dime | An AI workspace for NBA analysts";
-const description = "Research players, scout matchups and test roster moves with Dime. Run the open-source web app locally and save your analysis in notebooks and dashboards.";
+const description = "Compare players, scout opponents and plan roster moves in a local, open-source NBA workspace. Use Dime in your browser or build the Mac app.";
 const canonical = "https://mythiipanda.github.io/dime/";
 const image = new URL("og.png", canonical);
 
