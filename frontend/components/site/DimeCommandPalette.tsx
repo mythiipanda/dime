@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BankIcon, MagnifyingGlassIcon, NotebookIcon, TableIcon, UserIcon, XIcon } from "@phosphor-icons/react";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandStatus } from "@ui-sdk/react/command";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { resolveEntities } from "../../lib/api";
@@ -10,6 +10,7 @@ import { listStoredNotebooks } from "../../lib/notebook-store";
 export type PaletteEntry = {
   id: string;
   label: string;
+  icon?: ReactNode;
   kind: "view" | "action";
   run: () => void;
   detail?: string;
@@ -58,7 +59,9 @@ function groupRank(group: string): number {
   if (group === "Notebooks" || group === "Recent notebooks") return 4;
   if (group === "Players") return 5;
   if (group === "Teams") return 6;
-  return 7;
+  if (group === "Projects") return 7;
+  if (group === "Sources") return 8;
+  return 9;
 }
 
 export default function DimeCommandPalette({
@@ -69,6 +72,7 @@ export default function DimeCommandPalette({
   boards,
   onOpenBoard,
   notebooks,
+  notebookProject,
   onOpenNotebook,
 }: {
   open: boolean;
@@ -78,6 +82,7 @@ export default function DimeCommandPalette({
   boards?: { id: string; title: string; updated_at?: string }[];
   onOpenBoard?: (id: string) => void;
   notebooks?: { id: string; title: string; updated_at?: string }[];
+  notebookProject?: (id: string) => string | undefined;
   onOpenNotebook?: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -113,6 +118,7 @@ export default function DimeCommandPalette({
       return;
     }
     let cancelled = false;
+    setEntities({ players: [], teams: [] });
     setEntitiesLoading(true);
     setEntitiesError(false);
     const timer = setTimeout(() => {
@@ -141,6 +147,7 @@ export default function DimeCommandPalette({
       return;
     }
     const controller = new AbortController();
+    setNotebookHits([]);
     setNotebooksLoading(true);
     setNotebooksError(false);
     const timer = setTimeout(() => {
@@ -178,7 +185,7 @@ export default function DimeCommandPalette({
         label: board.title,
         kind: "view" as const,
         group: query.trim() ? "Boards" : "Recent boards",
-        detail: "Saved board",
+        icon: <TableIcon size={20} aria-hidden="true" />,
         score,
         run: () => onOpenBoard?.(board.id),
       }));
@@ -194,7 +201,7 @@ export default function DimeCommandPalette({
       .filter(item => item.score > 0)
       .sort((a, b) => b.score - a.score || (b.notebook.updated_at ?? "").localeCompare(a.notebook.updated_at ?? "") || a.order - b.order)
       .slice(0, query.trim() ? 5 : 3)
-      .map(({ notebook, score }) => ({ id: `notebook-${notebook.id}`, label: notebook.title, kind: "view" as const, group: query.trim() ? "Notebooks" : "Recent notebooks", detail: "Saved notebook", score, run: () => onOpenNotebook?.(notebook.id) }));
+      .map(({ notebook, score }) => ({ id: `notebook-${notebook.id}`, label: notebook.title, kind: "view" as const, group: query.trim() ? "Notebooks" : "Recent notebooks", icon: <NotebookIcon size={20} aria-hidden="true" />, detail: notebookProject?.(notebook.id), score, run: () => onOpenNotebook?.(notebook.id) }));
     const savedResults = [...matchingBoards, ...matchingNotebooks];
     if (!onEntity || query.trim().length < 2) {
       if (!query.trim()) return [...savedResults, ...staticResults];
@@ -208,6 +215,7 @@ export default function DimeCommandPalette({
         label: hit.name,
         kind: "view" as const,
         group: "Players",
+        icon: <UserIcon size={20} aria-hidden="true" />,
         detail: "History",
         score,
         run: () => onEntity("player", hit),
@@ -220,12 +228,13 @@ export default function DimeCommandPalette({
         label: hit.name,
         kind: "view" as const,
         group: "Teams",
+        icon: <BankIcon size={20} aria-hidden="true" />,
         detail: "Cap sheet",
         score,
         run: () => onEntity("team", hit),
       }));
     return [...staticResults, ...players, ...teams, ...savedResults].sort((a, b) => groupRank(a.group) - groupRank(b.group) || b.score - a.score);
-  }, [entries, entities, onEntity, query, boards, notebooks, notebookHits, onOpenBoard, onOpenNotebook]);
+  }, [entries, entities, onEntity, query, boards, notebooks, notebookHits, notebookProject, onOpenBoard, onOpenNotebook]);
 
   const grouped = useMemo(() => {
     const groups: { name: string; items: { entry: PaletteResult; index: number }[] }[] = [];
@@ -240,14 +249,13 @@ export default function DimeCommandPalette({
     return groups;
   }, [results]);
 
-  const run = (entry: PaletteResult) => {
-    onClose();
-    entry.run();
-  };
+  const empty = !results.length && !entitiesLoading && !entitiesError && !notebooksLoading && !notebooksError;
 
   const runAction = (value: string) => {
     const selected = results.find(entry => entry.id === value);
-    if (selected) run(selected);
+    if (!selected) return;
+    onClose();
+    selected.run();
   };
 
   const onInputKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -276,10 +284,11 @@ export default function DimeCommandPalette({
         if (!returnFocusRef.current?.isConnected) return;
         event.preventDefault();
         returnFocusRef.current.focus({ preventScroll: true });
-      }} className="overflow-x-hidden">
+      }} className="command-palette">
         <DialogTitle className="sr-only">{onEntity ? "Search players, teams, views and actions" : "Search projects, sources, views and actions"}</DialogTitle>
-        <DialogDescription className="sr-only">Use arrow keys to navigate and Enter to open.</DialogDescription>
+        <DialogDescription className="sr-only">Use the arrow keys or Ctrl+N/P to navigate and Enter to open.</DialogDescription>
         <Command
+          className="flex min-h-0 flex-col"
           query={query}
           onQueryChange={(next, details) => {
             setQuery(next);
@@ -291,16 +300,18 @@ export default function DimeCommandPalette({
           loop
           status={entitiesLoading || notebooksLoading ? "loading" : entitiesError || notebooksError ? "error" : "idle"}
         >
-          <div className="flex h-12 items-center gap-2 px-4">
-            <MagnifyingGlassIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-ink-3" />
+          <div className="command-search">
+            <MagnifyingGlassIcon size={20} aria-hidden="true" className="shrink-0 text-ink-2" />
             <CommandInput
               ref={inputRef}
-              placeholder={onEntity ? "Jayson Tatum, Celtics, cap" : "Search projects, sources and saved work"}
+              placeholder={onEntity ? "Players, teams, projects" : "Search your workspace"}
               aria-label={onEntity ? "Search players, teams, views, and actions" : "Search projects, sources, views, and actions"}
               onKeyDown={onInputKeyDown}
-              className="min-w-0 flex-1 bg-transparent text-ui text-ink outline-none placeholder:text-ink-3 [@media(pointer:coarse)]:text-body"
+              className="min-w-0 flex-1 bg-transparent text-body text-ink placeholder:text-ink-3"
             />
-            <DialogClose aria-label="Esc to close command palette" aria-keyshortcuts="Escape" className="shrink-0 rounded-md bg-field px-2 py-1 text-meta text-ink-2 shadow-hairline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11">esc</DialogClose>
+            <DialogClose aria-label="Esc to close command palette" aria-keyshortcuts="Escape" className="command-dismiss">
+              <span aria-hidden="true">Esc</span><XIcon size={20} aria-hidden="true" />
+            </DialogClose>
           </div>
           {(entitiesLoading || entitiesError || notebooksLoading || notebooksError) && <div className="border-t border-line px-3 py-2 text-meta">
             {entitiesLoading && query.trim().length >= 2 ? <span role="status" className="text-ink-3">Searching the league…</span> : null}
@@ -314,15 +325,13 @@ export default function DimeCommandPalette({
               <button type="button" className="shrink-0 rounded-full border border-line px-2 py-1 text-meta font-bold text-ink-2 hover:bg-field [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" onClick={() => setNotebookAttempt((current) => current + 1)}>Try again</button>
             </div> : null}
           </div>}
-          <CommandList aria-label="Players, teams, views and actions" className="max-h-[46dvh] min-h-[116px] overflow-y-auto overscroll-contain p-2">
-            {results.length === 0 && !entitiesLoading && !entitiesError && !notebooksLoading && !notebooksError && (
-              <CommandEmpty className="flex flex-col items-center justify-center gap-1 px-4 py-8">
-                <span className="text-ui font-bold text-ink">No matches</span>
-                <span className="text-meta text-ink-3">Try a player, team, view, or action.</span>
-              </CommandEmpty>
-            )}
+          {empty && <CommandEmpty className="flex flex-col items-center justify-center gap-1 px-4 py-8">
+            <span className="text-ui font-medium text-ink">No matches</span>
+            <span className="text-meta text-ink-2">{onEntity ? "Try a player, team or project name." : "Try a project, source or notebook name."}</span>
+          </CommandEmpty>}
+          <CommandList aria-label="Search results" className={empty ? "" : "command-results scrollcue"}>
             {grouped.map(group => <CommandGroup key={group.name}>
-              <CommandGroupLabel className="px-2 pb-0 pt-1 text-meta font-bold text-ink-3">{group.name}</CommandGroupLabel>
+              <CommandGroupLabel className="px-2 py-2 text-meta font-medium text-ink-2">{group.name}</CommandGroupLabel>
               {group.items.map(({ entry, index }) => <CommandItem
                 value={entry.id}
                 label={entry.label}
@@ -332,23 +341,19 @@ export default function DimeCommandPalette({
                 key={entry.id}
                 render={<button type="button" />}
                 tabIndex={-1}
-                className={state => `flex min-h-[40px] w-full touch-manipulation select-none items-center gap-3 rounded-control px-2 text-left text-ui transition-[background-color,color] duration-100 [@media(pointer:coarse)]:min-h-[44px] ${
-                  state.highlighted ? "bg-hover-2 text-ink" : "text-ink-2"
-                }`}
+                className={state => `command-result${state.highlighted ? " bg-hover" : ""}`}
               >
-                <span className="min-w-0 flex-1 truncate font-bold">{entry.label}</span>
-                {entry.detail && <span className="shrink-0 text-meta text-ink-3">{entry.detail}</span>}
-                {!entry.detail && entry.kind === "view" && <span className="shrink-0 text-meta text-ink-3">view</span>}
+                {entry.icon}
+                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                {entry.detail && <span className="max-w-[40%] truncate text-meta text-ink-2">{entry.detail}</span>}
               </CommandItem>)}
             </CommandGroup>)}
           </CommandList>
           <CommandStatus className="sr-only">{results.length} {results.length === 1 ? "result" : "results"}</CommandStatus>
         </Command>
-        <div className="flex items-center gap-3 px-4 py-2 text-meta text-ink-3">
-          <span>Arrow keys or Ctrl+N/P navigate</span>
-          <span>Enter open</span>
-          <span>Esc close</span>
-          <span className="hidden sm:inline">Ctrl/⌘ Alt arrows switch views</span>
+        <div className="command-hints" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+          <span><kbd>Enter</kbd> Open</span>
         </div>
       </DialogContent>
     </Dialog>

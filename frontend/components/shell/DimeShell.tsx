@@ -8,7 +8,7 @@ import { listValidatedObjects } from "@/lib/objects-client";
 import { desktopApp, openDesktopSettings } from "@/lib/desktop";
 import { listSources, sourceLabels, type SourceSummary } from "@/lib/integrations";
 import { openWorkLocation } from "@/lib/open-work";
-import { GearSixIcon, FoldersIcon, PaperclipIcon, SquaresFourIcon, ChatDotsIcon, TrophyIcon, BookOpenIcon, ClipboardTextIcon, ColumnsIcon, DatabaseIcon, HouseIcon, ListIcon, ChatCircleIcon, MoonIcon, NotebookIcon, MagnifyingGlassIcon, SunIcon, SwordIcon, TargetIcon, BankIcon, ClockCounterClockwiseIcon, ArrowsLeftRightIcon, FlowArrowIcon, TableIcon, CalendarDotsIcon, ScalesIcon, ListNumbersIcon } from "@phosphor-icons/react";
+import { NotePencilIcon, GearSixIcon, FoldersIcon, PaperclipIcon, SquaresFourIcon, ChatDotsIcon, TrophyIcon, BookOpenIcon, ClipboardTextIcon, ColumnsIcon, DatabaseIcon, HouseIcon, ListIcon, ChatCircleIcon, MoonIcon, NotebookIcon, MagnifyingGlassIcon, SunIcon, SwordIcon, TargetIcon, BankIcon, ClockCounterClockwiseIcon, ArrowsLeftRightIcon, FlowArrowIcon, TableIcon, CalendarDotsIcon, ScalesIcon, ListNumbersIcon } from "@phosphor-icons/react";
 import { Button } from "../motion/button/base";
 import { SidebarNav } from "../ds/SidebarNav";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
@@ -426,22 +426,26 @@ export function DimeShell() {
     setThreads(current => current.some(item => item.id === thread) ? current : [{ id: thread, title: question.slice(0, 80), turns: 0, updated: new Date().toISOString() }, ...current]);
     setWorking(current => current.includes(thread) ? current : [...current, thread]);
   }, [thread, tab]);
-  const entries: PaletteEntry[] = [
-    ...navigation.map(item => ({ id: item.id, label: item.label, kind: "view" as const, group: "Views", keywords: [item.id, item.id === "today" ? "home schedule league snapshot" : item.id === "data" ? "warehouse evidence tables" : item.id === "cap" ? "salary cap sheet roster" : item.id === "history" ? "player career leaders" : item.label], run: () => leaveForDestination(() => navigate(item.id)) })),
-    ...threads.filter(item => !item.archived).map(item => ({ id: `thread-${item.id}`, label: item.title || "Untitled conversation", kind: "view" as const, group: "Conversations", detail: "Saved chat", run: () => leaveForDestination(() => pick(item.id)) })),
+  const otherProject = (kind: "thread" | "object", id: string) => {
+    const project = projectForItem(index.projects, index.current, kind, id);
+    return project?.id === projectId ? undefined : project?.name;
+  };
+  const entries: PaletteEntry[] = palette ? [
+    ...navigation.map(item => ({ id: item.id, label: item.label, icon: item.icon, kind: "view" as const, group: "Views", keywords: [item.id, item.id === "today" ? "home schedule league snapshot" : item.id === "data" ? "warehouse evidence tables" : item.id === "cap" ? "salary cap sheet roster" : item.id === "history" ? "player career leaders" : item.label], run: () => leaveForDestination(() => navigate(item.id)) })),
+    ...threads.filter(item => !item.archived).map(item => ({ id: `thread-${item.id}`, label: item.title || "Untitled conversation", kind: "view" as const, group: "Conversations", icon: <ChatCircleIcon size={20} aria-hidden="true" />, detail: otherProject("thread", item.id), run: () => leaveForDestination(() => pick(item.id)) })),
     ...index.projects.filter(item => item.id !== projectId).map(item => ({
       id: "project-" + item.id, label: item.name, kind: "view" as const, group: "Projects",
-      detail: "Switch project", run: () => leaveForDestination(() => index.choose(item)),
+      icon: <FoldersIcon size={20} aria-hidden="true" />, run: () => leaveForDestination(() => index.choose(item)),
     })),
     ...paletteSources.filter(item => item.project_id === projectId).map(item => ({
-      id: "source-" + item.id, label: item.title, kind: "view" as const, group: "Sources",
+      id: "source-" + item.id, label: item.title, kind: "view" as const, group: "Sources", icon: <PaperclipIcon size={20} aria-hidden="true" />,
       detail: sourceLabels[item.kind] + " · v" + item.revision, keywords: item.columns,
       run: () => leaveForDestination(() => openWorkLocation("sources", "source", item.id)),
     })),
-    ...(desktopApp ? [{ id: "settings", label: "Settings", kind: "action" as const, detail: "Model and NBA data", keywords: ["API key warehouse provider"], run: () => leaveForDestination(openDesktopSettings) }] : []),
-    { id: "new", label: "New chat", kind: "action", detail: "Start an empty conversation", keywords: ["ask question compose"], run: () => leaveForDestination(newChat) },
-    { id: "theme", label: "Toggle theme", kind: "action", detail: dark ? "Switch to light" : "Switch to dark", keywords: ["dark light mode appearance"], run: toggleTheme },
-  ];
+    ...(desktopApp ? [{ id: "settings", label: "Settings", icon: <GearSixIcon size={20} aria-hidden="true" />, kind: "action" as const, detail: "Model and NBA data", keywords: ["API key warehouse provider"], run: () => leaveForDestination(openDesktopSettings) }] : []),
+    { id: "new", label: "New chat", kind: "action", icon: <NotePencilIcon size={20} aria-hidden="true" />, keywords: ["ask question compose"], run: () => leaveForDestination(newChat) },
+    { id: "theme", label: dark ? "Switch to light mode" : "Switch to dark mode", kind: "action", icon: dark ? <SunIcon size={20} aria-hidden="true" /> : <MoonIcon size={20} aria-hidden="true" />, keywords: ["dark light mode appearance toggle theme"], run: toggleTheme },
+  ] : [];
   const viewKey = `${tab}:${locationKey}`;
   const belongs = index.current && projectItems(index.current, index.projects, "thread");
   const visibleThreads = threads.filter(item => !item.archived && (!belongs || belongs(item.id) || item.id === thread));
@@ -471,7 +475,7 @@ export function DimeShell() {
       </EvidenceProvider>
     </main>
     {!(narrowShell && mobileNav) && <DimeToaster />}
-    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={index.importsOnly || index.checkingData ? undefined : (kind, hit) => leaveForDestination(() => openEntityDestination(kind, hit, thread))} boards={palette && projectId && paletteBoards?.scope === boardScope(projectId) && !index.importsOnly ? paletteBoards.items : []} onOpenBoard={id => leaveForDestination(() => openBoard(id))} notebooks={paletteNotebooks} onOpenNotebook={id => leaveForDestination(() => openNotebookRef.current(id))} />
+    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={index.importsOnly || index.checkingData ? undefined : (kind, hit) => leaveForDestination(() => openEntityDestination(kind, hit, thread))} boards={palette && projectId && paletteBoards?.scope === boardScope(projectId) && !index.importsOnly ? paletteBoards.items : []} onOpenBoard={id => leaveForDestination(() => openBoard(id))} notebooks={paletteNotebooks} notebookProject={id => otherProject("object", id)} onOpenNotebook={id => leaveForDestination(() => openNotebookRef.current(id))} />
   </div>
   </Dialog>;
 }

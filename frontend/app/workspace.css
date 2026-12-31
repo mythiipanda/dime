@@ -1,3 +1,71 @@
+.ds-dialog.command-palette { display: flex; flex-direction: column; overflow: hidden; }
+.command-search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.command-search input { min-height: var(--control-md); }
+.command-search input:focus-visible { outline: none; }
+.command-search:has(input:focus-visible) { border-color: var(--accent-ink); box-shadow: inset 0 -1px var(--accent-ink); }
+.command-dismiss {
+  min-height: var(--control-xs);
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+}
+.command-dismiss svg { display: none; }
+.command-results { min-height: 0; max-height: 48dvh; padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
+.command-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--control-md);
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  font-size: var(--type-ui);
+  line-height: 20px;
+  text-align: left;
+  touch-action: manipulation;
+}
+.command-result svg { flex-shrink: 0; color: var(--ink-2); }
+.command-hints {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding: 8px 16px;
+  font-size: var(--type-meta);
+  color: var(--ink-2);
+}
+.command-hints span { display: flex; align-items: center; gap: 4px; }
+.command-hints kbd {
+  min-width: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  text-align: center;
+  font-family: inherit;
+  line-height: 20px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .command-dismiss:hover { background: var(--hover); }
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .command-search { gap: 8px; padding-right: 4px; }
+  .command-search input { font-size: 1rem; }
+  .command-result { min-height: var(--control-touch); }
+  .command-dismiss { display: grid; place-items: center; border: 0; width: var(--control-touch); height: var(--control-touch); }
+  .command-dismiss svg { display: block; }
+  .command-dismiss span, .command-hints { display: none; }
+}
+
 .project-switcher.project-switcher {
   flex-shrink: 1;
   min-width: 0;

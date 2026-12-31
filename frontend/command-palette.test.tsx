@@ -22,8 +22,9 @@ test("command palette resolves players asynchronously and keyboard-selects the a
   const { default: DimeCommandPalette } = await import("./components/site/DimeCommandPalette");
   const previous = globalThis.fetch;
   globalThis.fetch = async input => {
-    assert.match(String(input), /resolve\?q=tatum/);
-    return Response.json({ rows: { players: [{ id: 1628369, full_name: "Jayson Tatum", is_active: true }], teams: [] } });
+    const query = new URL(String(input), "http://localhost").searchParams.get("q");
+    const player = query === "horford" ? { id: 201143, full_name: "Al Horford" } : { id: 1628369, full_name: "Jayson Tatum" };
+    return Response.json({ rows: { players: [player], teams: [] } });
   };
   const root = createRoot(dom.window.document.getElementById("root")!);
   let picked: { kind: string; name: string } | null = null;
@@ -33,12 +34,17 @@ test("command palette resolves players asynchronously and keyboard-selects the a
     const input = dom.window.document.querySelector("input")!;
     assert.equal(input.getAttribute("aria-label"), "Search players, teams, views, and actions");
     const setValue = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => {
+    const search = (query: string) => act(async () => {
       input.focus();
-      setValue.call(input, "tatum");
+      setValue.call(input, query);
       input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
-      input.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: "m", bubbles: true }));
+      input.dispatchEvent(new dom.window.KeyboardEvent("keyup", { key: query.at(-1), bubbles: true }));
     });
+    await search("horford");
+    await act(async () => new Promise(resolve => setTimeout(resolve, 180)));
+    assert.match(dom.window.document.body.textContent!, /Al Horford/);
+    await search("tatum");
+    assert.doesNotMatch(dom.window.document.body.textContent!, /Al Horford/, "an earlier search cannot be opened while typing");
     await act(async () => new Promise(resolve => setTimeout(resolve, 180)));
     assert.match(dom.window.document.body.textContent!, /Jayson Tatum/);
     assert.match(dom.window.document.body.textContent!, /History/);
@@ -215,6 +221,8 @@ test("command palette preserves Home, End, Escape and the empty state through th
     });
     await act(async () => new Promise(resolve => setTimeout(resolve, 30)));
     assert.match(dom.window.document.body.textContent!, /No matches/);
+    assert.equal(dom.window.document.querySelectorAll("[role=listbox] [role=status]").length, 0, "status text stays outside selectable results");
+    assert.doesNotMatch(dom.window.document.body.textContent!, /Try a player/);
     await keydown("Escape");
     assert.equal(closed, true);
   } finally {
