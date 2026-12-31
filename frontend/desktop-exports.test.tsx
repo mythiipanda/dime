@@ -12,6 +12,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, localStorage: window
 function captureDownloads(t: TestContext) {
   const blobs: Blob[] = [];
   const names: string[] = [];
+  let onDownload: (() => void) | undefined;
   t.mock.method(window, "open", () => assert.fail("A desktop export cannot open a new window"));
   t.mock.method(URL, "createObjectURL", (blob: Blob) => {
     blobs.push(blob);
@@ -19,14 +20,21 @@ function captureDownloads(t: TestContext) {
   });
   t.mock.method(testDom.window.HTMLAnchorElement.prototype, "click", function (this: HTMLAnchorElement) {
     names.push(this.download);
+    onDownload?.();
   });
+  async function download(label: string) {
+    const clicked = Promise.withResolvers<void>();
+    onDownload = clicked.resolve;
+    await press(label);
+    await clicked.promise;
+  }
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   t.after(async () => {
     await act(async () => root.unmount());
     host.remove();
   });
-  return { blobs, names, root };
+  return { blobs, names, root, download };
 }
 
 async function press(label: string) {
@@ -105,12 +113,37 @@ test("desktop board reports use the displayed pins without a popup, grant or SQL
     provenance: { origin: "warehouse", liveSources: [], sql: "SELECT pts FROM scores" },
   }));
   await act(async () => root.render(<BoardsPanel boardId={board.id} onOpen={() => {}} onAsk={() => {}} />));
+  assert.match(document.body.textContent!, /These pinned values won’t transfer with the board.*Compile report/);
   await press("Board actions");
   assert.doesNotMatch(document.body.textContent!, /Report \(PDF\)/);
   await press("Report (.html)");
   assert.deepEqual(names, ["Scout-report.html"]);
   assert.match(await blobs[0].text(), /Points: 17.5/);
   assert.deepEqual(requests, [window.location.origin + "/_dime/api/boards/metrics"]);
+});
+
+test("desktop pin guidance follows the local values on a mixed board", async t => {
+  const { default: BoardPins } = await import("./components/BoardPins");
+  const { newBoard, pinArtifact, updatePin } = await import("./lib/boards");
+  const { root } = captureDownloads(t);
+  const card = { kind: "table" as const, title: "Scouting", columns: [{ key: "note", label: "Note" }], rows: [["Press"]] };
+  const linked = pinArtifact(newBoard(), card, { run_id: "example", thread: "thread", artifact_index: 0 });
+  const render = (board: typeof linked) => act(async () => root.render(<BoardPins board={board} onCommit={() => {}} />));
+  await render(linked);
+  assert.doesNotMatch(document.body.textContent!, /Local|Compile report/);
+  await render(pinArtifact(linked, { ...card, title: "From a tool" }));
+  assert.match(document.body.textContent!, /From a toolLocal only · table/);
+  assert.doesNotMatch(document.body.textContent!, /ScoutingLocal only/);
+  await render(updatePin(linked, linked.pins![0].id, card));
+  assert.match(document.body.textContent!, /Compile report/);
+  const many = (count: number) => ({ ...linked, pins: Array.from({ length: count }, (_, index) => ({ ...linked.pins![0], id: "pin-" + index })) });
+  await render(many(21));
+  assert.equal(document.body.textContent!.match(/Local only · table/g)?.length, 1);
+  await render(many(41));
+  assert.match(document.body.textContent!, /separate copy.*Report \(\.html\)/);
+  assert.doesNotMatch(document.body.textContent!, /Compile report/);
+  await render(newBoard());
+  assert.doesNotMatch(document.body.textContent!, /Local|Compile report/);
 });
 
 test("desktop scenarios keep grouped moves together and numeric amounts exact in CSV", async t => {
@@ -164,15 +197,16 @@ test("desktop comparison exports raw values and disables stale data after a fail
 
 test("desktop artifact actions retain portable memo files without a share link", async t => {
   const { StreamArtifacts } = await import("./components/site/harness/ArtifactsView");
-  const { root, names, blobs } = captureDownloads(t);
+  const { root, names, blobs, download } = captureDownloads(t);
   await act(async () => root.render(<StreamArtifacts
     shareContext={{ run_id: "fixture", thread: "fixture" }}
     artifacts={[{ kind: "memo", title: "Match notes", text: "Guard the corner.", sections: [{ heading: "Defense", body: "Guard the corner." }] }]}
   />));
   assert.equal(document.querySelector('[aria-label="Share artifact"]'), null);
-  await press("Download Match notes as Markdown");
-  await press("Download Match notes as PDF");
+  await download("Download Match notes as Markdown");
+  await download("Download Match notes as PDF");
   assert.deepEqual(names, ["match-notes.md", "match-notes.pdf"]);
   assert.match(await blobs[0].text(), /Guard the corner/);
   assert.equal(blobs[1].type, "application/pdf");
+  assert.equal(await blobs[1].slice(0, 5).text(), "%PDF-");
 });

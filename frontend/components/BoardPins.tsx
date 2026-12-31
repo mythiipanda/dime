@@ -6,6 +6,7 @@ import { Button } from "./ds/Button";
 import { Surface } from "./ds/Panel";
 import { ArtifactBody } from "./site/harness/ArtifactsView";
 import { rerunSql } from "../lib/api";
+import { desktopApp } from "../lib/desktop";
 import { pinnedCapScenario } from "../lib/board-scenarios";
 import { describeScenarioMove } from "../lib/capsheet-fixture";
 import { navigateToCap, writeCapHandoff } from "../lib/cap-handoff";
@@ -16,7 +17,7 @@ function requeriesFor(artifact: BoardPin["artifact"]): PinRequery[] {
   return cardRequeries(artifact);
 }
 
-function PinCard({ pin, onChange, onRemove }: { pin: BoardPin; onChange: (pin: BoardPin) => void; onRemove: () => void }) {
+function PinCard({ pin, local, onChange, onRemove }: { pin: BoardPin; local: boolean; onChange: (pin: BoardPin) => void; onRemove: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const queries = requeriesFor(pin.artifact);
@@ -42,10 +43,11 @@ function PinCard({ pin, onChange, onRemove }: { pin: BoardPin; onChange: (pin: B
   }
 
   return <Surface className="min-w-0 overflow-hidden">
-    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-start justify-between gap-2 px-4 py-3">
+      <div className="min-w-0 flex-1 basis-32">
         <p className="break-words text-ui font-bold text-ink">{pin.artifact.title}</p>
         <p className="mt-1 break-words text-meta text-ink-3">
+          {local && <span className="font-medium text-ink-2">Local only · </span>}
           {kindLabel}, pinned {new Date(pin.pinned_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
           {pin.refreshed_at ? `, refreshed ${new Date(pin.refreshed_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}
         </p>
@@ -79,13 +81,21 @@ function PinCard({ pin, onChange, onRemove }: { pin: BoardPin; onChange: (pin: B
 export default function BoardPins({ board, onCommit }: { board: Board; onCommit: (board: Board) => void }) {
   const pins = board.pins ?? [];
   if (!pins.length) return null;
+  // boardPayload saves original chat references for the first 20 pins, never refreshed values.
+  const local = pins.map((pin, index) => desktopApp && (!pin.ref || !!pin.refreshed_at || index >= 20));
+  const allLocal = local.every(Boolean);
   return <section className="mt-8">
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <h2 className="flex items-center gap-2 text-body font-bold"><PushPinIcon size={16} className="text-ink-3" aria-hidden="true" />Pinned artifacts</h2>
       <span className="text-meta text-ink-3">{pins.length} pinned</span>
+      {local.some(Boolean) && <p className="w-full text-meta text-ink-2">
+        {allLocal ? "These pinned values" : "Values marked “Local only”"} won’t transfer with the board. {pins.length <= 40
+          ? <>To save a snapshot before exporting, choose <strong>Board actions (…) → Compile report</strong>.</>
+          : <>For boards with over 40 pins, save a separate copy with <strong>Board actions (…) → Report (.html)</strong>.</>}
+      </p>}
     </div>
     <div className="grid items-start gap-4 xl:grid-cols-2">
-      {pins.map(pin => <PinCard key={pin.id} pin={pin}
+      {pins.map((pin, index) => <PinCard key={pin.id} pin={pin} local={!allLocal && local[index]}
         onChange={next => onCommit(updatePin(board, pin.id, next.artifact))}
         onRemove={() => onCommit(unpinArtifact(board, pin.id))} />)}
     </div>
