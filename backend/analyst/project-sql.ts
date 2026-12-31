@@ -5,6 +5,7 @@ export type ProjectSqlContext = {
     owner: string;
     project_id?: string;
     allowedProjectIds?: ReadonlySet<string>;
+    requirePinnedSources?: boolean;
 };
 
 type SqlSource = {
@@ -56,6 +57,8 @@ export async function runProjectSql(data: Pick<DirectData, "call">, store: Integ
         const match = typeof table === "string" && sourceName.exec(table);
         if (!match || !match[1] || !context.owner.trim()) return failure(unavailable);
         const revision = match[2] ? Number(match[2]) : undefined;
+        if (context.requirePinnedSources && revision === undefined)
+            return failure("Use the exact versioned src_*_vN table from the selection or read_project_work for every imported source.");
         if (revision !== undefined && !Number.isSafeInteger(revision)) return failure(unavailable);
         const source = store.get(context.owner, match[1], revision);
         if (!source || !(context.allowedProjectIds?.has(source.project_id) ?? context.project_id === source.project_id))

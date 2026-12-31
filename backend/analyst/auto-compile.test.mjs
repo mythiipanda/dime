@@ -8,6 +8,8 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { createPiExecution } from "./dist/pi-execution.js";
 import { ObjectStore } from "./dist/object-store.js";
+import { ProjectSession } from "./dist/project-session.js";
+import { WorkspaceStore } from "./dist/catalog-stores.js";
 
 function makeSourceRecord(ref, { rows = [], sql } = {}) {
   const result = { rows };
@@ -158,6 +160,34 @@ test("auto-compile mints a notebook when the ask wants one and the model never c
   }
 });
 
+test("an explicit notebook request without a selection saves the imported evidence in fallback compilation", async t => {
+  const root = await mkdtemp(join(tmpdir(), "pi-import-fallback-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const owner = "anon:analyst";
+  const objects = new ObjectStore(join(root, "objects.sqlite"));
+  const workspaces = new WorkspaceStore(join(root, "projects.sqlite"));
+  const active = workspaces.create("Scouting", owner).workspace;
+  const project = new ProjectSession(owner, active.id, "run", { objects, workspaces });
+  const id = "a".repeat(32);
+  const table = "src_" + id + "_v1";
+  const record = makeSourceRecord("imported", { sql: "SELECT player, pts FROM " + table, rows: [{ pts: 33.9, player: "Luka" }] });
+  record.tool = "query_project_source";
+  const source = { table, id, title: "Points", project_id: active.id, revision: 1, row_count: 1, updated_at: "2026-07-01" };
+  Object.assign(record.response.structuredContent, { columns: ["player", "pts"], tables: [table], sources: [source] });
+  record.response.content[0].text = JSON.stringify(record.response.structuredContent);
+  const events = await driveStream({
+    question: "Who leads scoring? Put together a notebook I can rerun.",
+    compile: { identity: { owner, thread: "scores" }, objects, project, readRunArtifacts: () => null },
+    record,
+  });
+  const answer = events.find(event => event.type === "answer");
+  const link = answer?.submission?.artifacts?.find(item => item.kind === "notebook_link");
+  assert.ok(link);
+  const cell = objects.get(link.object_id).payload.cells.find(item => item.kind === "sql");
+  assert.deepEqual(cell.result?.rows, [["Luka", 33.9]]);
+  assert.deepEqual(cell.result?.sources, [source]);
+});
+
 test("auto-compile mints a report for write-up asks", async () => {
   const root = await mkdtemp(join(tmpdir(), "pi-autocompile-store-"));
   try {
@@ -215,6 +245,27 @@ test("no auto-compile without compile context or without trigger words", async (
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("asking about an existing notebook does not automatically create another draft", async t => {
+  const root = await mkdtemp(join(tmpdir(), "pi-read-notebook-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const owner = "anon:reader";
+  const objects = new ObjectStore(join(root, "objects.sqlite"));
+  const workspaces = new WorkspaceStore(join(root, "projects.sqlite"));
+  const active = workspaces.create("Scouting", owner).workspace;
+  const notebook = objects.create({ owner, kind: "notebook", title: "Scores", payload: { cells: [] } });
+  workspaces.update(active, { add_object_ids: [notebook.object_id] });
+  const project = new ProjectSession(owner, active.id, "read", { objects, workspaces },
+    { kind: "notebook", summary: "Scores", entities: { notebook_id: notebook.object_id, changes_saved: true, revision: 1 } });
+  const record = makeSourceRecord("scores", { rows: [{ pts: 33.9, player: "Luka" }] });
+  const events = await driveStream({
+    question: "Who leads scoring in this notebook? Do not create a report.",
+    compile: { identity: { owner, thread: "scores" }, objects, project, readRunArtifacts: () => null },
+    record,
+  });
+  assert.deepEqual(objects.list(owner).map(item => item.object_id), [notebook.object_id]);
+  assert.ok(events.some(event => event.type === "answer"));
 });
 
 test("auto-compile drops sql cells whose rerun population is the stale completed season", async () => {

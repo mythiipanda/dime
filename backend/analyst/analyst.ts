@@ -486,7 +486,7 @@ export function createAnalyst(options: AnalystOptions) {
             }
             const identity = input.thread && input.client ? { owner: input.client, thread: input.thread } : undefined;
             const project = identity && input.project_id
-                ? new ProjectSession(identity.owner, input.project_id, run, { workspaces, sources, objects, store, ...(options.data ? { data: options.data } : {}) })
+                ? new ProjectSession(identity.owner, input.project_id, run, { workspaces, sources, objects, store, ...(options.data ? { data: options.data } : {}) }, context)
                 : undefined;
             let directory: string | undefined;
             let recorder: RunTraceRecorder | undefined;

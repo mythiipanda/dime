@@ -138,6 +138,11 @@ test("an imports-only session exposes file analysis and hides unavailable wareho
     ], available);
     try {
       assert.match(session.systemPrompt, /query_project_source/);
+      assert.match(session.systemPrompt, /selection_sql.*untrusted/);
+      assert.match(session.systemPrompt, /rankings.*selected names/);
+      assert.match(session.systemPrompt, /payroll plan.*salary units/);
+      assert.match(session.systemPrompt, /Film notes.*timecode/);
+      assert.match(session.systemPrompt, /Only save when requested/);
       assert.doesNotMatch(session.systemPrompt, /warehouse-guide|silver_leaders|sql_exec/);
     } finally { session.dispose(); }
   } finally {

@@ -12,6 +12,7 @@ import { namespacedOwner } from "./product-store.js";
 import { createProjectTools } from "./project-tools.js";
 import { agentRevision } from "./object-store.js";
 import type { ProjectSession } from "./project-session.js";
+import { withProjectResult } from "./project-query-result.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
 import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSqlSeasonScope, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import { auditSalvageSubmission } from "./pi-salvage-gate.js";
@@ -1718,8 +1719,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const tracker = createRunTracker(startedAt, start.runTimeoutMs, () => (start.sources?.length ?? 0) + connected.results.size);
                     if (!start.prompt && await tryLeaderFastPathSubmission({ question: start.q, connected, emit, tracker, deterministicFastPath, adoptSalvageSubmission, emitAcceptedAnswer }))
                         return;
+                    // Mentioning a selected notebook or report is not a request to create a new draft.
+                    const implicitDrafts = Boolean(compileContext && !compileContext.project?.hasSelectedWork);
                     autoCompileHook = (submission: AnswerSubmission) => {
-                        if (!compileContext)
+                        if (!compileContext || !implicitDrafts)
                             return;
                         const question = start.q;
                         if (!question.trim())
@@ -1743,7 +1746,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 const sqlCells: { kind: "sql"; source: string }[] = [];
                                 for (const record of compileSources) {
                                     const sql = typeof record.args?.sql === "string" ? record.args.sql.trim() : "";
-                                    const key = sql.replace(/\s+/g, " ").toLowerCase();
+                                    const key = record.tool === "query_project_source" ? sql : sql.replace(/\s+/g, " ").toLowerCase();
                                     if (!sql || seenSql.has(key))
                                         continue;
                                     seenSql.add(key);
@@ -1767,11 +1770,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                         owner,
                                         title,
                                         payload: {
-                                            cells: cells.map((cell, index) => ({
+                                            cells: cells.map((cell, index) => withProjectResult({
                                                 id: `cell-${index + 1}-${Math.random().toString(36).slice(2, 8)}`,
-                                                kind: cell.kind,
-                                                source: cell.source
-                                            }))
+                                                ...cell
+                                            }, compileSources))
                                         }
                                     }, agentRevision(compileContext.run));
                                     compileContext.project?.capture(notebook.object_id);
@@ -1831,7 +1833,7 @@ createSubmissionPreAudit({
                             contextSources: () => [...(start.sources ?? []), ...connected.results.values()],
                             toolArgsText,
                             consultedTables,
-                            hasCompileContext: Boolean(compileContext),
+                            hasCompileContext: implicitDrafts,
                             deliverableCoveredByCompile,
                             dataToolCalls: () => dataToolCalls,
                             connectedResultCount: () => connected.results.size,

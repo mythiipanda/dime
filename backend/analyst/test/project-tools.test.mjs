@@ -11,6 +11,7 @@ import { ProjectSession } from "../dist/project-session.js";
 import { createProjectTools } from "../dist/project-tools.js";
 import { createCompileNotebookTool } from "../dist/compile-notebook-tool.js";
 import { sourceRecordSchema } from "../dist/python-tools.js";
+import { validateAnswerSubmission } from "../dist/submit-tool.js";
 
 const owner = "anon:analyst";
 
@@ -55,8 +56,31 @@ test("the agent finds other projects and reads a selected revision as citable ev
     assert.throws(() => new ProjectSession(owner, foreign.id, "run-2", session.services), /unavailable/);
 });
 
+test("an omitted revision reads the selected film note even after a refresh", async t => {
+    const { first, session, sources } = fixture(t);
+    const input = { project_id: first.id, kind: "film", title: "Drive", selection: "01:13", url: null,
+        columns: ["timecode", "notes"], rows: [{ timecode: "01:13", notes: "Show early" }] };
+    const saved = sources.save(owner, input);
+    sources.save(owner, { ...input, rows: [{ timecode: "01:13", notes: "Drop" }] }, saved);
+    const view = { kind: "source", summary: "Drive, version 1", entities: {
+        source_id: saved.id, revision: 1, project_id: first.id, source_kind: "film", timecode: input.selection,
+    } };
+    const selected = new ProjectSession(owner, first.id, "read-film", session.services, view);
+    const read = revision => selected.read({ kind: "source", id: saved.id, revision });
+    const [match] = (await selected.list({ query: "Drive" })).items;
+    assert.equal(match.revision, 2);
+    assert.equal(match.selected_revision, 1);
+    const note = await read();
+    assert.equal(note.revision, 1);
+    assert.equal(note.table, `src_${saved.id}_v1`);
+    assert.deepEqual(note.rows, input.rows);
+    assert.equal(note.meta.source, "Drive · v1");
+    assert.equal((await read(2)).rows[0].notes, "Drop");
+    await assert.rejects(read(3), /unavailable/);
+});
+
 test("agent reads distinguish failed refreshes from current evidence", async t => {
-    const { run, first, objects, workspaces } = fixture(t);
+    const { run, first, objects, workspaces, events } = fixture(t);
     const origin = { table: "src_" + "a".repeat(32), id: "a".repeat(32), title: "Bench", revision: 2, project_id: first.id, row_count: 40, updated_at: "2026-12-02" };
     const result = { columns: ["salary"], rows: [[123]], offset: 25, total_rows: 40, tables: [origin.table], sources: [origin] };
     const cell = { id: "a", kind: "sql", source: "SELECT salary FROM " + origin.table, result };
@@ -73,6 +97,46 @@ test("agent reads distinguish failed refreshes from current evidence", async t =
     assert.equal(previous.error, "Source unavailable");
     assert.equal(previous.error_kind, "unavailable");
     assert.equal(previous.rows, undefined);
+    const record = events.find(event => event.type === "source").record;
+    assert.deepEqual(read.result.rows, [{ salary: 123 }]);
+    assert.equal(previous.evidence_row, undefined);
+    assert.equal(current.evidence_row, 0);
+    const cite = row => validateAnswerSubmission({
+        blocks: [{ text: "The saved salary was 123.", anchors: [{ ref: read.ref, row, columns: ["salary"] }] }]
+    }, () => record);
+    assert.doesNotThrow(() => cite(current.evidence_row));
+    assert.throws(() => cite(1), /out of bounds/);
+});
+
+test("notebook edits require reading the current cell and leave active drafts and running Ask cells alone", async t => {
+    const { session, first, objects, workspaces } = fixture(t);
+    const cells = Array.from({ length: 5 }, (_, n) => ({ id: String(n), kind: "markdown", source: "Saved" }));
+    const doc = objects.create({ owner, title: "Draft", kind: "notebook", payload: { cells } });
+    const id = doc.object_id;
+    workspaces.update(first, { add_object_ids: [id] });
+    const change = { id, revision: 1, changes: [{ cell_id: "4", source: "Edited" }] };
+    const edit = project => project.edit(change, [], "Change the last note.");
+    const read = (project, offset) => project.read({ kind: "object", id, offset });
+    for (const kind of ["notebook", "dashboard", "notebook_cell"]) {
+        const active = new ProjectSession(owner, first.id, "busy", session.services,
+            { kind, summary: "Draft", entities: { notebook_id: id, revision: 1, changes_saved: kind === "notebook_cell" } });
+        assert.match((await read(active, 4)).meta.warning, /unsaved|running/i);
+        assert.throws(() => edit(active), /unsaved|running/i);
+    }
+    assert.throws(() => edit(session), /read/i);
+    await read(session, 0);
+    assert.throws(() => edit(session), /read/i);
+    assert.equal(objects.get(id).revision, 1);
+    await read(session, 4);
+    assert.equal(edit(session).revision, 2);
+    assert.equal(objects.get(id).payload.cells[4].source, "Edited");
+    await assert.rejects(session.read({ kind: "object", id, revision: 1 }), ObjectRevisionConflict);
+    const stale = new ProjectSession(owner, first.id, "stale", session.services, {
+        kind: "dashboard", summary: "Draft", entities: { notebook_id: id, revision: 1, changes_saved: true },
+    });
+    assert.match((await read(stale, 4)).meta.warning, /changed/);
+    assert.throws(() => stale.edit({ ...change, revision: 2 }, [], "Edit the last cell."), /changed/);
+    assert.equal(objects.get(id).revision, 2);
 });
 
 test("agent edits preserve reruns and other cells, save an attributed revision and refuse stale or cross-project edits", async t => {
