@@ -1,5 +1,6 @@
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -66,3 +67,23 @@ class RuntimeFiles(unittest.TestCase):
         package = self.out / "analyst/node_modules/demo"
         self.assertEqual({p.name for p in package.iterdir()}, runtime)
         self.assertTrue((self.out / "analyst/dist/host.d.ts").is_file())
+
+    def test_notices_include_vendored_code_without_crossing_package_boundaries(self):
+        root = self.cache / "next"
+        self.files(root, "license.md", "dist/compiled/zod/LICENSE", "vendor/LICENCE.txt",
+                   "vendor/CopyrightNotice.txt", "vendor/NOTICE", "icons/Copyright.es.js",
+                   "node_modules/elsewhere/LICENSE")
+        (root / "redirected").symlink_to(root / "node_modules/elsewhere", target_is_directory=True)
+        (root / "LICENSE.txt").symlink_to(root / "node_modules/elsewhere/LICENSE")
+        documents = list(prepare.notice_texts(root))
+        self.assertEqual([doc.splitlines()[0] for doc in documents], [
+            "license.md", "dist/compiled/zod/LICENSE", "vendor/CopyrightNotice.txt",
+            "vendor/LICENCE.txt", "vendor/NOTICE",
+        ])
+        self.assertIn("dist/compiled/zod/LICENSE\n", documents[1])
+        self.assertNotIn("elsewhere", "\n".join(documents))
+
+    def test_missing_managed_python_names_the_install_command(self):
+        with patch.object(prepare, "run", side_effect=subprocess.CalledProcessError(2, "uv")):
+            with self.assertRaisesRegex(RuntimeError, r"uv python install 3\.11"):
+                prepare.prepare_python(self.out, self.cache)

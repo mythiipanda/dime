@@ -9,7 +9,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from prepare import DESKTOP, clean_environment, prepare, run
+from prepare import DESKTOP, clean_environment, notice_texts, prepare, run
 
 
 SWIFT = ["xcrun", "swiftc", "-swift-version", "6", "-warnings-as-errors", "-target", "arm64-apple-macos15.0"]
@@ -26,6 +26,8 @@ def validate_resources(resources):
 
 def notices(cache, resources):
     pages = ["Dime for Mac", (resources / "LICENSE").read_text(), "Node.js", (resources / "Node-LICENSE.txt").read_text()]
+    pages.append("Frontend components")
+    pages.extend(notice_texts(cache / "web/components"))
     seen = set()
     for folder in ["web", "analyst"]:
         modules = cache / folder / "node_modules"
@@ -40,11 +42,12 @@ def notices(cache, resources):
                 continue
             seen.add(key)
             pages.append(f"{key} | {metadata.get('license', 'See package documentation')}")
-            for item in sorted(package.iterdir()):
-                if item.is_file() and item.name.lower().startswith(("license", "copying", "notice")):
-                    pages.append(item.read_text(errors="replace"))
+            pages.extend(notice_texts(package))
+            # The libvips binary package lists its bundled libraries in its README.
+            if name.startswith("@img/sharp-libvips-") and (package / "README.md").is_file():
+                pages.append((package / "README.md").read_text())
     pages.append("Python, package metadata and licenses are included under Resources/python/lib/python3.11.")
-    (resources / "Notices.txt").write_text("\n\n".join(pages) + "\n")
+    (resources / "Notices.txt").write_text("\n\n".join(pages) + "\n", encoding="utf-8")
 
 
 def application(app, cache):

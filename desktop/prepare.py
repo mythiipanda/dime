@@ -50,6 +50,20 @@ def node_modules(root, cache):
         cwd=cache, env=clean_environment())
 
 
+def notice_texts(root):
+    # Next and other packages vendor code below the package root. Nested npm
+    # packages have their own lockfile entries and are collected separately.
+    for folder, children, files in os.walk(root):
+        children[:] = sorted(child for child in children if child != "node_modules")
+        for name in sorted(files):
+            item = Path(folder) / name
+            if not name.lower().startswith(("license", "licence", "copying", "notice", "copyright")):
+                continue
+            if item.suffix.lower() not in ("", ".md", ".txt", ".rst") or item.is_symlink() or not item.is_file():
+                continue
+            yield f"{item.relative_to(root)}\n{item.read_text(encoding='utf-8', errors='replace')}"
+
+
 def prepare_web(cache, destination):
     root = cache / "web"
     root.mkdir()
@@ -111,7 +125,10 @@ def prepare_analyst(cache, destination):
 
 
 def prepare_python(destination, cache):
-    python = Path(run("uv", "python", "find", "--managed-python", "3.11", output=True))
+    try:
+        python = Path(run("uv", "python", "find", "--managed-python", "3.11", output=True))
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        raise RuntimeError("Dime for Mac needs uv-managed Python 3.11. Install uv and run 'uv python install 3.11'.") from None
     home = python.resolve().parents[1]
     lib = destination / "lib/python3.11"
     copy(home / "bin", destination / "bin", ["python3.11"])
