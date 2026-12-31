@@ -1,35 +1,32 @@
+import asyncio
+import shutil
+import tempfile
 from pathlib import Path
 
 import pytest
 
-
+from shared import store
 from shared.tools import WAREHOUSE_TOOLS
 
 
-import shutil
-import tempfile
-
-import pytest as _pt
-
-from shared import store as _store
-
-
-@_pt.fixture(scope="module", autouse=True)
+@pytest.fixture(scope="module", autouse=True)
 def real_warehouse():
-    src = Path(__file__).resolve().parent.parent / "data" / "warehouse.duckdb"
+    src = Path(__file__).resolve().parents[1] / "data" / "warehouse.duckdb"
     if not src.exists():
-        _pt.skip("warehouse fixture absent — CI provides it via ci_repro")
-    tmp = Path(tempfile.mkdtemp()) / "smoke.duckdb"
-    shutil.copy(src, tmp)
-    old_db, old_lock = _store.DB_PATH, _store.LOCK_PATH
-    _store.DB_PATH = tmp
-    _store.LOCK_PATH = tmp.parent / ".write.lock"
-    _store.warehouse_tables_cache_clear()
-    _store.warehouse_pool_clear()
-    yield tmp
-    _store.DB_PATH, _store.LOCK_PATH = old_db, old_lock
-    _store.warehouse_tables_cache_clear()
-    _store.warehouse_pool_clear()
+        pytest.skip("warehouse fixture absent — CI provides it via ci_repro")
+    with tempfile.TemporaryDirectory(prefix="dime-tool-smoke-") as directory:
+        tmp = Path(directory) / "smoke.duckdb"
+        shutil.copy(src, tmp)
+        old_db, old_lock = store.DB_PATH, store.LOCK_PATH
+        try:
+            store.DB_PATH, store.LOCK_PATH = tmp, tmp.parent / ".write.lock"
+            store.warehouse_tables_cache_clear()
+            store.warehouse_pool_clear()
+            yield tmp
+        finally:
+            store.DB_PATH, store.LOCK_PATH = old_db, old_lock
+            store.warehouse_tables_cache_clear()
+            store.warehouse_pool_clear()
 
 
 ENTITY_FIXTURES = {
@@ -92,7 +89,6 @@ def test_tool_contract_smoke(tool):
     args = minimal_args(tool)
     if args is None:
         pytest.skip(f"{tool.name}: required params outside the fixture registry")
-    import asyncio
     try:
         result = asyncio.run(tool.ainvoke(args))
     except Exception as exc:
