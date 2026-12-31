@@ -1,9 +1,14 @@
-import { getSource, listSources, type LocalFilmFile, type SourceSnapshot } from "@/lib/integrations";
+import { getSource, listSources, type LocalFilmFile, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
 import { evidenceCells } from "@/lib/notebook-evidence";
+import { MAX_CELLS } from "@/lib/notebooks";
 
-export type Clip = { source: SourceSnapshot; notes: string } & (
+export type Clip = { source: SourceSnapshot; notes: string; newer?: number } & (
   { url: string; file?: never } | { file: LocalFilmFile; url?: never }
 );
+
+export function validVideoName(name: string) {
+  return !!name.trim() && name.length <= 255 && !/[/\\:\x00-\x1f\x7f]/.test(name);
+}
 
 export function filmClip(source: SourceSnapshot): Clip {
   const notes = source.rows[0]?.notes;
@@ -11,7 +16,7 @@ export function filmClip(source: SourceSnapshot): Clip {
     source.rows[0].timecode !== source.selection) throw new Error("This film note is incomplete.");
   if (!source.url) {
     const { file_name, file_size, file_modified } = source.rows[0];
-    if (typeof file_name !== "string" || !file_name.trim() || typeof file_size !== "number" || !Number.isSafeInteger(file_size) ||
+    if (typeof file_name !== "string" || !validVideoName(file_name) || typeof file_size !== "number" || !Number.isSafeInteger(file_size) ||
       file_size <= 0 || typeof file_modified !== "number" || !Number.isSafeInteger(file_modified) || file_modified < 0)
       throw new Error("This film note is incomplete.");
     return { source, notes, file: { file_name, file_size, file_modified } };
@@ -21,18 +26,31 @@ export function filmClip(source: SourceSnapshot): Clip {
   return { source, notes, url: source.url };
 }
 
-export async function loadFilm(projectId: string, signal: AbortSignal, append: (batch: Clip[]) => void) {
+export async function loadFilm(projectId: string, signal: AbortSignal, append: (batch: Clip[]) => void,
+  target?: { id: string; revision?: string | null }) {
   const list = (await listSources(projectId, signal)).filter(source => source.project_id === projectId && source.kind === "film");
+  async function read(entry: SourceSummary, revision = entry.revision): Promise<Clip> {
+    const source = await getSource(entry.id, revision, signal);
+    if (source.project_id !== projectId || source.id !== entry.id || source.revision !== revision)
+      throw new Error("This film note does not match the requested version.");
+    return { ...filmClip(source), newer: revision < entry.revision ? entry.revision : undefined };
+  }
+  if (target) {
+    const index = list.findIndex(row => row.id === target.id);
+    const entry = list[index];
+    const version = target.revision ?? String(entry?.revision);
+    if (!entry || !/^[1-9]\d*$/.test(version) || Number(version) > entry.revision)
+      throw new Error("This film note version is unavailable in this project.");
+    const clip = await read(entry, Number(version));
+    signal.throwIfAborted();
+    append([clip]);
+    list.splice(index, 1);
+  }
   let missing = 0;
   const batchSize = 4;
   for (let offset = 0; offset < list.length; offset += batchSize) {
     signal.throwIfAborted();
-    const batch = await Promise.allSettled(list.slice(offset, offset + batchSize).map(async ({ id, revision }) => {
-      const source = await getSource(id, revision, signal);
-      if (source.project_id !== projectId || source.id !== id || source.revision !== revision)
-        throw new Error("This film note does not match the requested version.");
-      return filmClip(source);
-    }));
+    const batch = await Promise.allSettled(list.slice(offset, offset + batchSize).map(entry => read(entry)));
     signal.throwIfAborted();
     const clips = batch.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
     missing += batch.length - clips.length;
@@ -128,15 +146,32 @@ function plainText(text: string) {
     .replace(/\r?\n/g, "  \n");
 }
 
-export const maxClips = 40;
+function filmEvidence({ source, file, url, notes }: Clip) {
+  const video = file ? `Local video · ${plainText(file.file_name)}` : `[Open video](<${new URL(url).href.replaceAll("&", "&amp;")}>)`;
+  return { heading: `## ${plainText(source.title)}`, text: plainText(notes), origin: `${video} · ${source.selection}` };
+}
+
+export function filmExport(source: SourceSnapshot) {
+  try {
+    const { heading, text, origin } = filmEvidence(filmClip(source));
+    return `${heading}\n\n*${origin} · Film note · version ${source.revision} · ${source.updated_at.slice(0, 10)}*\n\n${text}`;
+  } catch {
+    // Incomplete old records can still be read, but cannot provide a safe video reference.
+    return "";
+  }
+}
+
+export function filmReference(source: SourceSnapshot) {
+  return `[Film note · version ${source.revision}](${sourcePath(source)})`;
+}
+
+export const maxClips = MAX_CELLS;
 
 export function scoutingCells(clips: Clip[], captured: Date) {
-  const cells = clips.flatMap(({ source, url, file, notes }) => {
-    const video = file ? `Local video · ${plainText(file.file_name)}` : `[Open video](<${new URL(url).href.replaceAll("&", "&amp;")}>)`;
+  const cells = clips.flatMap(clip => {
+    const { heading, text, origin } = filmEvidence(clip);
     return evidenceCells({
-      title: source.title,
-      body: `## ${plainText(source.title)}\n\n${plainText(notes)}`,
-      origin: `${video} · ${source.selection} · [Film note · version ${source.revision}](${sourcePath(source)})`,
+      title: clip.source.title, body: `${heading}\n\n${text}`, origin: `${origin} · ${filmReference(clip.source)}`,
     }, false, captured);
   });
   if (cells.length > maxClips || new TextEncoder().encode(JSON.stringify({ cells })).byteLength > 250000)

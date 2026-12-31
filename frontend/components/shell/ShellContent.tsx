@@ -143,7 +143,7 @@ export function ShellContent(props: ShellContentProps) {
         {localData && !project && index.error ? <div className="workspace-page flex flex-wrap items-center gap-3" role="alert">
           <p className="text-ui text-ink-2">{index.error}</p><Button size="sm" onClick={index.reload}>Retry</Button>
         </div> : (tool && index.checkingData) || (localData && !project) ? <ToolRouteLoading /> :
-        localData && project && tab === "scout" ? <FilmRoom key={project.id} projectId={project.id} /> :
+        localData && project && tab === "scout" ? <FilmRoom projectId={project.id} projects={index.projects} sourceId={sourceId} sourceRevision={revision} /> :
         localData && project && (tab === "compare" || tab === "cap") ? <SpreadsheetWorkspace
           key={`${tab}:${project.id}:${sourceId}:${revision}:${payroll?.book}:${payroll?.group}`} tab={tab} projectId={project.id}
           sourceId={sourceId} revision={revision} plan={payroll}

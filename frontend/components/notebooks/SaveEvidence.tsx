@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PushPinIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ds/Button";
@@ -46,6 +46,23 @@ export function SaveAnalysis({ disabled, ...analysis }: Calculation & { disabled
   </Button>;
 }
 
+export async function projectNotebooks(project: Project, projects: Project[], signal: AbortSignal) {
+  const belongs = projectItems(project, projects, "object");
+  return (await listStoredNotebooks({ signal })).filter(item => belongs(item.object_id));
+}
+
+export function NotebookDestination({ books, value, onChange, disabled }: {
+  books: StoredNotebookRef[]; value: string; onChange: (id: string) => void; disabled: boolean;
+}) {
+  const id = useId();
+  return <div className="grid min-w-0 gap-2 text-ui">
+    <span id={id}>Notebook</span>
+    <Select aria-labelledby={id} disabled={disabled} value={value} onValueChange={onChange}
+      contentClassName="[&_.truncate]:whitespace-normal [&_.truncate]:[overflow-wrap:anywhere] [&_[role=option]]:shrink-0"
+      options={[{ value: "", label: "New notebook" }, ...books.map(item => ({ value: item.object_id, label: item.title }))]} />
+  </div>;
+}
+
 type Capture = { evidence: Selection; captured: Date; project: Project; projects: Project[] };
 
 export function EvidenceProvider({ children, index }: { children: ReactNode; index: ProjectIndex }) {
@@ -79,10 +96,8 @@ function SaveDialog({ draft, close, restoreFocus }: { draft: Capture; close: () 
   const [retry, setRetry] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    const belongs = projectItems(project, projects, "object");
-    void listStoredNotebooks({ signal: controller.signal }).then(result => {
+    void projectNotebooks(project, projects, controller.signal).then(available => {
       if (controller.signal.aborted) return;
-      const available = result.filter(item => belongs(item.object_id));
       setBooks(available);
       setTarget(calculation ? "" : available[0]?.object_id ?? "");
     }).catch(() => { if (!controller.signal.aborted) setError("Couldn’t load notebooks."); });
@@ -138,9 +153,7 @@ function SaveDialog({ draft, close, restoreFocus }: { draft: Capture; close: () 
           <p className="mt-2 whitespace-pre-wrap break-words text-ink-2">{evidence.body}</p>
         </div>}
         {books && books.length > 0 && <div className="grid min-w-0 gap-2">
-          <span id="destination-label">Notebook</span>
-          <Select id="destination-choice" aria-labelledby="destination-label" disabled={busy} value={target} onValueChange={setTarget}
-            options={[{ value: "", label: "New notebook" }, ...books.map(item => ({ value: item.object_id, label: item.title }))]} />
+          <NotebookDestination books={books} value={target} onChange={setTarget} disabled={busy} />
           {calculation && target && <p className="text-meta text-ink-2">Adds the new results below the existing tiles. History keeps the previous version.</p>}
         </div>}
         {books && !target && <label className="grid gap-2">{calculation ? "Name" : "New notebook name"}

@@ -13,6 +13,7 @@ import { getSource, listSources, sourceContext, sourceLabels, type SourceSnapsho
 import { openSourceTool, openWorkLocation } from "@/lib/open-work";
 import { spreadsheet } from "@/lib/table-analysis";
 import { SourceForm } from "./SourceForm";
+import { filmExport } from "./film";
 import { ExportButton } from "./ExportButton";
 
 type Props = {
@@ -107,7 +108,7 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook, rel
           <DownloadSimpleIcon size={16} aria-hidden="true" />Download CSV
         </Button>}
         {current && <SourceForm projectId={source.project_id} current={source} onSaved={onSaved} onConflictCancel={reload} />}
-        {notes && <ExportButton title={source.title} text={notes} />}
+        {notes && <ExportButton title={source.title} text={source.kind === "film" ? filmExport(source) : notes} />}
       </div>
     </header>
     {latest > 1 && <div className="flex flex-wrap items-center gap-2 text-meta text-ink-2" aria-label="Version history">
@@ -121,7 +122,7 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook, rel
         <Button size="sm" variant="primary" onClick={() => openSourceTool("compare", source)}>Rank and compare</Button>
         <Button size="sm" onClick={() => openSourceTool("cap", source)}>Plan payroll</Button>
       </>}
-      {source.kind === "film" && <Button size="sm" onClick={() => openSourceTool("scout")}>All film notes</Button>}
+      {source.kind === "film" && <Button size="sm" onClick={() => openSourceTool("scout", source)}>Review in Scouting</Button>}
       {onNotebook && <Button size="sm" variant="quiet" onClick={() => onNotebook(source)}><NotebookIcon size={16} aria-hidden="true" />Open version {source.revision} in notebook</Button>}
     </div>
     {notes ? <p className="max-w-prose whitespace-pre-wrap text-body leading-relaxed [overflow-wrap:anywhere]">{notes}</p> : <>

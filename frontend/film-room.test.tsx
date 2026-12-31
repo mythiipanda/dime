@@ -8,7 +8,7 @@ import { renderToString } from "react-dom/server";
 import { SelectionContext } from "./components/shell/ToolAgent";
 import { FilmRoom } from "./components/sources/FilmRoom";
 import { SourcesPanel } from "./components/sources/SourcesPanel";
-import { filmClip, filterClips, loadFilm, matchesFile, noteExcerpt, playheadTime, scoutingCells, sourcePath } from "./components/sources/film";
+import { filmClip, filmExport, filterClips, loadFilm, matchesFile, noteExcerpt, playheadTime, scoutingCells, sourcePath } from "./components/sources/film";
 import type { SourceSnapshot } from "./lib/integrations";
 import { validCell } from "./lib/notebooks";
 import type { ViewContext } from "./lib/view-context";
@@ -30,7 +30,7 @@ function serve(t: TestContext, reply: (request: Record<string, unknown>, url: st
   const requests: Record<string, unknown>[] = [];
   window.localStorage.setItem("dime_client", "anon:scouting-test");
   globalThis.fetch = async (url, init) => {
-    const request = JSON.parse(String(init?.body));
+    const request = JSON.parse(String(init?.body ?? "{}"));
     requests.push(request);
     const result = await reply(request, String(url));
     return result instanceof Response ? result : Response.json(result);
@@ -51,7 +51,7 @@ async function mount(t: TestContext, element: ReactNode) {
 
 async function click(text: string) {
   const container = document.querySelector('[role="dialog"]') ?? document;
-  const button = [...container.querySelectorAll("button")].find(node => node.textContent === text);
+  const button = [...container.querySelectorAll("button")].find(node => node.textContent === text || node.getAttribute("aria-label") === text);
   assert.ok(button && !button.disabled, text);
   await act(async () => button.click());
 }
@@ -156,7 +156,8 @@ test("a local clip remains readable and editable after reload with no video atta
     if (request.action === "get") return { source: local };
     return { source: { ...local, revision: 3, rows: [{ ...local.rows[0], notes: request.notes }] } };
   });
-  await mount(t, <FilmRoom projectId={projectId} />);
+  await mount(t, <FilmRoom projectId={projectId} sourceId={local.id} sourceRevision="2" />);
+  window.history.replaceState({}, "", sourcePath(local).replace("/sources", "/scout"));
   assert.equal(document.querySelector("video"), null);
   assert.equal(document.querySelectorAll("a").length, 1);
   assert.equal(document.querySelector("a")?.getAttribute("href"), sourcePath(local));
@@ -166,6 +167,7 @@ test("a local clip remains readable and editable after reload with no video atta
   await click("Save version");
   assert.deepEqual(requests.at(-1), { action: "refresh", id: local.id, revision: 2, title: local.title, notes: "Tag earlier." });
   assert.match(document.body.textContent ?? "", /Tag earlier/);
+  assert.equal(new URL(window.location.href).searchParams.get("sourceRevision"), "3");
 });
 
 async function attachVideo() {
@@ -277,7 +279,7 @@ test("review selections survive a search change and include only chosen source v
   await enter('input[type="search"]', "corner");
   assert.match(document.body.textContent ?? "", /1 outside this search/);
   await click("Close video");
-  await click("Create notebook");
+  await click("Save to notebook");
   assert.equal(document.querySelectorAll('[role="dialog"] input[type="checkbox"]:checked').length, 2);
   await click("Create notebook");
   const { cells } = requests.at(-1)?.payload as { cells: { source: string }[] };
@@ -322,7 +324,7 @@ test("a retry that loses a selected note cannot silently include unrelated clips
   await act(async () => document.querySelector<HTMLInputElement>('[aria-label="Clip review"] input[type="checkbox"]')!.click());
   retry = true;
   await click("Try again");
-  const create = [...document.querySelectorAll("button")].find(button => button.textContent === "Create notebook")!;
+  const create = [...document.querySelectorAll("button")].find(button => button.textContent === "Save to notebook")!;
   assert.ok(create.disabled);
   assert.match(document.body.textContent ?? "", /selection is incomplete/);
   await click("Clear selection");
@@ -391,7 +393,7 @@ test("search crosses titles, notes and times, and the notebook contains only che
   });
   await mount(t, <FilmRoom projectId={projectId} />);
   await enter('input[type="search"]', "wing");
-  await click("Create notebook");
+  await click("Save to notebook");
   await click("Clear all");
   const checkbox = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
   await act(async () => checkbox.click());
@@ -449,4 +451,147 @@ test("a link to an old note cannot silently show the current version", async t =
     assert.doesNotMatch(document.body.textContent ?? "", /First read/);
   }
   assert.equal(requests.filter(request => request.action === "get").length, 2);
+});
+
+test("a single film export preserves a video URL with query parameters and omits unusable or private references", () => {
+  const text = filmExport({ ...first, title: "Compare [two] clips" });
+  assert.match(text, /## Compare \\\[two\\\] clips/);
+  assert.ok(text.includes("[Open video](<https://film.example.org/review?t=65&amp;play=2>)"));
+  assert.ok(text.includes("1:05 · Film note · version 2"));
+  assert.doesNotMatch(text, /project=|sourceRevision/);
+  assert.equal(filmExport({ ...first, url: "file:///tmp/test.mp4" }), "");
+  assert.equal(filmExport({ ...local, rows: [{ ...local.rows[0], file_name: "private/test.mp4" }] }), "");
+});
+
+test("a film source exports the observation with its own filename, time and version, and opens the same cue", async t => {
+  const requests = serve(t, request => request.action === "list" ? { sources: [local] } : { source: local });
+  await mount(t, <SourcesPanel projectId={projectId} sourceId={local.id} sourceRevision="2" onOpen={() => {}} />);
+  await click("Export");
+  const text = document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!.value;
+  assert.ok(text.includes(first.rows[0].notes as string));
+  assert.ok(text.includes("Practice \\[2\\].mp4"));
+  assert.ok(text.includes("1:05 · Film note · version 2"));
+  assert.doesNotMatch(text, /sourceRevision|project=|file:|blob:|1234567/);
+  assert.equal(requests.length, 2);
+  await click("Cancel");
+  await click("Review in Scouting");
+  const url = new URL(window.location.href);
+  assert.equal(url.pathname, "/scout");
+  assert.equal(url.searchParams.get("source"), local.id);
+  assert.equal(url.searchParams.get("sourceRevision"), "2");
+  assert.equal(url.searchParams.get("files"), "1");
+});
+
+test("Scouting opens the exact historical observation, seeks only after file choice and keeps other clips in sequence", async t => {
+  const prior = { ...local, revision: 1, rows: [{ ...local.rows[0], notes: "Original tag" }] };
+  const newer = localMark("d", "00:12", "Newer clip");
+  const requests = serve(t, request => request.action === "list" ? { sources: [newer, local] } :
+    { source: request.id === newer.id ? newer : request.revision === 1 ? prior : local });
+  const selection: (ViewContext | undefined)[] = [];
+  const view = (version: string) => <SelectionContext.Provider value={value => selection.push(value)}>
+    <FilmRoom projectId={projectId} sourceId={local.id} sourceRevision={version} />
+  </SelectionContext.Provider>;
+  const root = await mount(t, view("1"));
+  assert.ok(requests.some(r => r.id === local.id && r.revision === 1));
+  assert.equal(document.querySelector("video"), null);
+  assert.equal(document.activeElement?.id, "clip-" + local.id);
+  assert.equal(selection.at(-1)?.entities.revision, 1);
+  assert.match(document.body.textContent ?? "", /Original tag/);
+  assert.doesNotMatch(document.body.textContent ?? "", /Edit notes/);
+  await click("Open local video");
+  const { media, url } = await attachVideo();
+  assert.equal(media.currentTime, 65);
+  assert.match(document.querySelector('[aria-label="Clip review"]')?.textContent ?? "", /Original tag/);
+  await click("Previous clip");
+  assert.equal(media.currentTime, 12);
+  await click("Next clip");
+  await click("View version 2");
+  assert.equal(new URL(window.location.href).searchParams.get("sourceRevision"), "2");
+  await act(async () => root.render(view("2")));
+  assert.equal(resolveObjectURL(url), undefined);
+  assert.match(document.body.textContent ?? "", /Edit notes/);
+  assert.doesNotMatch(document.body.textContent ?? "", /Original tag/);
+});
+
+test("an unavailable pinned clip never redirects the scout to a different possession", async t => {
+  const requests = serve(t, request => request.action === "list" ? { sources: [next, local] } : { source: next });
+  const view = (revision: string) => <FilmRoom projectId={projectId} sourceId={local.id} sourceRevision={revision} />;
+  const root = await mount(t, view("3"));
+  for (const version of ["3", "01", "0", "1.0", "1e0"]) {
+    await act(async () => root.render(view(version)));
+    assert.ok(document.querySelector('[role="alert"]'));
+    assert.equal(document.querySelectorAll("li").length, 0);
+  }
+  assert.ok(requests.every(r => r.action === "list"));
+  await act(async () => root.render(view("1")));
+  assert.ok(document.querySelector('[role="alert"]'));
+  assert.doesNotMatch(document.body.textContent ?? "", /Corner switch/);
+  await click("All film notes");
+  assert.equal(new URL(window.location.href).searchParams.get("source"), null);
+});
+
+test("an unconfirmed creation keeps the selection and warns against a duplicate notebook", async t => {
+  const requests = serve(t, (request, url) => {
+    if (url.endsWith("/api/objects")) return new Response(null, { status: 503 });
+    return request.action === "list" ? { sources: [local] } : { source: local };
+  });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  await click("Save to notebook");
+  await click("Create notebook");
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Check Notebooks before trying again/);
+  assert.equal(document.querySelectorAll('[role="dialog"] input:checked').length, 1);
+  assert.equal(requests.filter(request => request.payload).length, 1);
+  assert.equal(window.location.pathname, "/scout");
+});
+
+test("adding clips filters projects, skips exact revisions and preserves a newer notebook after a conflict", async t => {
+  const dates = { created_at: first.created_at, updated_at: first.updated_at };
+  const project = { ...dates, id: projectId, name: "Team", member_thread_ids: [], member_object_ids: ["staff"] };
+  const other = { ...project, id: "d".repeat(32), member_object_ids: ["private"] };
+  const summary = { ...dates, object_id: "staff", kind: "notebook", title: "Scouting report", archived: false };
+  const previous = scoutingCells([filmClip(next), filmClip({ ...local, revision: 1 })], new Date());
+  const updated = [...previous, { id: "coach", kind: "markdown", source: "The coach’s edit" }];
+  const writes: Record<string, unknown>[] = [];
+  let lists = 0;
+  serve(t, (request, url) => {
+    if (url.includes("/api/objects?")) {
+      if (!lists++) return new Response(null, { status: 503 });
+      return { objects: [summary, { ...summary, object_id: "private", title: "Other project" }] };
+    }
+    if (url.endsWith("/regrant")) return { object_id: "staff", owner_token: "test-owner" };
+    if (url.endsWith("/objects/staff")) {
+      if (request.payload) {
+        writes.push(request);
+        if (writes.length === 1) return new Response(null, { status: 409 });
+        return { ...summary, revision: 3, title: request.title, payload: request.payload };
+      }
+      return { ...summary, revision: writes.length + 1, title: writes.length ? "Edited report" : summary.title,
+        payload: { cells: writes.length ? updated : previous } };
+    }
+    return request.action === "list" ? { sources: [local, next] } : { source: request.id === local.id ? local : next };
+  });
+  await mount(t, <FilmRoom projectId={projectId} projects={[project, other]} />);
+  await click("Save to notebook");
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /load this project/);
+  await click("Retry");
+  await click("New notebook");
+  const choices = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')];
+  assert.deepEqual(choices.map(node => node.textContent), ["New notebook", "Scouting report"]);
+  await act(async () => choices[1].click());
+  assert.equal(document.querySelectorAll('[role="dialog"] input:checked').length, 1);
+  assert.match(document.body.textContent ?? "", /Already included/);
+  await click("Add to notebook");
+  assert.equal(writes[0]?.expected_revision, 1);
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /notebook changed/);
+  assert.match(document.querySelector('[role="dialog"]')?.textContent ?? "", /Already included/);
+  await click("Reload notebook");
+  assert.equal(writes.length, 1);
+  assert.match(document.querySelector('[role="dialog"]')?.textContent ?? "", /Edited report/);
+  await click("Add to notebook");
+  assert.equal(writes[1]?.expected_revision, 2);
+  assert.equal(writes[1]?.title, "Edited report");
+  const { cells } = writes[1].payload as { cells: { source: string }[] };
+  assert.deepEqual(cells.slice(0, -1), updated);
+  assert.ok(cells.at(-1)?.source.includes(sourcePath(local)));
+  assert.equal(new URL(window.location.href).searchParams.get("nb"), "staff");
 });
