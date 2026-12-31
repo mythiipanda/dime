@@ -52,7 +52,25 @@ source.objects.writeArtifactSnapshot(chart.object_id, {
 });
 const board = make("board", "Rotation", { season: "2025-26", rows: [{ player_id: 1 }],
   columns: [{ metric_id: "pts" }], pins: [{ kind: "artifact_ref", object_id: chart.object_id }] });
-const report = make("report", "Summary", { sections: [{ kind: "pin", object_id: chart.object_id }] });
+function frozen(kind, payload) {
+  const object_id = "pin-" + randomUUID();
+  return { kind: "pin", object_id, captured: { object_id, kind, title: "Scenario", captured_at: current.created_at, payload } };
+}
+const cap = { team: "BOS", season: "2025-26", moves: [{ kind: "waive", player: "Example" }] };
+const trade = { season: "2025-26", legs: [{ from: "DAL", to: "NYK", players: ["Example"], picks: [] }] };
+const initialReport = { sections: [
+  { kind: "pin", object_id: chart.object_id },
+  frozen("cap_scenario", { ...cap, pay_after: 170000000 }),
+  frozen("trade_scenario", { ...trade, verdict: false, issues: ["Synthetic rule"], tpes: [{ team: "NYK", amount: 3200000 }],
+    provenance: { origin: "warehouse", liveSources: [], season: trade.season, capability: "get_trade_legality", asOf: "2025-12-31" } }),
+] };
+const report = make("report", "Summary", initialReport);
+const revisedReport = { sections: [
+  frozen("cap_scenario", { ...cap, pay_after: null }),
+  frozen("trade_scenario", { ...trade, verdict: null, issues: [] }),
+  frozen("trade_scenario", trade),
+] };
+source.objects.update(source.objects.get(report.object_id), { payload: revisedReport });
 const grant = make("thread_grant", "Private access", { owner, thread: "private-chat", granted_before: current.created_at });
 source.projects.update(workspace, { add_object_ids: [note.object_id, chart.object_id, board.object_id, report.object_id, grant.object_id],
   add_thread_ids: ["private-chat"], add_brief_ids: ["private-brief"] });
@@ -72,7 +90,7 @@ const summary = helper("export", archive, origin, client);
 assert.deepEqual(helper("inspect", archive), summary);
 assert.equal(statSync(archive).mode & 0o077, 0);
 assert.deepEqual([summary.projects, summary.items, summary.versions, summary.sources, summary.sourceVersions,
-  summary.notebooks, summary.dashboards, summary.boards, summary.reports], [1, 4, 5, 2, 3, 1, 1, 1, 1]);
+  summary.notebooks, summary.dashboards, summary.boards, summary.reports], [1, 4, 6, 2, 3, 1, 1, 1, 1]);
 const text = readFileSync(archive, "utf8");
 for (const secret of [client, token, workspace.owner_token_hash, note.owner_token, current.read_token, current.owner_token_hash,
   grant.object_id, "private-", "Foreign", "owner_token", "read_token"]) assert.ok(!text.includes(secret));
@@ -96,6 +114,8 @@ assert.deepEqual(copy.payload, current.payload);
 assert.equal(copy.pinned, 1);
 assert.equal(copy.revision, 2);
 assert.deepEqual(recovered.objects.readArtifactSnapshot(chart.object_id), source.objects.readArtifactSnapshot(chart.object_id));
+assert.deepEqual(recovered.objects.get(report.object_id).payload, revisedReport);
+assert.deepEqual(recovered.objects.versionAt(report.object_id, 1).payload, initialReport);
 assert.equal(recovered.objects.get(chart.object_id).payload.owner, next);
 assert.equal(recovered.objects.getByReadToken(current.read_token), undefined);
 assert.ok(!recovered.objects.verify(copy, note.owner_token));
@@ -103,6 +123,9 @@ assert.equal(recovered.objects.restore(copy, 1, 2).title, "Original");
 assert.equal(source.objects.get(note.object_id).title, "Revised");
 
 const bad = join(root, "invalid.dimework");
+const savedReport = data => data.items.find(item => item.kind === "report");
+const priorTrade = data => savedReport(data).versions[0].payload.sections[2].captured.payload;
+const currentCap = data => savedReport(data).payload.sections[0].captured.payload;
 for (const change of [
   data => { data.version = 99; },
   data => { data.projects[0].updated_at = "invalid"; },
@@ -115,6 +138,16 @@ for (const change of [
   data => { delete data.items.find(item => item.kind === "artifact_ref").snapshot; },
   data => { data.items.find(item => item.kind === "artifact_ref").snapshot.artifact.columns = []; },
   data => { data.items.find(item => item.kind === "notebook").payload.cells[0].kind = "script"; },
+  data => { currentCap(data).pay_after = "170000000"; },
+  data => { currentCap(data).moves = []; },
+  data => { priorTrade(data).verdict = "false"; },
+  data => { priorTrade(data).issues = [{}]; },
+  data => { priorTrade(data).provenance.capability = "unknown"; },
+  data => { priorTrade(data).provenance.extra = true; },
+  data => { delete priorTrade(data).legs; },
+  // A report can preserve an evaluation. Editable objects cannot supply their own results.
+  data => Object.assign(savedReport(data), { kind: "trade_scenario", payload: priorTrade(data), versions: [] }),
+  data => Object.assign(savedReport(data), { kind: "cap_scenario", payload: currentCap(data), versions: [] }),
 ]) {
   const data = JSON.parse(text);
   change(data);

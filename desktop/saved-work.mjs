@@ -12,6 +12,7 @@ import { tableData } from "./dist/integration-files.js";
 import { linkId, safeLink } from "./dist/integration-remote.js";
 import { integrationRequestSchema } from "./dist/integration-schema.js";
 import { IntegrationStore, serializeSourceRows } from "./dist/integration-store.js";
+import { capScenarioPayloadSchema, tradeScenarioPayloadSchema } from "./dist/object-payloads.js";
 import { ObjectStore, validateObjectPayload } from "./dist/object-store.js";
 import { openProductDatabase } from "./dist/product-store.js";
 
@@ -24,6 +25,21 @@ const id = Type.String({ pattern: "^[a-f0-9]{32}$" });
 const itemID = Type.String({ pattern: "^obj-[a-f0-9]{32}$" });
 const positive = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
 const nullable = schema => Type.Union([schema, Type.Null()]);
+// captureBoardPin freezes evaluation results in reports. Editable scenarios only store the construction.
+const capturedCap = object({
+  ...capScenarioPayloadSchema.properties,
+  pay_after: Type.Optional(nullable(Type.Number())),
+});
+const capturedTrade = object({
+  ...tradeScenarioPayloadSchema.properties,
+  verdict: Type.Optional(nullable(Type.Boolean())),
+  issues: Type.Optional(Type.Array(Type.String())),
+  provenance: Type.Optional(object({
+    origin: Type.Literal("warehouse"), liveSources: Type.Tuple([]),
+    season: tradeScenarioPayloadSchema.properties.season, capability: choice("get_trade_check get_trade_legality"),
+    asOf: Type.Optional(text(40)),
+  })),
+});
 const times = { created_at: text(40), updated_at: text(40) };
 const version = object({
   seq: positive, revision: nullable(positive), restored_from_seq: nullable(positive),
@@ -85,6 +101,10 @@ function checkedPayload(kind, payload, owner) {
       if (!captured) continue;
       if (captured.kind === "artifact_ref") {
         if (!captured.payload.unavailable) checkSnapshot(captured.payload);
+      } else if (captured.kind === "cap_scenario") {
+        check(Value.Check(capturedCap, captured.payload));
+      } else if (captured.kind === "trade_scenario") {
+        check(Value.Check(capturedTrade, captured.payload));
       } else {
         checkedPayload(captured.kind, captured.payload, owner);
       }
