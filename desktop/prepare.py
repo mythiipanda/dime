@@ -13,7 +13,10 @@ DESKTOP = Path(__file__).resolve().parent
 ROOT = DESKTOP.parent
 WEB = ROOT / "frontend"
 API = ROOT / "backend"
-SKIP = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", ".env*", ".git", "*.test.*")
+SKIP = ("__pycache__", "*.pyc", ".DS_Store", ".env*", ".git", "*.test.*")
+SERVER_MAPS = ("*.js.map", "*.mjs.map", "*.cjs.map")
+DECLARATIONS = ("*.d.ts", "*.d.mts", "*.d.cts")
+NPM_METADATA = SERVER_MAPS + DECLARATIONS + tuple(name + ".map" for name in DECLARATIONS)
 
 
 def run(*args, cwd=ROOT, env=None, output=False):
@@ -24,12 +27,13 @@ def run(*args, cwd=ROOT, env=None, output=False):
     return result.stdout.strip() if output else None
 
 
-def copy(source, destination, names):
+def copy(source, destination, names, *, omit=()):
     destination.mkdir(exist_ok=True, parents=True)
+    ignore = shutil.ignore_patterns(*SKIP, *omit)
     for name in names:
         entry = source / name
         if entry.is_dir():
-            shutil.copytree(entry, destination / name, ignore=SKIP, symlinks=True)
+            shutil.copytree(entry, destination / name, ignore=ignore, symlinks=True)
         else:
             shutil.copy2(entry, destination / name)
 
@@ -56,10 +60,13 @@ def prepare_web(cache, destination):
     build = root / ".next"
     copy(root, destination, ["public", "package.json"])
     (destination / "next.config.mjs").write_text("export default { experimental: { isrFlushToDisk: false } };\n")
-    copy(build, destination / ".next", ["server", "static", "BUILD_ID",
+    copy(build, destination / ".next", ["server"], omit=SERVER_MAPS)
+    copy(build, destination / ".next", ["static", "BUILD_ID",
          *(f.name for f in build.glob("*.json") if not f.name.endswith(".nft.json"))])
     manifest = destination / ".next/required-server-files.json"
-    manifest.write_text(manifest.read_text().replace(str(root), "."))
+    # Next serializes the absolute build directory, including any escaped quotes.
+    prefix = json.dumps(str(root), ensure_ascii=False)[1:-1]
+    manifest.write_text(manifest.read_text().replace(prefix, "."))
     trace_web(root, destination)
     return root
 
@@ -96,7 +103,9 @@ def prepare_analyst(cache, destination):
     copy(API / "analyst", target, ["tools", "skills", "http-assets", "package.json", "package-lock.json",
          "routing-catalog.json", "artifact-catalog.json",
          *(p.name for p in (API / "analyst").glob("*.py") if "fixture" not in p.name and p.name != "verify.py")])
-    copy(root, target, ["dist", "node_modules"])
+    # The analyst asset manifest hashes its own declarations, but excludes npm packages.
+    copy(root, target, ["dist"])
+    copy(root, target, ["node_modules"], omit=NPM_METADATA)
     copy(DESKTOP, target, ["saved-work.mjs"])
     return root
 
