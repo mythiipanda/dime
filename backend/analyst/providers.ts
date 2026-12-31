@@ -108,27 +108,22 @@ function customSlug(label: string): string {
     return label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "endpoint";
 }
 
-const customProbes = new Map<string, { ok: boolean; error?: string }>();
-
-export async function probeCustomEndpoints(env: NodeJS.ProcessEnv): Promise<void> {
-    await Promise.all(customEndpoints(env).map(async entry => {
-        const slug = customSlug(entry.label);
-        try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 8000);
-            const headers = entry.api_key ? { authorization: "Bearer " + entry.api_key } : undefined;
-            const res = await fetch(entry.base_url.replace(/\/+$/, "") + "/models", { headers, signal: controller.signal });
-            clearTimeout(timer);
-            customProbes.set(slug, res.ok ? { ok: true } : { ok: false, error: "endpoint returned HTTP " + res.status });
-        }
-        catch (error) {
-            customProbes.set(slug, { ok: false, error: "endpoint unreachable" + (error instanceof Error && error.name === "AbortError" ? " (timed out)" : "") });
-        }
-    }));
+async function checkEndpoint(entry: CustomEndpoint): Promise<string | undefined> {
+    const signal = AbortSignal.timeout(4000);
+    try {
+        const headers = entry.api_key ? { authorization: "Bearer " + entry.api_key } : undefined;
+        const res = await fetch(entry.base_url.replace(/\/+$/, "") + "/models", { headers, signal, redirect: "error" });
+        await res.body?.cancel();
+        if (!res.ok) return "endpoint returned HTTP " + res.status;
+    } catch {
+        return signal.aborted ? "endpoint timed out" : "endpoint unreachable";
+    }
 }
 
 export function providerPolicy(env: NodeJS.ProcessEnv) {
     const customs = customEndpoints(env);
+    const failures = new Map<CustomEndpoint, string>();
+    let checking: Promise<void[]> | undefined;
     const enabled = (name: Provider) => !gated.has(name) || ["true", "1", "yes", "on"].includes((env["DIME_ENABLE_" + name.toUpperCase()] ?? "false").toLowerCase());
     const key = (name: Provider) => env[policies[name].key] || (name === "gemini" ? env.GOOGLE_API_KEY : name === "kilo" ? " " : "");
     const available = (name: Provider) => Boolean(enabled(name) && key(name) && (name !== "uvarc" || env.UVARC_RELAY_BASE_URL));
@@ -143,7 +138,7 @@ export function providerPolicy(env: NodeJS.ProcessEnv) {
             const provider = order.find(available);
             if (provider)
                 return { provider, model: defaultModel(provider) };
-            const entry = customs.find(item => customProbes.get(customSlug(item.label))?.ok !== false);
+            const entry = customs.find(item => !failures.has(item));
             if (entry)
                 return { provider: "custom" as const, model: entry.model, entry };
             return { provider: "mistral" as const, model: defaultModel("mistral") };
@@ -176,13 +171,21 @@ export function providerPolicy(env: NodeJS.ProcessEnv) {
         return { provider, model };
     }
     return {
+        async checkEndpoints() {
+            checking ??= Promise.all(customs.map(async entry => {
+                const error = await checkEndpoint(entry);
+                if (error) failures.set(entry, error);
+                else failures.delete(entry);
+            })).finally(() => { checking = undefined; });
+            await checking;
+        },
         catalog() {
             const selected = selection();
             const availability = Object.fromEntries(Object.keys(policies).filter(isProvider).filter(name => !gated.has(name) || available(name)).map(name => [name, available(name)]));
             const customModels = customs.map(entry => {
                 const slug = customSlug(entry.label);
-                const probe = customProbes.get(slug);
-                return { id: "custom:" + slug, engine: "custom", label: entry.label, custom: true, default: selected.provider === "custom" && selected.entry === entry, available: probe ? probe.ok : true, ...(probe && !probe.ok && probe.error ? { probe_error: probe.error } : {}) };
+                const error = failures.get(entry);
+                return { id: "custom:" + slug, engine: "custom", label: entry.label, custom: true, default: selected.provider === "custom" && selected.entry === entry, available: !error, ...(error ? { probe_error: error } : {}) };
             });
             const builtIn = ["amd", "nvidia", "agnes", "gemini", "openrouter", "mistral", "groq", "zai", "reflection", "inception", "numes", "coarena", "packet", "kilo", "seek100m", "meta", "uvarc"].filter(isProvider).filter(name => !gated.has(name) || available(name)).flatMap(name => (name === "openrouter" ? [...policies[name].models.filter(m => m !== "openrouter/free").sort(), "openrouter/free"] : name === "groq" ? [defaultModel(name)] : ["mistral", "reflection", "inception"].includes(name) ? [defaultModel(name)] : policies[name].models).map(model => ({ id: name + ":" + model, engine: name, default: name === selected.provider && model === selected.model, available: availability[name] })));
             return { models: [...builtIn, ...customModels], available: availability };
@@ -192,9 +195,8 @@ export function providerPolicy(env: NodeJS.ProcessEnv) {
             const { provider, model } = selected;
             if (provider === "custom") {
                 const { entry } = selected;
-                const probe = customProbes.get(customSlug(entry.label));
-                if (probe && !probe.ok)
-                    throw new Error("Custom endpoint unavailable: " + (probe.error ?? "probe failed"));
+                const error = failures.get(entry);
+                if (error) throw new Error("Custom endpoint unavailable: " + error);
                 return {
                     provider, model: entry.model, apiKey: entry.api_key, baseUrl: entry.base_url, headers: {},
                     contextWindow: DEFAULT_APPROVED_LIMITS.contextWindow, maxTokens: DEFAULT_APPROVED_LIMITS.maxTokens,

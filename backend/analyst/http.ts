@@ -13,7 +13,6 @@ import { IntegrationService, IntegrationStore, IntegrationError, integrationStor
 import { ObjectStore, ObjectRevisionConflict, type StoredObject, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
 import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
-import { providerPolicy, probeCustomEndpoints } from "./providers.js";
 import { objectValue } from "./python-tools.js";
 import { resolveSharedArtifact, resolveThreadTranscript, validateBoardPins, validateReportPins } from "./http-shared-objects.js";
 import { RUN_ID_PATTERN } from "./run-journal.js";
@@ -153,8 +152,7 @@ export function createProductServer(options: {
     cardsDir?: string;
     integrations?: IntegrationService;
 }) {
-    const { env, data, analyst } = options, policy = providerPolicy(env);
-    void probeCustomEndpoints(env);
+    const { env, data, analyst } = options;
     const projects = new ProjectStore(env.DIME_PROJECT_STORE ?? join(backendRoot, "data/v2-projects.sqlite3"));
     const workspaces = new WorkspaceStore(env.DIME_WORKSPACE_STORE ?? join(backendRoot, "data/workspaces.sqlite3"));
     const integrations = options.integrations ?? new IntegrationService(
@@ -185,8 +183,11 @@ export function createProductServer(options: {
     }
     route("GET", /^\/$/, async ({ res }) => json(res, { ok: true, docs: "/docs", runtime: "v2" }));
     route("GET", /^\/api\/revision$/, async ({ res }) => json(res, options.manifest));
-    route("GET", /^\/api\/models$/, async ({ res }) => json(res, policy.catalog()));
-    route("GET", /^\/api\/health$/, async ({ res }) => json(res, { ok: true, imports_only: env.DIME_IMPORTS_ONLY === "1", providers: policy.catalog().available }));
+    route("GET", /^\/api\/models$/, async ({ res }) => {
+        await analyst.models.checkEndpoints();
+        json(res, analyst.models.catalog());
+    });
+    route("GET", /^\/api\/health$/, async ({ res }) => json(res, { ok: true, imports_only: env.DIME_IMPORTS_ONLY === "1", providers: analyst.models.catalog().available }));
     route("GET", /^\/api\/boards\/metrics$/, async ({ res }) => json(res, await data.call("product_board_metrics", {})));
     route("POST", /^\/api\/boards\/(fill|seed)$/, async ({ req, res, params }) => {
         const operation = params[0] === "fill" ? "product_board_fill" : "product_board_seed";

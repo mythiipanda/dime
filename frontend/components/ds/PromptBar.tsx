@@ -117,11 +117,13 @@ function useAttachmentInput(
   return { paste, dragOver, drop, dropActive, setDropActive, addFiles };
 }
 
-function ModelSetup({ onCheck }: { onCheck: () => void }) {
+function ModelSetup({ offline, onCheck }: { offline?: ModelOption; onCheck: () => void }) {
   return (
     <div className="grid gap-2 p-3 text-ui">
-      <p className="font-semibold">Connect a model to send questions</p>
-      <p className="text-ink-2">Set up a provider on your Dime server, then restart the server and check the connection.</p>
+      <p className="font-semibold wrap-anywhere">{offline ? `${offline.label} is unavailable` : "Connect a model to send questions"}</p>
+      <p className="text-ink-2">{offline
+        ? "Check that your model server is running, then try again. Your draft stays here."
+        : "Add a provider to your Dime server, then restart it and check the connection."}</p>
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
         <a href="https://github.com/mythiipanda/dime#connect-a-model" target="_blank" rel="noreferrer" className="prompt-setup-link">Setup guide <ArrowUpRightIcon size={16} aria-hidden="true" /></a>
         <Button type="button" size="sm" variant="secondary" onClick={onCheck}>Check connection</Button>
@@ -346,7 +348,7 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
               {replay ? (
                 <p className="p-2 text-ui leading-relaxed text-ink-2">Each message plays the next sample answer. Your questions stay in this browser. Start a new chat to use a connected model.</p>
               ) : setup ? (
-                <ModelSetup onCheck={() => { setOpen(false); onRetry(); }} />
+                <ModelSetup offline={unavailableModels.find(item => item.custom)} onCheck={() => { setOpen(false); onRetry(); }} />
               ) : (
                 <p className="px-3 pt-1 text-meta font-medium text-ink-3">{navOptions.length ? "Choose a model" : "No model connected"}</p>
               )}

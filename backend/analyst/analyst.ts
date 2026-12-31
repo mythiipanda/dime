@@ -466,6 +466,7 @@ export function createAnalyst(options: AnalystOptions) {
     return {
         store,
         journal,
+        models: policy,
         async *stream(input: unknown, signal?: AbortSignal, run = newRunId(), streamOptions: { runTimeoutMs?: number } = {}): AsyncGenerator<ProductEvent> {
             if (!Value.Check(analystRequestSchema, input) || (input.thread && !input.client))
                 throw new Error("Invalid analyst request");

@@ -3,8 +3,23 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apiPath, getThreads } from "./api";
+import { apiPath, getModels, getThreads } from "./api";
 import { loadChatRuns } from "./chat-persistence";
+
+test("Check connection bypasses a cached offline catalog and coalesces concurrent requests", async t => {
+  let online = false;
+  const transport = t.mock.method(globalThis, "fetch", async () => Response.json({
+    models: [{ id: "custom:local", available: online }], available: {},
+  }));
+  assert.equal((await getModels()).models[0].available, false);
+  online = true;
+  assert.equal((await getModels()).models[0].available, false);
+  const [retry, other] = await Promise.all([getModels({ refresh: true }), getModels()]);
+  assert.equal(retry.models[0].available, true);
+  assert.equal(other, retry);
+  assert.equal(await getModels(), retry);
+  assert.equal(transport.mock.callCount(), 2);
+});
 
 test("points at the v2 router", () => {
   assert.equal(apiPath("/today"), "/api/today");

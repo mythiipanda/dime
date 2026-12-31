@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { resolvedRuntime } from "../dist/pi-context.js";
-import { probeCustomEndpoints, providerPolicy } from "../dist/providers.js";
+import { providerPolicy } from "../dist/providers.js";
 
 const endpoints = [
     { label: "Local", base_url: "http://127.0.0.1:11434/v1", api_key: "", model: "test" },
@@ -29,8 +29,8 @@ test("explicitly keyless custom endpoints can answer without receiving another p
             headers: { "content-type": "text/event-stream" }
         });
     });
-    await probeCustomEndpoints(env);
     const policy = providerPolicy(env);
+    await policy.checkEndpoints();
     for (const id of ["custom:local", "custom:lab", "custom:ollama", "custom:local"]) {
         const { model, runtime } = await resolvedRuntime(policy.resolve(id));
         const message = await runtime.completeSimple(model, {
@@ -44,6 +44,25 @@ test("explicitly keyless custom endpoints can answer without receiving another p
         ...[...endpoints, endpoints[0]].map(item => expected(item, "/chat/completions")),
     ]);
     assert.deepEqual(leakedHeaders, []);
+});
+
+test("manual connection checks recover a restarted endpoint without affecting other workspaces", async t => {
+    const policy = providerPolicy({ DIME_CUSTOM_ENDPOINTS: JSON.stringify([endpoints[0]]) });
+    const other = providerPolicy({ DIME_CUSTOM_ENDPOINTS: JSON.stringify([{ ...endpoints[1], label: "Local" }]) });
+    let status = 503;
+    const check = t.mock.method(globalThis, "fetch", async () => new Response(null, { status }));
+    await Promise.all([policy.checkEndpoints(), policy.checkEndpoints()]);
+    assert.equal(check.mock.callCount(), 1);
+    const endpoint = () => policy.catalog().models.find(model => model.id === "custom:local");
+    assert.equal(endpoint().available, false);
+    assert.throws(() => policy.resolve("custom:local"), /HTTP 503/);
+    assert.equal(other.resolve("custom:local").baseUrl, endpoints[1].base_url);
+    status = 200;
+    await policy.checkEndpoints();
+    assert.equal(check.mock.callCount(), 2);
+    assert.equal(endpoint().available, true);
+    assert.equal(endpoint().default, true);
+    assert.equal(policy.resolve("custom:local").model, endpoints[0].model);
 });
 
 test("empty keys still fail for built-in providers and omitted custom keys do not opt in", async () => {

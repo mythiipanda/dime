@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PaletteEntry } from "@/components/site/DimeCommandPalette";
 import type { PickerModel } from "@/components/site/DimeModelPicker";
+import { toast } from "sonner";
 import { getModels, getThreadRunStatus } from "@/lib/api";
 import { cacheChatRun, clearPendingChatRun, loadChatRuns, loadPendingChatRun, markChatTurnSuperseded, pendingRunCompleted, pendingRunExpired, savePendingChatRun, type PendingChatRun } from "@/lib/chat-persistence";
 import { modelDisplayName } from "@/lib/modelNames";
@@ -415,7 +416,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     let active = true;
     setModelsError(false);
     setModelsLoading(true);
-    getModels()
+    getModels({ refresh: modelsAttempt > 0 })
       .then((res) => {
         if (!active) return;
         setProviders(Object.keys(res.available ?? {}));
@@ -431,7 +432,12 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           })),
         );
         const available = res.models.filter(m => m.available !== false);
-        setModel(current => current ?? available.find(m => m.default)?.id ?? available[0]?.id ?? null);
+        setModel(current => current === AUTO_MODEL_ID || available.some(item => item.id === current)
+          ? current : available.find(item => item.default)?.id ?? available[0]?.id ?? null);
+        if (modelsAttempt > 0 && !available.length) {
+          const offline = res.models.find(item => item.custom);
+          toast.error(offline ? `${offline.label} is still unavailable. Check your model server.` : "No model connected. Check your provider settings and restart the Dime server.");
+        }
       })
       .catch(() => { if (active) setModelsError(true); }).finally(() => { if (active) setModelsLoading(false); });
     return () => {

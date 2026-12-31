@@ -16,12 +16,13 @@ let modelsCache: { at: number; value: ModelsResponse; transport: typeof fetch } 
 let modelsInFlight: Promise<ModelsResponse> | null = null;
 let modelsInFlightTransport: typeof fetch | null = null;
 
-export function getModels(): Promise<ModelsResponse> {
+export function getModels({ refresh = false } = {}): Promise<ModelsResponse> {
+  if (refresh) modelsCache = null;
   if (modelsCache && modelsCache.transport === fetch && Date.now() - modelsCache.at < MODELS_CACHE_TTL_MS) return Promise.resolve(modelsCache.value);
   if (modelsInFlight && modelsInFlightTransport === fetch) return modelsInFlight;
   const transport = fetch;
   const request = (async (): Promise<ModelsResponse> => {
-    const res = await transport(`${BACKEND}${apiPath("/models")}`);
+    const res = await transport(`${BACKEND}${apiPath("/models")}`, { cache: "no-store" });
     if (!res.ok) throw new Error(`models failed: ${res.status}`);
     const value = (await res.json()) as ModelsResponse;
     modelsCache = { at: Date.now(), value, transport };
