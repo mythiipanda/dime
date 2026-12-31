@@ -502,6 +502,13 @@ test("Scouting opens the exact historical observation, seeks only after file cho
   const { media, url } = await attachVideo();
   assert.equal(media.currentTime, 65);
   assert.match(document.querySelector('[aria-label="Clip review"]')?.textContent ?? "", /Original tag/);
+  assert.match(document.querySelector('[aria-label="Clip review"]')?.textContent ?? "", /v1 of 2/);
+  await click("Download subtitles");
+  const preview = document.querySelector('[role="dialog"]')!;
+  assert.match(preview.textContent!, /v1 of 2/);
+  assert.match(preview.textContent!, /1 of 2 included/);
+  assert.doesNotMatch(preview.textContent!, /Original tag/);
+  await click("Cancel");
   await click("Previous clip");
   assert.equal(media.currentTime, 12);
   await click("Next clip");

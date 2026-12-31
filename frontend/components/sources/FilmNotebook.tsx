@@ -103,6 +103,7 @@ function NotebookForm({ clips, projectId, projects, title, busy, setBusy }: Prop
       <DialogTitle className="font-head text-section leading-7 font-semibold">Scouting notebook</DialogTitle>
       <DialogDescription className="mt-1 text-ui text-ink-2">
         Save each note with its timecode, video link or filename, and source version.
+        {clips.some(clip => clip.file) && " Local videos aren’t included."}
       </DialogDescription>
     </div>
     {!!books?.length && <NotebookDestination books={books} disabled={busy} value={target} onChange={id => {

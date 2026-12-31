@@ -218,7 +218,7 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
     {fileError && <p ref={fileAlert} tabIndex={-1} role="alert" className="mb-4 text-ui text-red [overflow-wrap:anywhere]">{fileError}</p>}
     {video && !!clips.length && searchField}
     {video && <FilmPlayer projectId={projectId} video={video} onClose={closeVideo} onSaved={source => onSaved(source, true)}
-      visible={visible} query={query} onReview={openVideo} selected={selected} onSelect={toggleSelected} />}
+      visible={visible} query={query} onReview={openVideo} selected={selected} onSelect={toggleSelected} loading={loading || incomplete} />}
     <p className="sr-only" role="status">{saved && `Saved ${saved.source.title}, version ${saved.source.revision}.`}</p>
     {loading && <p role="status" className="mb-4 text-ui text-ink-2">Loading film notes…</p>}
     {error && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-ui text-ink-2">

@@ -7,14 +7,15 @@ import { Checkbox } from "@/components/ds/Checkbox";
 import type { SourceSnapshot } from "@/lib/integrations";
 import { playheadTime, reviewClips, seconds, type Clip } from "./film";
 import { FilmNote } from "./FilmNote";
+import { FilmSubtitles } from "./FilmSubtitles";
 import { SourceForm } from "./SourceForm";
 
 export type VideoSelection = { file: File; cue?: Pick<SourceSnapshot, "id" | "selection">; keepPosition?: boolean };
 
-export function FilmPlayer({ projectId, video, onClose, onSaved, visible, query, onReview, selected, onSelect }: {
+export function FilmPlayer({ projectId, video, onClose, onSaved, visible, query, onReview, selected, onSelect, loading }: {
   projectId: string; video: VideoSelection; onClose: () => void; onSaved: (source: SourceSnapshot) => void;
   visible: Clip[]; query: string; onReview: (clip: Clip) => void;
-  selected: ReadonlySet<string>; onSelect: (id: string) => void;
+  selected: ReadonlySet<string>; onSelect: (id: string) => void; loading: boolean;
 }) {
   const { file } = video;
   const frame = useRef<HTMLDivElement>(null);
@@ -125,10 +126,11 @@ export function FilmPlayer({ projectId, video, onClose, onSaved, visible, query,
             <ArrowCounterClockwiseIcon size={16} aria-hidden="true" />{current.source.selection}
           </Button>
           <h2 className="line-clamp-2 min-w-0 text-body font-semibold [overflow-wrap:anywhere]" title={current.source.title}>{current.source.title}</h2>
+          {current.newer && <span className="ml-1 shrink-0 text-meta text-ink-2">v{current.source.revision} of {current.newer}</span>}
         </div>
         <label className="group col-start-2 row-start-1 flex min-h-11 cursor-pointer items-center gap-2 justify-self-end text-ui @lg:col-start-3">
           <Checkbox checked={selected.has(current.source.id)} onChange={() => onSelect(current.source.id)} />
-          Use in notebook
+          Select clip
         </label>
         <FilmNote clip={current} query={query} mode="review" />
       </section> : !!sequence.length && <Button className="justify-self-start" onClick={() => onReview(sequence[0])}>
@@ -136,11 +138,20 @@ export function FilmPlayer({ projectId, video, onClose, onSaved, visible, query,
       </Button>}
     </div>
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="line-clamp-2 text-ui font-medium [overflow-wrap:anywhere]" title={file.name}><bdi>{file.name}</bdi></p>
-        {duration && <p className="mt-1 text-meta text-ink-2 any-pointer-coarse:hidden">
-          Space plays or pauses. Left and right step one second.{sequence.length > 1 && " Use [ and ] to change clips."}
-        </p>}
+      <div className="flex min-w-0 flex-1 basis-80 items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <bdi className="line-clamp-2 text-ui font-medium [overflow-wrap:anywhere]" title={file.name}>{file.name}</bdi>
+            {!!sequence.length && <span className="text-meta text-ink-2">
+              {!query.trim() && sequence.length > 1 && "All "}{sequence.length} {query.trim() && "matching "}{sequence.length === 1 ? "clip" : "clips"}
+            </span>}
+          </p>
+          {duration && <p className="mt-1 text-meta text-ink-2 any-pointer-coarse:hidden">
+            Space plays or pauses. Left and right step 1s.{sequence.length > 1 && " [ ] change clips."}
+          </p>}
+        </div>
+        {!!duration && !!sequence.length && !error && <FilmSubtitles filename={file.name} duration={duration} sequence={sequence}
+          currentId={current?.source.id} filtered={!!query.trim()} selected={selected} disabled={loading} onOpen={() => media.current?.pause()} />}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="quiet" onClick={onClose}>Close video</Button>
