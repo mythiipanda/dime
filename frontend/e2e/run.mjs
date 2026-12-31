@@ -152,7 +152,6 @@ async function main() {
   const envFile = path.join(backendRoot, ".env");
   const secrets = existsSync(envFile) ? parseDotEnv(await readFile(envFile, "utf8")) : {};
   const backendEnv = {
-    // Integration users share a loopback address and one per-IP query budget.
     ...(tier === "integration" ? { DIME_SQL_RERUN_RATE_LIMIT: "120" } : {}),
     ...secrets,
     ...process.env,
