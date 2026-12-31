@@ -86,6 +86,18 @@ export function dataPaths(directory, warehouse) {
   };
 }
 
+export function connectionSettings(tokens = {}) {
+  const env = {};
+  for (const key of ["google", "slack", "notion"]) {
+    for (const write of [false, true]) {
+      const token = tokens[key + (write ? "Write" : "")];
+      if (typeof token === "string" && token.trim())
+        env[`DIME_${key.toUpperCase()}_${write ? "WRITE_" : ""}TOKEN`] = token.trim();
+    }
+  }
+  return env;
+}
+
 export function modelSettings({ provider, key, model }) {
   if (provider === "local" && model?.trim()) {
     return { DIME_CUSTOM_ENDPOINTS: JSON.stringify([{

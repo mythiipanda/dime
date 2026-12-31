@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { Value } from "typebox/value";
 import { IntegrationError, integrationRequestSchema, type ImportSource, type SourceSnapshot } from "./integration-schema.js";
 import { IntegrationStore, serializeSourceRows } from "./integration-store.js";
+import { connectionStatus } from "./integration-remote.js";
 import { prepareExport, readSelection, sendExport } from "./integration-providers.js";
 
 export { IntegrationError } from "./integration-schema.js";
@@ -32,11 +33,17 @@ export class IntegrationService {
     private readonly pending = new Map<string, Pending>();
 
     constructor(
-        private readonly store: IntegrationStore,
-        private readonly env: NodeJS.ProcessEnv,
+        readonly store: IntegrationStore,
+        private env: NodeJS.ProcessEnv,
         private readonly python: string,
         private readonly request: typeof fetch = fetch,
     ) {}
+
+    replaceCredentials(env: NodeJS.ProcessEnv) {
+        // A preview may only be sent with the account it was prepared for.
+        this.pending.clear();
+        this.env = env;
+    }
 
     async handle(owner: string, input: unknown, canUseProject: (projectId: string) => boolean) {
         if (!owner.trim() || owner.length > 80) throw new IntegrationError(401, "Owner identity required.");
@@ -46,6 +53,8 @@ export class IntegrationService {
             if (!canUseProject(id)) throw new IntegrationError(404, "Project unavailable.");
         };
         switch (input.action) {
+            case "connections":
+                return { connections: connectionStatus(this.env) };
             case "list": {
                 if (input.project_id) requireAccess(input.project_id);
                 const sources = this.store.list(owner, input.project_id).filter(item => canUseProject(item.project_id));

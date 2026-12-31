@@ -37,8 +37,37 @@ function setup(t, fixtures = [], credentials = env) {
         return Response.json(fixture);
     });
     const handle = (body, owner = "owner", allowed = id => id === project) => service.handle(owner, body, allowed);
-    return { handle, calls, store };
+    return { handle, calls, store, service };
 }
+
+test("connections expose only configured permissions and never contact a provider", async t => {
+    const { handle, calls } = setup(t, [], {
+        DIME_GOOGLE_TOKEN: "reader", DIME_GOOGLE_WRITE_TOKEN: "  ",
+        DIME_SLACK_WRITE_TOKEN: "writer", GEMINI_API_KEY: "unrelated",
+    });
+    await reject(handle({ action: "connections" }, ""), 401);
+    await reject(handle({ action: "connections", token: "browser-input" }), 422);
+    const result = await handle({ action: "connections" });
+    assert.deepEqual(result, {
+        connections: {
+            sheets: { read: true, write: false }, drive: { read: true, write: false },
+            slack: { read: false, write: true }, notion: { read: false, write: false },
+        },
+    });
+    assert.equal(calls.length, 0);
+});
+
+test("changing accounts cancels pending export tickets without disrupting saved sources", async t => {
+    const { handle, calls, service } = setup(t);
+    const { source } = await handle(input({ kind: "note", notes: "From this project" }));
+    const destination = { kind: "slack", url: "https://example.slack.com/archives/C02345678" };
+    const { ticket } = await handle({ action: "preview", destination, title: "Scouting", text: "Film notes" });
+    service.replaceCredentials({ DIME_SLACK_WRITE_TOKEN: "different-account" });
+    await reject(handle({ action: "confirm", ticket, confirmed: true }), 409);
+    assert.equal((await handle({ action: "connections" })).connections.slack.read, false);
+    assert.equal((await handle({ action: "get", id: source.id })).source.title, "Rotation");
+    assert.equal(calls.length, 0);
+});
 
 test("CSV and TSV snapshots survive reopening, keep zero and empty cells distinct, and isolate owners and projects", async t => {
     const { handle, calls, store } = setup(t);

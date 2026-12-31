@@ -20,6 +20,7 @@ extension App: NSMenuItemValidation {
         app.addItem(withTitle: "About Dime", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(.separator())
         app.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target = self
+        item(app, "Connections…", "", "connections")
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Dime", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)),
@@ -87,6 +88,7 @@ extension App: NSMenuItemValidation {
     @objc private func performMenuAction(_ sender: NSMenuItem) {
         guard let action = sender.representedObject as? String else { return }
         switch action {
+        case "connections": connections(.google)
         case "folder": showFolder()
         case "print": browser?.printPage()
         case "back": browser?.view.goBack()

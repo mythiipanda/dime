@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ExportIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { downloadText } from "@/lib/download";
 import { confirmExport, previewExport, sourceLabels, type ExportPreview, type RemoteKind } from "@/lib/integrations";
+import { ConnectionSetup, useConnection } from "./ConnectionSetup";
 import { areaClass, fieldClass, LinkFields, serviceOptions, services } from "./SourceFields";
 
 const operation = {
@@ -15,20 +17,28 @@ const operation = {
   drive: "Create a text file in this folder",
   notion: "Append a paragraph to this page",
 };
+const destinations = [{ value: "local", label: "This device" }, ...serviceOptions];
 
 function ExportForm({ initialTitle, initialText, onBusy }: { initialTitle: string; initialText: string; onBusy: (busy: boolean) => void }) {
-  const [kind, setKind] = useState<RemoteKind>("sheets");
+  const destinationLabel = useId();
+  const [kind, setKind] = useState<RemoteKind | null>(null);
   const [title, setTitle] = useState(initialTitle);
   const [text, setText] = useState(initialText);
   const [link, setLink] = useState("");
   const [selection, setSelection] = useState("");
-  const [preview, setPreview] = useState<ExportPreview | null>(null);
+  const [review, setReview] = useState<{ preview: ExportPreview; attempt: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+  const connection = useConnection(kind, "write");
+  const preview = review && (sent || review.attempt === connection.attempt) ? review.preview : null;
+  const available = connection.status === "ready";
+  const titleLength = title.trim().length;
+  const excess = kind === "slack" ? text.length + titleLength + 2 - 4000 : kind ? text.length - 32000 : 0;
+  const valid = !!text.trim() && titleLength > 0 && titleLength <= 160 && excess <= 0;
 
   async function submit() {
-    if (busy || sent) return;
+    if (!kind || !valid || !available || busy || sent) return;
     setBusy(true);
     onBusy(true);
     setError("");
@@ -38,10 +48,11 @@ function ExportForm({ initialTitle, initialText, onBusy }: { initialTitle: strin
         setSent(true);
       } else {
         const destination = { kind, url: link.trim(), ...(kind === "sheets" ? { selection: selection.trim() } : {}) };
-        setPreview(await previewExport(destination, title.trim(), text));
+        const next = await previewExport(destination, title.trim(), text);
+        setReview({ preview: next, attempt: connection.attempt });
       }
     } catch (cause) {
-      setPreview(null);
+      setReview(null);
       setError(cause instanceof Error ? cause.message : "Export failed.");
     } finally {
       setBusy(false);
@@ -51,8 +62,9 @@ function ExportForm({ initialTitle, initialText, onBusy }: { initialTitle: strin
 
   return <div className="flex min-w-0 flex-col gap-4">
     <div>
-      <DialogTitle className="font-head text-lg font-bold">{sent ? "Export complete" : preview ? "Review export" : "Export"}</DialogTitle>
-      <DialogDescription className="mt-1 text-ui text-ink-2">{sent ? `Sent to ${sourceLabels[kind]}.` : preview ? operation[kind] + "." : "Review the destination and contents before sending."}</DialogDescription>
+      <DialogTitle className="font-head text-section leading-7 font-semibold">{sent ? "Export complete" : preview ? "Review export" : "Export"}</DialogTitle>
+      <DialogDescription className="mt-1 text-ui text-ink-2">{sent && kind ? `Sent to ${sourceLabels[kind]}.` : preview && kind
+        ? operation[kind] + "." : kind ? "Nothing is sent until you confirm." : "Download a Markdown file or choose another destination."}</DialogDescription>
     </div>
     {preview ? <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
       <p className="text-ui"><a href={preview.destination.url} target="_blank" rel="noopener noreferrer" className="text-accent-ink underline">{preview.destination.url}</a>{preview.destination.selection && <span className="block">{preview.destination.selection}</span>}</p>
@@ -62,21 +74,27 @@ function ExportForm({ initialTitle, initialText, onBusy }: { initialTitle: strin
       </div>
       {!sent && <p className="text-meta text-ink-3">This preview expires in five minutes. Check the text for private information.</p>}
     </div> : <fieldset disabled={busy} className="grid min-w-0 gap-4">
-      <div className={fieldClass}>Destination
-        <Select aria-label="Destination" options={serviceOptions} value={kind} onValueChange={value => {
-          const next = services.find(service => service === value);
-          if (next && next !== kind) { setKind(next); setLink(""); setSelection(""); setError(""); }
+      <div className={fieldClass}><span id={destinationLabel}>Destination</span>
+        <Select aria-labelledby={destinationLabel} options={destinations} value={kind ?? "local"} onValueChange={value => {
+          const next = services.find(service => service === value) ?? null;
+          if (next !== kind) { setKind(next); setLink(""); setSelection(""); setError(""); setReview(null); }
         }} />
       </div>
-      <LinkFields writing kind={kind} link={link} setLink={setLink} selection={selection} setSelection={setSelection} />
-      <label className={fieldClass}>Title<TextField value={title} onChange={event => setTitle(event.target.value)} maxLength={160} /></label>
-      <label className={fieldClass}>Text<textarea className={areaClass} rows={5} value={text} onChange={event => setText(event.target.value)} /></label>
+      {!available && kind ? <ConnectionSetup kind={kind} writing {...connection} /> : <>
+        {kind && <LinkFields writing kind={kind} link={link} setLink={setLink} selection={selection} setSelection={setSelection} />}
+        <label className={fieldClass}>{kind ? "Title" : "File name"}<TextField value={title} onChange={event => setTitle(event.target.value)} maxLength={160} /></label>
+        <label className={fieldClass}>Text<textarea className={areaClass} rows={5} value={text} onChange={event => setText(event.target.value)} aria-invalid={excess > 0} /></label>
+        {excess > 0 && <p role="status" className="text-meta text-red">Shorten the export by {excess.toLocaleString()} {excess === 1 ? "character" : "characters"} or download the full text to this device.</p>}
+        {review && <p role="status" className="text-meta text-ink-2">Connections changed. Review the export again before sending.</p>}
+      </>}
     </fieldset>}
     {error && <p role="alert" className="text-ui text-red">{error}</p>}
     <div className="flex flex-wrap justify-end gap-2">
       <DialogClose asChild><Button disabled={busy} variant="quiet">{sent ? "Done" : "Cancel"}</Button></DialogClose>
-      {preview && !sent && <Button disabled={busy} onClick={() => setPreview(null)}>Edit</Button>}
-      {!sent && <Button key={preview ? "send" : "review"} variant="accent" loading={busy} disabled={!text.trim() || !title.trim() || !link.trim() || (kind === "sheets" && !selection.trim())}
+      {preview && !sent && <Button disabled={busy} onClick={() => setReview(null)}>Edit</Button>}
+      {!kind && <DialogClose asChild><Button variant="accent" disabled={!valid}
+        onClick={() => downloadText(title.trim().replace(/\.md$/i, "") + ".md", text, "text/markdown")}>Download Markdown</Button></DialogClose>}
+      {kind && !sent && available && <Button key={preview ? "send" : "review"} variant="accent" loading={busy} disabled={!valid || !link.trim() || (kind === "sheets" && !selection.trim())}
         onClick={() => void submit()}>{preview ? `Send to ${sourceLabels[kind]}` : "Review export"}</Button>}
     </div>
   </div>;

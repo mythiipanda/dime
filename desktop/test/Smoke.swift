@@ -57,7 +57,8 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         var browser: Browser?
         let start = ContinuousClock.now
         do {
-            let session = try await service.start(in: workspace, resources: resources, key: nil)
+            let initial = firstLaunch ? ["google": "local-read-fixture"] : [:]
+            let session = try await service.start(in: workspace, resources: resources, key: nil, connections: initial)
             let page = Browser(session: session, client: workspace.profile.client)
             browser = page
             window.contentView = page.view
@@ -72,6 +73,12 @@ private final class Smoke: NSObject, NSApplicationDelegate {
             let hidden = try await view.evaluateJavaScript("!document.cookie.includes('dime_session')")
             guard hidden as? Bool == true else { throw Failure("The session cookie is readable.") }
             if firstLaunch {
+                try await expectConnections(view, google: true, slack: false)
+                try await service.updateConnections(["slackWrite": "local-write-fixture"])
+                try await expectConnections(view, google: false, slack: true)
+                try await service.updateConnections([:])
+                try await expectConnections(view, google: false, slack: false)
+                print("Read and write tokens updated without reloading or contacting another service.")
                 try await snapshot(view, "home")
                 try await click(view, "Try Boston payroll")
                 try await wait(view, "Create dashboard")
@@ -100,6 +107,21 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         window.contentView = nil
         browser = nil
         await service.stop()
+    }
+
+    func expectConnections(_ view: WKWebView, google: Bool, slack: Bool) async throws {
+        let result = try await view.callAsyncJavaScript("""
+            const res = await fetch('/_dime/api/integrations', {
+              method: 'POST', headers: { 'X-Dime-Owner': localStorage.getItem('dime_client'), 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'connections' })
+            })
+            const body = await res.json()
+            const c = body.connections
+            return res.ok && !JSON.stringify(body).includes('-fixture') &&
+              c.drive.read === google && c.sheets.read === google && !c.drive.write && !c.sheets.write &&
+              c.slack.write === slack && !c.slack.read && !c.notion.read && !c.notion.write
+            """, arguments: ["google": google, "slack": slack], in: nil, contentWorld: .page)
+        guard result as? Bool == true else { throw Failure("Incorrect provider configuration in the workspace.") }
     }
 
     func downloadDashboard(_ page: Browser) async throws {

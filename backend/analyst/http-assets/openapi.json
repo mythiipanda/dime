@@ -6004,7 +6004,7 @@
     "/api/integrations": {
       "post": {
         "summary": "Read selected sources or preview and confirm an export",
-        "description": "An import belongs to a project. Reads return the most recent revision unless a revision is supplied. Film notes take an HTTPS link or a local video filename, size in bytes and last modification time in milliseconds since the Unix epoch. Local film notes store these details alongside the timecode and notes. Video files and paths are never accepted. For an existing CSV, TSV or Excel source, preview_refresh parses a replacement using the saved format and selection. It reports the proposed columns and row count without saving or contacting a provider. Only refresh saves the new revision. Export requires the one-use preview ticket and an explicit confirmation from the same owner.",
+        "description": "Use connections to check which read and write tokens are configured. This never sends a provider request or verifies permissions. An import belongs to a project. Reads return the most recent revision unless a revision is supplied. Film notes take an HTTPS link or a local video filename, size in bytes and last modification time in milliseconds since the Unix epoch. Local film notes store these details alongside the timecode and notes. Video files and paths are never accepted. For an existing CSV, TSV or Excel source, preview_refresh parses a replacement using the saved format and selection. It reports the proposed columns and row count without saving or contacting a provider. Only refresh saves the new revision. Export requires the one-use preview ticket and an explicit confirmation from the same owner.",
         "operationId": "analyst_integrations",
         "parameters": [
           {
@@ -6022,6 +6022,19 @@
             "application/json": {
               "schema": {
                 "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "action"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "connections"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
                   {
                     "type": "object",
                     "required": [
@@ -6513,11 +6526,44 @@
         },
         "responses": {
           "200": {
-            "description": "Source listing, snapshot, preview or receipt",
+            "description": "Configured connections, source listing, snapshot, preview or receipt",
             "content": {
               "application/json": {
                 "schema": {
                   "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "connections": {
+                          "type": "object",
+                          "properties": {
+                            "drive": {
+                              "$ref": "#/components/schemas/ConnectionAccess"
+                            },
+                            "sheets": {
+                              "$ref": "#/components/schemas/ConnectionAccess"
+                            },
+                            "slack": {
+                              "$ref": "#/components/schemas/ConnectionAccess"
+                            },
+                            "notion": {
+                              "$ref": "#/components/schemas/ConnectionAccess"
+                            }
+                          },
+                          "required": [
+                            "drive",
+                            "sheets",
+                            "slack",
+                            "notion"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "connections"
+                      ],
+                      "additionalProperties": false
+                    },
                     {
                       "type": "object",
                       "properties": {
@@ -7602,6 +7648,22 @@
           "row_count",
           "columns"
         ]
+      },
+      "ConnectionAccess": {
+        "type": "object",
+        "properties": {
+          "read": {
+            "type": "boolean"
+          },
+          "write": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "read",
+          "write"
+        ],
+        "additionalProperties": false
       },
       "FileRefreshPreview": {
         "type": "object",

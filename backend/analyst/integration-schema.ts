@@ -35,6 +35,7 @@ const destination = Type.Union([
     Type.Object({ kind: Type.Literal("sheets"), url: link, selection: label(150) }, closed),
 ]);
 export const integrationRequestSchema = Type.Union([
+    Type.Object({ action: Type.Literal("connections") }, closed),
     Type.Object({ action: Type.Literal("list"), project_id: Type.Optional(project) }, closed),
     Type.Object({ action: Type.Literal("get"), id, revision: Type.Optional(revision) }, closed),
     Type.Object({ action: Type.Literal("import"), project_id: project, title: label(), source }, closed),

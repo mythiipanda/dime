@@ -63,6 +63,16 @@ async function send<T>(body: Record<string, unknown>, signal?: AbortSignal): Pro
   return result;
 }
 
+export async function connectionAccess(signal: AbortSignal) {
+  type Access = Record<RemoteKind, { read: boolean; write: boolean }>;
+  const { connections } = await send<{ connections: Access }>({ action: "connections" }, signal);
+  for (const name of ["drive", "sheets", "slack", "notion"] as const) {
+    if (typeof connections?.[name]?.read !== "boolean" || typeof connections[name].write !== "boolean")
+      throw new Error("Couldn’t check connection settings.");
+  }
+  return connections;
+}
+
 export async function listSources(projectId?: string, signal?: AbortSignal) {
   const { sources } = await send<{ sources: SourceSummary[] }>({ action: "list", project_id: projectId }, signal);
   return sources;

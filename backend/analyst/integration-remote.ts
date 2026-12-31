@@ -3,9 +3,21 @@ import { IntegrationError, type Destination } from "./integration-schema.js";
 type Provider = Destination["kind"];
 const LIMIT = 524288;
 
-export function credential(env: NodeJS.ProcessEnv, provider: Provider, writing = false) {
+function credentialName(provider: Provider, writing: boolean) {
     const key = provider === "drive" || provider === "sheets" ? "GOOGLE" : provider.toUpperCase();
-    const name = `DIME_${key}_${writing ? "WRITE_" : ""}TOKEN`;
+    return `DIME_${key}_${writing ? "WRITE_" : ""}TOKEN`;
+}
+
+export function connectionStatus(env: NodeJS.ProcessEnv) {
+    const access = (kind: Provider) => ({
+        read: !!env[credentialName(kind, false)]?.trim(),
+        write: !!env[credentialName(kind, true)]?.trim(),
+    });
+    return { drive: access("drive"), sheets: access("sheets"), slack: access("slack"), notion: access("notion") };
+}
+
+export function credential(env: NodeJS.ProcessEnv, provider: Provider, writing = false) {
+    const name = credentialName(provider, writing);
     const token = env[name]?.trim();
     if (!token) throw new IntegrationError(503, `Set ${name} on the Dime host and restart it to enable this connection.`);
     return token;

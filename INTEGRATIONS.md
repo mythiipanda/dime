@@ -26,7 +26,11 @@ On a tabular source, **Download CSV** exports every row in the selected version,
 
 ## Configure a provider
 
-Place only the tokens you need in the analyst host's private environment, then restart the host. Keep secrets out of the browser, prompts and source links. The host uses the tokens you supply. It does not provide an OAuth service or renew expiring tokens.
+On a Mac, choose **Dime → Connections** or open Connections from the source or export dialog. Pick a service and paste just the read or write token you need. **Save** updates the local service immediately. The tokens live in Keychain, separate from the workspace files. To disconnect, choose **Remove** beside each saved token and save the change.
+
+For a self-hosted workspace, set the variables below in the analyst host’s private environment, restart the host, then choose **Check again** in Dime. Keep secrets out of the browser, prompts and source links.
+
+Dime checks whether a token is configured locally. It checks permissions with the provider only when you request an import, refresh or confirmed export. Replace expired tokens yourself. Dime does not provide an OAuth service or renew them.
 
 | Provider | Import token | Optional export token |
 | --- | --- | --- |
@@ -42,7 +46,9 @@ Use separate least-privileged credentials. Leaving all export tokens unset disab
 
 ## Review an export
 
-Choose **Export** on an answer or note, enter a destination, and edit the title and text. **Review export** prepares a local preview. Check the exact link, range and contents. Only **Send to …** initiates the write.
+Choose **Export** on a note, notebook or dashboard. **This device** downloads a Markdown file without contacting a provider. Check the file name and edit the text before downloading.
+
+To send a copy to an app, choose the destination, paste the link and edit the title and text. **Review export** prepares a local preview. Check the exact link, range and contents. Only **Send to …** initiates the write.
 
 | Target | Effect |
 | --- | --- |
@@ -51,7 +57,7 @@ Choose **Export** on an answer or note, enter a destination, and edit the title 
 | Slack channel | Post plain text with the title, up to 4,000 characters total |
 | Notion page | Append the title and text as one paragraph |
 
-Each confirmation is bound to the browser owner, destination and previewed contents. It expires after five minutes or a host restart. An attempted send consumes it even on failure. If delivery is uncertain, inspect the destination before reviewing and sending again. The assistant has no provider write tool.
+Each confirmation is bound to the browser owner, destination and previewed contents. It expires after five minutes, a host restart or a change in Connections. An attempted send consumes it even on failure. If delivery is uncertain, inspect the destination before reviewing and sending again. The assistant has no provider write tool.
 
 ## Connect an external MCP client
 

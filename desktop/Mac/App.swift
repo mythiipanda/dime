@@ -36,14 +36,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     )
     let directory: URL
     private let resources: URL
-    private let credentials = Keychain()
+    private let credentials: Keychain
     private var workspace: Workspace?
     private var service: Service?
     private(set) var browser: Browser?
     private var launchID = UUID()
     private var terminating = false
 
-    init(directory: URL, resources: URL) {
+    init(directory: URL, resources: URL, credentials: Keychain = Keychain()) {
+        self.credentials = credentials
         self.directory = directory
         self.resources = resources
         super.init()
@@ -124,11 +125,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 if workspace == nil { workspace = try Workspace(directory: directory) }
                 guard let workspace else { return }
                 let key = try credentials.read(workspace.profile.preferences.provider)
-                let session = try await next.start(in: workspace, resources: resources, key: key)
+                let tokens = (try? credentials.connections()) ?? [:]
+                let session = try await next.start(in: workspace, resources: resources, key: key, connections: tokens)
                 guard launchID == id else { return }
                 let page = Browser(session: session, client: workspace.profile.client)
                 browser = page
                 page.onSettings = { [weak self] in self?.settings() }
+                page.onConnections = { [weak self] provider in self?.connections(provider) }
                 page.onReady = { [weak self, weak page] in
                     guard let self, let page, self.browser === page else { return }
                     page.onReady = nil
@@ -161,6 +164,31 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             apply: { [weak self] change in try await self?.save(change, in: workspace) },
             close: { [weak self] in self?.dismissSettings() }
         )
+        present(editor)
+    }
+
+    func connections(_ provider: ConnectionProvider) {
+        guard let service, browser != nil, window.attachedSheet == nil else { return }
+        do {
+            let saved = Set(try credentials.connections().keys)
+            present(ConnectionsView(
+                provider: provider, saved: saved,
+                apply: { [weak self] changes in
+                    guard let self else { return }
+                    let next = changes.applied(to: try self.credentials.connections())
+                    try self.credentials.saveConnections(next)
+                    try await service.updateConnections(next)
+                    self.browser?.command("connectionsUpdated")
+                    self.dismissSettings()
+                },
+                close: { [weak self] in self?.dismissSettings() }
+            ))
+        } catch {
+            NSAlert(error: error).beginSheetModal(for: window)
+        }
+    }
+
+    private func present(_ editor: some View) {
         let sheet = NSWindow(contentViewController: NSHostingController(rootView: editor))
         sheet.styleMask = [.titled, .fullSizeContentView]
         sheet.titleVisibility = .hidden

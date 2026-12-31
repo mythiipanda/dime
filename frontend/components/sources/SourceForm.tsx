@@ -7,6 +7,7 @@ import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { encodeFile, fileKind, importSource, isLocalKind, refreshSource, SourceChangedError, sourceLabels, type LocalFilmFile, type RemoteKind, type SourceInput, type SourceSnapshot } from "@/lib/integrations";
+import { ConnectionSetup, useConnection } from "./ConnectionSetup";
 import { FileReplacement, newerSource, useFileReplacement } from "./FileReplacement";
 import { areaClass, fieldClass, LinkFields, serviceOptions, SheetField } from "./SourceFields";
 
@@ -51,6 +52,7 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
   onBusy?: (busy: boolean) => void; inline?: boolean;
   conflict?: SourceSnapshot; onConflict?: (source: SourceSnapshot) => void;
 }) {
+  const typeLabel = useId();
   const [kind, setKind] = useState<Choice>(current ? isLocalKind(current.kind) ? "file" : current.kind : initialKind);
   const [editedTitle, setTitle] = useState<string>();
   const [link, setLink] = useState(current?.url ?? initialVideo ?? "");
@@ -75,8 +77,10 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
     : loggingFilm ? "Dime can use these notes across projects and send them to your chosen model."
     : "Dime can use saved sources in any of your projects. Relevant data may reach your chosen model.";
   const remote = kind !== "file" && !isNote;
+  const connection = useConnection(remote ? kind : null, "read");
+  const available = connection.status === "ready";
   const needsLink = remote || (kind === "film" && !current && !localFilm);
-  const ready = (!replacement.table || !!replacement.checked) && !!title.trim() && (kind !== "file" || !!file) && (!isNote || !!notes.trim()) &&
+  const ready = available && (!replacement.table || !!replacement.checked) && !!title.trim() && (kind !== "file" || !!file) && (!isNote || !!notes.trim()) &&
     (kind !== "film" || !!timecode.trim()) && (!needsLink || !!link.trim()) && (kind !== "sheets" || !!selection.trim());
 
   async function save() {
@@ -137,8 +141,8 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
         {link && <p className="text-ink-2">{link}</p>}
         {selection && <p className="text-ink-2">{current.kind === "pdf" ? "PDF pages " : current.kind === "xlsx" ? "Using " : ""}{selection}</p>}
       </div>}
-      {!current && !loggingFilm && <div className={fieldClass}>Source type
-        <Select aria-label="Source type" value={kind} options={choices} onValueChange={value => {
+      {!current && !loggingFilm && <div className={fieldClass}><span id={typeLabel}>Source type</span>
+        <Select aria-labelledby={typeLabel} value={kind} options={choices} onValueChange={value => {
           const choice = choices.find(item => item.value === value);
           if (!choice || choice.value === kind) return;
           if (title === file?.name.slice(0, 160)) setTitle("");
@@ -169,12 +173,13 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
       {localFilm && <p className="text-ui [overflow-wrap:anywhere]">
         <strong className="tabular-nums">{timecode}</strong> · <bdi>{localFilm.file_name}</bdi>
       </p>}
-      {!current && !localFilm && (remote ? <LinkFields kind={kind} link={link} setLink={setLink} selection={selection} setSelection={setSelection} />
+      {remote && !available && <ConnectionSetup kind={kind} {...connection} />}
+      {available && !current && !localFilm && (remote ? <LinkFields kind={kind} link={link} setLink={setLink} selection={selection} setSelection={setSelection} />
         : kind === "film" ? <FilmLink link={link} setLink={setLink} timecode={timecode} setTimecode={setTimecode} />
         : <label className={fieldClass}>Original link (optional)
           <TextField type="url" maxLength={2048} value={link} onChange={event => setLink(event.target.value)} />
         </label>)}
-      <label className={fieldClass}>Title<TextField required value={title} onChange={event => setTitle(event.target.value)} maxLength={160} /></label>
+      {available && <label className={fieldClass}>Title<TextField required value={title} onChange={event => setTitle(event.target.value)} maxLength={160} /></label>}
       {isNote && <label className={fieldClass}>Notes<textarea className={areaClass}
         rows={loggingFilm ? 3 : 5} required value={notes} maxLength={16000} onChange={event => setNotes(event.target.value)} /></label>}
     </fieldset>
@@ -194,9 +199,9 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
     <div className="flex flex-wrap items-center justify-end gap-3">
       {inline ? <p className="min-w-0 flex-1 basis-64 text-meta text-ink-2">{sourceNotice}</p>
         : <DialogClose asChild><Button variant="quiet" disabled={busy}>Cancel</Button></DialogClose>}
-      <Button ref={submit} variant="accent" disabled={!ready} loading={busy} type="submit">
+      {available && <Button ref={submit} variant="accent" disabled={!ready} loading={busy} type="submit">
         {conflict ? `Save as version ${conflict.revision + 1}` : current ? isNote ? "Save version" : "Refresh" : loggingFilm ? "Save clip" : "Save source"}
-      </Button>
+      </Button>}
     </div>
   </form>;
 }

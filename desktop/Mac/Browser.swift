@@ -26,6 +26,7 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
     var onReady: (() -> Void)?
     var onError: (() -> Void)?
     var onSettings: (() -> Void)?
+    var onConnections: ((ConnectionProvider) -> Void)?
     var saveDestination: @MainActor (NSWindow, String) async -> URL? = { window, name in
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
@@ -57,6 +58,9 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         let handler = AppCommands(session: session) { [weak self] command in
             switch command {
             case "settings": self?.onSettings?()
+            case "connections:google": self?.onConnections?(.google)
+            case "connections:slack": self?.onConnections?(.slack)
+            case "connections:notion": self?.onConnections?(.notion)
             case "print": self?.printPage()
             default: break
             }

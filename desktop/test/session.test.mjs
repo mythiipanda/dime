@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { modelSettings, startSession } from "../session.mjs";
+import { connectionSettings, modelSettings, startSession } from "../session.mjs";
 
 async function open(t, port = 0) {
   const session = await startSession(port, async origin => ({
@@ -43,6 +43,18 @@ test("a port conflict preserves the other process and isolates each new launch",
     assert.equal((await fetch(target.origin, { headers: { cookie: other.cookie } })).status, 403);
     assert.equal((await fetch(target.origin, { headers: { cookie: target.cookie } })).status, 200);
   }
+});
+
+test("a connection update contains only the access tokens explicitly supplied", () => {
+  assert.deepEqual(connectionSettings(), {});
+  const settings = connectionSettings({
+    google: " reader ", slackWrite: "poster", notion: " ", notionWrite: "editor",
+    NODE_OPTIONS: "ignored", GEMINI_API_KEY: "ignored", DIME_WAREHOUSE: "ignored",
+  });
+  assert.deepEqual(settings, {
+    DIME_GOOGLE_TOKEN: "reader", DIME_SLACK_WRITE_TOKEN: "poster", DIME_NOTION_WRITE_TOKEN: "editor",
+  });
+  assert.deepEqual(connectionSettings({ slack: "another-account" }), { DIME_SLACK_TOKEN: "another-account" });
 });
 
 test("offline is the default and provider selection cannot set arbitrary runtime options", () => {

@@ -44,13 +44,88 @@ async function edit(label: string, value: string) {
   });
 }
 
+async function choose(label: string, option: string) {
+  const trigger = [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="listbox"]')].find(item =>
+    item.getAttribute("aria-labelledby")?.split(" ").some(id => document.getElementById(id)?.textContent === label));
+  assert.ok(trigger, label);
+  await act(async () => trigger.click());
+  const target = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === option);
+  assert.ok(target, option);
+  await act(async () => target.click());
+}
+
+function permissions(read: boolean, write: boolean) {
+  return { connections: Object.fromEntries(["drive", "sheets", "notion", "slack"].map(kind => [kind, { read, write }])) };
+}
+
+test("local exports stay offline and a missing write token leaves the draft intact", async t => {
+  const actions: unknown[] = [];
+  await render(t, <ExportButton title="Original" text="Notes to file" />, request => {
+    actions.push(request);
+    return permissions(true, false);
+  });
+  await click("Export");
+  await edit("File name", "Opponent film");
+  assert.match(document.body.textContent ?? "", /Download Markdown/);
+  assert.deepEqual(actions, []);
+  await choose("Destination", "Slack");
+  assert.match(document.body.textContent ?? "", /write token/);
+  assert.equal(document.querySelector('input[type="url"]'), null);
+  assert.equal(document.querySelector("a")?.hash, "#configure-a-provider");
+  await choose("Destination", "This device");
+  assert.equal(document.querySelector("input")?.value, "Opponent film");
+  assert.equal(document.querySelector("textarea")?.value, "Notes to file");
+  assert.deepEqual(actions, [{ action: "connections" }]);
+});
+
+test("import permissions update without closing the dialog or making a provider request", async t => {
+  let configured = false;
+  const actions: unknown[] = [];
+  await render(t, <SourceForm projectId="project" onSaved={() => assert.fail("imported")} />, request => {
+    actions.push(request);
+    return permissions(configured, true);
+  });
+  await click("Add source");
+  await edit("Title", "Film calendar");
+  await choose("Source type", "Notion");
+  assert.equal(document.querySelector('input[type="url"]'), null);
+  assert.match(document.body.textContent ?? "", /read token/);
+  configured = true;
+  await act(async () => { window.dispatchEvent(new CustomEvent("dime:command", { detail: "connectionsUpdated" })); });
+  assert.ok(document.querySelector('input[type="url"]'));
+  assert.ok([...document.querySelectorAll("input")].some(input => input.value === "Film calendar"));
+  assert.deepEqual(actions, [{ action: "connections" }, { action: "connections" }]);
+});
+
+test("a connection change invalidates the displayed preview without losing the draft", async t => {
+  const actions: unknown[] = [];
+  await render(t, <ExportButton title="Rotation" text="Close with guards" />, request => {
+    actions.push(request.action);
+    return request.action === "connections" ? permissions(false, true) : { ...request, ticket: "a".repeat(64) };
+  });
+  await click("Export");
+  await choose("Destination", "Slack");
+  const channel = "https://example.slack.com/archives/C02345678";
+  await edit("Slack channel link", channel);
+  await click("Review export");
+  assert.match(document.body.textContent ?? "", /Send to Slack/);
+  await act(async () => { window.dispatchEvent(new CustomEvent("dime:command", { detail: "connectionsUpdated" })); });
+  assert.doesNotMatch(document.body.textContent ?? "", /Send to Slack/);
+  assert.match(document.body.textContent ?? "", /Connections changed/);
+  assert.equal(document.querySelector("input")?.value, channel);
+  assert.equal(document.querySelector("textarea")?.value, "Close with guards");
+  assert.deepEqual(actions, ["connections", "preview", "connections"]);
+});
+
 test("export requires review after edits and confirmation sends only the last ticket", async t => {
   const actions: Record<string, unknown>[] = [];
   await render(t, <ExportButton title="Rotation" text="Review reserve guards" />, request => {
+    if (request.action === "connections") return permissions(false, true);
     actions.push(request);
     return request.action === "preview" ? { ...request, ticket: String(actions.length).repeat(64) } : { sent: true };
   });
   await click("Export");
+  await choose("Destination", "Google Sheets");
   const url = "https://docs.google.com/spreadsheets/d/fixture01234567/edit";
   await edit("Spreadsheet link", url);
   await edit("Sheet and range", "Rotation!A1:B10");

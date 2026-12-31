@@ -18,6 +18,7 @@ private struct Startup: Encodable {
     let provider: Provider
     let model: String
     let key: String?
+    let connections: [String: String]
 }
 
 @MainActor
@@ -30,7 +31,7 @@ final class Service {
     private var timedOut = false
     var onDisconnect: (() -> Void)?
 
-    func start(in workspace: Workspace, resources: URL, key: String?) async throws -> Session {
+    func start(in workspace: Workspace, resources: URL, key: String?, connections: [String: String] = [:]) async throws -> Session {
         let profile = workspace.profile
         let prefs = profile.preferences
         let data = prefs.useWarehouse ? prefs.warehouse?.id : nil
@@ -40,7 +41,8 @@ final class Service {
             else { throw WorkspaceError.missingData }
         }
         if prefs.provider.needsKey && key == nil { throw WorkspaceError.missingKey }
-        let options = Startup(port: profile.port, warehouse: data, provider: prefs.provider, model: prefs.model, key: key)
+        let options = Startup(port: profile.port, warehouse: data, provider: prefs.provider, model: prefs.model,
+                              key: key, connections: connections)
         let node = resources.deletingLastPathComponent().appending(path: "MacOS/node")
         process.executableURL = node
         process.arguments = [resources.appendingPathComponent("server.mjs").path, workspace.directory.path]
@@ -78,6 +80,17 @@ final class Service {
             }
         }
         throw timedOut ? WorkspaceError.timedOut : WorkspaceError.launch
+    }
+
+    func updateConnections(_ connections: [String: String]) async throws {
+        guard started, !stopping, process.isRunning else { throw WorkspaceError.launch }
+        let message = try JSONEncoder().encode(["connections": connections])
+        try input.fileHandleForWriting.write(contentsOf: message + Data([10]))
+        for try await line in output.fileHandleForReading.bytes.lines {
+            if line == "connectionsUpdated" { return }
+            if line == "connectionsRejected" { break }
+        }
+        throw WorkspaceError.launch
     }
 
     func stop() async {

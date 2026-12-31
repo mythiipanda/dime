@@ -151,13 +151,15 @@ export function createProductServer(options: {
     python?: string;
     manifest: Record<string, unknown>;
     cardsDir?: string;
+    integrations?: IntegrationService;
 }) {
     const { env, data, analyst } = options, policy = providerPolicy(env);
     void probeCustomEndpoints(env);
     const projects = new ProjectStore(env.DIME_PROJECT_STORE ?? join(backendRoot, "data/v2-projects.sqlite3"));
     const workspaces = new WorkspaceStore(env.DIME_WORKSPACE_STORE ?? join(backendRoot, "data/workspaces.sqlite3"));
-    const sourceStore = new IntegrationStore(integrationStorePath(env, backendRoot));
-    const integrations = new IntegrationService(sourceStore, env, options.python ?? env.DIME_PI_PYTHON ?? "python");
+    const integrations = options.integrations ?? new IntegrationService(
+        new IntegrationStore(integrationStorePath(env, backendRoot)), env, options.python ?? env.DIME_PI_PYTHON ?? "python",
+    );
     const resolveArtifactRef = (payload: unknown) => resolveSharedArtifact(analyst.store, payload);
     const objects = new ObjectStore(env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"), resolveArtifactRef);
     const chatRate = new RateWindow(), sqlRate = new RateWindow();
@@ -738,7 +740,7 @@ export function createProductServer(options: {
             throw new HttpError(403, "Set an explicit application origin to query sources");
         const owner = imported ? objectOwner(req) : "";
         const context = imported ? { owner, allowedProjectIds: new Set(workspaces.list(owner).map(project => project.id)) } : { owner };
-        const out = await runProjectSql(data, sourceStore, context, { ...input, sql });
+        const out = await runProjectSql(data, integrations.store, context, { ...input, sql });
         const rows = {
             tables: out.tables,
             sources: out.sources,

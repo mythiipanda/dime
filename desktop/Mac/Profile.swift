@@ -80,35 +80,61 @@ enum WorkspaceError: LocalizedError {
 }
 
 struct Keychain {
-    private let service = "io.github.mythiipanda.dime.models"
+    private let service: String
 
-    private func query(_ provider: Provider) -> [String: Any] {
+    init(service: String = "io.github.mythiipanda.dime.models") {
+        self.service = service
+    }
+
+    private func query(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: provider.rawValue
+            kSecAttrAccount as String: account
         ]
     }
 
     func contains(_ provider: Provider) -> Bool {
-        provider.needsKey && SecItemCopyMatching(query(provider) as CFDictionary, nil) == errSecSuccess
+        provider.needsKey && SecItemCopyMatching(query(provider.rawValue) as CFDictionary, nil) == errSecSuccess
     }
 
     func read(_ provider: Provider) throws -> String? {
         guard provider.needsKey else { return nil }
-        var request = query(provider)
+        guard let data = try readData(provider.rawValue) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    func connections() throws -> [String: String] {
+        guard let data = try readData("connections") else { return [:] }
+        return try JSONDecoder().decode([String: String].self, from: data)
+    }
+
+    func saveConnections(_ values: [String: String]) throws {
+        if values.isEmpty {
+            try remove("connections")
+        } else {
+            try store(JSONEncoder().encode(values), account: "connections", label: "Connected apps")
+        }
+    }
+
+    private func readData(_ account: String) throws -> Data? {
+        var request = query(account)
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         let result = SecItemCopyMatching(request as CFDictionary, &item)
         if result == errSecItemNotFound { return nil }
         guard result == errSecSuccess, let data = item as? Data else { throw WorkspaceError.keychain(result) }
-        return String(data: data, encoding: .utf8)
+        return data
     }
 
     func save(_ key: String, for provider: Provider) throws {
-        let request = query(provider)
-        let attributes = [kSecValueData as String: Data(key.utf8), kSecAttrLabel as String: "Dime · \(provider.name)"] as [String: Any]
+        try store(Data(key.utf8), account: provider.rawValue, label: provider.name)
+    }
+
+    private func store(_ data: Data, account: String, label: String) throws {
+        let request = query(account)
+        let attributes = [kSecValueData as String: data, kSecAttrLabel as String: "Dime · \(label)"] as [String: Any]
         var result = SecItemUpdate(request as CFDictionary, attributes as CFDictionary)
         if result == errSecItemNotFound {
             result = SecItemAdd(request.merging(attributes) { _, new in new } as CFDictionary, nil)
@@ -117,7 +143,11 @@ struct Keychain {
     }
 
     func remove(_ provider: Provider) throws {
-        let result = SecItemDelete(query(provider) as CFDictionary)
+        try remove(provider.rawValue)
+    }
+
+    private func remove(_ account: String) throws {
+        let result = SecItemDelete(query(account) as CFDictionary)
         guard result == errSecSuccess || result == errSecItemNotFound else { throw WorkspaceError.keychain(result) }
     }
 }
