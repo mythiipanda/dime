@@ -72,7 +72,10 @@ def test_vector_4_cap_room_one_dollar_over_is_illegal_without_rescue():
     out = validate(150_000_000, 14_961_001, 1, "cap_room")
     assert out["outcome"] == "illegal"
     assert out["mechanism_selected"] is None
-    assert "cap room" in out["blocking_issues"][0]
+    issue = out["blocking_issues"][0]
+    assert "cap room" in issue
+    assert "$14,961,000" in issue and "$14,961,001" in issue
+    assert "by $1." in issue and "no cap room" not in issue
     assert out["hard_cap_trigger"] == ""
 
 
@@ -315,7 +318,6 @@ def _chronology_con():
 
 
 def test_trade_hard_cap_is_chronological_not_retroactive():
-    import duckdb
     from shared.tools.league.cap_sheet import evaluate_cap_scenario
     con = _chronology_con()
     try:

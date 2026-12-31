@@ -2,7 +2,11 @@ from datetime import date
 from typing import Any
 
 from ...contracts import canonical_team_abbr
-from ..cap_rules import FROZEN_PICK_OFFSET as _CAP_FROZEN_PICK_OFFSET, transition_matching_state
+from ..cap_rules import (
+    FROZEN_PICK_OFFSET as _CAP_FROZEN_PICK_OFFSET,
+    salary_matching_issue,
+    transition_matching_state,
+)
 from .cba_cap import (
     _allowed_incoming,
     _hard_cap_consequences,
@@ -119,8 +123,7 @@ def _matching_issue(team: str, salary_fit: bool, active_tpes: list[dict[str, Any
         return [f"{team} takes back too much; traded player exceptions "
                 "cannot be combined with player salary or each other "
                 "for one acquisition"]
-    return [f"{team} takes back too much "
-            f"(${in_total:,} vs ${allow:,} allowed under {rule})"]
+    return [salary_matching_issue(team, in_total, allow, rule)]
 
 
 def _future_pick_issues(team: str, picks_out: list[dict[str, Any]],

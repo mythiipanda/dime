@@ -1352,9 +1352,8 @@ def test_signing_player_already_under_contract_is_rejected_as_incoherent():
     base = block(out, "2027-28")
     assert base["pay_after"] == base["pay_before"]
     assert [row["player"] for row in base["players"]].count("Contracted Player") == 1
-    assert any("incoherent move" in error["error"]
-               and "already under contract" in error["error"]
-               for error in out["errors"])
+    assert any("Contracted Player is already under contract with" in error["error"]
+               and "2027-28" in error["error"] for error in out["errors"])
 
 
 def test_probe_decline_then_resign_extinguishes_option_hold_exactly_once():

@@ -12,6 +12,7 @@ from ..cap_rules import (
     parse_league_evaluation_date,
     payroll_proxy_meta,
     roster_issues,
+    salary_matching_issue,
     scenario_trace,
     transition_matching_state,
     transition_tpe_active,
@@ -807,9 +808,7 @@ def _trade_matching_verdict(team: str, group: dict[str, Any],
                     "match_rule": rule,
                     "legal": in_total <= band["allowed_incoming"], **election}
         if not matching["legal"]:
-            issues.append(f"{team} takes back too much "
-                          f"(${in_total:,} vs {band['allowed_incoming']:,} "
-                          f"allowed under {rule})")
+            issues.append(salary_matching_issue(team, in_total, band["allowed_incoming"], rule))
     return matching, issues, expanded_matching, post_state
 
 
@@ -912,12 +911,12 @@ def _process_signing(raw: dict[str, Any], move_index: int, team: str,
     player_key = normalize_name(player_name)
     if player_key and player_key in sequence["signed_players"]:
         _add_move_error(sequence, move_index,
-                        f"signing {player_name} is an incoherent move: {player_name} is already under contract in this scenario")
+                        f"{player_name} is already under contract in this scenario.")
         return
     if (player_key and player_key in sequence["contracted_players"]
             and player_key not in sequence["terminated_players"]):
         _add_move_error(sequence, move_index,
-                        f"signing {player_name} is an incoherent move: {player_name} is already under contract with {team} for {season}")
+                        f"{player_name} is already under contract with {team} for {season}.")
         return
     money_before = _sequence_money_state(sequence)
     validation_team_salary = _signing_validation_team_salary(

@@ -40,6 +40,7 @@ from ..cap_rules import (
     parse_league_evaluation_date as _parse_evaluation_date,
     payroll_proxy_meta as _payroll_proxy_meta,
     roster_issues as _roster_issues,
+    salary_matching_issue,
     scenario_trace,
     transition_matching_state as _transition_matching_state,
     transition_tpe_active as _transition_tpe_active,
@@ -364,9 +365,7 @@ def _trade_matching_result(team: str, trade_names: list[str],
     if possible_issues:
         matching["possible_issues"] = possible_issues
     if not fits_lenient:
-        issues.append(
-            f"{team.upper()} takes back too much "
-            f"(${in_total:,} vs {allow:,} allowed under {rule})")
+        issues.append(salary_matching_issue(team.upper(), in_total, allow, rule))
     elif not rule_exact:
         matching.setdefault("possible_issues", []).append(
             "salary matching and apron consequences depend on unknown salary amounts")

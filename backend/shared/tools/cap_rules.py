@@ -576,6 +576,11 @@ def active_hard_cap_failure(payroll_after: int, active_hard_caps: list[str],
     return ""
 
 
+def salary_matching_issue(team: str, incoming: int, allowed: int, rule: str) -> str:
+    return (f"{team} takes back too much salary (${incoming - allowed:,} over the limit). "
+            f"${incoming:,} incoming vs ${allowed:,} allowed under {rule}.")
+
+
 def matching_band(outgoing: int, over_apron1: bool,
                   cap_room: int = 0, *, season: str = "2026-27",
                   lines: dict[str, Any] | None = None,

@@ -301,8 +301,7 @@ def _contracted_signing_error(contracts: ContractLedger, player: object,
             continue
         canonical = str(contract.get("player") or player)
         team = canonical_team_abbr(contract.get("team") or "")
-        return (f"signing {canonical} is an incoherent move: {canonical} is already "
-                f"under contract with {team} for {season}")
+        return f"{canonical} is already under contract with {team} for {season}."
     return None
 
 

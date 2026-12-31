@@ -536,8 +536,9 @@ def _cap_room_candidate(move: dict[str, Any], payroll_before: int,
     if hit > room:
         return _candidate(
             "cap_room", False,
-            f"insufficient cap room: first-year team-salary hit ${hit:,} "
-            f"exceeds available room ${room:,}; team has no cap room for this signing",
+            (f"the ${hit:,} first-year cap hit exceeds the available "
+             f"${room:,} in cap room by ${hit - room:,}." if room
+             else f"no cap room for the ${hit:,} first-year cap hit."),
             refs=MECHANISM_REFS["cap_room"])
     return _candidate(
         "cap_room", True, refs=MECHANISM_REFS["cap_room"])

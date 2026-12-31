@@ -167,7 +167,10 @@ def test_trade_legality_historical_expanded_boundary_rejects_one_dollar_over(
     assert bos["incoming"] == maximum + 1
     assert bos["matching_ok"] is False
     assert over["legal"] is False
-    assert any("takes back too much" in issue for issue in over["issues"])
+    matching = [issue for issue in over["issues"] if "takes back too much" in issue]
+    assert len(matching) == 1
+    assert f"${maximum + 1:,}" in matching[0] and f"${maximum:,}" in matching[0]
+    assert "$1 over" in matching[0]
 
 
 def test_2023_24_transition_permits_exactly_110_percent_in_season(
