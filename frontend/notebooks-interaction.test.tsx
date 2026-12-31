@@ -1,3 +1,4 @@
+import { notebookDrafts } from "./lib/notebook-drafts";
 import { testDom } from "./test-dom";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -244,7 +245,7 @@ test("edits typed during a save advance only from the acknowledged revision", as
     assert.equal(title.value, "Second title");
     assert.equal(mounted.records.get("obj-1")?.title, "Second title");
     assert.deepEqual(requests.filter(item => item.method === "PATCH").map(item => item.body.expected_revision), [1, 2]);
-    assert.equal(testDom.window.sessionStorage.getItem("dime_notebook_draft:obj-1"), null);
+    assert.equal(notebookDrafts().has("obj-1"), false);
   } finally {
     release();
     await mounted.cleanup();
@@ -268,7 +269,7 @@ test("saving a copy after a failed write leaves the original untouched when the 
     assert.equal(mounted.records.get("obj-2")?.title, "Revised payroll (copy)");
     assert.equal(mounted.records.get("obj-1")?.title, "Untitled notebook");
     assert.equal(writes, 1);
-    assert.equal(testDom.window.sessionStorage.getItem("dime_notebook_draft:obj-1"), null);
+    assert.equal(notebookDrafts().has("obj-1"), false);
   } finally {
     await mounted.cleanup();
   }
@@ -320,7 +321,7 @@ test("preparing to close blocks on a rejected write and leaves retry to the anal
   }
 });
 
-test("an oversized note stays editable across navigation and saves only after shortening", async () => {
+test("an oversized note survives a restart outside the editor and saves only after shortening", async () => {
   const mounted = await mount();
   try {
     await click(button(mounted.host, "Create notebook"));
@@ -334,15 +335,76 @@ test("an oversized note stays editable across navigation and saves only after sh
     assert.match(mounted.host.textContent!, /8,000 characters/);
     assert.deepEqual(mounted.records.get("obj-1")?.payload, { cells: [] });
     await click(button(mounted.host, "Back to notebooks"));
+    testDom.window.sessionStorage.clear();
+    assert.match(mounted.host.textContent!, /Unsaved draft/);
     await click(button(mounted.host, "Open"));
     assert.equal(note().value.length, source.length);
+    assert.ok(note().value.endsWith("closing argument"));
     await type(note(), "Shorter argument");
     assert.equal(note().closest("details")!.open, true, "shortening the draft must leave its editor open");
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)); });
     const saved = mounted.records.get("obj-1")?.payload as { cells: { source: string }[] };
     assert.equal(saved.cells[0].source, "Shorter argument");
-    assert.equal(testDom.window.sessionStorage.getItem("dime_notebook_draft:obj-1"), null);
+    await click(button(mounted.host, "Back to notebooks"));
+    assert.doesNotMatch(mounted.host.textContent!, /Unsaved draft/);
+    assert.equal(Object.values(testDom.window.localStorage).some(item => item.includes("closing argument")), false);
   } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("a recovered notebook draft never overwrites a newer version on open", async () => {
+  const mounted = await mount();
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    const serve = globalThis.fetch;
+    globalThis.fetch = async (url, init) => init?.method === "PATCH" ? new Response(null, { status: 503 }) : serve(url, init);
+    await type(mounted.host.querySelector("[aria-label='Notebook title']")!, "Offline film review");
+    await act(async () => { assert.deepEqual(await Promise.all(prepareClose()), [false]); });
+    await click(button(mounted.host, "Back to notebooks"));
+    globalThis.fetch = serve;
+    testDom.window.sessionStorage.clear();
+    const book = mounted.records.get("obj-1")!;
+    Object.assign(book, { revision: 2, title: "Revised by agent" });
+    const before = requests.length;
+    await click(button(mounted.host, "Open"));
+    assert.equal(mounted.host.querySelector<HTMLTextAreaElement>('[aria-label="Notebook title"]')!.value, "Offline film review");
+    assert.match(mounted.host.textContent!, /newer version/i);
+    assert.ok(requests.slice(before).every(request => request.method !== "PATCH"));
+    await click(button(mounted.host, "Save as copy"));
+    assert.equal(book.title, "Revised by agent");
+    assert.equal(mounted.records.get("obj-2")?.title, "Offline film review (copy)");
+    assert.equal(Object.values(testDom.window.localStorage).some(item => item.includes("Offline film review")), false);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("an unsaved note stays reachable and prevents closing when device storage is full", async () => {
+  const mounted = await mount();
+  const store = testDom.window.Storage.prototype;
+  const write = store.setItem;
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    await click(button(mounted.host, "Note cell"));
+    const note = () => mounted.host.querySelector<HTMLTextAreaElement>("[aria-label='Note cell source']")!;
+    store.setItem = function (key, value) {
+      if (key.startsWith("dime.notebook-draft:")) throw new DOMException("Full", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+    await type(note(), "x".repeat(8111));
+    assert.match(mounted.host.textContent!, /storage is full/);
+    await click(button(mounted.host, "Back to notebooks"));
+    assert.deepEqual(await Promise.all(prepareClose()), [false]);
+    await click(button(mounted.host, "Open"));
+    assert.equal(note().value.length, 8111);
+    store.setItem = write;
+    await type(note(), "Saved after freeing space");
+    await act(async () => { assert.deepEqual(await Promise.all(prepareClose()), [true]); });
+    assert.equal(prepareClose().length, 0);
+    assert.equal(notebookDrafts().size, 0);
+  } finally {
+    store.setItem = write;
     await mounted.cleanup();
   }
 });
@@ -371,7 +433,7 @@ test("an agent run refreshes clean work, while a stale draft stays available to 
     assert.equal(mounted.records.get("obj-2")?.title, "My final draft (copy)");
     assert.equal(record.title, "Newer change");
     assert.equal(requests.filter(item => item.method === "PATCH").length, 1);
-    assert.equal(testDom.window.sessionStorage.getItem("dime_notebook_draft:obj-1"), null);
+    assert.equal(notebookDrafts().has("obj-1"), false);
   } finally {
     await mounted.cleanup();
   }

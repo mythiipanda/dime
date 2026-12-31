@@ -16,7 +16,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ProjectMenu } from "./ProjectMenu";
 import { BostonExample } from "./BostonExample";
 import { desktopApp, openDesktopSettings } from "@/lib/desktop";
-import { listObjectsDetailed, type ObjectMetadata } from "@/lib/objects-client";
+import type { ObjectMetadata } from "@/lib/objects-client";
+import { listValidatedObjects } from "../object-listing";
+import { useDraftNotebooks } from "../useNotebookEditor";
 import type { ShellTab } from "@/lib/shell-navigation";
 import type { ProjectIndex } from "./useProjects";
 
@@ -90,12 +92,15 @@ function useRecentWork(index: ProjectIndex, threads: ThreadInfo[]) {
     if (!project) return;
     const controller = new AbortController();
     const request = async () => {
-      const [objects, sources] = await Promise.all([listObjectsDetailed(), listSources(project.id, controller.signal).catch(() => null)]);
+      const [objects, sources] = await Promise.all([
+        listValidatedObjects(undefined, "Couldn’t load saved work.", false, controller.signal).catch(() => null),
+        listSources(project.id, controller.signal).catch(() => null),
+      ]);
       if (controller.signal.aborted) return;
       setWork({
-        id: project.id, entries: objects.objects,
+        id: project.id, entries: objects ?? [],
         sources: (sources ?? []).map(sourceEntry),
-        error: !!objects.error || !sources,
+        error: !objects || !sources,
       });
     };
     void request();
@@ -121,7 +126,9 @@ function RecentWork({ items, open }: { items: RecentItem[]; open: Props["open"] 
   const [failed, setFailed] = useState("");
   const options = [...new Set(items.map(item => item.kind))];
   const active = options.includes(filter) ? filter : "";
-  const matches = active ? items.filter(item => item.kind === active) : items;
+  const drafts = useDraftNotebooks();
+  const displayed = active ? items.filter(item => item.kind === active) : items;
+  const matches = drafts.size ? [...displayed].sort((a, b) => Number(drafts.has(b.id)) - Number(drafts.has(a.id))) : displayed;
   return <>
     <div className="project-section-title">
       <h2>Recent work</h2>
@@ -155,7 +162,7 @@ function RecentWork({ items, open }: { items: RecentItem[]; open: Props["open"] 
         }}>
           <Icon size={20} aria-hidden="true" />
           <span><strong title={item.title}>{item.title}</strong><span>
-            {detail}<time className="compact-time" dateTime={item.updated}> · {recentDate(item.updated)}</time>
+            {drafts.has(item.id) && <span className="font-medium text-orange">Unsaved draft · </span>}{detail}<time className="compact-time" dateTime={item.updated}> · {recentDate(item.updated)}</time>
           </span></span>
         </button>
         {dashboard && <Button variant="quiet" size="sm" className="project-dashboard" aria-label={`Open dashboard for ${item.title}`}

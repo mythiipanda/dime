@@ -13,7 +13,7 @@ function validObjectMetadata(value: unknown, kind?: string): value is ObjectMeta
     && typeof candidate.archived === "boolean";
 }
 
-export async function listValidatedObjects(kind: string | undefined, errorMessage: string, includeArchived = false): Promise<ObjectMetadata[]> {
+export async function listValidatedObjects(kind: string | undefined, errorMessage: string, includeArchived = false, signal?: AbortSignal): Promise<ObjectMetadata[]> {
   const query = new URLSearchParams();
   if (kind) query.set("kind", kind);
   if (includeArchived) query.set("include_archived", "true");
@@ -24,7 +24,7 @@ export async function listValidatedObjects(kind: string | undefined, errorMessag
     const suffix = query.size ? "?" + query : "";
     const response = await fetch(`${BACKEND}/api/objects${suffix}`, {
       headers: { "x-dime-owner": owner },
-      cache: "no-store",
+      cache: "no-store", signal,
     }).catch(() => null);
     const body = response?.ok && await response.json().catch(() => null);
     if (!Array.isArray(body?.objects) || getClientId() !== owner) throw new Error(errorMessage);

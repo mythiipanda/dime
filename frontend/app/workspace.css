@@ -111,7 +111,7 @@
   font-size: var(--type-meta);
   line-height: 20px;
 }
-.project-recent > span, .project-recent strong, .project-recent > span span {
+.project-recent > span, .project-recent strong, .project-recent > span > span {
   display: block;
   white-space: nowrap;
   overflow: hidden;
@@ -310,7 +310,7 @@
 @media (max-width: 640px) {
   .notebook-page:has(.notebook-header) { padding-top: 12px; }
   .notebook-title { flex-basis: 100%; }
-  .notebook-title textarea.ds-page-title { min-height: 0; }
+  .notebook-title textarea.ds-page-title { min-height: 44px; }
 
   .notebook-cell { padding-block: 12px; }
   .notebook-actions { gap: 4px; width: 100%; }

@@ -20,6 +20,7 @@ import { projectItems, type Project } from "@/lib/analyst-projects";
 import { NotebookHistory } from "./NotebookHistory";
 import { NotebookSaveNotice } from "./NotebookSaveNotice";
 import { PAGE_SIZE } from "@/lib/notebook-query";
+import { useDraftNotebooks } from "./useNotebookEditor";
 import { useNotebookRuns } from "./notebooks/useNotebookRuns";
 import { ArchiveNotebook, RestoreNotebook } from "./notebooks/ArchiveNotebook";
 import { AddCell } from "./notebooks/AddCell";
@@ -399,6 +400,7 @@ export function NotebooksPanel(props: NotebookPanelProps) {
 }
 
 function NotebookList({ notebookId, projectId, projects, dashboard, onOpen, onSwitch }: NotebookPanelProps) {
+  const drafts = useDraftNotebooks();
   const [entries, setList] = useState<StoredNotebookRef[]>([]);
   const [loadingList, setLoadingList] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -488,11 +490,12 @@ function NotebookList({ notebookId, projectId, projects, dashboard, onOpen, onSw
           </div>
         ) : (
           <ul className="mt-3 border-t border-line-soft">
-            {[...list].sort((a, b) => dashboard ? Number(!!b.dashboard_cells) - Number(!!a.dashboard_cells) : 0).map(item => (
+            {[...list].sort((a, b) => Number(drafts.has(b.object_id)) - Number(drafts.has(a.object_id))
+              || (dashboard ? Number(!!b.dashboard_cells) - Number(!!a.dashboard_cells) : 0)).map(item => (
               <li key={item.object_id} className="grid gap-2 border-b border-line-soft px-1 py-2 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3">
                 <button type="button" className="min-w-0 text-left" onClick={() => onOpen(item.object_id)}>
                   <span className="block truncate text-ui font-medium text-ink">{item.title}</span>
-                  <span className="mt-0 block text-meta text-ink-3">Updated {new Date(item.updated_at).toLocaleString()}{!!item.dashboard_cells && ` · ${item.dashboard_cells} pinned ${item.dashboard_cells === 1 ? "cell" : "cells"}`}</span>
+                  <span className="mt-0 block text-meta text-ink-3">{drafts.has(item.object_id) && <span className="font-medium text-orange">Unsaved draft · </span>}Updated {new Date(item.updated_at).toLocaleString()}{!!item.dashboard_cells && ` · ${item.dashboard_cells} pinned ${item.dashboard_cells === 1 ? "cell" : "cells"}`}</span>
                 </button>
                 <Button variant="quiet" size="sm" className="justify-self-start sm:justify-self-end" onClick={() => onOpen(item.object_id)}>{dashboard && !item.dashboard_cells ? "Set up dashboard" : "Open"}</Button>
               </li>

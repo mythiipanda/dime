@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArchivedNotebook, loadStoredNotebook, saveNotebookCopy, saveStoredNotebook } from "@/lib/notebook-store";
-import { MAX_CELL_SOURCE, validNotebookDraft, type Notebook } from "@/lib/notebooks";
+import { MAX_CELL_SOURCE, type Notebook } from "@/lib/notebooks";
+import { draftsChanged, forgetDraft, isTemporary, notebookDrafts, rememberDraft, type DraftHandle } from "@/lib/notebook-drafts";
 import { ObjectRevisionConflict } from "@/lib/objects-client";
 
 type Session = {
   notebook: Notebook;
   dirty: boolean;
+  draft?: DraftHandle;
   conflict: boolean;
   timer?: number;
   writing?: Promise<Notebook>;
@@ -17,31 +19,23 @@ type EditorState = {
   notebook: Notebook | null;
   status: "loading" | "saved" | "pending" | "saving" | "failed" | "conflict";
   message?: string;
+  temporary?: boolean;
   archived?: ArchivedNotebook;
 };
 
-const draftKey = (id: string) => "dime_notebook_draft:" + id;
-
-function rememberDraft(notebook: Notebook) {
-  try {
-    window.sessionStorage.setItem(draftKey(notebook.id), JSON.stringify(notebook));
-  } catch {}
-}
-
-function readDraft(id: string) {
-  try {
-    const draft = JSON.parse(window.sessionStorage.getItem(draftKey(id)) ?? "null");
-    return validNotebookDraft(draft) && draft.id === id ? draft : null;
-  } catch {
-    return null;
-  }
-}
-
-function forgetDraft(notebook: Notebook) {
-  try {
-    const key = draftKey(notebook.id);
-    if (window.sessionStorage.getItem(key) === JSON.stringify(notebook)) window.sessionStorage.removeItem(key);
-  } catch {}
+export function useDraftNotebooks() {
+  const [ids, setIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const refresh = () => setIds(new Set(notebookDrafts().keys()));
+    refresh();
+    window.addEventListener("storage", refresh);
+    window.addEventListener(draftsChanged, refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener(draftsChanged, refresh);
+    };
+  }, []);
+  return ids;
 }
 
 export function useNotebookEditor(notebookId: string | null, pauseRefresh = false) {
@@ -63,12 +57,13 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
           const submitted = session.notebook;
           const saved = await saveStoredNotebook(submitted);
           if (session.notebook === submitted) {
-            forgetDraft(submitted);
+            forgetDraft(session.draft);
+            session.draft = undefined;
             session.notebook = saved;
             session.dirty = false;
           } else {
             session.notebook = { ...session.notebook, revision: saved.revision, updated_at: saved.updated_at };
-            rememberDraft(session.notebook);
+            session.draft = rememberDraft(session.notebook, session.draft);
           }
         }
         if (active.current === session) setState({ notebook: session.notebook, status: "saved" });
@@ -78,6 +73,7 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
         if (active.current === session) setState({
           notebook: session.notebook,
           status: session.conflict ? "conflict" : "failed",
+          temporary: isTemporary(session.draft),
           message: error instanceof Error ? error.message : "The notebook could not be saved.",
         });
         throw error;
@@ -93,7 +89,7 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
     if (next.id !== notebookId) return;
     if (active.current) {
       window.clearTimeout(active.current.timer);
-      forgetDraft(active.current.notebook);
+      forgetDraft(active.current.draft);
     }
     active.current = { notebook: next, dirty: false, conflict: false };
     setState({ notebook: next, status: "saved" });
@@ -108,12 +104,12 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
     setState({ notebook: null, status: "loading" });
     void loadStoredNotebook(notebookId).then(loaded => {
       if (cancelled) return;
-      const draft = readDraft(notebookId);
+      const draft = notebookDrafts().get(notebookId);
       if (!draft) return replaceNotebook(loaded);
-      const session = { notebook: draft, dirty: true, conflict: draft.revision !== loaded.revision };
-      active.current = session;
-      if (session.conflict) setState({ notebook: draft, status: "conflict" });
-      else void flush(session).catch(() => {});
+      const { notebook } = draft;
+      const conflict = notebook.revision !== loaded.revision;
+      active.current = { notebook, draft, dirty: true, conflict };
+      setState({ notebook, status: conflict ? "conflict" : "failed", temporary: isTemporary(draft), message: "Recovered unsaved changes on this device." });
     }).catch(error => {
       if (!cancelled) setState({ notebook: null, status: "failed", message: error.message,
         archived: error instanceof ArchivedNotebook ? error : undefined });
@@ -184,14 +180,14 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
     if (next === session.notebook) return;
     session.notebook = next;
     session.dirty = true;
-    rememberDraft(next);
+    session.draft = rememberDraft(next, session.draft);
     if (!session.conflict && next.cells.some(cell => cell.source.length > MAX_CELL_SOURCE)) {
       window.clearTimeout(session.timer);
       session.timer = undefined;
-      setState({ notebook: next, status: "failed" });
+      setState({ notebook: next, status: "failed", temporary: isTemporary(session.draft) });
       return;
     }
-    setState({ notebook: next, status: session.conflict ? "conflict" : "pending" });
+    setState({ notebook: next, status: session.conflict ? "conflict" : "pending", temporary: isTemporary(session.draft) });
     if (session.conflict || session.writing) return;
     window.clearTimeout(session.timer);
     const submit = () => { void flush(session).catch(() => {}); };
@@ -212,7 +208,8 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
     if (action === "reload") replaceNotebook(saved);
     else {
       active.current.dirty = false;
-      forgetDraft(draft);
+      forgetDraft(active.current.draft);
+      active.current.draft = undefined;
     }
     return saved;
   }, [replaceNotebook]);

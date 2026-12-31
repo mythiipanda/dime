@@ -19,7 +19,7 @@ export function NotebookSaveNotice({ editor, onOpen, onRecovered, disabled }: {
   const oversized = editor.notebook?.cells.findIndex(cell => cell.source.length > MAX_CELL_SOURCE) ?? -1;
 
   async function recover(action: "copy" | "reload" | "retry") {
-    if (action === "reload" && !window.confirm("Discard the changes in this tab and load the latest saved version?")) return;
+    if (action === "reload" && !window.confirm("Discard this draft and load the latest saved version?")) return;
     setError("");
     setBusy(action);
     try {
@@ -37,14 +37,15 @@ export function NotebookSaveNotice({ editor, onOpen, onRecovered, disabled }: {
   }
 
   return <div ref={notice} role="alert" className="space-y-2 border-t border-line py-3 text-ui text-ink">
-    {conflict && <p>A newer version was saved. Your edits are still in this tab.{oversized < 0 && " Save a copy to keep both versions."}</p>}
+    {editor.temporary && <p>Device storage is full. Save your edits or copy them before closing Dime.</p>}
+    {conflict && <p>A newer version was saved. You’re viewing your local draft.{oversized < 0 && " Save a copy to keep both versions."}</p>}
     {oversized >= 0 ? <p>Cell {oversized + 1} is too long to save. Shorten it to {MAX_CELL_SOURCE.toLocaleString()} characters.</p>
       : !conflict && <p>{busy === "retry" ? "Retrying save…" : editor.message}</p>}
     {error && <p className="text-red">{error}</p>}
-    {(oversized < 0 || conflict) && <div className="flex flex-wrap gap-2">
-      {!conflict && <Button size="sm" disabled={disabled || (!!busy && busy !== "retry")} loading={busy === "retry"} onClick={() => void recover("retry")}>Retry save</Button>}
+    <div className="flex flex-wrap gap-2">
+      {!conflict && oversized < 0 && <Button size="sm" disabled={disabled || (!!busy && busy !== "retry")} loading={busy === "retry"} onClick={() => void recover("retry")}>Retry save</Button>}
       {oversized < 0 && <Button variant={conflict ? "accent" : "secondary"} size="sm" disabled={disabled || (!!busy && busy !== "copy")} loading={busy === "copy"} onClick={() => void recover("copy")}>Save as copy</Button>}
-      {conflict && <Button variant="quiet" size="sm" disabled={disabled || (!!busy && busy !== "reload")} loading={busy === "reload"} onClick={() => void recover("reload")}>Load latest</Button>}
-    </div>}
+      <Button variant="quiet" size="sm" disabled={disabled || (!!busy && busy !== "reload")} loading={busy === "reload"} onClick={() => void recover("reload")}>{conflict ? "Load latest" : "Discard draft"}</Button>
+    </div>
   </div>;
 }
