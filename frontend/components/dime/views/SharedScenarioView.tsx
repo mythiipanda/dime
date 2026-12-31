@@ -11,7 +11,6 @@ import { toolLabelFor } from "@/lib/stream/labels";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { ForkButton } from "@/components/dime/ForkButton";
-import { Button } from "@/components/ds/Button";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { reportArtifact, reportSourceLine, reportTradeResult } from "@/lib/report-artifact";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
@@ -58,27 +57,25 @@ export function SharedFrame({ children, label, fork, disclosure, narrow }: { chi
         </section>
       ) : (
         <div className={narrow ? "mx-auto mt-4 w-full max-w-[560px]" : "mt-8"}>
-          <Button asChild variant="secondary" size="sm">
-            <a href="/">Go to workspace</a>
-          </Button>
+          <a href="/" className="inline-flex min-h-10 items-center text-ui font-medium text-accent-ink underline underline-offset-4">Go to workspace</a>
         </div>
       )}
     </main>
   );
 }
 
-const kindNoun: Record<string, string> = { cap_scenario: "scenario", trade_scenario: "trade construction", thread_grant: "analysis thread", board: "board", artifact_ref: "artifact", comparison_board: "comparison board", matchup_dossier: "matchup dossier", workflow_template: "workflow template" };
+const kindNoun: Record<string, string> = { cap_scenario: "scenario", trade_scenario: "trade construction", thread_grant: "analysis thread", board: "board", notebook: "notebook", artifact_ref: "artifact", comparison_board: "comparison board", matchup_dossier: "matchup dossier", workflow_template: "workflow template" };
 
 export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_found" | "invalid" | "unsupported" | "unavailable"; kind?: string }) {
   const noun = kindNoun[kind ?? ""] ?? "item";
   const copy: Record<typeof tone, { title: string; body: string }> = {
     archived: {
       title: `This ${noun} was taken down`,
-      body: `The owner archived this shared ${noun}. The link still resolves so you know what happened to it, but the contents are no longer shared.`,
+      body: `The owner archived this ${noun}. Ask them for a new link if you still need a copy.`,
     },
     not_found: {
-      title: `This shared ${noun} no longer exists`,
-      body: `The link may have been rotated by its owner (rotating a share link retires the old one), or the ${noun} was never shared at this address.`,
+      title: "Share link not found",
+      body: "The owner may have stopped sharing or replaced this link. Ask them for a new one.",
     },
     invalid: {
       title: "This link is invalid",

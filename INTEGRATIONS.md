@@ -67,6 +67,12 @@ Choose **Export** on a note, notebook or dashboard, or **Export answer** under a
 
 A dashboard exports the pinned cells. Export the notebook for the full set. When a result is a limited page, the export contains the captured rows. Download the original table version from **Sources** for all imported rows.
 
+On the web, **Share** in a notebook or **Share full notebook** in a dashboard opens a version review. A link includes every cell, query and saved result, including unpinned notes. Review those and any text or URLs you entered. Anyone who has the link and can reach the server can read and copy the snapshot. Localhost links only work on that computer.
+
+- **Copy link** keeps the published version. **Update link** asks before replacing it with the current version.
+- **Stop sharing** retires the link. Copies people have already saved remain available to them.
+- Imported files stay with the owner. Readers get the saved rows and source labels. Use a template to run the queries against another set of files.
+
 To reuse an analysis, choose **Download template** in the notebook. Review the queries, values written into filters and optional text. The `.dime.json` file omits source rows and computed results. Choose **Import template** in Notebooks to map the inputs to your project and inspect the queries before running them. A [Mac saved-work file](desktop/README.md#find-and-move-work) serves a different purpose and includes private source rows.
 
 To send a copy to an app, choose the destination, paste the link and edit the title and text. **Review export** prepares a local preview. Check the exact link, range and contents. Only **Send to …** initiates the write.

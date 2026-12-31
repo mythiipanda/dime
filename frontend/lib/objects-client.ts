@@ -11,6 +11,8 @@ export interface MintedObject {
 
 export interface OwnedObjectDetails {
   revision?: number;
+  shared_version_seq?: number | null;
+  shared_revision?: number | null;
   [key: string]: unknown;
   object_id: string;
   kind: string;
@@ -191,6 +193,47 @@ export function fetchObjectVersion(objectId: string, seq: number) {
 
 export function restoreObjectVersion(objectId: string, seq: number, expectedRevision: number) {
   return versionRequest<OwnedObjectDetails>(objectId, `/${seq}/restore`, expectedRevision);
+}
+
+export interface NotebookShare {
+  id: string;
+  revision: number;
+  sequence: number | null;
+  sharedRevision: number | null;
+  link: string;
+}
+
+export async function reviewNotebookShare({ id, revision }: { id: string; revision?: number }): Promise<NotebookShare> {
+  const book = await fetchOwnedObject(id);
+  if (book?.kind !== "notebook" || book.archived || !book.read_token || !book.revision ||
+      book.shared_version_seq === undefined || book.shared_revision === undefined)
+    throw new Error("Couldn’t check who can open this notebook. Close this dialog and try again.");
+  if (book.revision !== revision) throw new ObjectRevisionConflict();
+  return {
+    id, revision: book.revision, sequence: book.shared_version_seq, sharedRevision: book.shared_revision,
+    link: shareLink(book.read_token),
+  };
+}
+
+export async function publishNotebookShare(review: NotebookShare): Promise<NotebookShare> {
+  const response = await ownedRequest(review.id, "/pin-share", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ expected_revision: review.revision, expected_shared_version_seq: review.sequence }),
+  });
+  if (response.status === 409) throw new Error("This notebook or link changed. Reload the notebook before sharing.");
+  if (!response.ok) throw new Error("Couldn’t share this version. Try again.");
+  const data = await response.json();
+  if (data.object_id !== review.id || !Number.isSafeInteger(data.shared_version_seq))
+    throw new Error("Couldn’t confirm the shared version. Reopen this dialog to check.");
+  return { ...review, sequence: data.shared_version_seq, sharedRevision: review.revision };
+}
+
+export async function stopNotebookShare(review: NotebookShare) {
+  if (!review.sequence) throw new Error("This notebook has no shared version.");
+  const response = await ownedRequest(review.id, `/pin-share?expected_shared_version_seq=${review.sequence}`, { method: "DELETE" });
+  if (response.status === 409) throw new Error("This link changed. Reopen this dialog to review it.");
+  if (!response.ok) throw new Error("Couldn’t stop sharing. Try again.");
 }
 
 export async function pinShare(objectId: string): Promise<boolean> {

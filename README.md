@@ -104,7 +104,7 @@ The download script checks the published checksum. It always installs into `back
 | Scouting | Log local video or links, import plays, select clips and export subtitles. | Review player profiles, lineups, matchup context and draft measurements. |
 | Roster moves | Select contracts, test options and save a spending plan. | Compare trade proposals, find salary matches and reorder moves to check the payroll after each step. |
 
-Share a notebook’s queries and layout with a `.dime.json` template. The recipient maps the inputs to their own tables and reviews the queries before running them. Check filters and any included text for private information.
+To send only the dashboard, export an offline HTML snapshot. To share the full notebook with someone on the same Dime server, choose **Share full notebook**. The link stays on the version you select until you update it or stop sharing. For reusable queries and layouts without saved results, [download a template](INTEGRATIONS.md#review-an-export).
 
 Choose individual sources from Google Sheets, Drive, Slack or Notion. Outbound writes require separate credentials and a confirmation of the destination and content. The [integration guide](INTEGRATIONS.md) covers file limits, refreshes, connection scopes and the local MCP server.
 

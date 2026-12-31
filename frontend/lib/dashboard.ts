@@ -65,7 +65,7 @@ export function shownRows(cell: NotebookCell) {
   const start = result.offset ?? 0;
   const end = start + count;
   if (result.total_rows && result.total_rows > count)
-    return `Rows ${start + 1}–${end} of ${result.total_rows.toLocaleString()}`;
+    return `Rows ${start + 1}–${end} of ${result.total_rows.toLocaleString("en-US")}`;
   if (result.capped || result.bytes_capped || start) return `Showing rows ${start + 1}–${end}`;
   return `${count} ${count === 1 ? "row" : "rows"}`;
 }
@@ -87,7 +87,7 @@ export function metricText(name: string, value: number | null, precision: "compa
     return value.toLocaleString("en-US", { style: "currency", currency: "USD" }) + "M";
   }
   if (value && Math.abs(value) < 0.000001) return snapshotNumber.format(value);
-  return value.toLocaleString(undefined, { maximumFractionDigits: 6 });
+  return value.toLocaleString("en-US", { maximumFractionDigits: 6 });
 }
 
 function exportBlock(cell: NotebookCell, index: number): ExportBlock {

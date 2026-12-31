@@ -88,7 +88,9 @@ The morning page shows the day's games, recent results, and standings context fo
 
 ## Shared views
 
-`/s/` opens read-only shares. Only selected evidence belongs in a share. Keep workspace identifiers, private source rows and raw tool payloads out of the recipient’s view. Sharing requires a reachable host. Use an offline snapshot to send a dashboard without exposing a server.
+`/s/` opens read-only snapshots. A notebook link shows the pinned dashboard first, then the remaining cells. A reader can copy that version. An owner duplicating the notebook gets the latest saved edits. Original files and local source links stay in the owner’s project.
+
+To publish a notebook, send its `expected_revision` and `expected_shared_version_seq` (null for a new link) to `POST /api/objects/{object_id}/pin-share`. A read token alone cannot open a private notebook. To retire the link, use `DELETE` on the same route with `expected_shared_version_seq` in the query. Use an offline export for a dashboard-only copy or when the recipient cannot reach Dime.
 
 ## Mobile shell
 

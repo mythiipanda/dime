@@ -1,63 +1,38 @@
+import { DashboardTile } from "@/components/notebooks/DashboardTile";
+import { pinDefaults } from "@/lib/dashboard";
+import { portableSql } from "@/lib/notebook-snapshot";
+import type { NotebookCell } from "@/lib/notebooks";
 import type { SharedNotebookObject } from "@/lib/shared";
-import { AnswerMarkdown } from "@/components/ds/AnswerMarkdown";
-import { SharedFrame } from "./SharedScenarioView";
 import { sharedDate } from "@/lib/shared-date";
+import { SharedFrame } from "./SharedScenarioView";
 
-function cellValue(value: string | number | boolean | null): string {
-  return value === null ? "—" : String(value);
-}
-
-function numericColumn(rows: (string | number | boolean | null)[][], columnIndex: number): boolean {
-  let seen = false;
-  for (const row of rows) {
-    const value = row[columnIndex];
-    if (value === null || value === undefined) continue;
-    if (typeof value !== "number") return false;
-    seen = true;
-  }
-  return seen;
+function snapshot(cell: NotebookCell, index: number) {
+  const dashboard = cell.dashboard ?? { ...pinDefaults(cell, index), wide: true };
+  if (cell.kind !== "sql") return { ...cell, dashboard };
+  const { query, error } = portableSql(cell.source, cell.result?.sources, cell.error);
+  return { ...cell, dashboard, source: query, error };
 }
 
 export function SharedNotebookView({ object, token }: { object: SharedNotebookObject; token: string }) {
-  return (
-    <SharedFrame label="shared notebook" fork={{ readToken: token, kind: "notebook", payload: object.payload as unknown as Record<string, unknown> }}>
-      <div className="mt-6">
-        <h1 className="ds-page-title font-head">{object.title}</h1>
-        <p className="mt-1 text-meta text-ink-3">{object.payload.cells.length} {object.payload.cells.length === 1 ? "cell" : "cells"}, shared {sharedDate(object.updated_at)}</p>
-      </div>
-      <div className="mt-6 space-y-6">
-        {object.payload.cells.length === 0 && <p className="rounded-card border border-line bg-surface p-4 text-ui text-ink-2">This notebook does not have any cells.</p>}
-        {object.payload.cells.map((cell, index) => (
-          <section key={cell.id} className="overflow-hidden rounded-card bg-surface shadow-hairline">
-            <div className="bg-inset px-3 py-2 text-meta font-semibold text-ink-3">{cell.kind === "sql" ? "SQL" : cell.kind === "markdown" ? "Note" : "Ask"} cell {index + 1}</div>
-            <div className="grid gap-4 p-4">
-              {cell.kind === "sql" ? (
-                <pre className="overflow-x-auto rounded-control bg-inset p-3 font-mono text-meta leading-[17px] text-ink">{cell.source}</pre>
-              ) : cell.kind === "markdown" ? null : (
-                <p className="text-ui font-medium text-ink">{cell.source}</p>
-              )}
-              {cell.kind === "markdown" && <div className="max-w-[72ch] text-ui leading-[19px] text-ink"><AnswerMarkdown>{cell.source}</AnswerMarkdown></div>}
-              {cell.error && <p className="rounded-control border border-red bg-red-tint px-3 py-2 text-meta text-red">{cell.error}</p>}
-              {cell.kind === "ask" && cell.result?.answer && <p className="max-w-[72ch] whitespace-pre-wrap text-ui leading-[19px] text-ink">{cell.result.answer}</p>}
-              {cell.kind === "sql" && cell.result?.columns && (
-                <div className="overflow-x-auto rounded-control bg-inset">
-                  <div className="bg-inset px-3 py-2 text-meta text-ink-2">
-                    {cell.result.rows?.length ? `Showing ${cell.result.rows.length} stored rows${typeof cell.result.total_rows === "number" ? ` of ${cell.result.total_rows}` : ""}` : "0 rows returned"}
-                    {cell.result.capped ? ", truncated" : ""}
-                  </div>
-                  {(cell.result.rows?.length ?? 0) > 0 ? (
-                    <table className="w-full text-left text-meta">
-                      <thead><tr>{cell.result.columns.map((column, columnIndex) => <th key={column} className={`bg-surface px-3 pb-1 pt-2 text-meta font-semibold text-ink-3 ${numericColumn(cell.result?.rows ?? [], columnIndex) ? "text-right" : "text-left"}`}>{column}</th>)}</tr></thead>
-                      <tbody>{cell.result.rows?.map((row, rowIndex) => <tr key={rowIndex}>{row.map((value, columnIndex) => <td key={columnIndex} className={`border-t border-line-soft px-3 py-1 text-ink-2 ${numericColumn(cell.result?.rows ?? [], columnIndex) ? "text-right tabular-nums" : "text-left"}`}>{cellValue(value)}</td>)}</tr>)}</tbody>
-                    </table>
-                  ) : <p className="px-3 py-4 text-ui text-ink-2">The query returned no rows.</p>}
-                </div>
-              )}
-              {cell.kind !== "markdown" && !cell.result && !cell.error && <p className="text-meta text-ink-3">This cell had not run when the notebook was shared.</p>}
-            </div>
-          </section>
-        ))}
-      </div>
-    </SharedFrame>
-  );
+  const { cells } = object.payload;
+  const pinned = cells.filter(cell => cell.dashboard);
+  const notes = cells.filter(cell => !cell.dashboard);
+  const hasImports = cells.some(cell => cell.result?.sources?.length);
+  return <SharedFrame label="shared notebook" fork={{ readToken: token, kind: "notebook", payload: object.payload }}>
+    <div className="dashboard mt-6">
+      <h1 className="ds-page-title font-head [overflow-wrap:anywhere]">{object.title}</h1>
+      <p className="mt-1 text-ui text-ink-2">Shared {sharedDate(object.pinned_at ?? object.updated_at)}
+        {hasImports && " · Includes saved results. Original files stay in the owner’s project."}</p>
+      {pinned.length > 0 && <div className="dashboard-grid mt-6">
+        {pinned.map((cell, index) => <DashboardTile key={cell.id} readOnly cell={snapshot(cell, index)} />)}
+      </div>}
+      {notes.length > 0 && <section className="mt-6">
+        {pinned.length > 0 && <h2 className="mb-3 text-body font-semibold">Other notebook cells</h2>}
+        <div className="dashboard-grid">
+          {notes.map((cell, index) => <DashboardTile key={cell.id} readOnly cell={snapshot(cell, index)} />)}
+        </div>
+      </section>}
+      {cells.length === 0 && <p className="mt-6 text-ui text-ink-2">This notebook has no cells.</p>}
+    </div>
+  </SharedFrame>;
 }

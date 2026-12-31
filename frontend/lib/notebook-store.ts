@@ -1,4 +1,4 @@
-import { ObjectRevisionConflict, fetchObjectVersion, restoreObjectVersion, updateObjectDetailed, fetchOwnedObject, forkObject, listObjectsDetailed, mintObject, pinShare, readTokenFor, rotateObjectShare, type ObjectMetadata } from "./objects-client";
+import { ObjectRevisionConflict, fetchObjectVersion, restoreObjectVersion, updateObjectDetailed, fetchOwnedObject, forkObject, listObjectsDetailed, mintObject, type ObjectMetadata } from "./objects-client";
 import { MAX_CELLS, fitNotebookPayload, notebookFromPayload, type Notebook, type NotebookCell } from "./notebooks";
 
 export type StoredNotebookRef = ObjectMetadata;
@@ -97,30 +97,4 @@ export async function setNotebookArchived(id: string, revision: number | undefin
 export async function forkStoredNotebook(objectId: string): Promise<Notebook> {
   const forked = await forkObject({ object_id: objectId });
   return loadStoredNotebook(forked.object_id);
-}
-
-export async function shareStoredNotebook(notebook: Notebook): Promise<string> {
-  const pinned = await pinShare(notebook.id);
-  const record = await fetchOwnedObject(notebook.id);
-  const token = record?.read_token ?? readTokenFor(notebook.id);
-  if (!pinned || !token) throw new Error("A share link could not be created.");
-  const link = `${window.location.origin}/s/${token}`;
-  try {
-    await navigator.clipboard.writeText(link);
-  } catch {
-    throw new Error(`Share link created. Copy it manually: ${link}`);
-  }
-  return link;
-}
-
-export async function rotateStoredNotebookShare(notebook: Notebook): Promise<string> {
-  const token = await rotateObjectShare(notebook.id);
-  if (!token) throw new Error("The share link could not be rotated.");
-  const link = `${window.location.origin}/s/${token}`;
-  try {
-    await navigator.clipboard.writeText(link);
-  } catch {
-    throw new Error(`Link rotated. Copy it manually: ${link}`);
-  }
-  return link;
 }

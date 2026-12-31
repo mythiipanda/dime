@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArchiveIcon, NotebookIcon, SquaresFourIcon, PrinterIcon, ArrowDownIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, CopyIcon, DownloadIcon, PushPinIcon, PlayIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, SquareIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArchiveIcon, NotebookIcon, SquaresFourIcon, PrinterIcon, ArrowDownIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, CopyIcon, DownloadIcon, PushPinIcon, PlayIcon, PlusIcon, ShareNetworkIcon, SquareIcon, TrashIcon } from "@phosphor-icons/react";
 import { desktopApp } from "@/lib/desktop";
 import { getWarehouseCatalog, type WarehouseCatalogTable } from "@/lib/api";
 import { linkedUpdates, type UpdatePlan } from "@/lib/dashboard-updates";
 import { sourceTables, sqlCompletions, type Completion, type SqlTable } from "@/lib/sql-completions";
 import { addCell, cellArtifact, cellLabel, markdownCellDisplay, MAX_CELL_SOURCE, moveCell, notebookArtifact, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind } from "@/lib/notebooks";
-import { createStoredNotebook, listStoredNotebooks, forkStoredNotebook, rotateStoredNotebookShare, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
+import { createStoredNotebook, listStoredNotebooks, forkStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import ArtifactTable from "./dime/ArtifactTable";
 import ArtifactChart from "./dime/ArtifactChart";
@@ -22,6 +22,7 @@ import { NotebookSaveNotice } from "./NotebookSaveNotice";
 import { PAGE_SIZE } from "@/lib/notebook-query";
 import { SavedNotebooks } from "./notebooks/SavedNotebooks";
 import { useNotebookRuns } from "./notebooks/useNotebookRuns";
+import { ShareNotebook } from "./notebooks/ShareNotebook";
 import { ArchiveNotebook, RestoreNotebook } from "./notebooks/ArchiveNotebook";
 import { AddCell } from "./notebooks/AddCell";
 import { ExportTemplate, ImportTemplate } from "./notebooks/NotebookTemplate";
@@ -527,7 +528,7 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
     setFocusCell(undefined);
   }, [dashboard, focusCell]);
   const [panelError, setPanelError] = useState("");
-  const [shareBusy, setShareBusy] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
   const actions = useRef<HTMLButtonElement>(null);
@@ -597,7 +598,7 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
             {dashboard ? <NotebookIcon size={16} aria-hidden="true" /> : <SquaresFourIcon size={16} aria-hidden="true" />}
             {dashboard ? "Notebook" : "Dashboard"}
           </Button>}
-          <NotebookHistory editor={editor} disabled={runningCell || shareBusy || saveFailed} />
+          <NotebookHistory editor={editor} disabled={runningCell || saveFailed} />
           <ExportButton title={filename} report={{
             book: editor.status === "saved" ? notebook : { ...notebook, revision: undefined }, dashboard,
           }} />
@@ -607,17 +608,20 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
               <NotebookIcon size={16} aria-hidden="true" />Download template
             </OverflowMenuItem>}
             <OverflowMenuItem onSelect={() => window.print()}><PrinterIcon size={16} aria-hidden="true" />Print or save PDF</OverflowMenuItem>
-            {!desktopApp && <OverflowMenuItem disabled={shareBusy || saveFailed} onSelect={() => { setShareBusy(true); void flushPendingSave().then(shareStoredNotebook).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><ShareNetworkIcon size={16} aria-hidden="true" />{dashboard ? "Share full notebook" : "Share"}</OverflowMenuItem>}
-            {!desktopApp && <OverflowMenuItem disabled={shareBusy || saveFailed} onSelect={() => { if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(rotateStoredNotebookShare).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><ArrowsClockwiseIcon size={16} aria-hidden="true" />Rotate link</OverflowMenuItem>}
+            {!desktopApp && <OverflowMenuItem disabled={saveFailed || runningCell} onSelect={() => setShareOpen(true)}>
+              <ShareNetworkIcon size={16} aria-hidden="true" />{dashboard ? "Share full notebook" : "Share"}
+            </OverflowMenuItem>}
             <OverflowMenuItem disabled={saveFailed} onSelect={() => { void flushPendingSave().then(saved => forkStoredNotebook(saved.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyIcon size={16} aria-hidden="true" />Duplicate</OverflowMenuItem>
             <OverflowMenuSeparator />
-            <OverflowMenuItem disabled={saveFailed || runningCell || shareBusy} onSelect={() => setArchiveOpen(true)}>
+            <OverflowMenuItem disabled={saveFailed || runningCell} onSelect={() => setArchiveOpen(true)}>
               <ArchiveIcon size={16} aria-hidden="true" />Archive notebook
             </OverflowMenuItem>
           </OverflowMenu>
         </div>
       </header>
       {templateOpen && <ExportTemplate book={notebook} onClose={() => setTemplateOpen(false)}
+        returnFocus={() => actions.current?.focus()} />}
+      {shareOpen && <ShareNotebook key={notebook.id} editor={editor} onClose={() => setShareOpen(false)}
         returnFocus={() => actions.current?.focus()} />}
       <ArchiveNotebook editor={editor} open={archiveOpen} onClose={() => setArchiveOpen(false)}
         returnFocus={() => actions.current?.focus()} onArchived={() => {
@@ -626,7 +630,7 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
         }} />
       <NotebookSaveNotice editor={editor} disabled={runningCell} onOpen={onOpen}
         onRecovered={() => statusRef.current?.focus({ preventScroll: true })} />
-      {panelError && <p role="status" className={`mb-4 rounded-control border px-3 py-2 text-ui ${panelError.includes("copied") ? "border-line bg-inset text-ink-2" : "border-red bg-red-tint text-red"}`}>{panelError}</p>}
+      {panelError && <p role="alert" className="mb-4 rounded-control border border-red bg-red-tint px-3 py-2 text-ui text-red">{panelError}</p>}
 
       {dashboard ? <Dashboard book={notebook} running={running} save={mutate} edit={onSwitch && switchView}
         refreshing={refreshing} refreshQueries={refreshQueries} cancel={cancel} /> :

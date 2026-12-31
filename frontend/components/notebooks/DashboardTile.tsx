@@ -12,6 +12,7 @@ import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cellCsv, cellSources, dashboardData, downloadText, emptyResultMessage, isPartialResult, metricText, shownRows } from "@/lib/dashboard";
+import { sharedDate } from "@/lib/shared-date";
 import { markdownCellDisplay, type DashboardPin, type NotebookCell } from "@/lib/notebooks";
 import { sourceChangeLabel, type Tile, type UpdatePlan } from "@/lib/dashboard-updates";
 
@@ -106,19 +107,19 @@ function TileSettings({ cell, save, running, refresh, outdated, checking }: Prop
 function barValue(value: number | null) {
   if (value === null) return "—";
   if (value && Math.abs(value) < 0.0001) return String(value);
-  return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
+  return value.toLocaleString("en-US", { maximumFractionDigits: 4 });
 }
 
-export function QueryResult({ cell, scale }: { cell: NotebookCell; scale?: readonly [number, number] }) {
+export function QueryResult({ cell, scale, readOnly }: { cell: NotebookCell; scale?: readonly [number, number]; readOnly?: boolean }) {
   const data = dashboardData(cell);
   const domain = scale ?? data.domain;
-  if (!cell.result) return <p className="text-ui text-ink-2">Run the query to see its results.</p>;
+  if (!cell.result) return <p className="text-ui text-ink-2">{readOnly ? "No result was saved with this query." : "Run the query to see its results."}</p>;
   if (!data.rows.length) return <p className="text-ui text-ink-2">{emptyResultMessage(cell.result)}</p>;
   const table = <RecordsTable showHeading={false} title={cell.dashboard?.title || "Query result"} rows={data.rows.map(row =>
     Object.fromEntries(data.columns.map((name, i) => [name, row[i]])))} />;
   if (data.display === "table") return table;
   if (!data.valid) return <>
-    <p role="status" className="mb-4 text-meta text-ink-2">This result no longer fits the selected display. Update the tile settings or use the table below.</p>
+    <p role="status" className="mb-4 text-meta text-ink-2">This result no longer fits the selected display. Showing the saved table.</p>
     {table}
   </>;
   return <>
@@ -145,8 +146,10 @@ export function QueryResult({ cell, scale }: { cell: NotebookCell; scale?: reado
   </>;
 }
 
-export function DashboardTile(props: Props) {
-  const { cell, running, refresh, outdated, checking, edit } = props;
+export function DashboardTile(props: Props | { cell: Tile; readOnly: true }) {
+  const { cell } = props;
+  const tools = "readOnly" in props ? null : props;
+  const { running, checking, edit } = tools ?? {};
   const pin = cell.dashboard;
   const sql = cell.kind === "sql";
   const note = cell.kind === "markdown";
@@ -157,16 +160,16 @@ export function DashboardTile(props: Props) {
   return <article className="dashboard-tile" data-wide={!!pin.wide} aria-label={pin.title} aria-busy={running}>
     <header>
       <h2>{pin.title}</h2>
-      <TileSettings {...props} />
+      {tools && <TileSettings {...tools} />}
     </header>
-    {outdated && <SourceUpdatePrompt update={outdated} title={pin.title} disabled={running || checking} review={refresh} />}
+    {tools?.outdated && <SourceUpdatePrompt update={tools.outdated} title={pin.title} disabled={tools.running || tools.checking} review={tools.refresh} />}
     {cell.error && <p role="alert" className="mb-3 text-ui text-red">{cell.error}{cell.result && " Showing the last saved result."}</p>}
-    {sql ? <QueryResult cell={cell} /> : <div className="nb-md text-ui">
-      <NotebookMarkdown>{note ? markdownCellDisplay(cell.source, pin.title) || cell.source : cell.result?.answer || "Run this question in the notebook to see the answer."}</NotebookMarkdown>
+    {sql ? <QueryResult cell={cell} readOnly={!tools} /> : <div className="nb-md text-ui">
+      <NotebookMarkdown>{note ? markdownCellDisplay(cell.source, pin.title) || cell.source : cell.result?.answer || (tools ? "Run this question in the notebook to see the answer." : "No answer was saved with this question.")}</NotebookMarkdown>
     </div>}
     {!note && <footer>
-      <p>{attribution}{ran && <time dateTime={cell.ran_at} title={ran.toLocaleString()}>
-        {attribution && " · "}{ran.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+      <p>{attribution}{ran && cell.ran_at && <time dateTime={cell.ran_at} title={tools ? ran.toLocaleString() : cell.ran_at}>
+        {attribution && " · "}{tools ? ran.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : sharedDate(cell.ran_at)}
       </time>}</p>
       <QuietDetails label={sql ? "Query" : "Question"} subtle className="any-pointer-coarse:[&>summary]:min-h-11">
         <pre>{cell.source}</pre>
