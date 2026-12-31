@@ -79,6 +79,25 @@ async function mountView(element: React.ReactNode) {
   };
 }
 
+test("shared notebook tables keep identifiers, column order and close numerical comparisons exact", async () => {
+  const { SharedNotebookView } = await import("./components/dime/views/SharedNotebookView");
+  const columns = ["Jersey", "10", "2", "USD millions"];
+  const rows = [["00", "00006", "8", 95.839432], ["0", "00007", "9", 95.841945]];
+  const mounted = await mountView(<SharedNotebookView token="token" object={{
+    title: "Salary differences", kind: "notebook", schema_version: 1, archived: false,
+    updated_at: "2026-12-31T18:22:00Z", pinned_at: "2026-12-01T12:00:00Z",
+    payload: { cells: [{ id: "compare", kind: "sql", source: "SELECT * FROM contracts",
+      dashboard: { title: "Contracts", display: "table" }, result: { columns, rows } }] },
+  }} />);
+  try {
+    const actual = Array.from(mounted.host.querySelectorAll("tr"), row => Array.from(row.cells, cell => cell.textContent));
+    assert.deepEqual(actual, [columns, ...rows.map(row => row.map(String))]);
+    assert.match(mounted.host.textContent!, /Shared Dec 1, 2026/);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
 test("shared cap scenario renders title, moves, evaluation and provenance read-only", async () => {
   const { SharedScenarioView } = await import("./components/dime/views/SharedScenarioView");
   const mounted = await mountView(<SharedScenarioView object={sharedObject} evaluation={evaluation} token="testtoken" />);

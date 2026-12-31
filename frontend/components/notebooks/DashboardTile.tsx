@@ -115,7 +115,7 @@ export function QueryResult({ cell, scale, readOnly }: { cell: NotebookCell; sca
   const domain = scale ?? data.domain;
   if (!cell.result) return <p className="text-ui text-ink-2">{readOnly ? "No result was saved with this query." : "Run the query to see its results."}</p>;
   if (!data.rows.length) return <p className="text-ui text-ink-2">{emptyResultMessage(cell.result)}</p>;
-  const table = <RecordsTable showHeading={false} title={cell.dashboard?.title || "Query result"} rows={data.rows.map(row =>
+  const table = <RecordsTable showHeading={false} title={cell.dashboard?.title || "Query result"} sourceColumns={data.columns} rows={data.rows.map(row =>
     Object.fromEntries(data.columns.map((name, i) => [name, row[i]])))} />;
   if (data.display === "table") return table;
   if (!data.valid) return <>

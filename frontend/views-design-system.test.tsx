@@ -86,11 +86,15 @@ function player(): ComparePlayer {
 
 test("shared notebook evidence uses sentence-case headers, numeric alignment, and a missing dash", () => {
   const html = renderToStaticMarkup(<SharedNotebookView object={notebookObject} token="token" />);
-  assert.doesNotMatch(html, /uppercase|NULL/);
-  assert.match(html, /player<\/th>/);
-  assert.match(html, /text-right[^>]*>pts<\/th>/);
-  assert.match(html, /—/);
-  assert.match(html, /w-full text-left text-meta/);
+  const root = document.createElement("div");
+  root.innerHTML = html;
+  const table = root.querySelector('[role="region"][tabindex="0"] table')!;
+  const headers = table.querySelectorAll("th[scope=col]");
+  assert.deepEqual(Array.from(headers, item => item.textContent), ["player", "pts"]);
+  assert.match(headers[1].className, /text-right/);
+  assert.equal(table.querySelector("td.is-numeric")!.textContent, "24.5");
+  assert.equal(table.querySelector('[aria-label="Not available"]')!.textContent, "-");
+  assert.doesNotMatch(table.innerHTML, /uppercase|NULL/);
 });
 
 test("shared report tables align numeric headers with their cells", () => {
