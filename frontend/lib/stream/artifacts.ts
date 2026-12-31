@@ -819,7 +819,7 @@ function resolveNotebookLink(
 ): NotebookLinkArtifactPayload | null {
   const objectId = typeof entry.object_id === "string" && entry.object_id ? entry.object_id : "";
   if (!objectId) return null;
-  return { kind: "notebook_link", title, object_id: objectId };
+  return { kind: "notebook_link", title, object_id: objectId, ...(entry.dashboard === true ? { dashboard: true } : {}) };
 }
 
 const ARTIFACT_RESOLVERS: Record<string, ArtifactResolver> = {

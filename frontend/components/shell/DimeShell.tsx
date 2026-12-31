@@ -205,7 +205,7 @@ export function DimeShell() {
   const mainRef = useRef<HTMLElement | null>(null);
   const { leaveForDestination, drawerCloseAutoFocus } = useMobileNavigation({ narrowShell, mobileNav, setMobileNav, mainRef });
   const navigateRef = useRef<(id: string) => void>(() => {});
-  const openNotebookRef = useRef<(id: string | null) => void>(() => {});
+  const openNotebookRef = useRef<(id: string | null, tab?: "notebooks" | "dashboards") => void>(() => {});
   const [locationKey, setLocationKey] = useState("");
   const [selection, setSelection] = useState<ViewContext>();
   const [agentOpen, setAgentOpen] = useState(false);
@@ -280,7 +280,7 @@ export function DimeShell() {
     window.addEventListener("keydown", key);
     const external = (event: Event) => {
       const detail = (event as CustomEvent<{ tab?: string; nb?: string }>).detail;
-      if (detail?.nb) { openNotebookRef.current(detail.nb); return; }
+      if (detail?.nb) { openNotebookRef.current(detail.nb, detail.tab === "dashboards" ? "dashboards" : "notebooks"); return; }
       if (detail?.tab) navigateRef.current(parseShellTab(detail.tab));
     };
     const workbench = (event: Event) => {
@@ -394,11 +394,11 @@ export function DimeShell() {
     if (id) url.searchParams.set("board", id); else url.searchParams.delete("board");
     window.history.replaceState({}, "", url);
   };
-  openNotebookRef.current = (id: string | null) => {
+  openNotebookRef.current = (id, target = "notebooks") => {
     const destination = id ? projectForItem(index.projects, index.current, "object", id) : index.current;
     const nextThread = destination?.id !== index.current?.id ? crypto.randomUUID() : thread;
     if (nextThread !== thread) freshThreads.current.add(nextThread);
-    navigate("notebooks", nextThread, destination?.id);
+    navigate(target, nextThread, destination?.id);
     setNotebookId(id);
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("nb", id); else url.searchParams.delete("nb");

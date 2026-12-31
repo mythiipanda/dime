@@ -3,12 +3,12 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DraftBoardPanel } from "./components/dime/DraftBoardPanel";
 import { MintedLink } from "./components/dime/MintedLink";
-import { NotebookLinkCard } from "./components/dime/NotebookLinkCard";
-import { ReportLinkCard } from "./components/dime/ReportLinkCard";
+import { SavedWorkLink } from "./components/dime/SavedWorkLink";
+import { asResolvedArtifacts } from "./lib/stream/artifacts";
 
 test("report and notebook link cards use card radius, quiet ds actions, and coarse-pointer targets", () => {
-  const report = renderToStaticMarkup(<ReportLinkCard artifact={{ kind: "report_link", title: "Fixture report", object_id: "report object" }} />);
-  const notebook = renderToStaticMarkup(<NotebookLinkCard artifact={{ kind: "notebook_link", title: "Fixture notebook", object_id: "notebook object" }} />);
+  const report = renderToStaticMarkup(<SavedWorkLink artifact={{ kind: "report_link", title: "Fixture report", object_id: "report object" }} />);
+  const notebook = renderToStaticMarkup(<SavedWorkLink artifact={{ kind: "notebook_link", title: "Fixture notebook", object_id: "notebook object" }} />);
   for (const html of [report, notebook]) {
     assert.match(html, /rounded-card/);
     assert.match(html, /border-line/);
@@ -19,6 +19,18 @@ test("report and notebook link cards use card radius, quiet ds actions, and coar
   }
   assert.match(report, /href="\/compose\?id=report%20object"/);
   assert.match(notebook, /href="\/notebooks\?nb=notebook%20object"/);
+});
+
+test("only a saved dashboard pin routes an answer to its dashboard view", () => {
+  const raw = { kind: "notebook_link", title: "July payroll", object_id: "July payroll&nb=2" };
+  for (const dashboard of [true, false, undefined, "true"]) {
+    const [artifact] = asResolvedArtifacts([{ ...raw, dashboard }]);
+    assert.ok(artifact.kind === "notebook_link");
+    const html = renderToStaticMarkup(<SavedWorkLink artifact={artifact} />);
+    const route = dashboard === true ? "dashboards" : "notebooks";
+    assert.ok(html.includes(`href="/${route}?nb=July%20payroll%26nb%3D2"`));
+    assert.ok(html.includes(dashboard === true ? "Open dashboard" : "Open notebook"));
+  }
 });
 
 test("minted links compose ds field and button primitives at control sizes", () => {

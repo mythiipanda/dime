@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { ArrowsOutSimpleIcon, ChatCircleIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { WORKBENCH_EVENT } from "@/lib/workbench-navigation";
 import { boundedViewContext, type ViewContext } from "@/lib/view-context";
 
 export const SelectionContext = createContext<((selection: ViewContext | undefined) => void) | null>(null);
@@ -91,6 +92,17 @@ export function ToolAgent({ children, onClose, onExpand }: Props) {
       (input ?? pane.current)?.focus();
     }
   }, [overlay]);
+  useEffect(() => {
+    if (!overlay) return;
+    window.addEventListener("dime:navigate", onClose);
+    window.addEventListener(WORKBENCH_EVENT, onClose);
+    window.addEventListener("popstate", onClose);
+    return () => {
+      window.removeEventListener("dime:navigate", onClose);
+      window.removeEventListener(WORKBENCH_EVENT, onClose);
+      window.removeEventListener("popstate", onClose);
+    };
+  }, [overlay, onClose]);
   const restoreFocus = () => requestAnimationFrame(() => document.querySelector<HTMLButtonElement>("#dime-agent-toggle")?.focus());
   const close = () => {
     onClose();

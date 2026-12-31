@@ -21,8 +21,7 @@ import ArtifactTable from "@/components/dime/ArtifactTable";
 import ArtifactTimeline from "@/components/dime/ArtifactTimeline";
 import ArtifactMemo from "@/components/dime/ArtifactMemo";
 import ArtifactPlayerCard from "@/components/dime/ArtifactPlayerCard";
-import { ReportLinkCard } from "@/components/dime/ReportLinkCard";
-import { NotebookLinkCard } from "@/components/dime/NotebookLinkCard";
+import { SavedWorkLink } from "@/components/dime/SavedWorkLink";
 import ArtifactTeamCard from "@/components/dime/ArtifactTeamCard";
 import OpenInViewButton, { VIEW_LABELS } from "@/components/dime/OpenInViewButton";
 import { navigateToView, viewTargetForArtifact } from "@/lib/open-in-view";
@@ -520,14 +519,9 @@ export function StreamArtifacts({ artifacts, shareContext, excludeKinds, include
   return (
     <div className="mt-4 flex flex-col gap-3">
       {visible.map(({ artifact, index }) => {
-        const card = artifact.kind === "report_link"
-          ? <ReportLinkCard artifact={artifact} />
-          : artifact.kind === "notebook_link"
-            ? <NotebookLinkCard artifact={artifact} />
-            : <ShareableArtifact
-              artifact={artifact}
-              shareContext={shareContext ? { ...shareContext, index } : undefined}
-            />;
+        const card = artifact.kind === "report_link" || artifact.kind === "notebook_link"
+          ? <SavedWorkLink artifact={artifact} />
+          : <ShareableArtifact artifact={artifact} shareContext={shareContext ? { ...shareContext, index } : undefined} />;
         return anchorPrefix
           ? <div key={index} data-artifact-anchor={`${anchorPrefix}${index}`} tabIndex={-1} role="group" aria-label={artifact.title} className="outline-none">{card}</div>
           : <div key={index}>{card}</div>;
