@@ -2,7 +2,7 @@ import { apiPath } from "./api";
 import { BACKEND } from "./chat";
 import type { ScenarioMove, ScenarioResponse } from "./capsheet-fixture";
 import type { ProjectionResponse } from "./planner";
-import type { MoveGroupsMap } from "./move-groups";
+import { unitizeMoves, type MoveGroupsMap } from "./move-groups";
 
 export type TradeLegalityRow = {
   team: string;
@@ -79,22 +79,14 @@ export async function simulateScenario(payload: ScenarioSimulatorPayload): Promi
   }
 }
 
-export function scenarioUnits(moves: ScenarioMove[]): ScenarioMove[][] {
-  const units: ScenarioMove[][] = [];
-  moves.forEach((move) => {
-    const previous = units[units.length - 1];
-    if (move.group && previous?.[0]?.group === move.group) previous.push(move);
-    else units.push([move]);
-  });
-  return units;
+export function scenarioUnits(moves: ScenarioMove[]) {
+  return unitizeMoves(moves).map(unit => unit.entries.map(entry => entry.move));
 }
 
-export function scenarioUnitCount(moves: ScenarioMove[]): number {
-  return scenarioUnits(moves).length;
-}
-
-export function splitNames(value: string): string[] {
-  return [...new Set(value.split(/[,\n]/).map(name => name.trim()).filter(Boolean))];
+export function tradeSides(moves: ScenarioMove[]) {
+  const players = (kind: "trade_out" | "trade_in") =>
+    moves.flatMap(move => move.kind === kind && move.player ? [move.player] : []);
+  return { outgoing: players("trade_out"), incoming: players("trade_in") };
 }
 
 function calendarDateValid(value: string): boolean {

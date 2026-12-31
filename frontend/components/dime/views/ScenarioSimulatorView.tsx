@@ -27,7 +27,8 @@ import { fetchProjection, type ProjectionSeason } from "@/lib/planner";
 import { formatMoneyCompact } from "@/lib/money";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { NBA_TEAM_ABBRS, TEAM_ABBR_BY_FULL_NAME } from "@/lib/teams";
-import { scenarioUnitCount, simulateScenario, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
+import { dollarsFromMillions } from "@/lib/cap-amount";
+import { scenarioUnits, tradeSides, simulateScenario, validScenarioPayload, type ScenarioSimulation } from "@/lib/scenario-simulator";
 import { ScenarioWorkspaceWriter } from "@/lib/scenario-workspace-writer";
 import { TeamDot } from "../TeamDot";
 import ScenarioEvaluationCard from "./scenario-evaluation";
@@ -108,10 +109,10 @@ function validateMoveDraft(moveType: MoveType, partner: string, team: string, ou
   }
   if (!player.trim()) errors.player = "Choose a player.";
   if (moveType === "waive") return errors;
-  const dollars = Number(amount) * 1_000_000;
+  const dollars = dollarsFromMillions(amount);
   const contractYears = Number(years);
   if (!amount.trim()) errors.amount = "Enter the year-one salary in millions.";
-  else if (!Number.isFinite(dollars) || dollars <= 0) errors.amount = "Enter a positive year-one salary in millions.";
+  else if (dollars === null) errors.amount = "Enter a positive year-one salary in millions.";
   if (!Number.isInteger(contractYears) || contractYears < 1 || contractYears > 5) errors.years = "Choose a contract length from one to five years.";
   if (moveType === "signing") {
     const serviceYears = Number(service);
@@ -206,6 +207,10 @@ function optionNote(option: string | null | undefined): string | undefined {
   if (option === "player") return "player option";
   return undefined;
 }
+
+const moveTitles: Partial<Record<ScenarioMove["kind"], string>> = {
+  signing: "Signing", extend: "Extension", waive: "Waiver", trade_in: "Incoming player", trade_out: "Outgoing player",
+};
 
 function describeMove(move: ScenarioMove): string {
   if (move.kind === "extend") return `Extend ${move.player ?? "player"}, ${move.years ?? 1} ${move.years && move.years > 1 ? "years" : "year"} from ${formatMoneyCompact(move.first_year_amount ?? 0)}`;
@@ -393,6 +398,8 @@ export default function ScenarioSimulatorView({ project, projects }: { project?:
   const [service, setService] = useState("4");
   const [stretch, setStretch] = useState(false);
   const [formOpen, setFormOpen] = useState(true);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [pendingDate, setPendingDate] = useState<string | null>(null);
   const [tradeDraftReset, setTradeDraftReset] = useState(0);
   const [writer] = useState(() => new ScenarioWorkspaceWriter((kind, title, payload) =>
     mintObject(kind, title, payload, project?.id)));
@@ -407,7 +414,8 @@ export default function ScenarioSimulatorView({ project, projects }: { project?:
   const focusAfterPlayerPick = useRef(false);
   const focusPlayerSearchOnEmpty = useRef(false);
   const focusTradeSearch = useRef<"outgoing" | "incoming" | null>(null);
-  const unitCount = useMemo(() => scenarioUnitCount(moves), [moves]);
+  const units = useMemo(() => scenarioUnits(moves), [moves]);
+  const unitCount = units.length;
 
   const rememberPlayer = useCallback((picked: { id: number; full_name: string }) => {
     setPlayerIds(current => current[picked.full_name] != null ? current : { ...current, [picked.full_name]: picked.id });
@@ -671,55 +679,88 @@ export default function ScenarioSimulatorView({ project, projects }: { project?:
     clearFieldError("incoming");
   }
 
+  function beginMove(index: number | null) {
+    const current = index === null ? [] : units[index];
+    const first = current[0];
+    const sides = tradeSides(current);
+    setEditing(index);
+    if (first) {
+      setMoveType(first.kind === "extend" ? "extension" : first.kind === "signing" || first.kind === "waive" ? first.kind : "trade");
+      setPartner(first.group && groups[first.group]?.partner || partner);
+    }
+    setOutgoing(sides.outgoing);
+    setIncoming(sides.incoming);
+    setPlayer(sides.incoming.length || sides.outgoing.length ? "" : first?.player ?? "");
+    const salary = first?.first_year_amount ?? first?.amount;
+    setAmount(salary != null ? String(salary / 1_000_000) : "");
+    setException(first?.exception ?? "cap_room");
+    setYears(String(first?.years ?? 1));
+    setService(String(first?.years_of_service ?? 4));
+    setStretch(!!first?.stretch);
+    setPendingDate(null);
+    setFormError(null);
+    setFieldErrors({});
+    setTradeDraftReset(value => value + 1);
+    focusBuilderOnOpen.current = true;
+    setFormOpen(true);
+  }
+
+  function cancelMove() {
+    setFormOpen(false);
+    setPendingDate(null);
+    setEditing(null);
+    requestAnimationFrame(() => {
+      const rows = document.querySelectorAll<HTMLElement>("[data-scenario-move-row]");
+      const target = editing === null ? document.querySelector<HTMLElement>("[data-scenario-start]") : rows[editing];
+      target?.focus({ preventScroll: true });
+    });
+  }
+
   function addMove() {
     setFormError(null);
-    if (unitCount >= 3) {
+    if (editing === null && unitCount >= 3) {
       setFormError("A sequence can hold three moves. Remove one before adding another.");
       return;
     }
-    const nextFieldErrors = validateMoveDraft(moveType, partner, team, outgoing, incoming, player, amount, years, service);
-    if (Object.keys(nextFieldErrors).length) {
-      setFieldErrors(nextFieldErrors);
-      focusFirstMoveFieldError(nextFieldErrors);
-      return;
-    }
-    setFieldErrors({});
-    if (moveType === "trade") {
-      const group = mintGroupId();
-      const tradeMoves: ScenarioMove[] = [
-        ...outgoing.map(name => ({ kind: "trade_out" as const, player: name, group })),
-        ...incoming.map(name => ({ kind: "trade_in" as const, player: name, group })),
-      ];
-      const nextGroups = { ...groups, [group]: { partner } };
-      const nextMoves = [...moves, ...tradeMoves];
-      moveFocusIndex.current = scenarioUnitCount(nextMoves) - 1;
-      applyMoves(nextMoves, nextGroups);
-      setFormOpen(false);
-      setOutgoing([]);
-      setIncoming([]);
-      setTradeDraftReset(current => current + 1);
+    const errors = validateMoveDraft(moveType, partner, team, outgoing, incoming, player, amount, years, service);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) {
+      focusFirstMoveFieldError(errors);
       return;
     }
     const name = player.trim();
-    if (moveType === "waive") {
-      const nextMoves = [...moves, { kind: "waive" as const, player: name, stretch }];
-      moveFocusIndex.current = scenarioUnitCount(nextMoves) - 1;
-      applyMoves(nextMoves);
-      setFormOpen(false);
-      setPlayer("");
-      return;
+    let transaction: ScenarioMove[];
+    let nextGroups = groups;
+    if (moveType === "trade") {
+      const group = mintGroupId();
+      transaction = [
+        ...outgoing.map(player => ({ kind: "trade_out" as const, player, group })),
+        ...incoming.map(player => ({ kind: "trade_in" as const, player, group })),
+      ];
+      nextGroups = { ...groups, [group]: { partner } };
+    } else if (moveType === "waive") {
+      transaction = [{ kind: "waive", player: name, stretch }];
+    } else {
+      const dollars = dollarsFromMillions(amount);
+      if (dollars === null) return;
+      transaction = [moveType === "signing"
+        ? { kind: "signing", player: name, amount: dollars, years: Number(years), exception: exception as ScenarioMove["exception"], years_of_service: Number(service) }
+        : { kind: "extend", player: name, first_year_amount: dollars, years: Number(years), extension_type: "veteran" }];
     }
-    const dollars = Number(amount) * 1_000_000;
-    const contractYears = Number(years);
-    const serviceYears = Number(service);
-    const nextMoves = moveType === "signing"
-      ? [...moves, { kind: "signing" as const, player: name, amount: dollars, years: contractYears, exception: exception as ScenarioMove["exception"], years_of_service: serviceYears }]
-      : [...moves, { kind: "extend" as const, player: name, first_year_amount: dollars, years: contractYears, extension_type: "veteran" as const }];
-    moveFocusIndex.current = scenarioUnitCount(nextMoves) - 1;
-    applyMoves(nextMoves);
+    const next = units.slice();
+    const index = editing ?? unitCount;
+    next[index] = transaction;
+    moveFocusIndex.current = index;
+    if (pendingDate) setEvaluationDate(pendingDate);
+    setPendingDate(null);
+    setEditing(null);
+    applyMoves(next.flat(), nextGroups);
     setFormOpen(false);
+    setOutgoing([]);
+    setIncoming([]);
     setPlayer("");
     setAmount("");
+    setTradeDraftReset(value => value + 1);
   }
 
   function makeShare() {
@@ -734,7 +775,7 @@ export default function ScenarioSimulatorView({ project, projects }: { project?:
     }).catch(() => setShare(previous => previous.phase === "working" ? { phase: "error" } : previous));
   }
 
-  const canAdd = unitCount < 3;
+  const canAdd = editing !== null || unitCount < 3;
   const basePayroll = baseline && Number.isFinite(baseline.pay_before) ? baseline.pay_before : null;
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
@@ -834,6 +875,9 @@ export default function ScenarioSimulatorView({ project, projects }: { project?:
   const shareBlocked = saveState !== "saved" || share.phase === "working";
   const shareHint = saveState === "error" ? "Retry saving before sharing." : saveState === "saving" ? "Available when the draft finishes saving." : !objectId ? "Add a move before sharing." : undefined;
   const sequenceActive = moves.length > 0;
+  const teamField = sequenceActive
+    ? <span className="flex h-10 items-center text-ui font-medium">{teamOption(team).label}</span>
+    : <LaneTeamSelect label="Team" value={team} onValueChange={changeTeam} />;
   const builderFields = (
   <div className="space-y-4">
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-line-soft pb-4">
@@ -841,22 +885,19 @@ export default function ScenarioSimulatorView({ project, projects }: { project?:
                 <FieldLabel>Move type</FieldLabel>
                 <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="w-fit max-w-full [&_button]:min-h-9 [&_button]:px-4 [&_button]:text-ui" />
               </div>
-              <QuietDetails subtle className="mt-0" label={<>Evaluation date{" "}<span className="ml-1 text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
-                <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => {
-                  if (moves.length) edited.current = true;
-                  setEvaluationDate(event.target.value || todayInputValue());
-                }} /></label>
+              <QuietDetails subtle className="mt-0" label={<>Evaluation date{" "}<span className="ml-1 text-ink-3">{evaluationDateSummary(pendingDate ?? evaluationDate)}</span></>}>
+                <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={pendingDate ?? evaluationDate} onChange={event => setPendingDate(event.target.value || todayInputValue())} /></label>
               </QuietDetails>
             </div>
             {moveType === "trade" ? <>
               <div data-trade-lanes className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-stretch sm:gap-x-3">
-                <TradeLane teamFieldLabel="Team sends" teamSelect={<LaneTeamSelect label="Team" value={team} onValueChange={changeTeam} />} names={outgoing} playerIds={playerIds} onRemove={removeOutgoing} searchId="scenario-outgoing-search" searchKey={`scenario-outgoing-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.outgoing != null} onPick={pickOutgoing} error={fieldErrors.outgoing} errorId="scenario-outgoing-error" />
-                <ExchangeControl onSwap={swapTradeSides} />
+                <TradeLane teamFieldLabel="Team sends" teamSelect={teamField} names={outgoing} playerIds={playerIds} onRemove={removeOutgoing} searchId="scenario-outgoing-search" searchKey={`scenario-outgoing-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.outgoing != null} onPick={pickOutgoing} error={fieldErrors.outgoing} errorId="scenario-outgoing-error" />
+                {sequenceActive ? <span className="hidden sm:block" /> : <ExchangeControl onSwap={swapTradeSides} />}
                 <TradeLane teamFieldLabel="Partner sends" directionFirst teamSelect={<LaneTeamSelect label="Partner" id="scenario-partner-select" value={partner} excluded={team} invalid={fieldErrors.partner != null} describedBy={fieldErrors.partner ? "scenario-partner-error" : undefined} onValueChange={next => { setPartner(next); clearFieldError("partner"); }} />} names={incoming} playerIds={playerIds} onRemove={removeIncoming} searchId="scenario-incoming-search" searchKey={`scenario-incoming-${tradeDraftReset}`} placeholder="Player to send…" invalid={fieldErrors.incoming != null || fieldErrors.partner != null} onPick={pickIncoming} error={fieldErrors.incoming} errorId="scenario-incoming-error" />
               </div>
               <FieldError id="scenario-partner-error" message={fieldErrors.partner} />
             </> : <>
-              <label className="block"><FieldLabel>Team</FieldLabel><Select aria-label="Team" className={scenarioQuietFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(teamOption)} /></label>
+              <div><FieldLabel>Team</FieldLabel>{teamField}</div>
               <div>
                 <FieldLabel>Player</FieldLabel>
                 {player ? <div className="mb-2 flex flex-wrap gap-2 [&_button]:grid [&_button]:size-8 [&_button]:place-items-center any-pointer-coarse:[&_button]:size-11"><PlayerChip name={player} id={playerIds[player]} onRemove={() => { focusPlayerSearchOnEmpty.current = true; setPlayer(""); }} /></div> : null}
@@ -876,7 +917,8 @@ export default function ScenarioSimulatorView({ project, projects }: { project?:
             <div className="border-t border-line-soft pt-4">
               {formError && <p role="alert" className="mb-2 rounded-control bg-red/10 px-2 py-1 text-meta leading-[1.45] text-red">{formError}</p>}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                {canAdd ? <Button variant="accent" data-scenario-add-move className="h-10 px-4 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
+                {canAdd ? <Button variant="accent" data-scenario-add-move className="h-10 px-4 text-ui font-semibold" onClick={addMove}>{editing !== null ? "Save changes" : "Add move"}</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
+                {sequenceActive && <Button variant="quiet" onClick={cancelMove}>Cancel</Button>}
               </div>
             </div>
           </div>
@@ -925,13 +967,21 @@ export default function ScenarioSimulatorView({ project, projects }: { project?:
             <h2 className="min-w-0 text-ui font-semibold">{teamDisplayName(team)}</h2>
             <span className="text-meta text-ink-2">{BASE_SEASON}</span>
             {formCollapsed && (canAdd
-              ? <Button variant="accent" size="sm" className="ml-auto" onClick={() => { focusBuilderOnOpen.current = true; setFormOpen(true); }}>Add move</Button>
+              ? <Button variant="accent" size="sm" data-scenario-start className="ml-auto" onClick={() => beginMove(null)}>Add move</Button>
               : <span className="ml-auto text-meta text-ink-2">3 of 3 moves</span>)}
           </header>
-          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => { applyMoves(next); if (!next.length) restoreBuilderFocus.current = true; }} reorderable numbered /></div>
+          <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove, title: move => moveTitles[move.kind] }} onEdit={beginMove}
+            onChange={next => {
+              applyMoves(next);
+              if (!next.length) {
+                restoreBuilderFocus.current = true;
+                setFormOpen(true);
+              }
+            }} readOnly={!formCollapsed} reorderable numbered /></div>
         </section>}
         <div hidden={formCollapsed}>
-        <Panel title="Build the sequence" description="Legality and payroll update after each transaction">
+        <Panel title={editing === null ? "Add a move" : `Edit move ${editing + 1}`} description={editing === null
+          ? "Roster and payroll changes apply in order." : "Saving will recalculate this move and any that follow."}>
           {builderFields}
         </Panel>
         </div>
@@ -941,7 +991,7 @@ export default function ScenarioSimulatorView({ project, projects }: { project?:
         {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating payroll and checking moves…</p>}
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged. <button type="button" className="ml-2 inline-flex min-h-8 items-center rounded-control px-2 font-bold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink any-pointer-coarse:min-h-11" onClick={() => setSimulationAttempt(current => current + 1)}>Try again</button></p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
-        {simulation?.steps.map((step, i) => <ScenarioEvaluationCard review={reviews[i]} key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
+        {simulation?.steps.map((step, i) => <ScenarioEvaluationCard moves={units[i]} review={reviews[i]} key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
         {disclosures.length ? <QuietDetails className="rounded-control bg-surface px-3 pb-1 text-meta text-ink-3 shadow-hairline" label="Evaluation basis and disclosures"><ul className="list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index}>{disclosure}</li>)}</ul></QuietDetails> : null}
         </> : null}
       </div>

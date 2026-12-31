@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scenarioUnitCount, scenarioUnits, splitNames, thresholdDelta, validScenarioPayload } from "./scenario-simulator";
+import { scenarioUnits, tradeSides, thresholdDelta, validScenarioPayload } from "./scenario-simulator";
 import type { ScenarioMove } from "./capsheet-fixture";
 
 test("scenario units keep contiguous trade legs atomic and preserve sequence count", () => {
@@ -10,7 +10,7 @@ test("scenario units keep contiguous trade legs atomic and preserve sequence cou
     { kind: "signing", player: "Free Agent" },
     { kind: "extend", player: "Extension" },
   ];
-  assert.equal(scenarioUnitCount(moves), 3);
+  assert.equal(scenarioUnits(moves).length, 3);
   assert.deepEqual(scenarioUnits(moves).map(unit => unit.length), [2, 1, 1]);
 });
 
@@ -19,11 +19,15 @@ test("ungrouped adjacent trade legs remain separate ordered moves", () => {
     { kind: "trade_out", player: "Outgoing" },
     { kind: "trade_in", player: "Incoming" },
   ];
-  assert.equal(scenarioUnitCount(moves), 2);
+  assert.equal(scenarioUnits(moves).length, 2);
 });
 
-test("splitNames trims comma and newline separated names and deduplicates them", () => {
-  assert.deepEqual(splitNames("Jayson Tatum, Jaylen Brown\nJayson Tatum,,  Sam Hauser "), ["Jayson Tatum", "Jaylen Brown", "Sam Hauser"]);
+test("trade participants come from the move rows, including names with punctuation and one-sided entries", () => {
+  const moves: ScenarioMove[] = [
+    { kind: "trade_out", player: "Person, Jr." },
+    { kind: "trade_out", player: "Teammate" },
+  ];
+  assert.deepEqual(tradeSides(moves), { outgoing: ["Person, Jr.", "Teammate"], incoming: [] });
 });
 
 test("scenario payload validation requires durable object essentials", () => {

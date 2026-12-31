@@ -1,20 +1,13 @@
 "use client";
 
-import type { SimulationStep } from "@/lib/scenario-simulator";
+import type { ScenarioMove } from "@/lib/capsheet-fixture";
+import { tradeSides, type SimulationStep } from "@/lib/scenario-simulator";
 import { projectedRoster, type reviewStep } from "@/lib/scenario-step-results";
 import { Headline, PlayerSide, headlineText } from "./scenario-players";
 import { ScenarioProjectionMatrix } from "./scenario-projection";
 
-function tradeSides(text: string): { outgoing: string[]; incoming: string[] } | null {
-  const at = text.indexOf(" for ");
-  if (at <= 0 || text.indexOf(" for ", at + 1) >= 0) return null;
-  const splitNames = (side: string) => side.split(", ").map(name => name.trim()).filter(Boolean);
-  const outgoing = splitNames(text.slice(0, at));
-  const incoming = splitNames(text.slice(at + 5));
-  return outgoing.length && incoming.length ? { outgoing, incoming } : null;
-}
-
-export default function ScenarioEvaluationCard({ step, playerIds, review }: {
+export default function ScenarioEvaluationCard({ step, playerIds, review, moves }: {
+  moves?: ScenarioMove[];
   step: SimulationStep; playerIds: Record<string, number>; review: ReturnType<typeof reviewStep>;
 }) {
   const { rows, seasons, issues, possible, notes, restrictions, triggers, disclosures, truncated } = review;
@@ -28,14 +21,17 @@ export default function ScenarioEvaluationCard({ step, playerIds, review }: {
   const tone = review.status === "Blocked" ? "text-red" : review.status === "Evaluated" ? "text-green"
     : review.status === "Projection only" ? "text-ink-2" : "text-orange";
   const headline = headlineText(stepLabel, stepKind);
-  const sides = stepKind === "trade" ? tradeSides(headline) : null;
+  const sides = stepKind === "trade" && moves?.length ? tradeSides(moves) : null;
   return <article className="rounded-card border border-line-soft bg-surface p-4">
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
       <h3 className="flex min-w-0 w-full flex-wrap items-center gap-x-3 gap-y-1 leading-tight text-ink">
         {sides ? <>
-          <PlayerSide names={sides.outgoing} playerIds={playerIds} />
-          <span className="shrink-0 text-meta font-semibold text-ink-3">for</span>
-          <PlayerSide names={sides.incoming} playerIds={playerIds} />
+          {!sides.incoming.length && <span className="text-meta font-medium text-ink-2">Send</span>}
+          {!!sides.outgoing.length && <PlayerSide names={sides.outgoing} playerIds={playerIds} />}
+          {!!sides.incoming.length && <>
+            <span className="shrink-0 text-meta font-medium text-ink-2">{sides.outgoing.length ? "for" : "Receive"}</span>
+            <PlayerSide names={sides.incoming} playerIds={playerIds} />
+          </>}
         </> : <span className="min-w-0 font-head text-body font-bold tracking-tight"><Headline text={headline} playerIds={playerIds} /></span>}
         <span className="ml-auto shrink-0 self-center text-meta font-medium text-ink-3">{moveNumber} · {move}</span>
       </h3>

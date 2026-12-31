@@ -901,9 +901,22 @@ test("opening a saved scenario is read-only until an edit, and a failed edit blo
   try {
     await act(async () => root.render(<ScenarioSimulatorView />));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
-    assert.ok(button("Split"));
+    assert.ok(button("Edit"));
     assert.equal(writes.length, 0);
-    await act(async () => button("Split").click());
+    await act(async () => button("Edit").click());
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    assert.equal(selectTrigger(host, "Partner").textContent, "Denver Nuggets");
+    assert.equal(selectTrigger(host, "Team"), undefined, "an existing roster always belongs to the same team");
+    assert.equal(host.querySelector('[aria-label="Swap teams"]'), null);
+    await chooseSelect(host, "Partner", "Atlanta Hawks");
+    await act(async () => button("Cancel").click());
+    assert.deepEqual(await close(), []);
+    assert.equal(writes.length, 0);
+    await act(async () => button("Edit").click());
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(resolve)); });
+    assert.equal(selectTrigger(host, "Partner").textContent, "Denver Nuggets");
+    await chooseSelect(host, "Partner", "Atlanta Hawks");
+    await act(async () => button("Save changes").click());
     assert.ok(button("Share").disabled);
     await act(async () => assert.deepEqual(await close(), [false]));
     assert.equal(writes.length, 1);
@@ -914,6 +927,10 @@ test("opening a saved scenario is read-only until an edit, and a failed edit blo
     await act(async () => button("Retry").click());
     assert.equal(writes.length, 2);
     assert.deepEqual(writes[1], writes[0]);
+    const { payload } = writes[0] as { payload: typeof object.payload };
+    assert.equal(payload.moves.length, 2);
+    assert.deepEqual(payload.moves.map(move => move.player), ["Derrick White", "Aaron Gordon"]);
+    assert.deepEqual(Object.values(payload.groups), [{ partner: "ATL" }]);
     assert.equal(button("Share").disabled, false);
     assert.deepEqual(await close(), []);
   } finally {

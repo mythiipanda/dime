@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef } from "react";
 import { CaretDownIcon, CaretUpIcon } from "@phosphor-icons/react";
+import { Button } from "@/components/ds/Button";
+import { OverflowMenu, OverflowMenuItem, OverflowMenuSeparator } from "@/components/ds/OverflowMenu";
 import { humanDate } from "@/lib/provenance";
 
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
@@ -9,6 +11,7 @@ import { describeScenarioMove } from "@/lib/capsheet-fixture";
 import { unitizeMoves, removeUnitAt, ungroupAt, moveUnit, type MoveGroupsMap, type MoveUnit } from "@/lib/move-groups";
 
 export type MoveListLabels = {
+  title?: (move: ScenarioMove) => string | undefined;
   describe: (move: ScenarioMove) => string;
   waiverBasis?: (move: ScenarioMove) => string | undefined;
 };
@@ -22,6 +25,7 @@ export default function ScenarioMoveList({
   groups,
   labels,
   onChange,
+  onEdit,
   reorderable = false,
   numbered = false,
   readOnly = false,
@@ -30,6 +34,7 @@ export default function ScenarioMoveList({
   groups: MoveGroupsMap;
   labels: MoveListLabels;
   onChange?: (next: ScenarioMove[]) => void;
+  onEdit?: (index: number) => void;
   reorderable?: boolean;
   numbered?: boolean;
   readOnly?: boolean;
@@ -53,7 +58,7 @@ export default function ScenarioMoveList({
       if (!row) return;
       const directions = pending.direction === "earlier" ? ["earlier", "later"] : ["later", "earlier"];
       const button = directions.map(direction => row.querySelector<HTMLButtonElement>(`[data-move-action="${direction}"]`)).find(candidate => candidate && !candidate.disabled);
-      (button ?? row).focus({ preventScroll: true });
+      (button ?? row.querySelector<HTMLButtonElement>('button[aria-label^="Actions for move"]') ?? row).focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [moves, listId]);
@@ -72,7 +77,7 @@ export default function ScenarioMoveList({
   return (
     <>
       {units.map((unit, unitIndex) => {
-        const reorder = reorderable && units.length > 1 && (
+        const reorder = !onEdit && reorderable && units.length > 1 && (
           <span className="flex shrink-0 flex-col leading-none max-sm:flex-row any-pointer-coarse:flex-row max-sm:gap-2 any-pointer-coarse:gap-2">
             <button
               aria-label="Move earlier"
@@ -94,69 +99,56 @@ export default function ScenarioMoveList({
             </button>
           </span>
         );
-        if (unit.group) {
-          const meta = groups[unit.group];
-          const outCount = unit.entries.filter((entry) => entry.move.kind === "trade_out").length;
-          const inCount = unit.entries.filter((entry) => entry.move.kind === "trade_in").length;
-          return (
-            <div key={unitKeys[unitIndex]} data-scenario-move-row data-move-list-id={listId} data-unit-key={unitKeys.at(unitIndex)} tabIndex={-1} className={`${rowFocus} border border-line px-2 py-2`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0 text-meta text-ink-3">
-                  <span className="font-semibold text-ink">
-                    {numbered && <span className="mr-2 tabular-nums text-ink-3">{unitIndex + 1}</span>}Trade{meta?.partner ? ` with ${meta.partner}` : ""}
-                  </span>
-                  {(outCount !== 1 || inCount !== 1) && <span className="font-medium tabular-nums">{" "}{outCount} out / {inCount} in</span>}
-                </span>
-                {!readOnly && (
-                  <span className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
-                    {reorder}
-                    <button
-                      className={action}
-                      title="Keep these players as separate moves. Dime will stop evaluating them as one trade."
-                      onClick={() => queueSplitFocus(unitIndex)}
-                    >
-                      Split
-                    </button>
-                    <button className={action} onClick={() => queueRemoveFocus(unitIndex)}>
-                      Remove
-                    </button>
-                  </span>
-                )}
-              </div>
-              <div className="mt-1 space-y-1">
-                {unit.entries.map((entry) => (
-                  <p key={entry.index} className="text-meta text-ink-2">{labels.describe(entry.move)}</p>
-                ))}
-              </div>
-              {meta?.verdict != null && <div className="mt-1">
-                <span
-                  className={`rounded px-2 py-0 text-meta font-bold ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
-                  title={meta.evaluated_at ? `Both teams' states frozen at evaluation, ${humanDate(meta.evaluated_at)}` : "Both teams' states frozen at evaluation"}
-                >
-                  {meta.verdict ? "Legal" : "Illegal"} when imported{meta.evaluated_at ? `, ${humanDate(meta.evaluated_at)}` : ""}
-                </span>
-              </div>}
-            </div>
-          );
-        }
+        const meta = unit.group ? groups[unit.group] : undefined;
         const entry = unit.entries[0];
-        const basis = labels.waiverBasis?.(entry.move);
+        const basis = !unit.group ? labels.waiverBasis?.(entry.move) : null;
+        const summary = unit.group ? `Trade${meta?.partner ? " with " + meta.partner : ""}` : labels.title?.(entry.move);
+        const showDetails = unit.group || summary;
+        const number = unitIndex + 1;
+        const controls = readOnly ? null : onEdit ? (
+          <div className="flex shrink-0 items-center">
+            {summary && <Button className="text-ink-2" size="sm" variant="quiet" onClick={() => onEdit(unitIndex)}>Edit</Button>}
+            <OverflowMenu label={`Actions for move ${number}`} size="icon">
+              {reorderable && units.length > 1 && <>
+                <OverflowMenuItem disabled={!unitIndex} onSelect={() => queueReorderFocus(unitIndex, "earlier")}>Move earlier</OverflowMenuItem>
+                <OverflowMenuItem disabled={unitIndex === units.length - 1} onSelect={() => queueReorderFocus(unitIndex, "later")}>Move later</OverflowMenuItem>
+                <OverflowMenuSeparator />
+              </>}
+              <OverflowMenuItem destructive onSelect={() => queueRemoveFocus(unitIndex)}>Remove move</OverflowMenuItem>
+            </OverflowMenu>
+          </div>
+        ) : (
+          <span className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
+            {reorder}
+            {unit.group && <button className={action} onClick={() => queueSplitFocus(unitIndex)}
+              title="Keep these players as separate moves. Dime will stop evaluating them as one trade.">
+              Split
+            </button>}
+            <button className={action} onClick={() => queueRemoveFocus(unitIndex)}>Remove</button>
+          </span>
+        );
         return (
-          <div key={unitKeys[unitIndex]} data-scenario-move-row data-move-list-id={listId} data-unit-key={unitKeys.at(unitIndex)} tabIndex={-1} className={`${rowFocus} flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-meta`}>
-            <div className="min-w-0">
-              <span className="text-ink-2">{numbered && <span className="mr-2 text-meta text-ink-3">{unitIndex + 1}</span>}{labels.describe(entry.move)}</span>
-              {basis && (
-                <span className="mt-0 block text-meta leading-[1.45] text-ink-2">{basis}</span>
-              )}
+          <div key={unitKeys[unitIndex]} data-scenario-move-row data-move-list-id={listId} data-unit-key={unitKeys[unitIndex]} tabIndex={-1}
+            className={`${rowFocus} text-meta ${unit.group || onEdit ? "border border-line px-3 py-2" : ""}`}>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className={summary ? "font-semibold text-ink" : "text-ink-2"}>
+                  {numbered && <span className="mr-2 font-medium tabular-nums text-ink-3">{number} </span>}
+                  {summary ?? labels.describe(entry.move)}
+                </span>
+                {basis && <span className="block text-ink-2">{basis}</span>}
+              </div>
+              {controls}
             </div>
-            {!readOnly && (
-              <span className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
-                {reorder}
-                <button className={action} onClick={() => queueRemoveFocus(unitIndex)}>
-                  Remove
-                </button>
+            {showDetails && <div className="mt-1 space-y-1 text-ink-2 [overflow-wrap:anywhere]">
+              {unit.entries.map(({ move, index }) => <p key={index}>{labels.describe(move)}</p>)}
+            </div>}
+            {meta?.verdict != null && <div className="mt-1">
+              <span className={`rounded px-2 text-meta font-bold ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
+                title="Both teams’ positions were frozen at evaluation.">
+                {meta.verdict ? "Legal" : "Illegal"} when imported{meta.evaluated_at ? `, ${humanDate(meta.evaluated_at)}` : ""}
               </span>
-            )}
+            </div>}
           </div>
         );
       })}

@@ -74,7 +74,7 @@ export function reviewStep(step: SimulationStep) {
     ? validation.hard_cap_triggers.filter(trigger => trigger?.status === "prohibited") : [];
   const blocked = tradeBlocked || blocking.length > 0 || !!validation?.includes_illegal_moves ||
     !!validation?.illegal_move_indices?.length || prohibited.length > 0 || hardCap.length > 0;
-  if (prohibited.length && !blocking.length && !hardCap.length) {
+  if (prohibited.length && !blocking.length && !hardCap.length && !tradeIssues.length && !strings(validation?.issues).length) {
     for (const { apron } of prohibited) blocking.push(apron ? `Move prohibited by the ${apron} hard cap.` : "Move prohibited by the hard cap.");
   }
   const activeCaps = new Set(strings(validation?.active_hard_caps).map(hardCapLabel));
