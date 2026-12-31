@@ -28,15 +28,18 @@ const CORS_ALLOWED_METHODS_HEADER = CORS_ALLOWED_METHODS.join(", ");
 const MAX_BODY_BYTES = Number(process.env.DIME_MAX_BODY_BYTES ?? 1_048_576);
 
 export async function body(req: IncomingMessage): Promise<unknown> {
-    let value = "";
+    const chunks: Buffer[] = [];
+    let bytes = 0;
     for await (const chunk of req) {
-        value += String(chunk);
-        if (value.length > MAX_BODY_BYTES) {
+        const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        bytes += data.length;
+        if (bytes > MAX_BODY_BYTES) {
             throw new HttpError(413, [validationDetail("payload_too_large", ["body"], `body exceeds ${MAX_BODY_BYTES} bytes`, null)]);
         }
+        chunks.push(data);
     }
     try {
-        return JSON.parse(value);
+        return JSON.parse(Buffer.concat(chunks, bytes).toString("utf8"));
     }
     catch (error) {
         const message = error instanceof Error ? error.message : "JSON decode error";

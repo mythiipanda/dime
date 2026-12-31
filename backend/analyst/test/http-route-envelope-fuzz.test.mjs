@@ -3,6 +3,8 @@ import { test } from "node:test";
 import fc from "fast-check";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { Readable } from "node:stream";
+import { body } from "../dist/http-router.js";
 import { join } from "node:path";
 import { createAnalyst } from "../dist/analyst.js";
 import { createProductServer } from "../dist/http.js";
@@ -407,6 +409,23 @@ test("wave-2 beta surfaces: explorer/notebook/share edge inputs never 500, envel
         server.close();
         rmSync(root, { recursive: true, force: true });
     }
+});
+
+test("a play log preserves player names across UTF-8 chunk boundaries", async () => {
+    const play = { title: "Dončić → Porziņģis", notes: "약한 쪽 도움" };
+    const bytes = Buffer.from(JSON.stringify(play));
+    for (let cut = 1; cut < bytes.length; cut++) {
+        const incoming = Readable.from([bytes.subarray(0, cut), bytes.subarray(cut)]);
+        assert.deepEqual(await body(incoming), play, "split at byte " + cut);
+    }
+});
+
+test("the JSON body limit measures encoded bytes", async () => {
+    const max = Number(process.env.DIME_MAX_BODY_BYTES ?? 1_048_576);
+    const full = Buffer.from(JSON.stringify("é".repeat(Math.floor((max - 2) / 2))));
+    assert.equal(await body(Readable.from([full])), JSON.parse(full.toString()));
+    const over = Buffer.concat([full, Buffer.from("  ")]);
+    await assert.rejects(body(Readable.from([over])), { status: 413 });
 });
 
 test("oversized bodies yield typed 413 payload_too_large, server healthy after", async () => {
