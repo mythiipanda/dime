@@ -11,10 +11,8 @@ import { fetchWarehouseBasis } from "@/lib/cap-draft";
 import type {
   Assets,
   CheckState,
-  FillersState,
   LegsResponse,
   Package,
-  PartnerRow,
   RosterPlayer,
   TpeRow,
   TradeCapLines,
@@ -179,71 +177,7 @@ export function useTeamAssets(teams: string[], season: string) {
   return { assets, loadAssets };
 }
 
-function useSuggestFillers(
-  pkgs: Package[],
-  teams: string[],
-  season: string,
-  setFillers: (next: FillersState) => void,
-) {
-  return useCallback(
-    (side: number) => {
-
-    const otherIndex = side === 0 ? 1 : 0;
-    const other = pkgs[otherIndex]?.players ?? [];
-    const target = teams[side];
-    if (other.length === 0) return;
-    setFillers({ state: "loading", side });
-    fetch(`${BACKEND}${apiPath("/trade/partners")}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          player: other[0],
-          teams: target,
-          season,
-          max_packages: 3,
-        }),
-    })
-        .then((response) =>
-          response.json().then((data) => ({ status: response.status, data })),
-        )
-      .then(({ status, data }) => {
-        if (status === 422 || data?.ok === false) {
-          setFillers({
-            state: "error",
-            side,
-            error: data.error ?? "Could not search partner packages",
-          });
-          return;
-        }
-        if (!data || data.ok !== true || !Array.isArray(data.rows)) {
-          setFillers({
-            state: "error",
-            side,
-            error: "Partner search returned an unexpected result.",
-          });
-          return;
-        }
-        setFillers({
-          state: "ok",
-          side,
-          rows: data.rows.filter(
-            (row: PartnerRow) => row.team === target,
-          ),
-        });
-      })
-        .catch(() =>
-          setFillers({
-            state: "error",
-            side,
-            error: "Partner search is unavailable right now. Check your connection and try again.",
-          }),
-        );
-    },
-    [pkgs, teams, season, setFillers],
-  );
-}
-
-export function useTradeConstruction(season: string, restored?: TradeDraft) {
+export function useTradeConstruction(restored?: TradeDraft) {
   const [teams, setTeams] = useState<string[]>(() => {
     if (restored) return restored.teams;
     const seeded = initialTeamParam();
@@ -251,7 +185,6 @@ export function useTradeConstruction(season: string, restored?: TradeDraft) {
     return [seeded, seedPartner(seeded)];
   });
   const [pkgs, setPkgs] = useState<Package[]>(restored?.pkgs ?? [emptyPackage(), emptyPackage()]);
-  const [fillers, setFillers] = useState<FillersState>({ state: "idle" });
 
   const setPkgAt = useCallback(
     (index: number, next: (previous: Package) => Package) => {
@@ -264,7 +197,6 @@ export function useTradeConstruction(season: string, restored?: TradeDraft) {
 
   const addPlayer = useCallback(
     (side: number, name: string) => {
-    setFillers({ state: "idle" });
       setPkgAt(side, (previous) =>
         previous.players.includes(name)
           ? previous
@@ -287,7 +219,6 @@ export function useTradeConstruction(season: string, restored?: TradeDraft) {
 
   const removeItem = useCallback(
     (side: number, kind: "player" | "pick", value: string) => {
-    setFillers({ state: "idle" });
       setPkgAt(side, (previous) =>
         kind === "player"
           ? {
@@ -308,7 +239,6 @@ export function useTradeConstruction(season: string, restored?: TradeDraft) {
         previous.map((team, i) => (i === index ? abbr : team)),
       );
       setPkgAt(index, () => emptyPackage());
-      setFillers({ state: "idle" });
     },
     [teams, setPkgAt],
   );
@@ -322,29 +252,24 @@ export function useTradeConstruction(season: string, restored?: TradeDraft) {
 
   const removeTeam = useCallback(
     (index: number) => {
-    if (teams.length <= 2) return;
+      if (teams.length <= 2) return;
       setTeams((previous) => previous.filter((_, i) => i !== index));
       setPkgs((previous) => previous.filter((_, i) => i !== index));
     },
     [teams.length],
   );
 
-  const suggestFillers = useSuggestFillers(pkgs, teams, season, setFillers);
-
   return {
     teams,
     setTeams,
     pkgs,
     setPkgs,
-    fillers,
-    setFillers,
     addPlayer,
     addPick,
     removeItem,
     setTeamAt,
     addTeam,
     removeTeam,
-    suggestFillers,
   };
 }
 

@@ -132,20 +132,6 @@ export type CheckState =
     } & CheckEvaluationFrame)
   | ({ state: "error"; error: string } & CheckEvaluationFrame);
 
-export type PartnerRow = {
-  team: string;
-  players: string;
-  package_salary: number;
-  legal: boolean;
-  match_rule?: string;
-};
-
-export type FillersState =
-  | { state: "idle" }
-  | { state: "loading"; side: number }
-  | { state: "ok"; side: number; rows: PartnerRow[] }
-  | { state: "error"; side: number; error: string };
-
 export type Package = {
   players: string[];
   picks: string[];

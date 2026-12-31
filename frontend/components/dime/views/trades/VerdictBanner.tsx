@@ -98,11 +98,9 @@ function EvaluationBody({
   salaryDate?: string;
   framework: string;
 }) {
-  const failure = legal === false;
   const indeterminate = legal === null;
-  const inlineIssues = failure || indeterminate ? issues : [];
-  const detailIssues = failure || indeterminate ? [] : issues;
-  const hasDetails = detailIssues.length > 0 || Boolean(disclaimer) || Boolean(framework);
+  const reason = legal ? undefined : issues[0];
+  const details = reason ? issues.slice(1) : issues;
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -117,41 +115,27 @@ function EvaluationBody({
       {indeterminate && constraints && (
         <div className="flex flex-col gap-1 pt-0">{constraints}</div>
       )}
-      {inlineIssues.length > 0 && (
-        <div className="space-y-0 text-meta font-medium leading-snug text-ink-2">
-          {inlineIssues.map((issue, index) => (
-            <div key={index}>{issue}</div>
-          ))}
+      {reason && <p className="text-ui text-ink-2">{reason}</p>}
+      <details className="group">
+        <summary className="-mx-1 flex min-h-7 w-fit cursor-pointer list-none items-center gap-1 rounded-control px-1 text-meta any-pointer-coarse:min-h-11 font-medium text-ink-3 transition-colors duration-100 hover:bg-hover-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+          <CaretDownIcon
+            width={14}
+            height={14}
+            aria-hidden="true"
+            className="-rotate-90 transition-transform duration-150 group-open:rotate-0"
+          />
+          {details.length > 0 ? `Rules and ${details.length} ${reason ? "more " : ""}${details.length === 1 ? "check" : "checks"}` : "Method"}
+        </summary>
+        <div className="grid gap-2 pt-1 pl-4 text-meta text-ink-3">
+          {details.length > 0 && (
+            <ul className="list-disc space-y-1 text-ink-2">
+              {details.map((issue, index) => <li key={index}>{issue}</li>)}
+            </ul>
+          )}
+          <div>{framework}</div>
+          {disclaimer && <div className="text-ink-3">{disclaimer}</div>}
         </div>
-      )}
-      {hasDetails && (
-        <details className="group">
-          <summary className="-mx-1 flex min-h-7 w-fit cursor-pointer list-none items-center gap-1 rounded-control px-1 text-meta any-pointer-coarse:min-h-11 font-medium text-ink-3 transition-colors duration-100 hover:bg-hover-2 hover:text-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
-            <CaretDownIcon
-              width={14}
-              height={14}
-              aria-hidden="true"
-              className="-rotate-90 transition-transform duration-150 group-open:rotate-0"
-            />
-            {detailIssues.length > 0 ? "Caveats & method" : "Method"}
-          </summary>
-          {detailIssues.length > 0 && (
-            <div className="mt-0 space-y-0 pl-4 text-meta font-medium leading-snug text-ink-2">
-              {detailIssues.map((issue, index) => (
-                <div key={index}>{issue}</div>
-              ))}
-            </div>
-          )}
-          <div className="mt-0 text-balance pl-4 text-meta leading-snug text-ink-3">
-            {framework}
-          </div>
-          {disclaimer && (
-            <div className="mt-0 text-balance pl-4 text-meta leading-snug text-ink-3">
-              {disclaimer}
-            </div>
-          )}
-        </details>
-      )}
+      </details>
     </div>
   );
 }
@@ -173,6 +157,8 @@ export function VerdictBanner({
       aria-live="polite"
       role="region"
       aria-label="Trade salary evaluation"
+      id="trade-salary-evaluation"
+      tabIndex={-1}
     >
       {check.state === "loading" && (
         <div className="text-meta text-ink-3">

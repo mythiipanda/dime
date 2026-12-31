@@ -46,6 +46,50 @@ test("expanded salary rules leave the full verdict and player controls reachable
   await expect(player).toHaveAttribute("aria-pressed", "false");
 });
 
+test("salary matches distinguish additions from replacements and recheck the exact package", async ({ page, pageErrors }) => {
+  const packages: string[][] = [];
+  const side = { out: 20_000_000, payroll: 180_000_000, allowed_in: 20_000_000, outgoing_needed: 20_000_000 };
+  await page.route("**/api/trade/check", route => {
+    const players = route.request().postDataJSON().players_b;
+    packages.push(players);
+    const fits = players.length > 1;
+    return route.fulfill({ json: { ok: true, rows: {
+      team_a: { ...side, team: "BOS" },
+      team_b: { ...side, team: "DAL", outgoing_needed: fits ? side.out : side.out + 1 },
+      legal: fits, issues: fits ? [] : ["DAL takes back too much"],
+    } } });
+  });
+  let attempts = 0;
+  await page.route("**/api/trade/partners", route => {
+    if (++attempts === 1) return route.fulfill({ status: 503, json: { ok: false, error: "Salary search unavailable" } });
+    return route.fulfill({ json: { ok: true, rows: [
+      { team: "DAL", legal: true, players: "Wing", package_salary: 20_000_001 },
+      { team: "DAL", legal: true, players: "Wing, Guard", package_salary: 22_000_000 },
+    ] } });
+  });
+  await page.goto("/trades?team=BOS");
+  for (const team of ["BOS", "DAL"]) await page.getByTitle(`Add ${team} Fixture to the package`).tap();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const verdict = page.getByRole("region", { name: "Trade salary evaluation" });
+  await expect(page.getByText("$1", { exact: true })).toBeVisible();
+  await button("Find salary matches").tap();
+  await expect(page.getByRole("alert").filter({ hasText: "Salary search unavailable" })).toBeVisible();
+  await expect.poll(() => pageErrors.length).toBe(1);
+  expect(pageErrors.shift()).toMatch(/503 .*\/trade\/partners/);
+  await button("Retry").tap();
+  await expect(button("Replace DAL Fixture with Wing")).toBeVisible();
+  await button("Cancel").tap();
+  await expect(button("Find salary matches")).toBeFocused();
+  await button("Find salary matches").tap();
+  await button("Replace DAL Fixture with Wing").tap();
+  await expect(verdict).toBeFocused();
+  await button("Find salary matches").tap();
+  await button("Add Guard").tap();
+  await expect(verdict).toContainText("Legal trade");
+  await expect(verdict).toBeFocused();
+  expect(packages).toEqual([["DAL Fixture"], ["Wing"], ["Wing", "Guard"]]);
+});
+
 test("two checked trades retain separate terms, verdicts and assumptions on a phone", async ({ page }) => {
   const project = { id: "a".repeat(32), name: "Fixture project", member_thread_ids: [], member_object_ids: [] };
   const other = { ...project, id: "b".repeat(32), name: "Another project" };

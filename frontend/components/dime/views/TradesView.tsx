@@ -42,7 +42,7 @@ import { TradeComposer } from "./trades/TradeComposer";
 import { TradeDecision } from "./trades/TradeDecision";
 import type { TradeDraft } from "./trades/trade-decision";
 import { readTradeSession, writeTradeSession } from "./trades/trade-session";
-import { TradeFillers } from "./trades/TradeFillers";
+import { SalaryMatches } from "./trades/SalaryMatches";
 import { VerdictBanner } from "./trades/VerdictBanner";
 
 export { parsePickId, pickIdLabel, pickKey };
@@ -65,19 +65,16 @@ export default function TradesView({
     setTeams,
     pkgs,
     setPkgs,
-    fillers,
-    setFillers,
     addPlayer,
     addPick,
     removeItem,
     setTeamAt,
     addTeam,
     removeTeam,
-    suggestFillers,
-  } = useTradeConstruction(season, session?.current);
+  } = useTradeConstruction(session?.current);
   const { assets, loadAssets } = useTeamAssets(teams, season);
   const [inventory, setInventory] = useState<TpeRow[]>(session?.current.inventory ?? []);
-  const multi = teams.length > 2;
+
   const draft = useMemo(() => ({ teams, pkgs, season, inventory }), [teams, pkgs, season, inventory]);
   const [check, setCheck, useLegs] = useTradeCheck(draft);
   const [snapshot, setSnapshot] = useState<ScenarioSnapshot | null>(null);
@@ -147,7 +144,6 @@ export default function TradesView({
     setSeason(draft.season);
     setInventory(draft.inventory);
     setCheck({ state: "idle" });
-    setFillers({ state: "idle" });
     setManualEntry(null);
     setLoadNote(null);
     setBasisNote("");
@@ -294,26 +290,9 @@ export default function TradesView({
             snapshot={snapshot}
             currentVerdict={currentVerdict}
           />
-          <div className="space-y-1 px-4 py-2 empty:hidden">
-            <TradeFillers
-              side={0}
-              multi={multi}
-              check={check}
-              fillers={fillers}
-              team={teams[0]}
-              suggestFillers={suggestFillers}
-              addPlayer={addPlayer}
-            />
-            <TradeFillers
-              side={1}
-              multi={multi}
-              check={check}
-              fillers={fillers}
-              team={teams[1]}
-              suggestFillers={suggestFillers}
-              addPlayer={addPlayer}
-            />
-          </div>
+          <SalaryMatches draft={draft} check={check} onChoose={(side, players) => {
+            setPkgs(current => current.map((pkg, i) => i === side ? { ...pkg, players } : pkg));
+          }} />
         </div>
 
         <TradeComposer
