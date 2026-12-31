@@ -1,52 +1,12 @@
-import type { Page } from "playwright/test";
-import { evidenceShot, expect, installTheme, settle, test } from "../../support/harness";
-
-async function installBackend(page: Page): Promise<void> {
-  await page.route("**/api/**", async route => {
-    const url = new URL(route.request().url());
-    const body = url.pathname === "/api/threads"
-      ? { threads: [] }
-      : url.pathname === "/api/models"
-        ? { models: [{ id: "replay:model", engine: "replay", label: "Replay model", default: true, available: true }], available: { replay: true } }
-        : { ok: true };
-    await route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
-  });
-}
-
-type StreamProbe = {
-  count: () => number;
-  bodies: () => Record<string, unknown>[];
-  releaseFirst: () => void;
-};
-
-async function gateFirstStream(page: Page): Promise<StreamProbe> {
-  const state = { count: 0, bodies: [] as Record<string, unknown>[], release: () => {} };
-  await page.route("**/api/v2/chat/stream**", async route => {
-    state.count += 1;
-    const mine = state.count;
-    try {
-      state.bodies.push(JSON.parse(route.request().postData() ?? "{}") as Record<string, unknown>);
-    } catch {
-      state.bodies.push({});
-    }
-    if (mine === 1) {
-      await new Promise<void>(resolve => { state.release = () => resolve(); });
-    }
-    await route.fulfill({
-      status: 200,
-      contentType: "text/event-stream",
-      body: `event: final_answer\ndata: ${JSON.stringify({ text: "replay answer" })}\n\nevent: graph_end\ndata: {}\n\n`,
-    });
-  });
-  return { count: () => state.count, bodies: () => state.bodies, releaseFirst: () => state.release() };
-}
+import { evidenceShot, expect, installBackendStub, installTheme, settle, test } from "../../support/harness";
+import { installHeldStreams } from "../../support/held-streams";
 
 for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "phone", width: 390, height: 844 }]) {
   test(`stop keeps the queue paused — explicit Send now delivers csv and comparison once ${entry.name}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: entry.width, height: entry.height });
     await installTheme(page, "dark");
-    await installBackend(page);
-    const probe = await gateFirstStream(page);
+    await installBackendStub(page);
+    const probe = await installHeldStreams(page, 1);
     await page.goto(`/ask?thread=stop-stick-${entry.name}`);
     const composer = page.getByRole("textbox", { name: "Message Dime" });
     await expect(composer).toBeVisible({ timeout: 15_000 });
@@ -73,6 +33,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(probe.count(), "stop does not trigger the queued send").toBe(1);
     const sendNow = page.getByRole("button", { name: "Send queued message now" });
     await expect(sendNow, "paused queue exposes Send now").toBeVisible();
+    expect(probe.stops).toEqual(["held-1"]);
     await expect(page.getByRole("button", { name: "Cancel queued message" }), "paused queue keeps Cancel").toBeVisible();
     await evidenceShot(page, testInfo, `stop-stick-paused-${entry.name}`);
 
@@ -89,6 +50,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     expect(sent.context?.entities?.user_files?.length ?? 0, "staged context rides the explicit send").toBeGreaterThan(0);
     expect(await composer.inputValue(), "newer typing preserved").toBe("newer typing after stop");
     await settle(page, 300);
+    expect(probe.stops).toEqual(["held-1"]);
     expect(probe.count(), "no further automatic requests").toBe(2);
     await evidenceShot(page, testInfo, `stop-stick-sent-${entry.name}`);
   });

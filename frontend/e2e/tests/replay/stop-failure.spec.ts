@@ -1,5 +1,6 @@
 import type { Page } from "playwright/test";
 import { evidenceShot, expect, installBackendStub, installTheme, settle, test } from "../../support/harness";
+import { installHeldStreams } from "../../support/held-streams";
 
 async function installFailureStream(page: Page): Promise<{ count: () => number; bodies: () => Record<string, unknown>[] }> {
   const state = { count: 0, bodies: [] as Record<string, unknown>[] };
@@ -15,21 +16,6 @@ async function installFailureStream(page: Page): Promise<{ count: () => number; 
       contentType: "text/event-stream",
       body: `event: failure\ndata: ${JSON.stringify({ kind: "execution_failure", message: "The warehouse timed out." })}\n\nevent: graph_end\ndata: {}\n\n`,
     });
-  });
-  return { count: () => state.count, bodies: () => state.bodies };
-}
-
-
-async function installHeldStreams(page: Page): Promise<{ count: () => number; bodies: () => Record<string, unknown>[] }> {
-  const state = { count: 0, bodies: [] as Record<string, unknown>[] };
-  await page.route("**/api/v2/chat/stream**", async route => {
-    state.count += 1;
-    try {
-      state.bodies.push(JSON.parse(route.request().postData() ?? "{}") as Record<string, unknown>);
-    } catch {
-      state.bodies.push({});
-    }
-    await new Promise<void>(() => {});
   });
   return { count: () => state.count, bodies: () => state.bodies };
 }
@@ -111,6 +97,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(stopButton).toBeVisible();
     await stopButton.click();
     await expect(page.getByText("Response stopped.")).toHaveCount(1, { timeout: 10_000 });
+    expect(probe.stops).toEqual(["held-1"]);
     await expect(page.getByRole("button", { name: "Try again" }), "the latest stopped turn offers retry").toHaveCount(1);
 
     await composer.click();
@@ -121,6 +108,7 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
     await expect(stopButton).toBeVisible();
     await stopButton.click();
     await expect(page.getByText("Response stopped.")).toHaveCount(2, { timeout: 10_000 });
+    expect(probe.stops).toEqual(["held-1", "held-2"]);
     await expect(page.getByRole("button", { name: "Try again" }), "only the latest stopped turn keeps its retry — turn A stays intact").toHaveCount(1);
 
     await composer.click();

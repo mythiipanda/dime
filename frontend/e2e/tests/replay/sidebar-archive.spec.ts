@@ -1,5 +1,5 @@
 import type { Page } from "playwright/test";
-import { evidenceShot, expect, installTheme, settle, test } from "../../support/harness";
+import { evidenceShot, expect, installTheme, test } from "../../support/harness";
 
 const PINNED_THREAD = { id: "thread-pinned", title: "Boston second apron constraints", updated: "2026-12-12T10:10:00Z", turns: 4 };
 const PLAIN_THREAD = { id: "thread-plain", title: "Lakers closing rotation", updated: "2026-12-10T10:10:00Z", turns: 6 };
@@ -10,10 +10,12 @@ const ARCHIVED_FILLERS = Array.from({ length: 101 }, (_, index) => ({
   turns: 2,
 }));
 const THREADS = [PINNED_THREAD, PLAIN_THREAD, ...ARCHIVED_FILLERS];
+const OTHER_PROJECT_CHAT = ARCHIVED_FILLERS[1];
 const PHRASE = "stealth taxation";
 const BODIES: Record<string, string> = {
   "thread-pinned": `padding context before the hit boston sits over the second apron with ${PHRASE} exposure and more trailing context after the hit`,
   "thread-plain": "reaves closes next to lebron and luka in small lineups",
+  [OTHER_PROJECT_CHAT.id]: `a different project's ${PHRASE} estimate`,
 };
 const ANSWER = "Boston carries stealth taxation exposure across the next two seasons.";
 
@@ -63,8 +65,13 @@ async function installArchiveBackend(page: Page): Promise<{ threadRequests: stri
       };
     } else if (url.pathname === "/api/models") {
       body = { models: [{ id: "replay:model", engine: "replay", label: "Replay model", default: true, available: true }], available: { replay: true } };
-    } else if (url.pathname === "/api/projects") {
-      body = { projects: [] };
+    } else if (url.pathname === "/api/workspaces") {
+      body = { workspaces: [
+        { id: "a".repeat(32), name: "Scouting", member_thread_ids: [PINNED_THREAD.id, PLAIN_THREAD.id], member_object_ids: [] },
+        { id: "b".repeat(32), name: "Other project", member_thread_ids: [OTHER_PROJECT_CHAT.id], member_object_ids: [] },
+      ] };
+    } else if (url.pathname === "/api/integrations") {
+      body = { sources: [] };
     } else if (runsMatch) {
       body = { runs: [{ question: "seeded question", answer: ANSWER, tables: [], suggestions: [], created_at: "2026-12-01T10:00:00Z" }] };
     } else if (url.pathname.startsWith("/api/objects")) {
@@ -172,23 +179,34 @@ for (const entry of [{ name: "desktop", width: 1440, height: 900 }, { name: "pho
 
     await page.goto(`/library`);
     await page.getByRole("radio", { name: "Archived" }).click();
-    await expect(page.getByText("Archived filler 0")).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText("Boston second apron constraints"), "the oldest archived chat is outside the unqueried archive cap").toHaveCount(0);
+    const archive = page.getByRole("region", { name: "Archived work" });
+    const otherChat = archive.getByText(OTHER_PROJECT_CHAT.title, { exact: true });
+    await expect(archive.getByText("Archived filler 0")).toBeVisible({ timeout: 10_000 });
+    await expect(otherChat, "the archive excludes other projects").toHaveCount(0);
+    await expect(page.getByText(PINNED_THREAD.title), "the oldest archived chat is outside the unqueried archive cap").toHaveCount(0);
     await expect(page.getByRole("button", { name: "Grid view" }), "grid toggle hidden in archived view").toHaveCount(0);
     await expect(page.getByRole("button", { name: "List view" }), "list toggle hidden in archived view").toHaveCount(0);
 
     const search = page.getByRole("searchbox", { name: "Search library" });
     await search.fill(PHRASE);
     await expectHighlightFitsClipBounds(page);
+    await expect(otherChat, "body search excludes matches in other projects").toHaveCount(0);
     await evidenceShot(page, testInfo, "archived-search");
 
-    await search.fill("no such body text anywhere");
-    await expect(page.getByText("No matching archived conversations")).toBeVisible({ timeout: 5_000 });
+    const empty = archive.getByRole("heading", { name: "No matching archived work" });
+    const missing = "no such body text anywhere";
+    const noMatches = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/threads" && url.searchParams.get("archived") === "only" && url.searchParams.get("query") === missing;
+    });
+    await search.fill(missing);
+    await noMatches;
+    await expect(empty).toBeVisible({ timeout: 5_000 });
     await search.fill(PHRASE);
-    await expect(page.getByText("Boston second apron constraints")).toBeVisible({ timeout: 5_000 });
+    await expect(archive.getByText(PINNED_THREAD.title)).toBeVisible({ timeout: 5_000 });
 
-    await page.getByRole("button", { name: "Restore" }).click();
-    await expect(page.getByText("No matching archived conversations")).toBeVisible({ timeout: 5_000 });
+    await archive.getByRole("button", { name: `Restore ${PINNED_THREAD.title}`, exact: true }).click();
+    await expect(empty).toBeVisible({ timeout: 5_000 });
     await evidenceShot(page, testInfo, "archived-restored");
 
     await page.goto(`/ask?thread=thread-pinned`);
