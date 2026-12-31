@@ -199,9 +199,12 @@ export class ProjectSession {
             else delete cell.dashboard;
             cells[index] = cell;
         }
+        // Only new prose makes notebook claims. SQL and the chat answer have their own checks.
         const prose = changes.filter(c => c.kind === "markdown").map(c => ({ text: c.source, anchors: [] }));
-        const audit = auditAnswerNumbers({ blocks: prose, artifacts: [] }, records, question);
-        if (audit.unsupported_claims.length) throw new Error("Ground notebook figures in the evidence before editing.");
+        if (prose.length) {
+            const audit = auditAnswerNumbers({ blocks: prose, artifacts: [] }, records, question);
+            if (audit.unsupported_claims.length) throw new Error("Ground notebook figures in the evidence before editing.");
+        }
         if (auditNotebookSqlSeasonScope(question, changes).length) throw new Error("Pin the requested season in the query.");
         const saved = objects.update(notebook, { expected_revision: input.revision, ...(input.title ? { title: input.title } : {}), payload: { cells } },
             { actor: "agent", run_id: this.run });

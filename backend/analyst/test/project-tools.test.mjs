@@ -15,7 +15,7 @@ import { validateAnswerSubmission } from "../dist/submit-tool.js";
 
 const owner = "anon:analyst";
 
-function fixture(t) {
+function fixture(t, question = "Write the scout") {
     const root = mkdtempSync(join(tmpdir(), "dime-work-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const workspaces = new WorkspaceStore(join(root, "projects.sqlite"));
@@ -26,7 +26,7 @@ function fixture(t) {
     const foreign = workspaces.create("Other", "anon:other").workspace;
     const session = new ProjectSession(owner, first.id, "run-1", { workspaces, sources, objects });
     const events = [], edits = [], results = new Map();
-    const tools = createProjectTools(session, "Write the scout", results, () => [...results.values()],
+    const tools = createProjectTools(session, question, results, () => [...results.values()],
         event => events.push(event), link => edits.push(link));
     const run = async (name, args) => {
         const reply = await tools.find(tool => tool.name === name).execute("tool", args);
@@ -137,6 +137,42 @@ test("notebook edits require reading the current cell and leave active drafts an
     assert.match((await read(stale, 4)).meta.warning, /changed/);
     assert.throws(() => stale.edit({ ...change, revision: 2 }, [], "Edit the last cell."), /changed/);
     assert.equal(objects.get(id).revision, 2);
+});
+
+test("renaming and pinning do not require rewriting a figure requested in the answer", async t => {
+    const { run, first, objects, workspaces } = fixture(t, "Rename this notebook to July, pin payroll and tell me the payroll total.");
+    const cell = { id: "total", kind: "sql", source: "SELECT SUM(salary) AS payroll FROM roster",
+        result: { columns: ["payroll"], rows: [[5150000]] } };
+    const { object_id: id } = objects.create({ owner, title: "Draft", kind: "notebook", payload: { cells: [cell] } });
+    workspaces.update(first, { add_object_ids: [id] });
+    const read = await run("read_project_work", { kind: "object", id });
+    assert.deepEqual(read.result.rows, [{ payroll: 5150000 }]);
+    await run("edit_notebook", { id, revision: 1, title: "July", changes: [] });
+    const dashboard = { title: "Payroll", display: "metric" };
+    await run("edit_notebook", { id, revision: 2, changes: [{ cell_id: cell.id, dashboard }] });
+    const saved = objects.get(id);
+    assert.equal(saved.title, "July");
+    assert.deepEqual(saved.payload.cells, [{ ...cell, dashboard }]);
+    await assert.rejects(run("edit_notebook", { id, revision: 3,
+        changes: [{ kind: "markdown", source: "Payroll is $9,100,000." }] }), /Ground notebook figures/);
+    assert.equal(objects.get(id).revision, 3);
+});
+
+test("SQL-only edits keep season checks without demanding new prose for a payroll answer", async t => {
+    const { run, first, objects, workspaces } = fixture(t, "Add the query and tell me the total payroll this season.");
+    const source = "SELECT SUM(salary) AS payroll FROM roster";
+    const cell = { id: "total", kind: "sql", source, result: { columns: ["payroll"], rows: [[5150000]] } };
+    const { object_id: id } = objects.create({ owner, title: "Draft", kind: "notebook", payload: { cells: [cell] } });
+    workspaces.update(first, { add_object_ids: [id] });
+    await run("read_project_work", { kind: "object", id });
+    const append = { kind: "sql", source: source + " WHERE status = 'Guaranteed'" };
+    await run("edit_notebook", { id, revision: 1, changes: [append] });
+    await run("edit_notebook", { id, revision: 2, changes: [{ cell_id: cell.id, source: source + " WHERE status = 'Option'" }] });
+    assert.equal(objects.get(id).payload.cells[0].result, undefined);
+    assert.equal(objects.get(id).payload.cells[1].source, append.source);
+    await assert.rejects(run("edit_notebook", { id, revision: 3,
+        changes: [{ kind: "sql", source: "SELECT PLAYER, PPG FROM silver_player_season" }] }), /Pin the requested season/);
+    assert.equal(objects.get(id).revision, 3);
 });
 
 test("agent edits preserve reruns and other cells, save an attributed revision and refuse stale or cross-project edits", async t => {
