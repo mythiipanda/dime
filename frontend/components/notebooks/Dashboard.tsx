@@ -10,6 +10,7 @@ import { pinDefaults } from "@/lib/dashboard";
 import type { Tile, UpdatePlan } from "@/lib/dashboard-updates";
 import type { SourceSummary } from "@/lib/integrations";
 import { mapSqlIdentifiers, sourceIdentifier } from "@/lib/sql-identifiers";
+import { linkedUpdates } from "@/lib/dashboard-updates";
 import { SourceUpdates, useSourceUpdates } from "./SourceUpdates";
 import { DashboardTile } from "./DashboardTile";
 import type { useNotebookRuns } from "./useNotebookRuns";
@@ -103,7 +104,9 @@ export function Dashboard({ book, running, refreshing, refreshQueries, cancel, s
   const busy = Object.values(running).some(Boolean);
   const firstRun = queries.length > 0 && queries.every(cell => !cell.result && !cell.error);
   const preview = firstRun && cells.length === queries.length;
-  const { sources, plan, checking, failed, retry, recheck } = useSourceUpdates(book.id, queries, preview && queries.some(cell => /src_[a-f0-9]{32}/i.test(cell.source)));
+  const groups = new Set(queries.map(cell => cell.payroll?.group).filter(Boolean));
+  const linked = book.cells.filter(cell => cell.dashboard || groups.has(cell.payroll?.group));
+  const { sources, plan, checking, failed, retry, recheck } = useSourceUpdates(book.id, linked, preview && queries.some(cell => /src_[a-f0-9]{32}/i.test(cell.source)));
   const [waiting, setWaiting] = useState(0);
   const [interrupted, setInterrupted] = useState(false);
   const [review, setReview] = useState<UpdatePlan[]>();
@@ -111,7 +114,7 @@ export function Dashboard({ book, running, refreshing, refreshQueries, cancel, s
   const action = useRef<HTMLButtonElement>(null);
   function reviewUpdates(items: UpdatePlan[]) {
     trigger.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
-    setReview(items);
+    setReview(linkedUpdates(items, plan));
   }
   async function refresh(cellId?: string) {
     setInterrupted(false);
@@ -136,7 +139,7 @@ export function Dashboard({ book, running, refreshing, refreshQueries, cancel, s
     </div>
     {refreshing && waiting > 0 && <p className="mb-4 text-ui text-ink-2" role="status">The server is busy. Refresh will resume in up to {waiting} seconds.</p>}
     {interrupted && <p className="mb-4 text-ui text-ink-2" role="status">A source changed during refresh. Your saved results are unchanged.</p>}
-    {review && <SourceUpdates plan={review} book={book} save={save}
+    {review && <SourceUpdates plan={review} book={book} save={save} target={review.some(item => !item.cell.dashboard) ? "cell" : "tile"}
       close={() => { setReview(undefined); setInterrupted(false); recheck(); }}
       restoreFocus={() => (trigger.current?.isConnected ? trigger.current : action.current)?.focus()} />}
     {failed && <div className="mb-4 flex flex-wrap items-center gap-2 text-ui text-ink-2" role="status">

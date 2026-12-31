@@ -1,5 +1,6 @@
 import type { SqlSource } from "./api";
-import type { SourceSummary } from "./integrations";
+import { getSource, type SourceSummary } from "./integrations";
+import { payrollCells } from "./payroll-notebook";
 import { mapSqlIdentifiers } from "./sql-identifiers";
 import { queryCell, type WaitNotice } from "./notebook-query";
 import type { DashboardPin, Notebook, NotebookCell } from "./notebooks";
@@ -28,6 +29,12 @@ export function affectedTiles(cells: NotebookCell[], sources: SourceSummary[]): 
     });
     return changes.length ? [{ cell, changes }] : [];
   });
+}
+
+export function linkedUpdates(selected: UpdatePlan[], available: UpdatePlan[]) {
+  const groups = new Set(selected.map(item => item.cell.payroll?.group).filter(Boolean));
+  if (!groups.size) return selected;
+  return available.filter(item => selected.includes(item) || groups.has(item.cell.payroll?.group));
 }
 
 export function sourceVersionsMatch(cell: NotebookCell, { sources = [], tables }: NotebookCell["result"] = {}, changes: SourceChange[] = []) {
@@ -60,11 +67,47 @@ function nextQuery({ cell, changes }: UpdatePlan) {
   return mapSqlIdentifiers(cell.source, name => pinned.get(name));
 }
 
+export class PayrollUpdateError extends Error {
+  constructor(message: string, readonly source: SourceSummary) { super(message); }
+}
+
+async function payrollReplacements(plan: UpdatePlan[], signal: AbortSignal) {
+  const groups = new Map<string, NotebookCell[]>();
+  const replacements = new Map<NotebookCell, NotebookCell>();
+  for (const { cell, changes } of plan) {
+    const link = cell.payroll;
+    if (!link) continue;
+    signal.throwIfAborted();
+    const { to } = changes[0];
+    let queries = groups.get(link.group);
+    if (!queries) {
+      const source = await getSource(to.id, to.revision, signal);
+      signal.throwIfAborted();
+      if (source.id !== to.id || source.revision !== to.revision || source.project_id !== to.project_id)
+        throw new Error("The roster changed during review. Open the latest version and try again.");
+      try {
+        queries = payrollCells(source, link);
+      } catch (error) {
+        throw new PayrollUpdateError(error instanceof Error ? error.message : "Check the updated roster.", to);
+      }
+      groups.set(link.group, queries);
+    }
+    const query = queries.find(item => item.payroll?.output === link.output);
+    if (!query) throw new Error("This payroll changed. Reopen the plan to check the selected contracts.");
+    const next = { ...cell, source: query.source };
+    if (link.output === "largest" && cell.dashboard?.value_column && query.dashboard?.value_column)
+      next.dashboard = { ...cell.dashboard, value_column: query.dashboard.value_column };
+    replacements.set(cell, next);
+  }
+  return replacements;
+}
+
 export async function previewUpdates(plan: UpdatePlan[], signal: AbortSignal, onWait?: WaitNotice) {
+  const replacements = await payrollReplacements(plan, signal);
   const previews: TilePreview[] = [];
   for (const item of plan) {
     signal.throwIfAborted();
-    const next = { ...item.cell, source: nextQuery(item) };
+    const next = replacements.get(item.cell) ?? { ...item.cell, source: nextQuery(item) };
     const patch = await queryCell(next, item.cell.result?.offset ?? 0, signal, onWait);
     signal.throwIfAborted();
     if (patch.error) throw new Error(`“${item.cell.dashboard?.title || "Query"}” couldn’t run. ${patch.error}`);
@@ -78,6 +121,10 @@ export async function previewUpdates(plan: UpdatePlan[], signal: AbortSignal, on
 export function applyUpdates(book: Notebook, previews: TilePreview[]): Notebook {
   const updates = new Map(previews.map(preview => [preview.cell.id, preview]));
   if (previews.some(({ cell }) => !book.cells.includes(cell))) return book;
+  const groups = new Set(previews.map(item => item.cell.payroll?.group).filter(Boolean));
+  const sources = previews.flatMap(item => item.changes.map(change => change.to));
+  if (groups.size && affectedTiles(book.cells, sources).some(({ cell }) =>
+    groups.has(cell.payroll?.group) && !updates.has(cell.id))) return book;
   return { ...book, cells: book.cells.map(cell => updates.get(cell.id)?.next ?? cell) };
 }
 

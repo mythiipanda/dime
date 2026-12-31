@@ -212,7 +212,9 @@ test("a newer source previews the affected results and applies them as one resto
   await expect(page.getByText("1,700,123.45", { exact: true })).toBeVisible();
   await button("Project").click();
   await button(`Open dashboard for ${title}`).click();
-  await button("Review updates (4)").click();
+  await payroll.getByRole("button", { name: "Review source update for Listed payroll" }).click();
+  await expect(review).toContainText("Linked payroll calculations update together.");
+  await expect(review.getByRole("button", { name: "Update 4 tiles" })).toBeVisible();
   await expect(review).toContainText("+$500,123.45", { timeout: 60_000 });
   await expect(review).toContainText("-$500,123.45");
   await expect(review).toContainText("v1 → v2");

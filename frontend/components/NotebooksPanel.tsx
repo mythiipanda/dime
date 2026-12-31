@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { ArchiveIcon, NotebookIcon, SquaresFourIcon, PrinterIcon, ArrowDownIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, CopyIcon, DownloadIcon, PushPinIcon, PlayIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, SquareIcon, TrashIcon } from "@phosphor-icons/react";
 import { desktopApp } from "@/lib/desktop";
 import { getWarehouseCatalog, type WarehouseCatalogTable } from "@/lib/api";
-import type { UpdatePlan } from "@/lib/dashboard-updates";
+import { linkedUpdates, type UpdatePlan } from "@/lib/dashboard-updates";
 import { sourceTables, sqlCompletions, type Completion, type SqlTable } from "@/lib/sql-completions";
 import { addCell, cellArtifact, cellLabel, markdownCellDisplay, MAX_CELL_SOURCE, moveCell, notebookArtifact, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind } from "@/lib/notebooks";
 import { createStoredNotebook, listStoredNotebooks, forkStoredNotebook, rotateStoredNotebookShare, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
@@ -747,7 +747,7 @@ function NotebookCells({ notebook, runs, onPinArtifact, canPin, projectId, proje
                 {interrupted === cell && <p role="status" className="text-meta text-ink-2">A source changed during the query. Your saved result is unchanged.</p>}
                 {update && <SourceUpdatePrompt update={update} title={`cell ${index + 1}`} disabled={isRunning} review={button => {
                   trigger.current = button;
-                  setReview([update]);
+                  setReview(linkedUpdates([update], plan));
                 }} />}
                 <CellOutput cell={cell} isRunning={isRunning} onPage={offset => void run(cell, offset)}>
                   <CellSourceEditor cell={cell} execution={execOrder[cell.id]} isRunning={isRunning} schema={schema}

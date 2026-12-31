@@ -55,7 +55,8 @@
                     "maxLength": 256
                   },
                   "payload": {
-                    "type": "object"
+                    "type": "object",
+                    "description": "For notebooks, SQL cells can include a NotebookPayroll object in the payroll field. Queries with the same group form one payroll plan."
                   },
                   "project_id": {
                     "type": "string",
@@ -301,7 +302,8 @@
                     "maxLength": 256
                   },
                   "payload": {
-                    "type": "object"
+                    "type": "object",
+                    "description": "For notebooks, SQL cells can include a NotebookPayroll object in the payroll field. Queries with the same group form one payroll plan."
                   },
                   "archived": {
                     "type": "boolean"
@@ -6754,6 +6756,113 @@
   },
   "components": {
     "schemas": {
+      "NotebookPayroll": {
+        "description": "Saved roster assumptions for one generated payroll query. The result’s source identifies the spreadsheet and version. Use included for a fixed set of names or example for the sample status filter. Leave both out for the entire roster.",
+        "type": "object",
+        "required": [
+          "group",
+          "output",
+          "player",
+          "salary",
+          "units",
+          "filters"
+        ],
+        "properties": {
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "output": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "total"
+              },
+              {
+                "type": "string",
+                "const": "room"
+              },
+              {
+                "type": "string",
+                "const": "largest"
+              },
+              {
+                "type": "string",
+                "const": "contracts"
+              }
+            ]
+          },
+          "player": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "\\S"
+          },
+          "salary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "\\S"
+          },
+          "units": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "dollars"
+              },
+              {
+                "type": "string",
+                "const": "thousands"
+              },
+              {
+                "type": "string",
+                "const": "millions"
+              }
+            ]
+          },
+          "filters": {
+            "type": "object",
+            "patternProperties": {
+              "^.*$": {
+                "type": "string",
+                "maxLength": 8000
+              }
+            },
+            "maxProperties": 60
+          },
+          "threshold": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "included": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 8000,
+              "pattern": "\\S"
+            },
+            "minItems": 1,
+            "maxItems": 1000,
+            "uniqueItems": true
+          },
+          "example": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "signed"
+              },
+              {
+                "type": "string",
+                "const": "all"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "BoardFillBody": {
         "type": "object",
         "additionalProperties": false,
@@ -7477,7 +7586,8 @@
             "type": "string"
           },
           "payload": {
-            "type": "object"
+            "type": "object",
+            "description": "For notebooks, SQL cells can include a NotebookPayroll object in the payroll field. Queries with the same group form one payroll plan."
           },
           "revision": {
             "type": "integer",

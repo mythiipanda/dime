@@ -50,6 +50,8 @@ export function validateObjectPayload(kind: string, payload: unknown): string | 
             return "notebook cell IDs must be unique";
         if (payload.cells.some(cell => cell.kind !== "sql" && cell.result?.tables !== undefined))
             return "only SQL cells can record query tables";
+        if (payload.cells.some(cell => cell.payroll && (cell.kind !== "sql" || (cell.payroll.included && cell.payroll.example))))
+            return "payroll plans require SQL and one roster selection";
     }
     const byteLimit = kind === "notebook" ? 262144 : 32768;
     if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > byteLimit)

@@ -1,11 +1,11 @@
 import { bostonTax } from "./boston-tax";
 import { isBostonExample } from "./example-spreadsheets";
 import type { SourceSnapshot } from "./integrations";
-import type { NotebookCell } from "./notebooks";
+import type { NotebookCell, PayrollLink } from "./notebooks";
 import type { WaitNotice } from "./notebook-query";
 import { saveNotebookSelection } from "./notebook-store";
 import { contracts, money, type ContractMapping } from "./contracts";
-import { analysisQuery as sql, evaluateAnalysis, literal, quoted, versionedTable } from "./table-analysis";
+import { analysisQuery as sql, evaluateAnalysis, literal, playerRows, quoted, versionedTable } from "./table-analysis";
 
 export type PayrollOptions = Pick<ContractMapping, "player" | "salary"> & Partial<Pick<ContractMapping, "units" | "filters">> & {
   threshold?: number;
@@ -20,9 +20,13 @@ export function payrollSql(snapshot: SourceSnapshot, roster: ReturnType<typeof c
   const conditions = [...roster.conditions];
   if (included) {
     const names = new Set(items.map(row => row.name));
-    if (!included.length || included.some(name => !names.has(name))) throw new Error("Choose players from this roster.");
+    if (!included.length) throw new Error("Choose players from this roster.");
+    const missing = included.find(name => !names.has(name));
+    if (missing) throw new Error(`Choose players from this roster. ${missing} is missing from this version.`);
     conditions.push(`${quoted(player)} IN (${included.map(literal).join(", ")})`);
   } else if (example) {
+    if (playerRows(snapshot.rows, player).rows.some(row => row.Status !== "Signed" && row.Status !== "Option"))
+      throw new Error("The Boston example expects Signed or Option in the Status column. Check the updated contracts.");
     conditions.push(example === "all" ? "Status IN ('Signed', 'Option')" : "Status = 'Signed'");
   }
   const base = `FROM ${table}${conditions.length ? " WHERE " + conditions.join(" AND ") : ""}`;
@@ -36,24 +40,30 @@ export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions):
   if (example) threshold ??= bostonTax.taxDollars;
   if (threshold !== undefined && (!Number.isSafeInteger(threshold) || threshold <= 0))
     throw new Error("Enter a positive whole-dollar threshold or leave it blank.");
+  if (!units) throw new Error("Choose the salary unit used in the spreadsheet.");
   const roster = contracts(snapshot, { player, salary, units, filters });
+  const group = crypto.randomUUID();
+  const query = (output: PayrollLink["output"], ...args: Parameters<typeof sql>): NotebookCell => ({
+    ...sql(...args),
+    payroll: { group, output, player, salary, units, filters, threshold, included, example },
+  });
   const { table, base, sum, cost } = payrollSql(snapshot, roster, options);
   const payrollTitle = example ? (example === "all" ? "Payroll with team options" : "Payroll before team options")
     : included ? "Projected payroll" : "Listed payroll";
-  const cells = [sql(payrollTitle, "metric", `SELECT ${sum} / 1000000 AS "USD millions"\n${base}`)];
+  const cells = [query("total", payrollTitle, "metric", `SELECT ${sum} / 1000000 AS "USD millions"\n${base}`)];
   const taxLine = example && threshold === bostonTax.taxDollars;
-  if (threshold !== undefined) cells.push(sql(taxLine ? "Room below the tax line" : example || included ? "Room below the spending limit" : "Room below the threshold", "metric",
+  if (threshold !== undefined) cells.push(query("room", taxLine ? "Room below the tax line" : example || included ? "Room below the spending limit" : "Room below the threshold", "metric",
     `SELECT (${threshold} - ${sum}) / 1000000 AS "USD millions"\n${base}`));
-  const contractsFrom = example ? `FROM ${table}` : base;
+  const contractsFrom = example ? `FROM ${table} WHERE Status IN ('Signed', 'Option')` : base;
   const sample = example || isBostonExample(snapshot);
   const millions = sample || units === "millions" && roster.items.every(row => row.cents % 10_000 === 0);
   const salaryTitle = millions ? "Salary ($M)" : "Salary ($)";
   const chartCost = sample ? `ROUND(${cost} / 1000000, 2)` : millions ? `${cost} / 1000000` : `CAST(${cost} AS DOUBLE)`;
-  cells.push(sql("Largest contracts", "bar",
+  cells.push(query("largest", "Largest contracts", "bar",
     `SELECT ${quoted(player)} AS "Player", ${chartCost} AS ${quoted(salaryTitle)}\n${contractsFrom}\nORDER BY ${cost} DESC, 1 LIMIT 8`,
     { label_column: "Player", value_column: salaryTitle }));
   if (example && threshold !== undefined) {
-    cells.push(sql(example === "all" ? "Included team options" : "Pending team options", "table", `SELECT Player, Salary AS "Salary ($)"\nFROM ${table} WHERE Status = 'Option'`));
+    cells.push(query("contracts", example === "all" ? "Included team options" : "Pending team options", "table", `SELECT Player, Salary AS "Salary ($)"\nFROM ${table} WHERE Status = 'Option'`));
     const limit = money(threshold);
     const method = [
       `The starting ${taxLine ? "tax line" : "spending limit"} was ${limit}. Negative room means payroll exceeds the limit.`,
@@ -64,7 +74,7 @@ export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions):
     cells.push({ id: crypto.randomUUID(), kind: "markdown", source: method.join("\n\n"),
       dashboard: { title: "How payroll is calculated", display: "auto", wide: true } });
   } else if (included) {
-    cells.push(sql("Included contracts", "table",
+    cells.push(query("contracts", "Included contracts", "table",
       `SELECT ${quoted(player)} AS "Player", ${cost} AS "Salary ($)"\n${base} ORDER BY ${cost} DESC, 1`));
     const method = [
       "Only the selected contracts count toward this plan. The query matches player names in your spreadsheet.",
@@ -74,7 +84,7 @@ export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions):
     cells.push({ id: crypto.randomUUID(), kind: "markdown", source: method.filter(Boolean).join("\n\n"),
       dashboard: { title: "Plan assumptions", display: "auto", wide: true } });
   } else {
-    cells.push(sql("All contracts", "table", `SELECT * ${base} ORDER BY ${cost} DESC`));
+    cells.push(query("contracts", "All contracts", "table", `SELECT * ${base} ORDER BY ${cost} DESC`));
   }
   return cells;
 }

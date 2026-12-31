@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAnalyst } from "./dist/analyst.js";
+import { payrollLinkSchema } from "./dist/object-payloads.js";
 import { createProductServer } from "./dist/http.js";
 
 const scenario = {
@@ -225,6 +226,8 @@ test("objects route contract: create, ownership, update, share rotation, public 
     assert.equal(unavailable.title, "Archived");
 
     const spec = await (await fetch(url + "/openapi.json")).json();
+    const { description, ...payroll } = spec.components.schemas.NotebookPayroll;
+    assert.deepEqual(payroll, JSON.parse(JSON.stringify(payrollLinkSchema)));
     for (const path of ["/api/objects", "/api/objects/{object_id}", "/api/objects/{object_id}/versions", "/api/objects/{object_id}/versions/{seq}", "/api/objects/{object_id}/versions/{seq}/restore", "/api/objects/{object_id}/pin-share", "/api/objects/{object_id}/rotate-share", "/api/fork", "/s/{read_token}"])
       assert.ok(spec.paths[path], `openapi missing ${path}`);
 
@@ -743,6 +746,22 @@ test("objects route contract: notebook payloads persist, share and fork", async 
       const response = await post("/api/objects", bad, { "x-dime-owner": owner });
       assert.equal(response.status, 422, JSON.stringify(bad));
     }
+    const payroll = { group: "review", output: "total", player: "Name", salary: "Cap hit", units: "dollars",
+      filters: { Team: "BOS" }, threshold: 15000, included: ["Bennett", "Adams"] };
+    const savePlan = (fields, kind = "sql") => post("/api/objects", {
+      kind: "notebook", title: "Salary review", payload: {
+        cells: [{ id: "plan", kind, source: "SELECT SUM(Salary) FROM Contracts", payroll: fields }],
+      },
+    }, { "x-dime-owner": owner });
+    for (const invalid of [{ threshold: -1 }, { units: "unknown" }, { included: [] }, { included: ["A", "A"] }, { filters: { Team: null } }, { sql: "SELECT 42" }])
+      assert.equal((await savePlan({ ...payroll, ...invalid })).status, 422);
+    assert.equal((await savePlan(payroll, "markdown")).status, 422);
+    const savedPlan = await savePlan(payroll);
+    assert.equal(savedPlan.status, 201);
+    const saved = await savedPlan.json();
+    const request = await fetch(url + "/api/objects/" + saved.object_id, { headers: { "x-owner-token": saved.owner_token } });
+    assert.equal(request.status, 200);
+    assert.deepEqual((await request.json()).payload.cells[0].payroll, payroll);
     const note = "Full note. ".repeat(2909);
     const withNote = text => ({ kind: "notebook", title: "Film notes", payload: {
       cells: [{ id: "film", kind: "sql", source: "SELECT notes FROM film", result: { columns: ["notes"], rows: [[text]] } }]

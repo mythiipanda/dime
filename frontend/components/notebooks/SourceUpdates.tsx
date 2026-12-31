@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ds/Button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { affectedTiles, applyUpdates, previewUpdates, sameResults, sourceChangeLabel, type TilePreview, type UpdatePlan } from "@/lib/dashboard-updates";
+import { openSourceTool } from "@/lib/open-work";
+import { affectedTiles, applyUpdates, PayrollUpdateError, previewUpdates, sameResults, sourceChangeLabel, type TilePreview, type UpdatePlan } from "@/lib/dashboard-updates";
 import { dashboardData, metricText, shownRows } from "@/lib/dashboard";
 import { listSources, type SourceSummary } from "@/lib/integrations";
 import type { Notebook, NotebookCell } from "@/lib/notebooks";
@@ -89,7 +90,7 @@ type Props = {
 
 export function SourceUpdates({ plan, book, save, close, restoreFocus, target = "tile" }: Props) {
   const [previews, setPreviews] = useState<TilePreview[]>();
-  const [failure, setFailure] = useState("");
+  const [failure, setFailure] = useState<Error>();
   const [waiting, setWaiting] = useState(0);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -97,7 +98,7 @@ export function SourceUpdates({ plan, book, save, close, restoreFocus, target = 
     previewUpdates(plan, controller.signal, setWaiting)
       .then(result => { if (!controller.signal.aborted) setPreviews(result); })
       .catch(error => {
-        if (!controller.signal.aborted) setFailure(error instanceof Error ? error.message : "Couldn’t run the preview.");
+        if (!controller.signal.aborted) setFailure(error instanceof Error ? error : new Error("Couldn’t run the preview."));
       });
     return () => controller.abort();
   }, [plan, attempt]);
@@ -111,7 +112,9 @@ export function SourceUpdates({ plan, book, save, close, restoreFocus, target = 
       <header>
         <DialogTitle className="font-head text-section font-semibold tracking-tight">Review source updates</DialogTitle>
         <DialogDescription className="mt-1 text-ui text-ink-2">
-          Save the updated queries and results as one notebook version. You can undo this in History.
+          {plan.length > 1 && plan.every(item => item.cell.payroll)
+            ? "Linked payroll calculations update together. You can restore this version in History."
+            : "Save the updated queries and results as one notebook version. You can undo this in History."}
         </DialogDescription>
         <ul className="mt-3 text-meta font-medium [overflow-wrap:anywhere]">
           {[...versions].map(([key, value]) => <li key={key}>{value}</li>)}
@@ -119,14 +122,16 @@ export function SourceUpdates({ plan, book, save, close, restoreFocus, target = 
       </header>
       <div className="update-preview">
         {changed ? <p role="alert">The notebook changed. Close this preview and review the latest version.</p>
-          : failure ? <p role="alert">{failure} Your saved results are unchanged.</p>
+          : failure ? <p role="alert" className="[overflow-wrap:anywhere]">{failure.message} Your saved results are unchanged.</p>
           : previews ? previews.map(preview => <PreviewTile key={preview.cell.id} preview={preview} />)
           : waiting ? <p role="status">The server is busy. The preview will resume in up to {waiting} seconds.</p>
           : <p role="status">Running {count === 1 ? "the affected query" : `${count} affected queries`}…</p>}
       </div>
       <footer>
         <Button variant="quiet" onClick={close}>{failure || changed ? "Close" : "Cancel"}</Button>
-        {failure && !changed ? <Button variant="primary" onClick={() => { setFailure(""); setAttempt(n => n + 1); }}>Try again</Button>
+        {failure instanceof PayrollUpdateError && !changed
+          ? <Button variant="primary" onClick={() => { close(); openSourceTool("sources", failure.source); }}>Open source</Button>
+          : failure && !changed ? <Button variant="primary" onClick={() => { setFailure(undefined); setAttempt(n => n + 1); }}>Try again</Button>
           : !changed && <Button variant="primary" disabled={!previews} onClick={() => {
             if (!previews) return;
             save(current => applyUpdates(current, previews), true);

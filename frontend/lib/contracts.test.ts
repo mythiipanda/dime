@@ -64,6 +64,9 @@ test("a roster must resolve to one team and one season and include each player o
   assert.equal(contracts(data, selected).cents, 110_000_000);
   assert.ok(payrollCells(data, selected).every(cell => cell.source.includes(`"Team" = 'ATL' AND "Year" = 2026`)));
   assert.throws(() => contracts(data, { ...fields, filters: { Team: "BOS", Year: "2025" } }), /No contracts/);
+  assert.throws(() => contracts(sheet([data.rows[2]]), selected), /Team.*ATL/);
+  assert.throws(() => contracts(sheet([{ Player: "Ward", Salary: 1100000 }]), selected), /Team/);
+  assert.equal(contracts(sheet([data.rows[1]]), selected).cents, 110_000_000);
   data.rows.push({ ...data.rows[1], Player: " ward " });
   assert.throws(() => contracts(data, selected), /more than once/);
 });

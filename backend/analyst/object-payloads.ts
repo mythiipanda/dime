@@ -160,7 +160,22 @@ export const dashboardPinSchema = Type.Object({
     value_column: Type.Optional(Type.String({ maxLength: 120 })),
     wide: Type.Optional(Type.Boolean())
 }, { additionalProperties: false });
+const payrollField = Type.String({ minLength: 1, maxLength: 160, pattern: "\\S" });
+export const payrollLinkSchema = Type.Object({
+    group: Type.String({ minLength: 1, maxLength: 80 }),
+    output: Type.Union([Type.Literal("total"), Type.Literal("room"), Type.Literal("largest"), Type.Literal("contracts")]),
+    player: payrollField,
+    salary: payrollField,
+    units: Type.Union([Type.Literal("dollars"), Type.Literal("thousands"), Type.Literal("millions")]),
+    filters: Type.Record(Type.String(), Type.String({ maxLength: 8000 }), { maxProperties: 60 }),
+    threshold: Type.Optional(Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
+    included: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 8000, pattern: "\\S" }),
+        { minItems: 1, maxItems: 1000, uniqueItems: true })),
+    example: Type.Optional(Type.Union([Type.Literal("signed"), Type.Literal("all")]))
+}, { additionalProperties: false });
+
 const notebookCellSchema = Type.Object({
+    payroll: Type.Optional(payrollLinkSchema),
     dashboard: Type.Optional(dashboardPinSchema),
     id: Type.String({ minLength: 1, maxLength: 80 }),
     kind: Type.Union([Type.Literal("sql"), Type.Literal("ask"), Type.Literal("markdown")]),
