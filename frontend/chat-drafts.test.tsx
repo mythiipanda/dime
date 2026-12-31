@@ -136,7 +136,10 @@ test("blocked composer offers a verifiable example without a model", async () =>
     const example = session.host.querySelector('[aria-label="Boston payroll example"]');
     assert.match(example?.textContent ?? "", /\$9\.5M below/);
     assert.match(example?.textContent ?? "", /\$1\.7M/);
-    assert.equal(example?.querySelectorAll("tbody tr").length, 14);
+    const rows = Array.from(example!.querySelectorAll("tbody tr"));
+    assert.equal(rows.length, 14);
+    assert.deepEqual(rows.filter(row => row.textContent?.includes("Team option")).map(row => row.querySelector("td, th")?.textContent),
+      ["Baylor Scheierman", "Neemias Queta", "Jordan Walsh"]);
     assert.equal(example?.querySelector("a")?.getAttribute("href"), "/cap?team=BOS");
     const textarea = session.host.querySelector("textarea") as HTMLTextAreaElement | null;
     assert.ok(textarea, "composer renders");

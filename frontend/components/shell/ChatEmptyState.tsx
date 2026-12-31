@@ -61,7 +61,7 @@ function BostonTaxExample() {
           rows={example.rows.map(row => ({
             Player: row.player,
             Salary: row.salary,
-            Status: "option" in row ? "Team option" : "Committed",
+            Status: row.option ? "Team option" : "Committed",
           }))}
           source={example.source}
         />

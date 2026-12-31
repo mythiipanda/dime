@@ -151,7 +151,7 @@ function PayrollExample() {
             <tbody>{bostonTax.rows.map(row => (
               <tr key={row.player} className="border-t border-line">
                 <th scope="row" className="py-2 pr-3 font-normal">
-                  {row.player}{"option" in row && <span className="block text-ink-2 sm:ml-2 sm:inline">Team option</span>}
+                  {row.player}{row.option && <span className="block text-ink-2 sm:ml-2 sm:inline">Team option</span>}
                 </th>
                 <td className="text-right">{row.salary}</td>
               </tr>

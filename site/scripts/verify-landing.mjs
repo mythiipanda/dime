@@ -13,6 +13,7 @@ const tablists = new Set();
 const teamMarks = new Set();
 const previews = new Set();
 const metadata = new Map();
+const teamOptions = [];
 let hasScript = false;
 
 function addAsset(url) {
@@ -51,6 +52,8 @@ function visit(node, inBody = false, control = false) {
       if (/\/_next\/static\/media\/[A-Z]{3}\..*\.webp$/.test(attr.src)) teamMarks.add(attr.alt);
       if (attr.src.endsWith(".png")) previews.add(attr.src);
     }
+    if (tagName === "th" && attr.scope === "row" && childNodes.some(child => child.tagName === "span" && child.childNodes[0]?.value === "Team option"))
+      teamOptions.push(childNodes[0].value);
     if (tagName === "video") {
       assert.ok(addAsset(attr.src) && addAsset(attr.poster), "Video needs a local source and poster");
       assert.ok("controls" in attr && "playsinline" in attr && !("autoplay" in attr), "Keep video playback user-controlled");
@@ -68,6 +71,7 @@ function visit(node, inBody = false, control = false) {
 
 visit(document.childNodes.find(node => node.tagName === "html"));
 
+assert.deepEqual(teamOptions, ["Baylor Scheierman", "Neemias Queta", "Jordan Walsh"], "The payroll table should mark only the three pending options");
 const canonical = "https://mythiipanda.github.io/dime/";
 assert.equal(metadata.get("canonical"), canonical);
 assert.equal(metadata.get("og:url"), canonical);
