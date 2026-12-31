@@ -74,34 +74,12 @@ function ClipRow({ clip, query, expanded, toggle, checked, onCheck, onSaved, vid
   </li>;
 }
 
-function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
+function useFilmLibrary({ projectId, sourceId, sourceRevision }: RoomProps) {
   const [clips, setClips] = useState<Clip[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [query, setQuery] = useState("");
-  const [order, setOrder] = useState<"Recent" | "Timecode">("Recent");
-  const [expanded, setExpanded] = useState<string | null | undefined>(sourceId ?? undefined);
-  const [saved, setSaved] = useState<{ source: SourceSnapshot; fromPlayer: boolean }>();
-  const [video, setVideo] = useState<VideoSelection>();
-  const [duration, setDuration] = useState<number>();
-  const [selected, setSelected] = useState(() => new Set<string>());
-  const [fileError, setFileError] = useState("");
   const linked = useRef(sourceId == null ? undefined : { id: sourceId, revision: sourceRevision });
-  const picker = useRef<HTMLInputElement>(null);
-  const requested = useRef<Clip | undefined>(undefined);
-  const chooseButton = useRef<HTMLButtonElement>(null);
-  const fileAlert = useRef<HTMLParagraphElement>(null);
-  const search = useRef<HTMLInputElement>(null);
-  const visible = useMemo(() => filterClips(clips, query, order), [clips, query, order]);
-  const chosen = useMemo(() => clips.filter(clip => selected.has(clip.source.id)).sort(byTimecode), [clips, selected]);
-  const incomplete = selected.size !== chosen.length;
-  const hiddenCount = chosen.length - visible.filter(clip => selected.has(clip.source.id)).length;
-  const selectionTitle = selected.size ? "Selected clips" : query.trim() || (visible.length === 1 ? visible[0].source.title : "Film notes");
-  const focusedId = expanded === undefined ? video?.cue?.id : expanded;
-  const focused = focusedId ? visible.find(clip => clip.source.id === focusedId) : undefined;
-  const active = focused ?? (expanded === undefined ? visible[0] : undefined);
-  useToolSelection(active && sourceContext(active.source));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,9 +100,34 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
     if (arrived) document.getElementById(`clip-${sourceId}`)?.focus();
   }, [arrived, sourceId]);
 
-  useEffect(() => {
-    if (saved && !saved.fromPlayer) document.getElementById(`clip-${saved.source.id}`)?.focus();
-  }, [saved]);
+  function updateClip(clip: Clip) {
+    const { source } = clip;
+    if (linked.current?.id === source.id && linked.current.revision != null) {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("source") === source.id && url.searchParams.get("sourceRevision") === linked.current.revision) {
+        linked.current.revision = String(source.revision);
+        url.searchParams.set("sourceRevision", linked.current.revision);
+        window.history.replaceState(window.history.state, "", url);
+      }
+    }
+    setClips(previous => [clip, ...previous.filter(item => item.source.id !== source.id)]);
+  }
+
+  function addClips(plays: Clip[]) {
+    setClips(previous => [...plays.slice().reverse(), ...previous]);
+  }
+
+  return { clips, loading, error, retry: () => setAttempt(value => value + 1), updateClip, addClips };
+}
+
+function useLocalVideo(setExpanded: (id: string) => void) {
+  const [video, setVideo] = useState<VideoSelection>();
+  const [duration, setDuration] = useState<number>();
+  const [fileError, setFileError] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const requested = useRef<Clip | undefined>(undefined);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const fileAlert = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     if (fileError) fileAlert.current?.focus();
@@ -162,8 +165,39 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
     requestAnimationFrame(() => chooseButton.current?.focus());
   }
 
+  function markSaved(source: SourceSnapshot) {
+    if (video) setVideo({ file: video.file, cue: source, keepPosition: true });
+  }
+
+  return { video, duration, setDuration, fileError, fileAlert, picker, chooseButton, openVideo, selectFile, closeVideo, markSaved };
+}
+
+function FilmLog(props: RoomProps) {
+  const { projectId, projects, sourceId } = props;
+  const { clips, loading, error, retry, updateClip, addClips } = useFilmLibrary(props);
+  const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<"Recent" | "Timecode">("Recent");
+  const [expanded, setExpanded] = useState<string | null | undefined>(sourceId ?? undefined);
+  const [saved, setSaved] = useState<{ source: SourceSnapshot; fromPlayer: boolean }>();
+  const [selected, setSelected] = useState(() => new Set<string>());
+  const { video, duration, setDuration, fileError, fileAlert, picker, chooseButton, openVideo, selectFile, closeVideo, markSaved } = useLocalVideo(setExpanded);
+  const search = useRef<HTMLInputElement>(null);
+  const visible = useMemo(() => filterClips(clips, query, order), [clips, query, order]);
+  const chosen = useMemo(() => clips.filter(clip => selected.has(clip.source.id)).sort(byTimecode), [clips, selected]);
+  const incomplete = selected.size !== chosen.length;
+  const hiddenCount = chosen.length - visible.filter(clip => selected.has(clip.source.id)).length;
+  const selectionTitle = selected.size ? "Selected clips" : query.trim() || (visible.length === 1 ? visible[0].source.title : "Film notes");
+  const focusedId = expanded === undefined ? video?.cue?.id : expanded;
+  const focused = focusedId ? visible.find(clip => clip.source.id === focusedId) : undefined;
+  const active = focused ?? (expanded === undefined ? visible[0] : undefined);
+  useToolSelection(active && sourceContext(active.source));
+
+  useEffect(() => {
+    if (saved && !saved.fromPlayer) document.getElementById(`clip-${saved.source.id}`)?.focus();
+  }, [saved]);
+
   function onImported(plays: Clip[]) {
-    setClips(previous => [...plays.slice().reverse(), ...previous]);
+    addClips(plays);
     setSelected(previous => new Set([...previous, ...plays.map(clip => clip.source.id)]));
     setQuery("");
     const latest = plays[plays.length - 1].source;
@@ -174,18 +208,10 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
 
   function onSaved(source: SourceSnapshot, fromPlayer = false) {
     const clip = filmClip(source);
-    if (linked.current?.id === source.id && linked.current.revision != null) {
-      const url = new URL(window.location.href);
-      if (url.searchParams.get("source") === source.id && url.searchParams.get("sourceRevision") === linked.current.revision) {
-        linked.current.revision = String(source.revision);
-        url.searchParams.set("sourceRevision", linked.current.revision);
-        window.history.replaceState(window.history.state, "", url);
-      }
-    }
-    setClips(previous => [clip, ...previous.filter(item => item.source.id !== source.id)]);
+    updateClip(clip);
     if (!filterClips([clip], query, order).length) setQuery("");
     setExpanded(source.id);
-    if (fromPlayer && video) setVideo({ file: video.file, cue: source, keepPosition: true });
+    if (fromPlayer) markSaved(source);
     setSaved({ source, fromPlayer });
     notifyProjectItemsChanged();
   }
@@ -241,7 +267,7 @@ function FilmLog({ projectId, projects, sourceId, sourceRevision }: RoomProps) {
     <p className="sr-only" role="status">{saved && `Saved ${saved.source.title}, version ${saved.source.revision}.`}</p>
     {loading && <p role="status" className="mb-4 text-ui text-ink-2">Loading film notes…</p>}
     {error && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-ui text-ink-2">
-      {error}<Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button>
+      {error}<Button size="sm" onClick={retry}>Try again</Button>
       {sourceId != null && <Button size="sm" onClick={() => openSourceTool("scout")}>All film notes</Button>}
     </div>}
     {firstClip && <div className="grid min-w-0 gap-4 border-t border-line pt-4 @md:gap-6 @md:pt-6 @2xl:grid-cols-[14rem_minmax(0,1fr)] @2xl:gap-8">

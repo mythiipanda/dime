@@ -155,6 +155,35 @@ test("previewing Finals plays creates no files and excludes clips already in the
   assert.deepEqual(requests, [{ action: "list", project_id: project }]);
 });
 
+test("a partial Finals import keeps Retry open and returns confirmed clips exactly once", async t => {
+  const attempts: unknown[] = [];
+  const completed: Clip[][] = [];
+  host(t, body => {
+    if (body.action === "list") return { sources: [] };
+    assert.equal(body.action, "import");
+    attempts.push(body.title);
+    if (attempts.length === 2) throw new Error("Timeout");
+    const play = body.source as { notes: string; timecode: string; url: string };
+    return { source: { ...first, id: String(attempts.length).repeat(32), title: body.title,
+      url: play.url, selection: play.timecode, rows: [{ timecode: play.timecode, notes: play.notes }] } };
+  });
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  document.body.innerHTML = "<main></main>";
+  const root = createRoot(document.querySelector("main")!);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(<FilmImport projectId={project} clips={[]} example onImported={batch => completed.push(batch)} />));
+  const press = (label: string) => act(async () => [...document.querySelectorAll("button")].find(b => b.textContent === label)!.click());
+  await press("Preview Finals plays");
+  await press("Import 3 plays");
+  assert.match(document.querySelector('[role="alert"]')!.textContent!, /Confirmed 1 of 3/);
+  assert.equal(completed.length, 0);
+  await press("Retry");
+  assert.equal(completed.length, 1);
+  const titles = completed[0].map(clip => clip.source.title);
+  assert.equal(new Set(titles).size, 3);
+  assert.deepEqual(attempts, [titles[0], titles[1], titles[1], titles[2]]);
+});
+
 test("changing or losing the loaded video clears a draft before the user can save it", async t => {
   const localSheet = { ...sheet, columns: sheet.columns.filter(column => column !== "Video") };
   const requests: unknown[] = [];

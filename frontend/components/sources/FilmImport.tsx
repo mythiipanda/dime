@@ -15,8 +15,8 @@ import type { Clip } from "./film";
 import { importPlays, playColumns, previewPlays, type LocalVideo, type PlayColumns, type TimeUnit } from "./film-import";
 import { SourceForm } from "./SourceForm";
 
-type Props = { projectId: string; video?: LocalVideo; clips: Clip[]; onImported: (clips: Clip[]) => void };
-type Controls = { busy: boolean; setBusy: (value: boolean) => void; close: () => void };
+type Props = { projectId: string; video?: LocalVideo; clips: Clip[] };
+type Controls = { busy: boolean; start: () => void; finish: (saved: Clip[], complete: boolean) => void };
 
 const PlayList = memo(function PlayList({ rows, chosen, change, example }: {
   example: boolean;
@@ -75,7 +75,7 @@ const PlayList = memo(function PlayList({ rows, chosen, change, example }: {
 
 const exampleColumns = Object.keys(finalsPlays[0]);
 
-function PlayPreview({ sheet, projectId, clips, video, onImported, busy, setBusy, close }: Props & Controls & { sheet: SourceSnapshot | "finals" }) {
+function PlayPreview({ sheet, projectId, clips, video, busy, start, finish }: Props & Controls & { sheet: SourceSnapshot | "finals" }) {
   const example = sheet === "finals";
   const columns = example ? exampleColumns : sheet.columns;
   const data = example ? finalsPlays : sheet.rows;
@@ -112,7 +112,8 @@ function PlayPreview({ sheet, projectId, clips, video, onImported, busy, setBusy
     const controller = new AbortController();
     operation.current = controller;
     const saved: Clip[] = [];
-    setBusy(true);
+    let complete = false;
+    start();
     setError("");
     setDone(0);
     try {
@@ -122,14 +123,13 @@ function PlayPreview({ sheet, projectId, clips, video, onImported, busy, setBusy
       });
       if (navigator.locks) await navigator.locks.request(`dime:film:${projectId}`, { signal: controller.signal }, write);
       else await write();
-      close();
+      complete = true;
     } catch (cause) {
       const reason = controller.signal.aborted ? "Import stopped." : cause instanceof Error ? cause.message : "Couldn’t finish the import.";
-      setError(`${reason} Confirmed ${saved.length} of ${selected.length}. Retry to check for saved plays and finish the rest.`);
+      setError(`${reason} Confirmed ${saved.length} of ${selected.length}. Retry skips saved plays.`);
     } finally {
       operation.current = null;
-      if (saved.length) onImported(saved);
-      setBusy(false);
+      finish(saved, complete);
     }
   }
 
@@ -161,13 +161,13 @@ function PlayPreview({ sheet, projectId, clips, video, onImported, busy, setBusy
       <legend className="sr-only">Play preview</legend>
       <PlayList example={example} key={JSON.stringify(mapping)} rows={rows} chosen={chosen} change={change} />
     </fieldset>}
-    {error && <p role="alert" className="text-ui text-red">{error}</p>}
     <div className="sticky -bottom-4 -mb-4 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface py-4 sm:-bottom-6 sm:-mb-6 sm:pb-6">
+      {error && <p role="alert" className="basis-full text-ui text-red [overflow-wrap:anywhere]">{error}</p>}
       {busy ? <>
         <span role="status" className="mr-auto text-meta tabular-nums">Saved {done} of {selected.length}</span>
         <Button variant="quiet" onClick={() => operation.current?.abort()}>Stop</Button>
       </> : <>
-        <DialogClose asChild><Button variant="quiet">Cancel</Button></DialogClose>
+        <DialogClose asChild><Button variant="quiet">{error ? "Close" : "Cancel"}</Button></DialogClose>
         <Button variant="accent" disabled={!selected.length} onClick={save}>
           {error ? "Retry" : selected.length ? `Import ${selected.length} ${selected.length === 1 ? "play" : "plays"}` : "Import plays"}
         </Button>
@@ -208,15 +208,36 @@ function ImportDialog({ projectId, example, ...props }: Props & Controls & { exa
   </>;
 }
 
-export function FilmImport({ disabled, example = false, ...props }: Props & { disabled?: boolean; example?: boolean }) {
+export function FilmImport({ disabled, example = false, clips, onImported, ...props }: Props & {
+  disabled?: boolean; example?: boolean; onImported: (clips: Clip[]) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  return <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
+  const [confirmed, setConfirmed] = useState<Clip[]>([]);
+  const existing = useMemo(() => confirmed.length ? [...clips, ...confirmed] : clips, [clips, confirmed]);
+
+  function finish(saved: Clip[], complete: boolean) {
+    setBusy(false);
+    const all = [...confirmed, ...saved];
+    if (!complete) {
+      setConfirmed(all);
+      return;
+    }
+    setOpen(false);
+    setConfirmed([]);
+    if (all.length) onImported(all);
+  }
+
+  return <Dialog open={open} onOpenChange={next => {
+    if (busy) return;
+    if (next) setOpen(true);
+    else finish([], true);
+  }}>
     <DialogTrigger asChild>{example ? <Button>Preview Finals plays</Button> : <Button disabled={disabled} variant="quiet">
       <TableIcon size={20} className="@max-xs:hidden" aria-hidden="true" />Import plays
     </Button>}</DialogTrigger>
     <DialogContent className="@container grid min-w-0 scroll-pb-20 gap-4 p-4 sm:p-6">
-      <ImportDialog {...props} example={example} busy={busy} setBusy={setBusy} close={() => setOpen(false)} />
+      <ImportDialog {...props} clips={existing} example={example} busy={busy} start={() => setBusy(true)} finish={finish} />
     </DialogContent>
   </Dialog>;
 }

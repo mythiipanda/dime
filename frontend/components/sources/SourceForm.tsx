@@ -54,6 +54,18 @@ function FilmLink({ link, timecode, setLink, setTimecode }: {
   </div>;
 }
 
+function SourceInfo({ current, table, link, selection }: {
+  current: SourceSnapshot; table: boolean; link: string; selection: string;
+}) {
+  if (table && !link && !selection) return null;
+  return <div className="text-ui [overflow-wrap:anywhere]">
+    {!table && <strong>{sourceLabels[current.kind]}</strong>}
+    {current.kind === "film" && typeof current.rows[0]?.file_name === "string" && <p><bdi>{current.rows[0].file_name}</bdi></p>}
+    {link && <p className="text-ink-2">{link}</p>}
+    {selection && <p className="text-ink-2">{current.kind === "pdf" ? "PDF pages " : current.kind === "xlsx" ? "Using " : ""}{selection}</p>}
+  </div>;
+}
+
 function SourceEditor({ projectId, current, initialKind, spreadsheetsOnly, initialVideo, localFilm, onSaved, onBusy, inline, conflict, onConflict }: Props & {
   onBusy?: (busy: boolean) => void; inline?: boolean;
   conflict?: SourceSnapshot; onConflict?: (source: SourceSnapshot) => void;
@@ -142,12 +154,7 @@ function SourceEditor({ projectId, current, initialKind, spreadsheetsOnly, initi
         : "Save a new version and keep the previous one."}</DialogDescription>
     </div>}
     <fieldset disabled={busy} className="grid min-w-0 gap-4">
-      {current && (!replacement.table || link || selection) && <div className="text-ui [overflow-wrap:anywhere]">
-        {!replacement.table && <strong>{sourceLabels[current.kind]}</strong>}
-        {current.kind === "film" && typeof current.rows[0]?.file_name === "string" && <p><bdi>{current.rows[0].file_name}</bdi></p>}
-        {link && <p className="text-ink-2">{link}</p>}
-        {selection && <p className="text-ink-2">{current.kind === "pdf" ? "PDF pages " : current.kind === "xlsx" ? "Using " : ""}{selection}</p>}
-      </div>}
+      {current && <SourceInfo current={current} table={!!replacement.table} link={link} selection={selection} />}
       {!current && !loggingFilm && <div className={fieldClass}><span id={typeLabel}>Source type</span>
         <Select aria-labelledby={typeLabel} value={kind} options={options} onValueChange={value => {
           const choice = options.find(item => item.value === value);

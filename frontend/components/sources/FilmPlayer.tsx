@@ -12,6 +12,22 @@ import { SourceForm } from "./SourceForm";
 
 export type VideoSelection = { file: File; cue?: Pick<SourceSnapshot, "id" | "selection">; keepPosition?: boolean };
 
+function useVideoElement(file: File) {
+  const media = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const player = media.current!;
+    const url = URL.createObjectURL(file);
+    player.src = url;
+    return () => {
+      player.pause();
+      player.removeAttribute("src");
+      player.load();
+      URL.revokeObjectURL(url);
+    };
+  }, [file]);
+  return media;
+}
+
 export function FilmPlayer({ projectId, video, onClose, onSaved, onDurationChange, visible, query, onReview, selected, onSelect, loading }: {
   projectId: string; video: VideoSelection; onClose: () => void; onSaved: (source: SourceSnapshot) => void;
   onDurationChange: (duration?: number) => void;
@@ -20,7 +36,7 @@ export function FilmPlayer({ projectId, video, onClose, onSaved, onDurationChang
 }) {
   const { file } = video;
   const frame = useRef<HTMLDivElement>(null);
-  const media = useRef<HTMLVideoElement>(null);
+  const media = useVideoElement(file);
   const resumeReview = useRef(false);
   const alert = useRef<HTMLParagraphElement>(null);
   const [loaded, setLoaded] = useState<{ file: File; duration?: number }>();
@@ -35,18 +51,6 @@ export function FilmPlayer({ projectId, video, onClose, onSaved, onDurationChang
     : duration && !(seek >= 0 && seek < duration) ? "This clip starts beyond the end of the selected video." : "";
 
   useEffect(() => { onDurationChange(duration); }, [duration, onDurationChange]);
-
-  useEffect(() => {
-    const player = media.current!;
-    const url = URL.createObjectURL(file);
-    player.src = url;
-    return () => {
-      player.pause();
-      player.removeAttribute("src");
-      player.load();
-      URL.revokeObjectURL(url);
-    };
-  }, [file]);
 
   useEffect(() => {
     if (error) { alert.current?.focus(); return; }
