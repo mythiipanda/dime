@@ -10,7 +10,7 @@ import { writeChatEventStream } from "./http-terminal.js";
 import { createAnalyst, analystRequestSchema, backendRoot, productPaths, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { IntegrationService, IntegrationStore, IntegrationError, integrationStorePath } from "./integrations.js";
-import { ObjectStore, ObjectRevisionConflict, type StoredObject, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
+import { ObjectStore, ObjectRevisionConflict, sharedNotebookPayload, type StoredObject, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
 import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
 import { objectValue } from "./python-tools.js";
@@ -672,7 +672,8 @@ export function createProductServer(options: {
             const pinned = objects.versionAt(value.object_id, pinSeq);
             if (pinned) {
                 pinnedCapturedAt = pinned.captured_at;
-                value = { ...value, payload: pinned.payload, title: pinned.title };
+                const payload = value.kind === "notebook" ? sharedNotebookPayload(value.object_id, pinned.payload) : pinned.payload;
+                value = { ...value, payload, title: pinned.title };
             }
             else if (value.kind === "notebook") throw new HttpError(404, "shared version unavailable");
         }

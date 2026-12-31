@@ -108,6 +108,51 @@ test("a notebook link can only publish the reviewed version and can be retired w
     }
 });
 
+test("notebook recipients keep saved values and provenance without local workspace references", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const project = "6".repeat(32);
+        const source = "3".repeat(32);
+        const table = `src_${source}_v2`;
+        const result = {
+            columns: ["Assists"], rows: [[6]], tables: [table],
+            sources: [{ title: "Box score", id: source, project_id: project, table, revision: 2,
+                row_count: 5, updated_at: "2026-01-02T00:00:00Z" }],
+        };
+        const payload = { cells: [
+            { id: "one", kind: "sql", source: `SELECT Assists FROM ${table}`, result,
+                dashboard: { title: "First quarter", display: "metric" } },
+            { id: "two", kind: "markdown",
+                source: `[Film note · version 2](/sources?source=${source}&sourceRevision=2&project=${project})` },
+        ] };
+        const saved = await call(base, "POST", "/api/objects", { kind: "notebook", title: "Assist review", payload });
+        const { object_id, read_token, owner_token } = saved.json;
+        const auth = { ...OWNER, "x-owner-token": owner_token };
+        const path = `/api/objects/${object_id}`;
+        assert.equal((await call(base, "POST", path + "/pin-share", {}, auth)).status, 200);
+        const shared = (await call(base, "GET", `/s/${read_token}`)).json;
+        assert.doesNotMatch(JSON.stringify(shared), new RegExp(project + "|" + source));
+        const [stats, note] = shared.payload.cells;
+        assert.equal(stats.result.sources[0].title, "Box score");
+        assert.equal(stats.result.sources[0].revision, 2);
+        assert.deepEqual(stats.result.rows, [[6]]);
+        assert.equal(stats.result.tables[0], stats.result.sources[0].table);
+        assert.equal(stats.source, `SELECT Assists FROM ${stats.result.tables[0]}`);
+        assert.equal(note.source, "Film note · version 2");
+        const recipient = { ...OWNER, "x-dime-owner": "recipient" };
+        const fork = await call(base, "POST", "/api/fork", { read_token }, recipient);
+        assert.equal(fork.status, 201);
+        const copy = await call(base, "GET", "/api/objects/" + fork.json.object_id, undefined,
+            { ...recipient, "x-owner-token": fork.json.owner_token });
+        assert.deepEqual(copy.json.payload, shared.payload);
+        assert.deepEqual((await call(base, "GET", path, undefined, auth)).json.payload, payload);
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
 test("the owner duplicates the current notebook while link readers copy its published version", async () => {
     const { server, root } = fixture();
     try {

@@ -144,6 +144,31 @@ export type StoredObject = Omit<Row, "payload" | "archived"> & { payload: unknow
 const tokenHash = (objectId: string, token: string) => createHash("sha256").update(objectId + ":" + token).digest("hex");
 const readToken = () => randomBytes(24).toString("base64url");
 
+export function sharedNotebookPayload(objectId: string, payload: unknown) {
+    if (!Value.Check(notebookPayloadSchema, payload)) throw new Error("Invalid notebook snapshot");
+    const alias = (id: string) => createHash("sha256").update(`notebook:${objectId}:${id.toLowerCase()}`).digest("hex").slice(0, 32);
+    const visibleText = (text: string) => text
+        .replace(/\[([^\]\n]+)\]\(\/sources\?source=[a-f0-9]{32}&sourceRevision=(\d+)&project=[a-f0-9]{32}\)/gi,
+            (_, label, revision) => label === `Film note · version ${revision}` ? label : `${label} · version ${revision}`)
+        .replace(/\bsrc_([a-f0-9]{32})(?=\b|_v\d+\b)/gi, (_, id) => `src_${alias(id)}`);
+    const result = structuredClone(payload);
+    for (const cell of result.cells) {
+        cell.source = visibleText(cell.source);
+        if (cell.error) cell.error = visibleText(cell.error);
+        if (cell.dashboard) cell.dashboard.title = visibleText(cell.dashboard.title);
+        if (cell.analysis) delete cell.analysis;
+        if (!cell.result) continue;
+        if (cell.result.answer) cell.result.answer = visibleText(cell.result.answer);
+        if (cell.result.tables) cell.result.tables = cell.result.tables.map(visibleText);
+        for (const source of cell.result.sources ?? []) {
+            source.id = alias(source.id);
+            source.table = visibleText(source.table);
+            source.project_id = "";
+        }
+    }
+    return result;
+}
+
 function materialize(row: Row): StoredObject {
     const payload = JSON.parse(row.payload);
     return { ...row, payload: row.kind === "report" ? projectReportPayload(payload) : payload, archived: row.archived !== 0 };
@@ -293,8 +318,9 @@ export class ObjectStore {
             const snapshot = this.version(db, fresh.object_id, fromVersion);
             if (!snapshot)
                 throw new Error("fork version missing");
+            const payload = !duplicate && fresh.kind === "notebook" ? sharedNotebookPayload(fresh.object_id, snapshot.payload) : snapshot.payload;
             const created = this.insert(db, {
-                kind: fresh.kind as ObjectKind, owner, title: snapshot.title, payload: snapshot.payload,
+                kind: fresh.kind as ObjectKind, owner, title: snapshot.title, payload,
                 lineage: { parent_id: fresh.object_id, root_id: fresh.root_id || fresh.object_id, forked_from_version: fromVersion }
             }, { actor: "user" });
             this.captureVersion(db, fresh.object_id, JSON.stringify(fresh.payload), fresh.title, "fork");
