@@ -116,7 +116,8 @@ export async function probeCustomEndpoints(env: NodeJS.ProcessEnv): Promise<void
         try {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 8000);
-            const res = await fetch(entry.base_url.replace(/\/+$/, "") + "/models", { headers: { authorization: "Bearer " + entry.api_key }, signal: controller.signal });
+            const headers = entry.api_key ? { authorization: "Bearer " + entry.api_key } : undefined;
+            const res = await fetch(entry.base_url.replace(/\/+$/, "") + "/models", { headers, signal: controller.signal });
             clearTimeout(timer);
             customProbes.set(slug, res.ok ? { ok: true } : { ok: false, error: "endpoint returned HTTP " + res.status });
         }

@@ -8,7 +8,7 @@ import { laneGateFromEnv } from "./lane-gate.js";
 
 export const modelConfigSchema = Type.Object({
     provider: Type.String({ minLength: 1 }), model: Type.String({ minLength: 1 }),
-    baseUrl: Type.String({ minLength: 1 }), apiKey: Type.String({ minLength: 1 }),
+    baseUrl: Type.String({ minLength: 1 }), apiKey: Type.String(),
     contextWindow: Type.Integer({ minimum: 1 }), maxTokens: Type.Integer({ minimum: 1 }),
     headers: Type.Optional(Type.Record(Type.String(), Type.String())),
     reasoning: Type.Optional(Type.Boolean()),
@@ -471,12 +471,22 @@ let uvarcFetchInstalled = false;
 let nimFetchInstalled = false;
 
 export async function resolvedRuntime(input: unknown) {
-    if (!Value.Check(modelConfigSchema, input))
+    if (!Value.Check(modelConfigSchema, input) || (!input.apiKey && input.provider !== "custom"))
         throw new Error("Explicit resolved provider configuration required");
     const config = input;
+    // Pi and its OpenAI client require a nonempty key and can add OPENAI_CUSTOM_HEADERS.
+    // For a keyless endpoint send only the two headers for a streaming JSON request.
+    const keyless = !config.apiKey ? await import("@earendil-works/pi-ai/api/openai-completions") : undefined;
     const runtime = await ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null, allowModelNetwork: false, refreshOnCreate: false });
     runtime.registerProvider(config.provider, {
-        api: config.provider === "gemini" ? "google-generative-ai" : "openai-completions", baseUrl: config.baseUrl, apiKey: config.apiKey, headers: config.headers,
+        api: config.provider === "gemini" ? "google-generative-ai" : "openai-completions", baseUrl: config.baseUrl, apiKey: config.apiKey || "unused", headers: config.headers,
+        streamSimple: keyless && ((model, context, options) => keyless.streamSimple({ ...model, api: "openai-completions" }, context, {
+            ...options,
+            fetch(input, init) {
+                const headers = { "content-type": "application/json", accept: "text/event-stream" };
+                return (options?.fetch ?? globalThis.fetch)(input, { ...init, headers });
+            },
+        })),
         models: [{
                 id: config.model, name: config.model, input: ["text"], reasoning: config.reasoning ?? false, contextWindow: config.contextWindow, maxTokens: config.maxTokens, compat: config.compat,
                 cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
