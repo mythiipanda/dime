@@ -23,17 +23,29 @@ esac
 for tool in node npm uv curl; do
   command -v "$tool" >/dev/null || { echo "Install $tool before starting Dime. See README.md." >&2; exit 1; }
 done
-node -e 'const [major, minor] = process.versions.node.split(".").map(Number)
-if (major < 22 || (major === 22 && minor < 19)) { console.error("Dime requires Node.js 22.19 or later."); process.exit(1) }'
 
 api_port=${DIME_API_PORT:-8010}
 web_port=${DIME_WEB_PORT:-3000}
-node -e 'const ports = process.argv.slice(1)
-if (ports.some(port => !/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535)) { console.error("Invalid local port."); process.exit(1) }
-if (ports[0] === ports[1]) { console.error("DIME_API_PORT and DIME_WEB_PORT must be different."); process.exit(1) }
-for (const port of ports) {
+node -e 'function fail(message) { console.error(message); process.exit(1) }
+const [major, minor] = process.versions.node.split(".").map(Number)
+if (major < 22 || (major === 22 && minor < 19)) fail("Dime requires Node.js 22.19 or later.")
+const ports = { DIME_API_PORT: process.argv[1], DIME_WEB_PORT: process.argv[2] }
+if (ports.DIME_API_PORT === ports.DIME_WEB_PORT) fail("DIME_API_PORT and DIME_WEB_PORT must be different.")
+// Mirror the Next.js browser port restrictions before npm ci. curl accepts these ports.
+const blocked = [
+  1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95,
+  101, 102, 103, 104, 109, 110, 111, 113, 115, 117, 119, 123, 135, 137, 139, 143, 161, 179,
+  389, 427, 465, 512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601,
+  636, 989, 990, 993, 995, 1719, 1720, 1723, 2049, 3659, 4045, 5060, 5061, 6000, 6566,
+  6665, 6666, 6667, 6668, 6669, 6697, 10080,
+]
+for (const [name, port] of Object.entries(ports)) {
+  if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535)
+    fail("Invalid local port. Set " + name + " to a number from 1 to 65535.")
+  if (blocked.includes(Number(port))) fail("Browsers block port " + port + ". Set " + name + " to another port.")
   require("node:net").createServer().once("error", () => {
-    console.error("Port " + port + " is unavailable. Set DIME_API_PORT and DIME_WEB_PORT to two free ports."); process.exit(1)
+    const hint = name === "DIME_WEB_PORT" ? " Reopen saved work on your usual web port." : ""
+    fail(name + "=" + port + " is unavailable. Free that port or set " + name + " to another port." + hint)
   }).listen(Number(port), "127.0.0.1", function () { this.close() })
 }' -- "$api_port" "$web_port"
 
@@ -65,8 +77,10 @@ export CORS_ALLOWED_ORIGINS="http://localhost:$web_port,http://127.0.0.1:$web_po
 export DIME_EXPECTED_ASSET_MANIFEST="$PWD/backend/manifest/local.json"
 export DIME_HOST=127.0.0.1
 export PATH="$PWD/backend/.venv/bin:$PATH"
-(cd backend && node --env-file-if-exists=.env analyst/dist/host.js manifest "$DIME_EXPECTED_ASSET_MANIFEST")
-(cd backend && exec env PORT="$api_port" node --env-file-if-exists=.env analyst/dist/host.js) &
+set -- analyst/dist/host.js
+if [ -f backend/.env ]; then set -- --env-file=.env "$@"; fi
+(cd backend && node "$@" manifest "$DIME_EXPECTED_ASSET_MANIFEST")
+(cd backend && exec env PORT="$api_port" node "$@") &
 host=$!
 web=""
 stop() {

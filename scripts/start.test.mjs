@@ -95,7 +95,34 @@ test("rejects duplicate ports and Node option strings before preparing dependenc
   assert.match(duplicate.stderr, /must be different/);
   const bad = await launch(root, { DIME_API_PORT: "--help" });
   assert.equal(bad.code, 1);
-  assert.match(bad.stderr, /Invalid local port/);
+  assert.match(bad.stderr, /DIME_API_PORT.*1.*65535/);
+  assert.throws(() => readFileSync(join(root, "installs")), { code: "ENOENT" });
+});
+
+test("a browser-blocked port cannot pass readiness even if curl accepts it", async t => {
+  const root = checkout(t);
+  for (const key of ["DIME_API_PORT", "DIME_WEB_PORT"]) {
+    const blocked = await launch(root, { [key]: "6000" });
+    assert.equal(blocked.code, 1);
+    assert.match(blocked.stderr, /browser/i);
+    assert.ok(blocked.stderr.includes(key));
+    assert.doesNotMatch(blocked.stdout, /Open http/);
+  }
+  assert.throws(() => readFileSync(join(root, "installs")), { code: "ENOENT" });
+});
+
+test("identifies the occupied port without contacting the listening service", async t => {
+  const root = checkout(t);
+  let contacted = false;
+  const busy = createServer(socket => { contacted = true; socket.destroy(); });
+  t.after(() => busy.close());
+  await once(busy.listen(0, "127.0.0.1"), "listening");
+  const port = String(busy.address().port);
+  const occupied = await launch(root, { DIME_WEB_PORT: port });
+  assert.equal(occupied.code, 1);
+  assert.match(occupied.stderr, /DIME_WEB_PORT.*unavailable/);
+  assert.ok(occupied.stderr.includes(port));
+  assert.equal(contacted, false);
   assert.throws(() => readFileSync(join(root, "installs")), { code: "ENOENT" });
 });
 
@@ -108,6 +135,7 @@ test("retries partial installs, detects lock changes and stops both services", a
   const started = await launch(root);
   assert.equal(started.code, 130, started.stdout + started.stderr);
   assert.match(started.stdout, /Requested \/project[\s\S]*Open http/);
+  assert.doesNotMatch(started.stderr, /\.env not found/);
   assert.ok(started.stdout.includes(started.url));
   assert.deepEqual(installs(), [
     "analyst ci --include=dev --ignore-scripts", "frontend ci --include=dev", "frontend ci --include=dev",
