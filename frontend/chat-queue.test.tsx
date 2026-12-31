@@ -32,10 +32,15 @@ async function boot(thread: string, opts?: { holdHistory?: boolean; firstStreamE
   const previousFetch = globalThis.fetch;
   const posted: { url: string; body?: Record<string, unknown> }[] = [];
   const gates: Gate[] = [];
+  const stops: { url: string; payload: Record<string, string> }[] = [];
   let historyGate: { release: () => void; promise: Promise<Response> } | null = null;
   let callIndex = -1;
   globalThis.fetch = async (input, init) => {
     const url = String(input);
+    if (url.endsWith("/cancel") && init?.method === "POST") {
+      stops.push({ url, payload: JSON.parse(String(init.body)) });
+      return Response.json({ ok: true });
+    }
     if (url.includes("/api/v2/chat/stream") && init?.method === "POST") {
       callIndex += 1;
       const mine = callIndex;
@@ -62,7 +67,7 @@ async function boot(thread: string, opts?: { holdHistory?: boolean; firstStreamE
           };
         },
       });
-      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+      return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream", "x-dime-run-id": "run-" + mine } });
     }
     if (url.includes("/models")) return Response.json({ ok: true, models: [{ id: "test:model", label: "Test model", available: true }], providers: ["test"] });
     if ((url.includes("/threads") || url.includes("/runs")) && opts?.holdHistory && !String(init?.method ?? "GET").includes("POST")) {
@@ -78,7 +83,7 @@ async function boot(thread: string, opts?: { holdHistory?: boolean; firstStreamE
   const { ChatView } = await import("./components/shell/ChatView");
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
-  return { dom, host, root, ChatView, posted, gates, historyGate: () => historyGate, restore: () => { globalThis.fetch = previousFetch; } };
+  return { dom, host, root, ChatView, posted, gates, stops, historyGate: () => historyGate, restore: () => { globalThis.fetch = previousFetch; } };
 }
 
 async function flush(ms = 60) {
@@ -418,6 +423,9 @@ test("stop keeps the queued message paused — no automatic send, explicit Send 
     await act(async () => stopButton.click());
     await flush(150);
     assert.equal(session.posted.length, 1, "stop does not trigger the queued send");
+    assert.equal(session.stops.length, 1);
+    assert.ok(session.stops[0].url.endsWith("/api/v2/runs/run-0/cancel"));
+    assert.deepEqual(session.stops[0].payload, { client: session.posted[0].body?.client, thread });
     assert.ok(session.host.querySelector('[aria-label="Send queued message now"]'), "paused queue exposes Send now");
     assert.ok(session.host.querySelector('[aria-label="Cancel queued message"]'), "paused queue keeps Cancel");
     assert.ok((session.host.textContent ?? "").includes("Paused"), "paused copy visible");

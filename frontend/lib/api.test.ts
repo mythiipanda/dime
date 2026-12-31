@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apiPath, getModels, getThreads } from "./api";
+import { apiPath, ChatRequest, getModels, getThreads, postChatStream } from "./api";
 import { loadChatRuns } from "./chat-persistence";
 
 test("Check connection bypasses a cached offline catalog and coalesces concurrent requests", async t => {
@@ -64,6 +64,48 @@ function installLocalStorage() {
   (globalThis as Record<string, unknown>).localStorage = shim;
   return store;
 }
+
+test("Stop before stream headers cancels exactly once using the original owner and turn", async t => {
+  const storage = installLocalStorage();
+  storage.set("dime_client", "anon:original");
+  const globals = globalThis as Record<string, unknown>;
+  const previous = globals.window;
+  globals.window = { localStorage, location: { search: "" } };
+  t.after(() => { if (previous) globals.window = previous; else delete globals.window; });
+  let sendHeaders!: (value: Response) => void;
+  const headers = new Promise<Response>(resolve => { sendHeaders = resolve; });
+  const cancels: { path: string; body: unknown }[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url.endsWith("/chat/stream")) return headers;
+    cancels.push({ path: new URL(url, "http://localhost").pathname, body: JSON.parse(String(init.body)) });
+    return Response.json({ ok: true });
+  });
+  const request = new ChatRequest();
+  const chat = postChatStream("Compare contracts", null, streamHandlers().handlers, request, "salary");
+  storage.set("dime_client", "anon:replacement");
+  const stop = Promise.all([request.stop(), request.stop()]);
+  assert.equal(request.signal.aborted, false);
+  assert.equal(cancels.length, 0);
+  sendHeaders(new Response("event: graph_end\ndata: {}\n\n", {
+    headers: { "content-type": "text/event-stream", "x-dime-run-id": "run:17" },
+  }));
+  assert.deepEqual(await stop, [true, true]);
+  assert.deepEqual(cancels, [{ path: "/api/v2/runs/run%3A17/cancel", body: { client: "anon:original", thread: "salary" } }]);
+  assert.equal(request.signal.aborted, true);
+  await chat;
+});
+
+test("an unconfirmed stop leaves the stream attached and a disconnect sends no cancellation", async t => {
+  const transport = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 404 }));
+  const request = new ChatRequest();
+  request.bind(Promise.resolve(new Response(null, { headers: { "x-dime-run-id": "abc" } })), "client", "thread");
+  assert.equal(await request.stop(), false);
+  assert.equal(request.signal.aborted, false);
+  assert.equal(transport.mock.callCount(), 1);
+  request.disconnect();
+  assert.equal(request.signal.aborted, true);
+  assert.equal(transport.mock.callCount(), 1);
+});
 
 test("thread loading status distinguishes cached failures from successful empty results", async () => {
   const storage = installLocalStorage();
@@ -367,13 +409,6 @@ test("appendCachedRun keeps a repeat question when the run id is new", () => {
   const cached = loadCachedRuns("t-15");
   assert.deepEqual(cached.map((r) => r.id), ["run-one", "run-two"]);
 });
-
-
-
-
-
-
-import { postChatStream } from "./api";
 
 type SseMock = {
   emit: (event: string) => void;

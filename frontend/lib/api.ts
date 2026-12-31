@@ -171,14 +171,51 @@ function parseSseFrame(frame: string): { type: string; payload: unknown } {
   return { type: typeLine.slice(6).trim(), payload: JSON.parse(data.join("\n")) };
 }
 
+// Leaving a tab disconnects the stream. Only an explicit Stop cancels the analyst’s work.
+export class ChatRequest extends AbortController {
+  private cancelRun?: () => Promise<boolean>;
+  private pending?: Promise<boolean>;
+
+  bind(response: Promise<Response>, client: string, thread: string) {
+    this.cancelRun = async () => {
+      const stream = await response;
+      const run = stream.headers.get("x-dime-run-id");
+      if (!stream.ok || !run) return false;
+      const result = await fetch(`${BACKEND}/api/v2/runs/${encodeURIComponent(run)}/cancel`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client, thread }), keepalive: true, signal: AbortSignal.timeout(8000),
+      });
+      return result.ok && (await result.json()).ok === true;
+    };
+  }
+
+  async stop() {
+    if (this.cancelRun) {
+      this.pending ??= this.cancelRun().catch(() => false);
+      if (!await this.pending) {
+        this.pending = undefined;
+        return false;
+      }
+    }
+    this.abort();
+    return true;
+  }
+
+  disconnect() {
+    if (this.pending) void this.pending.finally(() => this.abort());
+    else this.abort();
+  }
+}
+
 export async function postChatStream(
   q: string,
   model: string | null,
   handlers: StreamHandlers,
-  signal?: AbortSignal,
+  request?: AbortSignal | ChatRequest,
   thread?: string | null,
   options?: { diagnostics?: boolean; context?: unknown },
 ): Promise<void> {
+  const signal = request instanceof ChatRequest ? request.signal : request;
   const STALL_MS = 90_000;
   const FALLBACK_RUN_MS = 480_000;
   const SERVER_GRACE_MS = 15_000;
@@ -213,20 +250,23 @@ export async function postChatStream(
   }
   let res: Response;
   try {
-    res = await fetch(`${BACKEND}/api/v2/chat/stream`, {
+    const client = getClientId();
+    const response = fetch(`${BACKEND}/api/v2/chat/stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         q,
         model,
         thread,
-        client: getClientId(),
+        client,
         project_id: thread ? selectedProjectId() : undefined,
         ...(options?.diagnostics ? { diagnostics: true } : null),
         ...(options?.context ? { context: options.context } : null),
       }),
       signal: ctrl.signal,
     });
+    if (request instanceof ChatRequest && thread) request.bind(response, client, thread);
+    res = await response;
   } catch (e) {
     clearInterval(watchdog);
     if (cause || (e as Error)?.name === "AbortError") {

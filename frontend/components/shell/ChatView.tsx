@@ -602,7 +602,7 @@ export function ChatView(props: ChatViewProps) {
       <SourcePicker index={projectIndex} onPick={context => {
         handoff.restore(context, null, chat.draft);
         chat.inputRef.current?.focus();
-      }} /> : null} replay={!!replay} value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} streaming={busy} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} queueFull={!!chat.pending} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
+      }} /> : null} replay={!!replay} value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} stopping={chat.stopping} busy={busy || chat.historyLoading} streaming={busy} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} queueFull={!!chat.pending} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun && !chat.pending;
   const modelMissing = !chat.modelsLoading && chat.model !== AUTO_MODEL_ID && !chat.modelOptions.some(item => item.available !== false);

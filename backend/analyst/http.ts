@@ -16,6 +16,7 @@ import { namespacedOwner } from "./product-store.js";
 import { objectValue } from "./python-tools.js";
 import { resolveSharedArtifact, resolveThreadTranscript, validateBoardPins, validateReportPins } from "./http-shared-objects.js";
 import { RUN_ID_PATTERN } from "./run-journal.js";
+import { RUN_CANCELLED } from "./pi-events.js";
 import type { DirectData } from "./direct-data.js";
 import { referencesSource, runProjectSql } from "./project-sql.js";
 import { simulateScenario } from "./scenario-simulator.js";
@@ -37,6 +38,7 @@ const workspaceUpdate = Type.Object({
 const branchCreate = Type.Object({ thread: text(80), client: text(80), parent_sequence: Type.Integer({ minimum: 1 }), branch_id: Type.Optional(Type.Union([text(64), Type.Null()])) }, { additionalProperties: false });
 const threadRename = Type.Object({ client: text(80), title: Type.String({ minLength: 1, maxLength: 120, pattern: "\\S" }) }, { additionalProperties: false });
 const threadArchive = Type.Object({ client: text(80), archived: Type.Boolean() }, { additionalProperties: false });
+const cancelRun = Type.Object({ client: text(80), thread: text(80) }, { additionalProperties: false });
 const tradeLegsSchema = Type.Object({ legs: Type.Array(Type.Object({ from: Type.String({ minLength: 2, maxLength: 4 }), to: Type.String({ minLength: 2, maxLength: 4 }), players: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), picks: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()), { maxItems: 12 })) }, { additionalProperties: true }), { minItems: 1, maxItems: 8 }), season: Type.Optional(Type.String()), evaluation_date: Type.Optional(isoDate), tpes: Type.Optional(Type.Array(Type.Object({ team: Type.String({ minLength: 2, maxLength: 4 }), amount: Type.Integer({ minimum: 1 }), kind: Type.Optional(Type.String({ maxLength: 24 })), origin_year: Type.Optional(Type.Integer()), exactness: Type.Optional(Type.String({ maxLength: 32 })) }, { additionalProperties: false }), { maxItems: 30 })) }, { additionalProperties: false });
 const tradeSchema = Type.Object({ team_a: Type.Optional(Type.String()), team_b: Type.Optional(Type.String()), players_a: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), players_b: Type.Optional(Type.Union([Type.String(), Type.Array(Type.String())])), season: Type.Optional(Type.String()), evaluation_date: Type.Optional(isoDate) }, { additionalProperties: false });
 const capScenarioSchema = Type.Object({ team: Type.Optional(Type.String()), season: Type.Optional(Type.String()), waiver_date: Type.Optional(Type.String()), evaluation_date: Type.Optional(isoDate), exception_state: Type.Optional(signingExceptionStateSchema), moves: Type.Array(capScenarioMoveSchema, { minItems: 1, maxItems: 40 }) }, { additionalProperties: false });
@@ -161,6 +163,7 @@ export function createProductServer(options: {
     const resolveArtifactRef = (payload: unknown) => resolveSharedArtifact(analyst.store, payload);
     const objects = new ObjectStore(env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"), resolveArtifactRef);
     const chatRate = new RateWindow(), sqlRate = new RateWindow();
+    const activeRuns = new Map<string, { client: string; thread: string; stop: () => void }>();
     const requireProjects = () => {
         if (!enabled(env))
             throw new HttpError(404, "not found");
@@ -277,6 +280,15 @@ export function createProductServer(options: {
         if (!branch)
             throw new HttpError(404, "branch not found");
         json(res, { branch, ...analyst.store.branchCounts(owner, params[0]) });
+    });
+    route("POST", /^\/api\/v2\/runs\/([^/]+)\/cancel$/, async ({ req, res, params }) => {
+        requireProjects();
+        const { client, thread } = parseBody(cancelRun, await body(req));
+        const active = activeRuns.get(params[0]);
+        if (!active || active.client !== client || active.thread !== thread)
+            throw new HttpError(404, "not found");
+        active.stop();
+        json(res, { ok: true });
     });
     route("GET", /^\/api\/v2\/runs\/([^/]+)\/sources$/, async ({ res, url, params }) => {
         requireProjects();
@@ -921,33 +933,60 @@ export function createProductServer(options: {
             }
         }
         const run = newRunId(), controller = new AbortController();
-        const abort = () => controller.abort();
+        const finish = () => activeRuns.delete(run);
+        const abort = () => { finish(); controller.abort(); };
         let detached = false;
+        let heartbeat: ReturnType<typeof setTimeout> | undefined;
+        const detach = () => { detached = true; clearTimeout(heartbeat); };
         res.on("close", () => {
-            if (input.thread && input.client)
-                detached = true;
-            else
+            detach();
+            if (!input.thread || !input.client)
                 abort();
         });
         const timeoutMs = runTimeoutMs(env);
         const timer = setTimeout(abort, timeoutMs);
-        let heartbeat: ReturnType<typeof setTimeout> | undefined;
-        const resetHeartbeat = () => { clearTimeout(heartbeat); heartbeat = setTimeout(() => { res.write(encodeEvent({ type: "ping", data: { ok: true } })); resetHeartbeat(); }, 15000); };
+        const resetHeartbeat = () => {
+            clearTimeout(heartbeat);
+            if (detached) return;
+            heartbeat = setTimeout(() => {
+                res.write(encodeEvent({ type: "ping", data: { ok: true } }));
+                resetHeartbeat();
+            }, 15000);
+        };
         resetHeartbeat();
-        res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "x-dime-run-id": run, "x-dime-run-timeout-ms": String(timeoutMs) });
         try {
+            // Disconnecting a thread leaves it running. Only Stop cancels the exact request.
+            if (input.thread && input.client) activeRuns.set(run, {
+                client: input.client, thread: input.thread,
+                stop() {
+                    finish();
+                    detach();
+                    clearTimeout(timer);
+                    controller.abort(RUN_CANCELLED);
+                    if (!res.destroyed && !res.writableEnded)
+                        res.end(encodeEvent({ type: "failure", data: { kind: "cancelled", message: "Response stopped." } })
+                            + encodeEvent({ type: "graph_end", data: {} }));
+                }
+            });
+            res.writeHead(200, {
+                "content-type": "text/event-stream; charset=utf-8",
+                "access-control-expose-headers": "X-Dime-Run-Id, X-Dime-Run-Timeout-Ms",
+                "x-dime-run-id": run, "x-dime-run-timeout-ms": String(timeoutMs)
+            });
+            res.flushHeaders();
             await writeChatEventStream({
                 res,
-                events: analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs }),
+                events: analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs, onTerminal: finish }),
                 detached: () => detached,
                 resetHeartbeat,
                 aborted: () => controller.signal.aborted,
             });
         }
         finally {
+            finish();
             clearTimeout(timer);
             clearTimeout(heartbeat);
-            res.end();
+            if (!res.writableEnded) res.end();
         }
     };
     route("GET", /^\/api\/v2\/chat\/stream$/, chat);

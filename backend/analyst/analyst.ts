@@ -10,6 +10,7 @@ import type { DirectData } from "./direct-data.js";
 import { viewContextSchema, withViewContext, withoutAccessTokens } from "./view-context.js";
 import { Value } from "typebox/value";
 import { createPiExecution, type AnalystEvent } from "./pi-execution.js";
+import { RUN_CANCELLED } from "./pi-events.js";
 import { ObjectStore } from "./object-store.js";
 import { ProductStore, formatCrossThreadDigest, type Identity } from "./product-store.js";
 import { extractEvidenceMemory, formatEvidenceMemory } from "./memory.js";
@@ -232,8 +233,7 @@ export async function* withModelWaitHeartbeat<T>(inner: AsyncIterable<T>, interv
         for (;;) {
             let timer: ReturnType<typeof setTimeout> | undefined;
             const timeout = new Promise<"beat">(resolve => { timer = setTimeout(() => resolve("beat"), intervalMs); });
-            const result = await Promise.race([pending, timeout]);
-            clearTimeout(timer);
+            const result = await Promise.race([pending, timeout]).finally(() => clearTimeout(timer));
             if (result === "beat") {
                 yield beat(Date.now() - started);
                 continue;
@@ -467,7 +467,7 @@ export function createAnalyst(options: AnalystOptions) {
         store,
         journal,
         models: policy,
-        async *stream(input: unknown, signal?: AbortSignal, run = newRunId(), streamOptions: { runTimeoutMs?: number } = {}): AsyncGenerator<ProductEvent> {
+        async *stream(input: unknown, signal?: AbortSignal, run = newRunId(), streamOptions: { runTimeoutMs?: number; onTerminal?: () => void } = {}): AsyncGenerator<ProductEvent> {
             if (!Value.Check(analystRequestSchema, input) || (input.thread && !input.client))
                 throw new Error("Invalid analyst request");
             if (input.context && JSON.stringify(input.context.entities).length > 8192)
@@ -476,6 +476,7 @@ export function createAnalyst(options: AnalystOptions) {
             const turnText = withViewContext({ q: input.q, context });
             const model = resolveAnalystModel(options.resolveModel ?? policy.resolve, input.model ?? undefined);
             if (!model) {
+                streamOptions.onTerminal?.();
                 const history = input.history ?? [];
                 const recorder = new RunTraceRecorder(journal, run, runTraceContext(turnText, history, 0, 0, undefined, streamOptions.runTimeoutMs));
                 recorder.start({ q: turnText, model: input.model ?? null, history, context }, { configuration: "unavailable", requested_model: input.model ?? null });
@@ -502,6 +503,15 @@ export function createAnalyst(options: AnalystOptions) {
                 terminal_outcome: state.terminalOutcome ?? "missing",
                 answer_path: state.answerPath
             });
+            const finishAborted = async () => {
+                if (!state.terminalOutcome) {
+                    state.terminalOutcome = "client_abort";
+                    recorder?.observe({ type: "client_abort" });
+                }
+                recorder?.finish("aborted", outcomePayload());
+                if (signal?.reason !== RUN_CANCELLED && (state.records.length || state.answer || state.submission))
+                    await persistCompletedRun(options, store, identity, turnText, input.q, run, state).catch(() => undefined);
+            };
             try {
                 const history = identity ? store.read(identity) : input.history ?? [];
                 const structuredMemory = identity ? formatEvidenceMemory(store.memoryMatches(identity, turnText)) : undefined;
@@ -511,8 +521,12 @@ export function createAnalyst(options: AnalystOptions) {
                 recorder.start({ q: turnText, model: input.model ?? null, history, context }, { model: traceModelPayload(model), ...(identity ? { identity } : {}) });
                 const workspace = await prepareRunWorkspace(paths, identity);
                 directory = workspace.directory;
+                if (signal?.reason === RUN_CANCELLED)
+                    return await finishAborted();
                 if (identity)
                     await options.saveChat(identity.thread, "human", turnText.slice(0, MAX_TURN_CHARS), identity.owner.slice(0, 80));
+                if (signal?.reason === RUN_CANCELLED)
+                    return await finishAborted();
                 const bridgeEnv = dataEnvironment(options.env, directory, workspace.workspaceDir);
                 for await (const event of withModelWaitHeartbeat(execution.stream({ q: input.q, ...(context ? { prompt: turnText } : {}), traceSink: (traceEvent: AnalystEvent) => recorder?.observe(traceEvent), history, model, memoryDigest, submissions, evidenceCache: paths.evidenceCache, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, project, run, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
 
@@ -525,42 +539,40 @@ export function createAnalyst(options: AnalystOptions) {
                             return null;
                         }
                     } } } : {}) }, signal), modelWaitHeartbeatMs(), (elapsed) => ({ type: "status" as const, text: `Waiting on the model — no response for ${Math.round(elapsed / 1000)}s yet, still working.` }))) {
-                    const duplicateTerminal = (event.type === "answer" || event.type === "failure" || event.type === "client_abort") && state.terminalOutcome !== undefined;
+                    if (signal?.reason === RUN_CANCELLED && event.type !== "client_abort")
+                        continue;
+                    const terminal = event.type === "answer" || event.type === "failure" || event.type === "client_abort";
+                    if (terminal && !state.terminalOutcome)
+                        streamOptions.onTerminal?.();
+                    const duplicateTerminal = terminal && state.terminalOutcome !== undefined;
                     if (!duplicateTerminal)
                         recorder.observe(event);
                     const mapped = mapExecutionEvent(event, state);
                     if (mapped)
                         yield mapped;
                 }
-                if (!state.terminalOutcome) {
-                    if (signal?.aborted) {
-                        state.terminalOutcome = "client_abort";
-                        recorder.observe({ type: "client_abort" });
-                    }
-                    else {
-                        state.terminalOutcome = "failure";
-                        state.failed = true;
-                        const terminalFailure = { type: "failure" as const, kind: "incomplete_run", message: "The run closed before producing a terminal answer or failure." };
-                        recorder.observe(terminalFailure);
-                        yield { type: "failure", data: { kind: terminalFailure.kind, message: terminalFailure.message } };
-                    }
-                }
                 if (signal?.aborted && state.terminalOutcome !== "answer" && state.terminalOutcome !== "failure") {
-                    recorder.finish("aborted", outcomePayload());
-                    if (state.records.length || state.answer || state.submission)
-                        await persistCompletedRun(options, store, identity, turnText, input.q, run, state).catch(() => undefined);
+                    await finishAborted();
                     return;
+                }
+                if (!state.terminalOutcome) {
+                    streamOptions.onTerminal?.();
+                    state.terminalOutcome = "failure";
+                    state.failed = true;
+                    const terminalFailure = { type: "failure" as const, kind: "incomplete_run", message: "The run closed before producing a terminal answer or failure." };
+                    recorder.observe(terminalFailure);
+                    yield { type: "failure", data: { kind: terminalFailure.kind, message: terminalFailure.message } };
                 }
                 await persistCompletedRun(options, store, identity, turnText, input.q, run, state);
                 recorder.finish(state.failed ? "failed" : "completed", outcomePayload());
             }
             catch {
                 if (signal?.aborted) {
-                    recorder?.finish("aborted", outcomePayload());
-                    if (state.records.length || state.answer || state.submission)
-                        await persistCompletedRun(options, store, identity, turnText, input.q, run, state).catch(() => undefined);
+                    await finishAborted();
                     return;
                 }
+                if (!state.terminalOutcome)
+                    streamOptions.onTerminal?.();
                 state.failed = true;
                 recorder?.finish("failed", outcomePayload());
                 yield { type: "failure", data: { kind: "transport", message: "Dime could not finish this run." } };

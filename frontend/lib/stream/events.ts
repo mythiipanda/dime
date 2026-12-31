@@ -1,5 +1,5 @@
 import { parseFollowUps } from "../evidence";
-import { postChatStream } from "../api";
+import { postChatStream, type ChatRequest } from "../api";
 import { failureKindFromMessage } from "./labels";
 import { asResolvedArtifacts, deriveArtifacts } from "./artifacts";
 import {
@@ -282,6 +282,11 @@ export class DimeStream {
     } else if (this.hasTypedFailure) {
       return;
     }
+    if (event.kind === "cancelled") {
+      this.snap.halted = true;
+      this.snap.failed = null;
+      return;
+    }
     this.snap.failed = { kind: event.kind, message: event.message };
   }
 
@@ -380,7 +385,7 @@ export class DimeStream {
 export function streamDimeChat(
   q: string,
   callbacks: DimeStreamCallbacks,
-  opts?: { signal?: AbortSignal; model?: string | null; thread?: string; replay?: string | null; context?: unknown; turn?: number },
+  opts?: { request?: ChatRequest; signal?: AbortSignal; model?: string | null; thread?: string; replay?: string | null; context?: unknown; turn?: number },
 ): void {
   const stream = new DimeStream();
   let settled = false;
@@ -416,14 +421,14 @@ export function streamDimeChat(
       },
     };
   if (process.env.NODE_ENV === "development" && opts?.replay) {
-    void import("../replay").then(({ replayStream }) => replayStream(opts.replay!, handlers, opts.signal, opts.turn ?? 0));
+    void import("../replay").then(({ replayStream }) => replayStream(opts.replay!, handlers, opts.request?.signal ?? opts.signal, opts.turn ?? 0));
     return;
   }
   void postChatStream(
     q,
     opts?.model ?? null,
     handlers,
-    opts?.signal,
+    opts?.request ?? opts?.signal,
     opts?.thread ?? null,
     opts?.context ? { context: opts.context } : undefined,
   );

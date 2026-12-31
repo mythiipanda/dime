@@ -2,6 +2,7 @@ import { Type } from "typebox";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 
 export type RunStatusTracker = {
+    signal?: AbortSignal;
     startedAt: number;
     budgetMs?: number;
     toolCalls: number;
@@ -24,6 +25,7 @@ export function countToolCall<T extends ToolDefinition>(tool: T, tracker: RunSta
     return {
         ...tool,
         execute: async (...args: unknown[]) => {
+            tracker.signal?.throwIfAborted();
             tracker.toolCalls += 1;
             return execute(...args);
         },

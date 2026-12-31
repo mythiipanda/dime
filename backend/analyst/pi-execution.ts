@@ -22,7 +22,7 @@ import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run
 import { createPlanLedger, createPlanLedgerTool, ledgerHasContent, ledgerProgressSummary, recordLedgerEvidence, renderPlanLedger } from "./plan-ledger.js";
 import { evidenceCacheEligible, evidenceCacheFor, evidenceCacheKey, evidenceImplementationFingerprint, sqlRowExistenceShape, warehouseFingerprint } from "./evidence-cache.js";
 import { exactSqlHash, gdrBankableResponse, gdrContextKey, gdrDecisionKey, gdrDeterministicResultShape, gdrPilotEnabled, gdrPlanBankFor, gdrSqlEligibility, schemaIdentityFromSqlResult, GDR_POLICY_VERSION } from "./gdr-plan-bank.js";
-import { analystContextSchema, type AnalystContext, type AnalystEvent } from "./pi-events.js";
+import { analystContextSchema, RUN_CANCELLED, type AnalystContext, type AnalystEvent } from "./pi-events.js";
 import { canonicalArgsKey, normalizeLoopArgs } from "./pi-shared.js";
 import { extractSqlSeasonLabels } from "./season-grammar.js";
 import { createSkillInjectionTelemetry, loadSkillFamilyIndex, SKILL_INJECTION_TRACE } from "./skill-injection-telemetry.js";
@@ -1559,9 +1559,11 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 emit({ type: "failure", kind: pendingAbortFailureKind, message: pendingAbortFailureMessage });
             };
             const onAbort = () => {
-                if (externalBudgetAbort())
-                    rescueDeterministicComposition?.();
-                emitAcceptedAnswer();
+                if (signal?.reason !== RUN_CANCELLED) {
+                    if (externalBudgetAbort())
+                        rescueDeterministicComposition?.();
+                    emitAcceptedAnswer();
+                }
                 emitAbortedTerminal();
                 controller.abort();
             };
@@ -1736,6 +1738,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     controller.signal.throwIfAborted();
                     const connected = bridge;
                     const tracker = createRunTracker(startedAt, start.runTimeoutMs, () => (start.sources?.length ?? 0) + connected.results.size);
+                    tracker.signal = controller.signal;
                     if (!start.prompt && await tryLeaderFastPathSubmission({ question: start.q, connected, emit, tracker, deterministicFastPath, adoptSalvageSubmission, emitAcceptedAnswer }))
                         return;
                     // Mentioning a selected notebook or report is not a request to create a new draft.
@@ -2459,7 +2462,7 @@ createSubmissionPreAudit({
                         }
                     }
                     try {
-                        if (session && bridgeCwd && turnStartMessageCount !== undefined)
+                        if (session && bridgeCwd && turnStartMessageCount !== undefined && signal?.reason !== RUN_CANCELLED)
                             persistStoreSnapshot(bridgeCwd, codemodeStoreSnapshot(session.sessionManager.getBranch()));
                     }
                     catch {

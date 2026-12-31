@@ -4274,6 +4274,10 @@
         "responses": {
           "200": {
             "description": "Server-sent events for the analyst run",
+            "headers": {
+              "X-Dime-Run-Id": { "description": "Use this ID to stop this run.", "schema": { "type": "string", "pattern": "^run-[a-f0-9]{32}$" } },
+              "X-Dime-Run-Timeout-Ms": { "schema": { "type": "integer" } }
+            },
             "content": {
               "text/event-stream": {
                 "schema": { "type": "string" }
@@ -4390,6 +4394,44 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v2/runs/{run_id}/cancel": {
+      "post": {
+        "summary": "Stop an active chat run",
+        "description": "The client and thread must match the active run. An attached event stream receives a cancelled failure and graph_end. Closing a browser tab alone keeps the run active.",
+        "operationId": "cancel_chat_run",
+        "parameters": [
+          { "name": "run_id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^run-[a-f0-9]{32}$" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["client", "thread"],
+                "properties": {
+                  "client": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "\\S" },
+                  "thread": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "\\S" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Stop accepted",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["ok"], "properties": { "ok": { "const": true } } }
+              }
+            }
+          },
+          "404": { "description": "No matching active run" },
+          "422": { "description": "Invalid client or thread" }
         }
       }
     },

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUpIcon, ArrowUpRightIcon, ListPlusIcon, CheckIcon, CaretDownIcon, PaperclipIcon, PlusIcon, SquareIcon } from "@phosphor-icons/react";
+import { ArrowUpIcon, ArrowUpRightIcon, SpinnerGapIcon, ListPlusIcon, CheckIcon, CaretDownIcon, PaperclipIcon, PlusIcon, SquareIcon } from "@phosphor-icons/react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ export type PromptBarProps = {
   onChange: (value: string) => void;
   onSend: (text: string) => void;
   onStop: () => void;
+  stopping?: boolean;
   queueFull?: boolean;
   busy: boolean;
   streaming?: boolean;
@@ -132,7 +133,7 @@ function ModelSetup({ offline, onCheck }: { offline?: ModelOption; onCheck: () =
   );
 }
 
-export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend, onStop, queueFull = false, busy, streaming, models, model, onModelChange, onRetry, replay = false, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
+export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend, onStop, stopping = false, queueFull = false, busy, streaming, models, model, onModelChange, onRetry, replay = false, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
   const reduceMotion = useReducedMotion() ?? false;
   const operatorDetails = process.env.NODE_ENV === "development";
   const sampleChat = operatorDetails && <a href="/ask?replay=sample" className="prompt-setup-action">Try a sample chat</a>;
@@ -460,9 +461,10 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
               <button
                 type={liveResponse ? "button" : "submit"}
                 className="composer-send"
-                disabled={!liveResponse && !canSend}
-                aria-label={liveResponse ? "Stop response" : "Send message"}
-                title={liveResponse ? "Stop response" : disabledReason}
+                disabled={stopping || (!liveResponse && !canSend)}
+                aria-busy={stopping || undefined}
+                aria-label={stopping ? "Stopping response" : liveResponse ? "Stop response" : "Send message"}
+                title={stopping ? "Stopping response" : liveResponse ? "Stop response" : disabledReason}
                 aria-describedby={!busy && !modelsLoading && modelError ? "model-error-setup" : !busy && !modelsLoading && !selected ? "provider-setup" : undefined}
                 onClick={liveResponse ? onStop : undefined}
               >
@@ -475,7 +477,7 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
                     transition={reduceMotion ? { duration: 0 } : SPRING_SWAP}
                     className="col-start-1 row-start-1 grid place-items-center"
                   >
-                    {liveResponse ? <SquareIcon aria-hidden="true" weight="fill" className="size-3.5" /> : <ArrowUpIcon aria-hidden="true" size={20} />}
+                    {stopping ? <SpinnerGapIcon aria-hidden="true" className="size-4 motion-safe:animate-spin" /> : liveResponse ? <SquareIcon aria-hidden="true" weight="fill" className="size-3.5" /> : <ArrowUpIcon aria-hidden="true" size={20} />}
                   </motion.span>
                 </AnimatePresence>
               </button>

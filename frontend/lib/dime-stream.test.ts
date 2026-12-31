@@ -242,6 +242,15 @@ test("failure event records a typed failure", () => {
   });
 });
 
+test("a confirmed Stop is a halted run even when the stream beats the cancel response", () => {
+  const snap = streamed([
+    ["failure", { kind: "cancelled", message: "Response stopped." }],
+    ["graph_end", {}],
+  ]).snapshot();
+  assert.equal(snap.halted, true);
+  assert.equal(snap.failed, null);
+});
+
 test("legacy error event maps to a typed failure", () => {
   const snap = streamed([["error", { message: "rate limited, retry soon" }]]).snapshot();
   assert.equal(snap.failed?.kind, "rate_limited");

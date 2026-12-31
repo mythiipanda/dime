@@ -279,7 +279,7 @@ async function recoverTurn(finish, options = {}) {
             const sql = options.tools.find(tool => tool.name === "sql_exec");
             await sql.execute("evidence", { sql: "select 42" });
             session.messages.push({ role: "toolResult", toolName: "sql_exec", content: [{ type: "text", text: '{"pts":42}' }] });
-            finish(session);
+            await finish(session, options.tools);
         }
     }, { question: "Summarize the rotation.", history, ...options });
     const terminal = events.filter(event => ["answer", "failure", "client_abort"].includes(event.type));
@@ -303,19 +303,27 @@ test("turn recovery never fills an interrupted response with historical narratio
     assert.equal(result.type, "failure");
 });
 
-test("turn recovery cannot create an implicit draft after cancellation", async t => {
+test("cancellation blocks late notebook tools and implicit drafts during recovery", async t => {
     const root = mkdtempSync(join(tmpdir(), "dime-cancel-draft-"));
     t.after(() => rmSync(root, { recursive: true, force: true }));
     const owner = "anon:rotation";
     const objects = new ObjectStore(join(root, "objects.sqlite"));
     const controller = new AbortController();
-    const stopped = await recoverTurn(session => {
+    let blocked = false;
+    const stopped = await recoverTurn(async (session, tools) => {
         session.messages.push(assistantMessage("The rotation notebook currently uses a small group of defensive specialists in the closing unit. They switch aggressively on ball screens."));
         controller.abort();
+        const compile = tools.find(tool => tool.name === "compile_notebook");
+        try {
+            await compile.execute("late", { title: "Late", cells: [{ kind: "markdown", source: "Keep switching." }] });
+        } catch (error) {
+            blocked = error.name === "AbortError";
+        }
     }, { signal: controller.signal, question: "Summarize the rotation in a notebook.",
         compile: { identity: { owner, thread: "rotation" }, objects, readRunArtifacts: () => null } });
     assert.equal(stopped.type, "client_abort");
     assert.deepEqual(objects.list(owner), []);
+    assert.equal(blocked, true);
 });
 
 test("turn recovery preserves current narration across a host follow-up and provider failure", async () => {

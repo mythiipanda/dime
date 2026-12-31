@@ -2,6 +2,8 @@ import { Type, type Static } from "typebox";
 import { sourceRecordSchema, type SourceRecord } from "./python-tools.js";
 import { storedAnswerSubmissionSchema, type AnswerSubmission } from "./submit-tool.js";
 
+export const RUN_CANCELLED = Symbol("explicit user stop");
+
 const turnSchema = Type.Object({
     role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]),
     content: Type.String(),

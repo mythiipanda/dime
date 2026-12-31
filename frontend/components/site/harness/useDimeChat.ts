@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PaletteEntry } from "@/components/site/DimeCommandPalette";
 import type { PickerModel } from "@/components/site/DimeModelPicker";
 import { toast } from "sonner";
-import { getModels, getThreadRunStatus } from "@/lib/api";
+import { ChatRequest, getModels, getThreadRunStatus } from "@/lib/api";
 import { cacheChatRun, chatModel, rememberChatModel, clearPendingChatRun, loadChatRuns, loadPendingChatRun, markChatTurnSuperseded, pendingRunCompleted, pendingRunExpired, savePendingChatRun, type PendingChatRun } from "@/lib/chat-persistence";
 import { modelDisplayName } from "@/lib/modelNames";
 import { AUTO_MODEL_ID } from "@/lib/modelCapability";
@@ -134,7 +134,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   const liveId = useRef(0);
   const runOutcome = useRef<"done" | "error" | "stopped" | null>(null);
   const liveQuestion = useRef("");
-  const abortRef = useRef<AbortController | null>(null);
+  const abortRef = useRef<ChatRequest | null>(null);
+  const [stopping, setStopping] = useState(false);
 
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const historyLoaded = useRef<string | null>(null);
@@ -235,8 +236,9 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
 
   const runSubmission = (q: string, context: import("@/lib/view-context").ViewContext | undefined, tabId: string) => {
     if (thread && model && !options?.replay) rememberChatModel(thread, model);
-    abortRef.current?.abort();
-    const ctrl = new AbortController();
+    abortRef.current?.disconnect();
+    const ctrl = new ChatRequest();
+    setStopping(false);
     abortRef.current = ctrl;
     liveId.current += 1;
     const id = liveId.current;
@@ -263,7 +265,9 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           setLive((cur) => (cur && cur.id === id ? { ...cur, ...snap } : cur)),
         onDone: (snap) => {
           if (liveId.current !== id) return;
-          runOutcome.current = snap.failed || snap.halted ? "error" : "done";
+          abortRef.current = null;
+          setStopping(false);
+          runOutcome.current = snap.halted ? "stopped" : snap.failed ? "error" : "done";
           setLive((cur) => (cur && cur.id === id ? null : cur));
           snap.durationMs = Date.now() - startedAt;
           appendMessage(tabId, assistantMessageFromSnapshot(snap, "", snap.halted === true));
@@ -275,6 +279,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
         },
         onError: (snap, message) => {
           if (liveId.current !== id) return;
+          abortRef.current = null;
+          setStopping(false);
           runOutcome.current = "error";
           setLive((cur) => (cur && cur.id === id ? null : cur));
           snap.durationMs = Date.now() - startedAt;
@@ -289,7 +295,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           if (recoverable) setHistoryRefresh(value => value + 1);
         },
       },
-      { signal: ctrl.signal, model: model === AUTO_MODEL_ID ? null : model, thread, replay: options?.replay, turn: messages.filter(m => m.role === "assistant").length, ...(context ? { context } : {}) },
+      { request: ctrl, model: model === AUTO_MODEL_ID ? null : model, thread, replay: options?.replay, turn: messages.filter(m => m.role === "assistant").length, ...(context ? { context } : {}) },
     );
   };
 
@@ -411,7 +417,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   };
 
   const replayRef = useRef(!!options?.replay);
-  useEffect(() => () => { if (!replayRef.current) abortRef.current?.abort(); }, []);
+  useEffect(() => () => { if (!replayRef.current) abortRef.current?.disconnect(); }, []);
 
   useEffect(() => {
     if (options?.replay) return;
@@ -556,18 +562,27 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     historyError,
     modelsError,
     retryModels: () => setModelsAttempt(value => value + 1),
-    stop: () => {
-      abortRef.current?.abort();
+    stopping,
+    stop: async () => {
+      const request = abortRef.current;
+      if (!request || !live || stopping) return;
+      setStopping(true);
+      const stopped = await request.stop();
+      if (abortRef.current !== request) return;
+      setStopping(false);
+      if (!stopped) {
+        toast.error("Couldn’t confirm the stop. This run may still finish.");
+        return;
+      }
+      abortRef.current = null;
       liveId.current += 1;
       clearServerRunMarker();
-      if (live) runOutcome.current = "stopped";
-      if (live) {
-        const snap = { ...live, done: true, halted: true };
-        appendMessage(thread ?? activeTab, assistantMessageFromSnapshot(snap, "", true));
-        if (thread && !options?.replay) {
-          cacheChatRun(thread, liveQuestion.current, snap);
-          options?.onRunDone?.(liveQuestion.current);
-        }
+      runOutcome.current = "stopped";
+      const snap = { ...live, done: true, halted: true };
+      appendMessage(thread ?? activeTab, assistantMessageFromSnapshot(snap, "", true));
+      if (thread && !options?.replay) {
+        cacheChatRun(thread, liveQuestion.current, snap);
+        options?.onRunDone?.(liveQuestion.current);
       }
       setLive(null);
     },
