@@ -4,7 +4,7 @@ import * as React from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
-import { clearPendingChatRun, loadPendingChatRun, pendingRunCompleted, reconcileRetryRuns, runIsInFlight, savePendingChatRun } from "./lib/chat-persistence";
+import { attachChatRunId, clearPendingChatRun, loadPendingChatRun, pendingRunCompleted, reconcileRetryRuns, runIsInFlight, savePendingChatRun } from "./lib/chat-persistence";
 import { serializeViewContext } from "./lib/view-context";
 
 function domBoot() {
@@ -13,7 +13,7 @@ function domBoot() {
     window: dom.window,
     document: dom.window.document,
     HTMLElement: dom.window.HTMLElement,
-  SVGElement: dom.window.SVGElement,
+    SVGElement: dom.window.SVGElement,
     Element: dom.window.Element,
     Node: dom.window.Node,
     localStorage: dom.window.localStorage,
@@ -34,6 +34,9 @@ test("pending run marker persists per thread and matches only the later server r
     assert.equal(loadPendingChatRun(thread)?.question, question);
     assert.equal(loadPendingChatRun(thread)?.startedAt, pending.startedAt);
     assert.equal(loadPendingChatRun("other-thread"), null);
+    attachChatRunId(thread, pending, "run-7");
+    clearPendingChatRun(thread, question, "run-6");
+    assert.equal(loadPendingChatRun(thread)?.runId, "run-7");
     clearPendingChatRun(thread, "a different question");
     assert.equal(loadPendingChatRun(thread)?.question, question);
     clearPendingChatRun(thread, question);
@@ -43,6 +46,8 @@ test("pending run marker persists per thread and matches only the later server r
     const marker = { question, startedAt };
     const row = { id: "run-1", question, answer: "done", tables: [], suggestions: [], created_at: new Date(Date.now() + 1000).toISOString() };
     assert.equal(pendingRunCompleted(row, marker), true);
+    assert.equal(pendingRunCompleted(row, { ...marker, runId: "run-2" }), false);
+    assert.equal(pendingRunCompleted(row, { ...marker, runId: row.id }), true);
     assert.equal(pendingRunCompleted({ ...row, id: undefined }, marker), false);
     assert.equal(pendingRunCompleted({ ...row, created_at: new Date(Date.now() - 60_000).toISOString() }, marker), false);
     assert.equal(pendingRunCompleted({ ...row, question: "different" }, marker), false);
@@ -88,8 +93,7 @@ test("reload shows the server-run banner and manual refresh rehydrates the compl
   try {
     await act(async () => root.render(<ChatView thread={thread} replay={null} onRunDone={() => {}} />));
     await flush();
-    assert.ok(host.textContent?.includes("This answer is still being prepared — it will appear here when it's ready"), "server-run banner renders after reload");
-    assert.ok(!host.textContent?.includes("when complete."), "banner matches the specified copy exactly");
+    assert.ok(host.textContent?.includes("Preparing your answer…"), "server-run banner renders after reload");
     assert.equal(host.querySelectorAll(".user-turn").length, 1, "pending question remains visible");
     runs = [{
       id: "run-complete",
@@ -104,7 +108,7 @@ test("reload shows the server-run banner and manual refresh rehydrates the compl
     assert.ok(check, "manual refresh affordance renders");
     await act(async () => check.click());
     await flush(180);
-    assert.ok(!host.textContent?.includes("This answer is still being prepared"), "banner clears once the server row arrives");
+    assert.ok(!host.textContent?.includes("Preparing your answer"), "banner clears once the server row arrives");
     assert.ok(host.textContent?.includes("The completed answer."), "completed answer rehydrates into the thread");
     assert.equal(host.querySelectorAll(".user-turn").length, 1, "rehydration does not duplicate the question");
     assert.equal(loadPendingChatRun(thread), null);
@@ -138,7 +142,7 @@ test("pending run polling rehydrates without a manual refresh", async (t) => {
     t.mock.timers.enable({ apis: ["setTimeout"] });
     await act(async () => root.render(<ChatView thread={thread} replay={null} onRunDone={() => {}} />));
     await act(settle);
-    assert.ok(host.textContent?.includes("This answer is still being prepared"), "banner is present before the server row exists");
+    assert.ok(host.textContent?.includes("Preparing your answer"), "banner is present before the server row exists");
     runs = [{
       id: "run-polled",
       question,
@@ -158,6 +162,74 @@ test("pending run polling rehydrates without a manual refresh", async (t) => {
     t.mock.timers.reset();
     await act(async () => root.unmount());
     globalThis.fetch = previousFetch;
+    dom.window.close();
+  }
+});
+
+test("reopen an active turn, protect a saving answer, then stop only the pending question", async t => {
+  const dom = domBoot();
+  const thread = "reopen-scouter";
+  const question = "What changed since yesterday?";
+  attachChatRunId(thread, savePendingChatRun(thread, question), "current");
+  const stops: { url: string; thread: string }[] = [];
+  let stoppable = false;
+  t.mock.method(globalThis, "fetch", async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/cancel")) {
+      stops.push({ url, thread: JSON.parse(String(init?.body)).thread });
+      return Response.json({ ok: true });
+    }
+    if (url.includes("/models")) return Response.json({ models: [{ id: "test:model", label: "Test", available: true }] });
+    if (url.includes("/runs?")) return Response.json({
+      runs: [{ id: "previous", question, answer: "Previous answer", tables: [], suggestions: [], created_at: new Date().toISOString() }],
+      pending_runs: [{ id: "current", stoppable }],
+    });
+    return Response.json({ ok: true });
+  });
+  const { ChatView } = await import("./components/shell/ChatView");
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  const action = (text: string) => [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === text);
+  try {
+    await act(async () => root.render(<ChatView thread={thread} replay={null} onRunDone={() => {}} />));
+    assert.match(host.textContent!, /Saving your answer/);
+    assert.ok(!action("Stop response"));
+    assert.equal(loadPendingChatRun(thread)?.runId, "current");
+    stoppable = true;
+    await act(async () => action("Check now")!.click());
+    assert.equal(host.querySelectorAll(".user-turn").length, 2);
+    await act(async () => action("Stop response")!.click());
+    assert.equal(stops.length, 1);
+    assert.ok(stops[0].url.endsWith("/runs/current/cancel"));
+    assert.equal(stops[0].thread, thread);
+    assert.equal(loadPendingChatRun(thread), null);
+    assert.match(host.textContent!, /Previous answer/);
+    assert.match(host.textContent!, /Response stopped/);
+    assert.ok(!host.querySelector(".pending-run-notice"));
+  } finally {
+    await act(async () => root.unmount());
+    dom.window.close();
+  }
+});
+
+test("a restarted server without the pending run offers retry instead of polling an orphan", async t => {
+  const dom = domBoot();
+  const thread = "orphan";
+  attachChatRunId(thread, savePendingChatRun(thread, "Show the options"), "not-running");
+  t.mock.method(globalThis, "fetch", async (input: unknown) => Response.json(String(input).includes("/models")
+    ? { models: [{ id: "test:model", label: "Test", available: true }] } : { runs: [], pending_runs: [] }));
+  const { ChatView } = await import("./components/shell/ChatView");
+  const host = dom.window.document.getElementById("root")!;
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ChatView thread={thread} replay={null} onRunDone={() => {}} />));
+    assert.equal(loadPendingChatRun(thread), null);
+    assert.ok(!host.querySelector(".pending-run-notice"));
+    assert.match(host.textContent!, /The analysis ended before Dime could save an answer/);
+    assert.match(host.textContent!, /Try again/);
+    assert.equal(host.querySelectorAll(".user-turn").length, 1);
+  } finally {
+    await act(async () => root.unmount());
     dom.window.close();
   }
 });

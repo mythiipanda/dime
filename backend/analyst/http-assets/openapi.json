@@ -1693,7 +1693,21 @@
                 "schema": {
                   "type": "object",
                   "additionalProperties": true,
-                  "title": "Response Thread Runs Api Threads  Thread Id  Runs Get"
+                  "title": "Thread runs",
+                  "properties": {
+                    "pending_runs": {
+                      "type": "array",
+                      "description": "Live turns for this client and thread, including those still saving an answer.",
+                      "items": {
+                        "type": "object",
+                        "required": ["id", "stoppable"],
+                        "properties": {
+                          "id": { "type": "string" },
+                          "stoppable": { "type": "boolean" }
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }

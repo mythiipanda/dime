@@ -51,6 +51,7 @@ export function markChatTurnSuperseded(thread: string, question: string, occurre
 }
 
 export interface PendingChatRun {
+  runId?: string;
   question: string;
   startedAt: string;
 }
@@ -62,11 +63,21 @@ const IN_FLIGHT_WINDOW_MS = 12 * 60 * 1000;
 
 export function savePendingChatRun(thread: string, question: string): PendingChatRun {
   const pending = { question, startedAt: new Date().toISOString() };
+  storePendingChatRun(thread, pending);
+  return pending;
+}
+
+export function attachChatRunId(thread: string, pending: PendingChatRun, runId: string) {
+  const current = loadPendingChatRun(thread);
+  if (current?.startedAt !== pending.startedAt || current.question !== pending.question) return;
+  storePendingChatRun(thread, { ...pending, runId });
+}
+
+function storePendingChatRun(thread: string, pending: PendingChatRun) {
   try {
     localStorage.setItem(PENDING_RUN_KEY(thread), JSON.stringify(pending));
   } catch {
   }
-  return pending;
 }
 
 export function loadPendingChatRun(thread: string): PendingChatRun | null {
@@ -75,7 +86,8 @@ export function loadPendingChatRun(thread: string): PendingChatRun | null {
     if (!raw) return null;
     const value = JSON.parse(raw) as Partial<PendingChatRun>;
     if (typeof value.question !== "string" || !value.question || typeof value.startedAt !== "string" || !Date.parse(value.startedAt)) return null;
-    const pending = { question: value.question, startedAt: value.startedAt };
+    const pending: PendingChatRun = { question: value.question, startedAt: value.startedAt };
+    if (typeof value.runId === "string" && value.runId) pending.runId = value.runId;
     if (pendingRunExpired(pending)) {
       localStorage.removeItem(PENDING_RUN_KEY(thread));
       return null;
@@ -102,11 +114,11 @@ export function listPendingThreads(): string[] {
   return out;
 }
 
-export function clearPendingChatRun(thread: string, question?: string): void {
+export function clearPendingChatRun(thread: string, question?: string, runId?: string): void {
   try {
     if (question) {
       const existing = loadPendingChatRun(thread);
-      if (existing && existing.question !== question) return;
+      if (existing && (existing.question !== question || (runId && existing.runId !== runId))) return;
     }
     localStorage.removeItem(PENDING_RUN_KEY(thread));
   } catch {
@@ -127,6 +139,7 @@ function serverQuestionMatches(serverQuestion: string, clientQuestion: string): 
 
 export function pendingRunCompleted(run: RunInfo, pending: PendingChatRun): boolean {
   if (!run.id) return false;
+  if (pending.runId) return run.id === pending.runId;
   if (!serverQuestionMatches(run.question, pending.question)) return false;
   const created = Date.parse(run.created_at);
   const started = Date.parse(pending.startedAt);
@@ -134,9 +147,9 @@ export function pendingRunCompleted(run: RunInfo, pending: PendingChatRun): bool
   return created >= started - PENDING_RUN_START_SKEW_MS;
 }
 
-export function cacheChatRun(thread: string, question: string, snapshot: StreamSnapshot): void {
+export function cacheChatRun(thread: string, question: string, snapshot: StreamSnapshot, id = snapshot.carry?.runId): void {
   const run: PersistedRun = {
-    id: snapshot.carry?.runId,
+    id,
     question, answer: snapshot.text, tables: [], suggestions: snapshot.suggestions,
     created_at: new Date().toISOString(), snapshot,
   };

@@ -351,7 +351,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .turn-issue[data-tone=error] { border-color: color-mix(in srgb, var(--red) 28%, transparent); background: var(--red-tint); }
 .turn-issue[data-tone=warning] { border-color: color-mix(in srgb, var(--orange) 30%, transparent); background-color: var(--surface); background-image: linear-gradient(color-mix(in srgb, var(--orange) 6%, transparent), color-mix(in srgb, var(--orange) 6%, transparent)); }
 .conversation-shell { position: relative; display: flex; flex: 1; min-height: 0; flex-direction: column; }
-.pending-run-notice { width: min(760px, calc(100% - 64px)); margin: 12px auto 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 8px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); color: var(--ink-2); font-size: var(--type-meta); line-height: 1.45; }
+.pending-run-notice { width: min(var(--transcript-width), calc(100% - 48px)); margin: 12px auto 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); color: var(--ink-2); font-size: var(--type-meta); line-height: 1.45; }
 .pending-run-refresh { min-height: 28px; flex-shrink: 0; display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 6px; color: var(--accent-ink); font-size: var(--type-meta); font-weight: 500; transition: background-color 150ms, color 150ms; }
 @media (hover: hover) and (pointer: fine) {
   .pending-run-refresh:hover:not(:disabled) { background: var(--accent-tint); }

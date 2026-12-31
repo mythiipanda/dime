@@ -102,11 +102,22 @@ function InFlightNotice() {
   );
 }
 
-function PendingRunNotice({ checking, onRefresh }: { checking: boolean; onRefresh: () => void }) {
+function PendingRunNotice({ recovery }: { recovery: ReturnType<typeof useDimeChat>["recovery"] }) {
+  const { phase, checking, pending } = recovery;
+  const stopping = phase === "stopping";
+  const canStop = pending?.runId && (phase === "working" || stopping);
+  const message = phase === "offline" ? "Can’t reach Dime. Reconnecting…"
+    : phase === "saving" ? "Saving your answer…"
+    : phase === "checking" ? "Checking for your answer…"
+    : stopping ? "Stopping the response…" : "Preparing your answer…";
   return (
-    <div className="pending-run-notice" style={{ width: "min(920px, calc(100% - 48px))" }}>
-      <span role="status">This answer is still being prepared — it will appear here when it's ready</span>
-      <button type="button" className="pending-run-refresh" disabled={checking} onClick={onRefresh}>{checking ? "Checking…" : "Check now"}</button>
+    <div className="pending-run-notice">
+      <span role="status">{message}</span>
+      {canStop ? (
+        <button type="button" className="pending-run-refresh" disabled={stopping} onClick={recovery.stop}>Stop response</button>
+      ) : (
+        <button type="button" className="pending-run-refresh" disabled={checking} onClick={recovery.refresh}>{checking ? "Checking…" : "Check now"}</button>
+      )}
     </div>
   );
 }
@@ -602,7 +613,7 @@ export function ChatView(props: ChatViewProps) {
       <SourcePicker index={projectIndex} onPick={context => {
         handoff.restore(context, null, chat.draft);
         chat.inputRef.current?.focus();
-      }} /> : null} replay={!!replay} value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} stopping={chat.stopping} busy={busy || chat.historyLoading} streaming={busy} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} queueFull={!!chat.pending} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
+      }} /> : null} replay={!!replay} value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} stopping={chat.stopping} busy={busy || !!chat.pendingServerRun?.runId || chat.historyLoading} streaming={busy} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} queueFull={!!chat.pending} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun && !chat.pending;
   const modelMissing = !chat.modelsLoading && chat.model !== AUTO_MODEL_ID && !chat.modelOptions.some(item => item.available !== false);
@@ -656,7 +667,8 @@ export function ChatView(props: ChatViewProps) {
     } else setOverlayOpen(true);
   };
   const pendingServerVisible = !!chat.pendingServerRun && !chat.live;
-  const pendingQuestionMissing = pendingServerVisible && !chat.messages.some(message => message.role === "user" && message.text === chat.pendingServerRun?.question);
+  const pendingQuestionMissing = pendingServerVisible && (!!chat.pendingServerRun?.runId ||
+    !chat.messages.some(message => message.role === "user" && message.text === chat.pendingServerRun?.question));
   const lastAssistantIndex = lastActiveAssistantIndex(chat.messages);
   const conversationRows: ReactNode[] = [];
   for (let index = 0; index < chat.messages.length; index += 1) {
@@ -687,7 +699,7 @@ export function ChatView(props: ChatViewProps) {
   }
   const content = <EvidenceDrawerHost><div className="chat-view">
     {replay && <div className="bg-inset px-6 py-2 text-center text-meta text-ink-2">{guided ? "Guided example · fictional players and statistics" : "Development replay · illustrative data, not live analysis"}</div>}
-    {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
+    {pendingServerVisible && <PendingRunNotice recovery={chat.recovery} />}
     {empty ? besideTool ? <ToolAgentStart composer={composer} context={pendingContext ?? undefined} onSuggest={chat.draft || chat.editing || chat.historyLoading ? undefined : insertDraft} />
       : renderStart ? renderStart(composer) : <ChatEmptyState
         composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError}

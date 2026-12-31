@@ -77,7 +77,7 @@ function consequenceSentence(emptyContent: boolean, omittedCount: number, figure
 
 function failureSentence(kind: string, emptyContent: boolean): string {
   const copy = failureCopy(kind);
-  if (kind === "no_evidence") return copy.body;
+  if (kind === "no_evidence" || kind === "incomplete_run") return copy.body;
   const body = copy.body.replace(/\.$/, "");
   if (kind === "timeout" && !emptyContent) return "The analysis ran past the time limit, so the answer below is partial and may be incomplete or unverified.";
   if (emptyContent) return `${body}, so no answer came through.`;
@@ -109,6 +109,24 @@ function issueDiagnostics({ failureMessage, payloadNoise, omitted, tools, durati
   return diagnostics;
 }
 
+function RetryActions({ onRetry, onEditQuestion, variant }: {
+  onRetry?: () => void;
+  onEditQuestion?: () => void;
+  variant: "accent" | "secondary";
+}) {
+  if (!onRetry && !onEditQuestion) return null;
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+      {onEditQuestion ? (
+        <button type="button" className="min-h-8 text-meta font-semibold text-accent-ink underline-offset-3 transition-colors hover:underline pointer-coarse:min-h-11" onClick={onEditQuestion}>Edit the question</button>
+      ) : null}
+      {onRetry ? (
+        <Button variant={variant} size="sm" onClick={onRetry}><ArrowCounterClockwiseIcon width={14} height={14} aria-hidden="true" />Try again</Button>
+      ) : null}
+    </div>
+  );
+}
+
 function IssueFrame({ tone, role, sentence, detail, diagnostics, onRetry, onEditQuestion }: { tone: "error" | "warning"; role: "alert" | "note"; sentence: string; detail?: string | null; diagnostics: { label: string; detail: string }[]; onRetry?: () => void; onEditQuestion?: () => void }) {
   return (
     <div role={role} data-tone={tone} className="turn-issue my-4 w-full rounded-control border px-4 py-3 text-meta">
@@ -117,10 +135,7 @@ function IssueFrame({ tone, role, sentence, detail, diagnostics, onRetry, onEdit
           <p className="text-ui leading-relaxed text-ink">{sentence}</p>
           {detail ? <p className="mt-1 leading-relaxed text-ink-2">{detail}</p> : null}
         </div>
-        {(onRetry || onEditQuestion) ? <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-          {onEditQuestion ? <button type="button" className="min-h-8 text-meta font-semibold text-accent-ink underline-offset-3 transition-colors hover:underline" onClick={onEditQuestion}>Edit the question</button> : null}
-          {onRetry ? <Button variant="accent" size="sm" onClick={onRetry}><ArrowCounterClockwiseIcon width={14} height={14} aria-hidden="true" />Try again</Button> : null}
-        </div> : null}
+        <RetryActions onRetry={onRetry} onEditQuestion={onEditQuestion} variant="accent" />
       </div>
       {diagnostics.length > 0 && (
         <QuietDetails label="Technical details">
@@ -317,8 +332,7 @@ export function StoppedFrame({ onRetry, onEditQuestion }: { emptyContent?: boole
       <p className="min-w-0 grow leading-relaxed">
         Response stopped.
       </p>
-      {onEditQuestion ? <button type="button" className="min-h-8 font-semibold text-accent-ink underline-offset-3 transition-colors hover:underline" onClick={onEditQuestion}>Edit the question</button> : null}
-      {onRetry ? <Button variant="secondary" size="sm" onClick={onRetry}><ArrowCounterClockwiseIcon width={14} height={14} aria-hidden="true" />Try again</Button> : null}
+      <RetryActions onRetry={onRetry} onEditQuestion={onEditQuestion} variant="secondary" />
     </div>
   );
 }

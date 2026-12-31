@@ -219,6 +219,10 @@ export function thinkingLabelFor(node: unknown): string {
 }
 
 const FAILURE_COPY: Record<string, { title: string; body: string }> = {
+  incomplete_run: {
+    title: "No saved answer",
+    body: "The analysis ended before Dime could save an answer.",
+  },
   no_evidence: {
     title: "No supporting source",
     body: "Dime couldn’t verify this answer against a source.",

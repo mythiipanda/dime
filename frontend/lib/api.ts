@@ -171,8 +171,21 @@ function parseSseFrame(frame: string): { type: string; payload: unknown } {
   return { type: typeLine.slice(6).trim(), payload: JSON.parse(data.join("\n")) };
 }
 
+export async function cancelChatRun(run: string, thread: string, client = getClientId()): Promise<boolean> {
+  try {
+    const result = await fetch(`${BACKEND}/api/v2/runs/${encodeURIComponent(run)}/cancel`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client, thread }), keepalive: true, signal: AbortSignal.timeout(8000),
+    });
+    return result.ok && (await result.json()).ok === true;
+  } catch {
+    return false;
+  }
+}
+
 // Leaving a tab disconnects the stream. Only an explicit Stop cancels the analyst’s work.
 export class ChatRequest extends AbortController {
+  onRunId?: (run: string) => void;
   private cancelRun?: () => Promise<boolean>;
   private pending?: Promise<boolean>;
 
@@ -180,12 +193,7 @@ export class ChatRequest extends AbortController {
     this.cancelRun = async () => {
       const stream = await response;
       const run = stream.headers.get("x-dime-run-id");
-      if (!stream.ok || !run) return false;
-      const result = await fetch(`${BACKEND}/api/v2/runs/${encodeURIComponent(run)}/cancel`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ client, thread }), keepalive: true, signal: AbortSignal.timeout(8000),
-      });
-      return result.ok && (await result.json()).ok === true;
+      return stream.ok && !!run && cancelChatRun(run, thread, client);
     };
   }
 
@@ -269,6 +277,7 @@ export async function postChatStream(
     res = await response;
   } catch (e) {
     clearInterval(watchdog);
+    if (signal?.aborted) return;
     if (cause || (e as Error)?.name === "AbortError") {
       handlers.onError(timeoutError());
     } else {
@@ -289,6 +298,10 @@ export async function postChatStream(
       handlers.onError(`Chat failed with status ${res.status}. Try again.`);
     }
     return;
+  }
+  if (request instanceof ChatRequest && request.onRunId) {
+    const run = res.headers.get("x-dime-run-id");
+    if (run) request.onRunId(run);
   }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -672,6 +685,7 @@ export interface RunInfo {
 }
 
 export interface ThreadRunStatus {
+  pending?: { id: string; stoppable: boolean }[];
   runs: RunInfo[];
   serverReachable: boolean;
 }
@@ -682,9 +696,10 @@ export async function getThreadRunStatus(thread: string): Promise<ThreadRunStatu
       `${BACKEND}${apiPath(`/threads/${thread}/runs?client=${encodeURIComponent(getClientId())}`)}`,
     );
     if (!res.ok) return { runs: loadCachedRuns(thread), serverReachable: false };
-    const server = ((await res.json()).runs || []) as RunInfo[];
-    const runs = [...server].reverse();
-    return { runs: mergeRuns(thread, runs), serverReachable: true };
+    const result = await res.json();
+    if (!Array.isArray(result.runs) || result.ok === false) return { runs: loadCachedRuns(thread), serverReachable: false };
+    const runs = mergeRuns(thread, [...result.runs].reverse());
+    return { runs, serverReachable: true, pending: Array.isArray(result.pending_runs) ? result.pending_runs : undefined };
   } catch {
     return { runs: loadCachedRuns(thread), serverReachable: false };
   }

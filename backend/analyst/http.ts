@@ -163,7 +163,7 @@ export function createProductServer(options: {
     const resolveArtifactRef = (payload: unknown) => resolveSharedArtifact(analyst.store, payload);
     const objects = new ObjectStore(env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"), resolveArtifactRef);
     const chatRate = new RateWindow(), sqlRate = new RateWindow();
-    const activeRuns = new Map<string, { client: string; thread: string; stop: () => void }>();
+    const activeRuns = new Map<string, { client: string; thread: string; stop?: () => void }>();
     const requireProjects = () => {
         if (!enabled(env))
             throw new HttpError(404, "not found");
@@ -242,7 +242,18 @@ export function createProductServer(options: {
     route("GET", /^\/api\/threads\/([^/]+)$/, async ({ res, url, params }) => {
         const result = await data.call("product_thread_detail", { thread: (params[0] ?? "").slice(0, 80), owner: (url.searchParams.get("client") ?? "").slice(0, 80) });
         json(res, result); });
-    route("GET", /^\/api\/threads\/([^/]+)\/runs$/, async ({ res, url, params }) => json(res, await data.call("product_runs", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), thread: params[0] })));
+    route("GET", /^\/api\/threads\/([^/]+)\/runs$/, async ({ res, url, params: [thread] }) => {
+        const client = url.searchParams.get("client") ?? "";
+        // Read live turns first so one finishing during the database read can't disappear between snapshots.
+        const pending = [];
+        for (const [id, active] of activeRuns) {
+            if (active.client === client && active.thread === thread)
+                pending.push({ id, stoppable: !!active.stop });
+        }
+        const result = await data.call("product_runs", { owner: client.slice(0, 80), thread });
+        res.setHeader("cache-control", "no-store");
+        json(res, { ...result, pending_runs: pending });
+    });
     route("GET", /^\/api\/threads\/([^/]+)\/export$/, async ({ res, url, params }) => {
         const result = await data.call("product_runs", { owner: (url.searchParams.get("client") ?? "").slice(0, 80), thread: params[0] });
         const runs = Array.isArray(result.runs) ? result.runs : [];
@@ -285,7 +296,7 @@ export function createProductServer(options: {
         requireProjects();
         const { client, thread } = parseBody(cancelRun, await body(req));
         const active = activeRuns.get(params[0]);
-        if (!active || active.client !== client || active.thread !== thread)
+        if (!active?.stop || active.client !== client || active.thread !== thread)
             throw new HttpError(404, "not found");
         active.stop();
         json(res, { ok: true });
@@ -933,6 +944,10 @@ export function createProductServer(options: {
             }
         }
         const run = newRunId(), controller = new AbortController();
+        const onTerminal = () => {
+            const active = activeRuns.get(run);
+            if (active) delete active.stop;
+        };
         const finish = () => activeRuns.delete(run);
         const abort = () => { finish(); controller.abort(); };
         let detached = false;
@@ -976,7 +991,7 @@ export function createProductServer(options: {
             res.flushHeaders();
             await writeChatEventStream({
                 res,
-                events: analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs, onTerminal: finish }),
+                events: analyst.stream(input, controller.signal, run, { runTimeoutMs: timeoutMs, onTerminal }),
                 detached: () => detached,
                 resetHeartbeat,
                 aborted: () => controller.signal.aborted,

@@ -40,14 +40,24 @@ async function fixture(t) {
                 await turn.release.promise;
             }
         },
-        saveRun: async () => {},
+        saveRun: async (_thread, question) => {
+            const turn = turns.get(question);
+            if (turn?.saving) {
+                turn.saving.resolve();
+                await turn.saved.promise;
+            }
+        },
     });
     const stream = analyst.stream;
     analyst.stream = async function* (input, ...args) {
         try { yield* stream(input, ...args); }
         finally { turns.get(input.q).finished.resolve(); }
     };
-    const server = createProductServer({ env, analyst, data: {}, manifest: {} });
+    const data = { async call(name) {
+        assert.equal(name, "product_runs");
+        return { ok: true, runs: [] };
+    } };
+    const server = createProductServer({ env, analyst, data, manifest: {} });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     t.after(async () => {
         for (const turn of turns.values()) turn.release.resolve();
@@ -71,6 +81,35 @@ async function fixture(t) {
     const stop = (id, owner = identity) => post("/api/v2/runs/" + id + "/cancel", owner);
     return { analyst, saved, start, stop, url };
 }
+
+test("a reopened chat sees its pending turns and can stop only the selected one", async t => {
+    const { start, stop, url } = await fixture(t);
+    const pending = async ({ client, thread } = identity) => {
+        const response = await fetch(url + "/api/threads/" + thread + "/runs?client=" + encodeURIComponent(client));
+        assert.equal(response.status, 200);
+        return (await response.json()).pending_runs;
+    };
+    const first = await start("Scouting");
+    const second = await start("Payroll");
+    await first.response.body.cancel();
+    assert.deepEqual(await pending({ ...identity, thread: "unrelated" }), []);
+    assert.deepEqual(await pending({ ...identity, client: "another-client" }), []);
+    assert.deepEqual(await pending(), [{ id: first.id, stoppable: true }, { id: second.id, stoppable: true }]);
+    assert.equal((await stop(first.id)).status, 200);
+    assert.deepEqual(await pending(), [{ id: second.id, stoppable: true }]);
+    second.saving = Promise.withResolvers();
+    second.saved = Promise.withResolvers();
+    second.release.resolve();
+    try {
+        await second.saving.promise;
+        assert.deepEqual(await pending(), [{ id: second.id, stoppable: false }]);
+        assert.equal((await stop(second.id)).status, 404);
+    } finally {
+        second.saved.resolve();
+    }
+    assert.match(await second.response.text(), /event: final_answer/);
+    assert.deepEqual(await pending(), []);
+});
 
 test("only the requesting client and thread can stop a specific live run, with no late answer or write", async t => {
     const { analyst, saved, start, stop, url } = await fixture(t);
