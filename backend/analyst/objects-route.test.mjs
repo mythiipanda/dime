@@ -782,7 +782,10 @@ test("objects route contract: notebook payloads persist, share and fork", async 
     } });
     const savedNote = await post("/api/objects", withNote(note), { "x-dime-owner": owner });
     assert.equal(savedNote.status, 201);
-    const notes = await (await fetch(url + "/s/" + (await savedNote.json()).read_token)).json();
+    const film = await savedNote.json();
+    const shareFilm = await post(`/api/objects/${film.object_id}/pin-share`, {}, { "x-dime-owner": owner, "x-owner-token": film.owner_token });
+    assert.equal(shareFilm.status, 200);
+    const notes = await (await fetch(url + "/s/" + film.read_token)).json();
     assert.equal(notes.payload.cells[0].result.rows[0][0], note);
     assert.equal((await post("/api/objects", withNote("x".repeat(32001)), { "x-dime-owner": owner })).status, 422);
     const created = await post("/api/objects", { kind: "notebook", title: "Playoff notebook", payload: notebook }, { "x-dime-owner": owner });
@@ -797,6 +800,10 @@ test("objects route contract: notebook payloads persist, share and fork", async 
     });
     assert.equal(patch.status, 200);
 
+    assert.equal((await fetch(`${url}/s/${object.read_token}`)).status, 404);
+    assert.equal((await post("/api/fork", { read_token: object.read_token }, { "x-dime-owner": "fork-owner" })).status, 404);
+    const pinned = await post(`/api/objects/${object.object_id}/pin-share`, {}, { "x-dime-owner": owner, "x-owner-token": object.owner_token });
+    assert.equal(pinned.status, 200);
     const sharedResponse = await fetch(`${url}/s/${object.read_token}`);
     assert.equal(sharedResponse.status, 200);
     const shared = await sharedResponse.json();

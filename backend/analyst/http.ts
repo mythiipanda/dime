@@ -371,6 +371,10 @@ export function createProductServer(options: {
     const objectCreate = Type.Object({ kind: Type.String({ minLength: 1, maxLength: 40 }), title: Type.String({ minLength: 1, maxLength: 256 }), payload: Type.Unknown(), project_id: Type.Optional(text(80)) }, { additionalProperties: false });
     const revision = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
     const objectRestore = Type.Object({ expected_revision: revision }, { additionalProperties: false });
+    const shareReview = Type.Union([
+        Type.Object({}, { additionalProperties: false }),
+        Type.Object({ expected_revision: revision, expected_shared_version_seq: Type.Union([revision, Type.Null()]) }, { additionalProperties: false }),
+    ]);
     const objectPatch = Type.Object({ expected_revision: Type.Optional(revision), title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })), payload: Type.Optional(Type.Unknown()), archived: Type.Optional(Type.Boolean()), pinned: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
     const objectIdShape = /^obj-[a-f0-9]{32}$/;
     const readTokenShape = /^[A-Za-z0-9_-]{32,64}$/;
@@ -484,7 +488,14 @@ export function createProductServer(options: {
         json(res, { objects: objects.list(owner, kind, queryBoolean(url, "include_archived"), { search, sort, order, limit, offset }) });
     });
     route("GET", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
-        json(res, ownedObject(authorizedObject(req, params[0])));
+        const value = authorizedObject(req, params[0]);
+        json(res, {
+            ...ownedObject(value),
+            ...(value.kind === "notebook" ? {
+                shared_version_seq: value.shared_version_seq ?? null,
+                shared_revision: objects.sharedRevision(value),
+            } : {}),
+        });
     });
     route("POST", /^\/api\/objects\/([^/]+)\/regrant$/, async ({ req, res, params }) => {
         objectWriteRate(req);
@@ -557,14 +568,33 @@ export function createProductServer(options: {
     route("POST", /^\/api\/objects\/([^/]+)\/pin-share$/, async ({ req, res, params }) => {
         objectWriteRate(req);
         const value = authorizedObject(req, params[0]);
-        let seq: number;
+        const hasBody = req.headers["transfer-encoding"] || Number(req.headers["content-length"]) > 0;
+        const input = parseBody(shareReview, hasBody ? await body(req) : {});
         try {
-            seq = objects.pinShare(value);
+            const seq = objects.pinShare(value, "expected_revision" in input ? input : undefined);
+            json(res, { object_id: value.object_id, shared_version_seq: seq });
         }
         catch (error) {
+            if (error instanceof ObjectRevisionConflict)
+                throw new HttpError(409, "The notebook or link changed. Review it again before sharing.");
             throw new HttpError(422, [validationDetail("capture_failed", ["body"], error instanceof Error ? error.message : "capture failed", null)]);
         }
-        json(res, { object_id: value.object_id, shared_version_seq: seq });
+    });
+    route("DELETE", /^\/api\/objects\/([^/]+)\/pin-share$/, async ({ req, res, params, url }) => {
+        objectWriteRate(req);
+        const value = authorizedObject(req, params[0]);
+        const seq = integer(url, "expected_shared_version_seq", 0, 1, Number.MAX_SAFE_INTEGER);
+        if (value.kind !== "notebook" || !seq)
+            throw new HttpError(422, "A notebook and its shared version are required");
+        try {
+            objects.retireNotebookShare(value, seq);
+            json(res, { object_id: value.object_id, shared_version_seq: null });
+        }
+        catch (error) {
+            if (error instanceof ObjectRevisionConflict)
+                throw new HttpError(409, "The link changed. Review it again before stopping access.");
+            throw error;
+        }
     });
     route("POST", /^\/api\/objects\/([^/]+)\/rotate-share$/, async ({ req, res, params }) => {
         objectWriteRate(req);
@@ -573,6 +603,7 @@ export function createProductServer(options: {
             json(res, { object_id: value.object_id, read_token: objects.rotateShare(value) });
         }
         catch (error) {
+            if (error instanceof ObjectRevisionConflict) throw new HttpError(409, error.message);
             throw new HttpError(422, [validationDetail("capture_failed", ["body"], error instanceof Error ? error.message : "capture failed", null)]);
         }
     });
@@ -643,12 +674,9 @@ export function createProductServer(options: {
                 pinnedCapturedAt = pinned.captured_at;
                 value = { ...value, payload: pinned.payload, title: pinned.title };
             }
+            else if (value.kind === "notebook") throw new HttpError(404, "shared version unavailable");
         }
-        let newerExists = false;
-        if (typeof pinSeq === "number") {
-            const latest = objects.versions(value.object_id)[0];
-            newerExists = latest !== undefined && latest.seq > pinSeq;
-        }
+        const newerExists = typeof pinSeq === "number" && value.revision > (objects.sharedRevision(value) ?? 0);
         const shared = { ...publicObject(value), ...(pinnedCapturedAt ? { pinned: true, pinned_at: pinnedCapturedAt, newer_exists: newerExists } : {}) };
         if (value.archived) {
             json(res, { ...shared, title: "Archived", payload: {} });

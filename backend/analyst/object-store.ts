@@ -116,6 +116,7 @@ export function agentRevision(run?: string): RevisionAuthor {
     return run ? { actor: "agent", run_id: run } : { actor: "agent" };
 }
 type CreateObject = { kind: ObjectKind; owner: string; title: string; payload: unknown; lineage?: { parent_id: string; root_id: string; forked_from_version: number } };
+type ShareReview = { expected_revision: number; expected_shared_version_seq: number | null };
 type UpdateObject = { title?: string; payload?: unknown; archived?: boolean; pinned?: boolean; expected_revision?: number };
 
 export class ObjectRevisionConflict extends Error {
@@ -394,11 +395,34 @@ export class ObjectStore {
             throw new Error(resolved);
         return resolved;
     }
-    pinShare(object: StoredObject): number {
-        return this.write(db => this.captureShare(db, object.object_id));
+    sharedRevision(object: StoredObject): number | null {
+        if (!object.shared_version_seq) return null;
+        const db = this.connect();
+        try {
+            const row = db.prepare("SELECT revision FROM object_versions WHERE object_id=? AND seq<=? AND revision IS NOT NULL ORDER BY seq DESC LIMIT 1")
+                .get(object.object_id, object.shared_version_seq);
+            return typeof row?.revision === "number" ? row.revision : null;
+        }
+        finally {
+            db.close();
+        }
     }
-    private captureShare(db: Database, objectId: string, token?: string): number {
+    retireNotebookShare(object: StoredObject, expectedSeq: number) {
+        this.write(db => {
+            const current = this.current(db, object.object_id);
+            if (current.kind !== "notebook" || current.shared_version_seq !== expectedSeq)
+                throw new ObjectRevisionConflict(current.revision);
+            db.prepare("UPDATE objects SET read_token=?, shared_version_seq=NULL WHERE object_id=?").run(readToken(), object.object_id);
+        });
+    }
+    pinShare(object: StoredObject, review?: ShareReview): number {
+        return this.write(db => this.captureShare(db, object.object_id, undefined, review));
+    }
+    private captureShare(db: Database, objectId: string, token?: string, review?: ShareReview): number {
         const current = this.current(db, objectId);
+        if ((current.kind === "notebook" && current.archived) || (review && (review.expected_revision !== current.revision ||
+            review.expected_shared_version_seq !== current.shared_version_seq)))
+            throw new ObjectRevisionConflict(current.revision);
         const payload = this.shareCapturePayload(db, current);
         const seq = this.captureVersion(db, objectId, JSON.stringify(payload), current.title, "share");
         db.prepare("UPDATE objects SET shared_version_seq=?, read_token=? WHERE object_id=?").run(seq, token ?? current.read_token, objectId);
@@ -526,7 +550,8 @@ export class ObjectStore {
         const db = this.connect();
         try {
             const row = db.prepare("SELECT * FROM objects WHERE read_token=?").get(token);
-            return row ? materialize(this.row(db, row)) : undefined;
+            if (!row || (row.kind === "notebook" && row.shared_version_seq == null)) return;
+            return materialize(this.row(db, row));
         }
         finally {
             db.close();

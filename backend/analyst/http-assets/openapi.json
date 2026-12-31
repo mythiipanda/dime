@@ -655,6 +655,109 @@
           },
           "429": {
             "description": "Rate limited"
+          },
+          "409": {
+            "description": "Revision, shared snapshot or archive state changed"
+          }
+        },
+        "description": "For notebooks a read token permits reading and copying only after a snapshot is published. Supply both review fields to reject concurrent changes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  "expected_shared_version_seq": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "dependentRequired": {
+                  "expected_revision": [
+                    "expected_shared_version_seq"
+                  ],
+                  "expected_shared_version_seq": [
+                    "expected_revision"
+                  ]
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "objects"
+        ],
+        "operationId": "objects_stop_notebook_share",
+        "summary": "Retire the current notebook link without archiving or deleting history",
+        "parameters": [
+          {
+            "name": "object_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-dime-owner",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-owner-token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "expected_shared_version_seq",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The old link no longer resolves or permits copies"
+          },
+          "401": {
+            "description": "Owner identity or owner token missing"
+          },
+          "403": {
+            "description": "Owner token rejected"
+          },
+          "404": {
+            "description": "Object not found"
+          },
+          "422": {
+            "description": "A notebook and its shared sequence number are required"
+          },
+          "429": {
+            "description": "Rate limited"
+          },
+          "409": {
+            "description": "Revision, shared snapshot or archive state changed"
           }
         }
       }
@@ -665,7 +768,7 @@
           "objects"
         ],
         "operationId": "objects_rotate_share",
-        "summary": "Rotate the public share token; the previous link dies",
+        "summary": "Share the current version under a new token and retire the previous link",
         "parameters": [
           {
             "name": "object_id",
@@ -700,6 +803,9 @@
           },
           "429": {
             "description": "Rate limited"
+          },
+          "409": {
+            "description": "Notebook is archived"
           }
         }
       }
@@ -7861,6 +7967,24 @@
           },
           "read_token": {
             "type": "string"
+          },
+          "shared_version_seq": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "On a notebook GET, the active link's snapshot sequence, or null if private."
+          },
+          "shared_revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "The notebook revision visible at that link, or null for a private or unversioned notebook."
           }
         }
       },

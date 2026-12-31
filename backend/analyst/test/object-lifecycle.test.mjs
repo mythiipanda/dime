@@ -56,6 +56,58 @@ test("regrant rotates owner token for the matching owner namespace only", async 
     }
 });
 
+test("a notebook link can only publish the reviewed version and can be retired without archiving", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const created = await call(base, "POST", "/api/objects", { kind: "notebook", title: "Payroll", payload: { cells: [] } });
+        assert.equal(created.status, 201);
+        const { object_id, owner_token, read_token } = created.json;
+        const auth = { ...OWNER, "x-owner-token": owner_token };
+        const path = `/api/objects/${object_id}`;
+        const get = () => call(base, "GET", path, undefined, auth);
+        const read = () => call(base, "GET", `/s/${read_token}`);
+        const publish = (revision, seq) => call(base, "POST", path + "/pin-share",
+            { expected_revision: revision, expected_shared_version_seq: seq }, auth);
+        const retire = (seq, headers = auth) => call(base, "DELETE",
+            path + "/pin-share?expected_shared_version_seq=" + seq, undefined, headers);
+        assert.equal((await publish(1, undefined)).status, 422);
+        assert.equal((await publish(0, null)).status, 422);
+        const first = await publish(1, null);
+        assert.equal(first.status, 200);
+        const seq = first.json.shared_version_seq;
+        await call(base, "PATCH", path, { title: "Private edits", expected_revision: 1 }, auth);
+        assert.equal((await publish(1, seq)).status, 409);
+        assert.equal((await publish(2, null)).status, 409);
+        assert.equal((await read()).json.title, "Payroll");
+        assert.equal((await get()).json.shared_revision, 1);
+        const updated = await publish(2, seq);
+        assert.equal(updated.status, 200);
+        const latest = updated.json.shared_version_seq;
+        assert.equal((await get()).json.shared_version_seq, latest);
+        assert.equal((await read()).json.title, "Private edits");
+        assert.equal((await call(base, "POST", "/api/fork", { read_token })).status, 201);
+        assert.equal((await read()).json.newer_exists, false);
+        assert.equal((await retire(0)).status, 422);
+        assert.equal((await retire(seq)).status, 409);
+        assert.equal((await retire(latest, OWNER)).status, 401);
+        assert.equal((await retire(latest)).status, 200);
+        assert.equal((await read()).status, 404);
+        assert.equal((await call(base, "POST", "/api/fork", { read_token })).status, 404);
+        const privateBook = (await get()).json;
+        assert.equal(privateBook.shared_version_seq, null);
+        assert.equal(privateBook.archived, false);
+        assert.notEqual(privateBook.read_token, read_token);
+        assert.equal((await publish(2, latest)).status, 409);
+        assert.equal((await publish(2, null)).status, 200);
+        assert.equal((await read()).status, 404);
+        assert.equal((await call(base, "GET", `/s/${privateBook.read_token}`)).status, 200);
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
 test("the owner duplicates the current notebook while link readers copy its published version", async () => {
     const { server, root } = fixture();
     try {
