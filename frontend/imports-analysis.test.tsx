@@ -49,6 +49,26 @@ function workspace(t: TestContext, summary = latest, snapshot = first) {
   return { open, requests, contexts };
 }
 
+test("choosing a new example withdraws stale player rows and Ask context until the request settles", async t => {
+  const { open, contexts } = workspace(t);
+  await open("1", "compare");
+  const row = () => document.querySelector<HTMLInputElement>('[aria-label="Compare Ana Pérez"]');
+  await act(async () => row()!.click());
+  assert.deepEqual(contexts.at(-1)?.entities.selected, ["Ana Pérez"]);
+  const pending = Promise.withResolvers<Response>();
+  globalThis.fetch = () => pending.promise;
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-labelledby^="active-spreadsheet"]')!.click());
+  const example = [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === "Use Finals box score");
+  await act(async () => example!.click());
+  assert.equal(!!row(), false);
+  assert.equal(contexts.at(-1), undefined);
+  assert.ok(document.querySelector('[role="status"][aria-label="Loading spreadsheet"]'));
+  await act(async () => pending.resolve(new Response(null, { status: 502 })));
+  assert.ok(row()?.checked);
+  assert.deepEqual(contexts.at(-1)?.entities.selected, ["Ana Pérez"]);
+  assert.match(document.body.textContent!, /Couldn’t add the example/);
+});
+
 test("an unusable replacement does not hide a pinned or remembered prior sheet in either tool", async t => {
   const { open, requests, contexts } = workspace(t, { ...latest, columns: ["Player"] });
   for (const tab of ["cap", "compare"] as const) {

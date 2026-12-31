@@ -60,7 +60,8 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision, analy
     }
   }
 
-  const empty = sheet.tables?.length === 0 && !sheet.loading;
+  const loading = sheet.loading || (!!source && sample === "adding");
+  const empty = sheet.tables?.length === 0 && !loading;
   const title = payroll ? "Payroll planner" : "Research";
   const upload = <SourceForm projectId={projectId} spreadsheetsOnly onSaved={added} trigger={
     <Button size="sm" variant={empty ? "primary" : "secondary"} disabled={sample === "adding"}
@@ -75,7 +76,7 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision, analy
       <h1 className="font-head text-title leading-tight font-semibold tracking-tight">{title}</h1>
       {action}
     </header>
-    {!!sheet.options.length && !sheet.loading && <div className="mb-4 flex flex-wrap items-center gap-2">
+    {!!sheet.options.length && !loading && <div className="mb-4 flex flex-wrap items-center gap-2">
       <span id="active-spreadsheet" className="sr-only">Spreadsheet</span>
       <Select aria-labelledby="active-spreadsheet" className="min-w-0 flex-1 @md:max-w-sm" value={source?.id ?? ""}
         title={source?.title} contentClassName="min-w-[min(24rem,calc(100vw-2rem))] [&_.truncate]:whitespace-normal [&_.truncate]:[overflow-wrap:anywhere]"
@@ -101,14 +102,14 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision, analy
   </>;
 
   return <section aria-label={title} className="workspace-page @container mx-auto! min-w-0 max-w-5xl! px-4! py-6! sm:px-6! sm:py-8!">
-    {!source && header()}
+    {(!source || loading) && header()}
     {sample === "failed" && <p role="alert" className="mb-4 text-ui text-red">Couldn’t add the example. Check your connection and try again.</p>}
     {sheet.error && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 text-ui text-red">
       {sheet.error}
       {invalid && latest ? <Button size="sm" onClick={() => openSourceTool(tab, latest)}>Use version {latest.revision}</Button>
         : (!sheet.tables || sheet.selected) && <Button size="sm" onClick={sheet.retry}>Retry</Button>}
     </div>}
-    {(empty || (!source && !sheet.loading && !sheet.error)) && <div className="grid justify-items-start gap-4 border-y border-line py-8">
+    {(empty || (!source && !loading && !sheet.error)) && <div className="grid justify-items-start gap-4 border-y border-line py-8">
       <TableIcon size={24} aria-hidden="true" className="text-ink-2" />
       <div className="grid max-w-lg gap-1">
         <h2 className="text-body font-semibold">{payroll ? "Plan a roster against your budget" : "Rank and compare players"}</h2>
@@ -125,10 +126,10 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision, analy
         : <>The example adds stats for both starting lineups from the <a className="text-accent-ink underline underline-offset-4"
             target="_blank" rel="noreferrer" href={finalsReport}>2024 Finals, Game 5</a>.</>}</p>
     </div>}
-    {sheet.loading && <div className="grid gap-3" role="status" aria-label="Loading spreadsheet">
+    {loading && <div className="grid gap-3" role="status" aria-label="Loading spreadsheet">
       <Skeleton className="h-8 w-64 max-w-full" /><Skeleton className="h-24" />
     </div>}
-    {source && (analysis
+    {source && !loading && (analysis
       ? <SavedAnalysis key={source.id + source.revision} source={source} header={header} location={analysis} tab={tab}>
           {saved => saved.link.kind === "payroll"
             ? <PayrollPlan source={source} header={header} saved={{ ...saved, link: saved.link }} />
