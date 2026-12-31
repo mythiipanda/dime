@@ -8,7 +8,7 @@ import { Button } from "../ds/Button";
 import { TextField } from "../ds/TextField";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 
-export function ShareNotebook({ editor: { flushPendingSave, notebook }, onClose, returnFocus }: {
+export function ShareNotebook({ editor: { status, notebook }, onClose, returnFocus }: {
   editor: NotebookEditor;
   onClose: () => void;
   returnFocus: () => void;
@@ -22,13 +22,17 @@ export function ShareNotebook({ editor: { flushPendingSave, notebook }, onClose,
   const action = useRef<HTMLButtonElement>(null);
   const local = /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/.test(window.location.hostname);
 
+  const id = notebook?.id;
+  const waiting = status === "pending" || status === "saving";
+  const canPublish = status === "saved" && !!review && review.revision === notebook?.revision;
   useEffect(() => {
+    if (!id || waiting) return;
     let active = true;
-    flushPendingSave().then(reviewNotebookShare)
+    reviewNotebookShare(id)
       .then(result => { if (active) setReview(result); })
       .catch(cause => { if (active) setError(cause.message); });
     return () => { active = false; };
-  }, [flushPendingSave]);
+  }, [id, waiting]);
 
   useEffect(() => {
     action.current?.focus({ preventScroll: true });
@@ -41,7 +45,7 @@ export function ShareNotebook({ editor: { flushPendingSave, notebook }, onClose,
   }
 
   async function changeAccess() {
-    if (!review || saving) return;
+    if (!review || saving || (!canPublish && confirm !== "stop")) return;
     setSaving(true);
     setError("");
     try {
@@ -91,27 +95,29 @@ export function ShareNotebook({ editor: { flushPendingSave, notebook }, onClose,
       {review && !confirm && <>
         <p className="mt-4 truncate text-ui font-medium" title={notebook?.title}>{notebook?.title}</p>
         <p className="mt-1 text-ui text-ink-2">
-          {shared ? `${version} is shared. ${review.revision === review.sharedRevision ? "Later edits stay private." : `Version ${review.revision} is private.`}` :
-            `Create a link to version ${review.revision}. Later edits stay private.`}
+          {shared && `${version} is shared. `}
+          {!canPublish ? (status === "saved" ? "Reload the latest version before sharing changes." : "Save your changes before sharing a new version.") :
+            !shared ? `Create a link to version ${review.revision}. Later edits stay private.` :
+            review.revision !== review.sharedRevision ? `Version ${review.revision} is private.` : "Later edits stay private."}
         </p>
         {shared && <div className="mt-3 flex items-center gap-2">
           <TextField ref={link} aria-label="Notebook link" readOnly value={review.link} className="min-w-0 flex-1"
             onFocus={event => event.currentTarget.select()} />
           <Button variant="primary" ref={action} onClick={copy}>Copy link</Button>
         </div>}
-        {local && <p className="mt-3 text-meta text-ink-2">This link only works on this computer. Use “Print or save PDF” to send a copy.</p>}
+        {local && (shared || canPublish) && <p className="mt-3 text-meta text-ink-2">This link only works on this computer. Use “Print or save PDF” to send a copy.</p>}
       </>}
       <div role="status" className="mt-3 text-ui text-ink-2 empty:hidden">{notice || (!review && !error ? "Checking link access…" : "")}</div>
       {error && <p role="alert" className="mt-3 text-ui text-red">{error}</p>}
       <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
         {shared && !confirm && <>
           <Button variant="quiet" className="mr-auto text-red hover:bg-red-tint" onClick={() => choose("stop")}>Stop sharing</Button>
-          {review.sharedRevision !== review.revision && <Button onClick={() => choose("update")}>Update link</Button>}
+          {canPublish && review.sharedRevision !== review.revision && <Button onClick={() => choose("update")}>Update link</Button>}
         </>}
         <Button variant="quiet" ref={confirm ? action : undefined} disabled={saving} onClick={() => confirm ? choose(null) : onClose()}>
           {shared && !confirm ? "Done" : "Cancel"}
         </Button>
-        {review && (!shared || confirm) && <Button variant={stopping ? "destructive" : "primary"} loading={saving} onClick={changeAccess}>
+        {review && (stopping || (canPublish && (!shared || confirm))) && <Button variant={stopping ? "destructive" : "primary"} loading={saving} onClick={changeAccess}>
           {stopping ? "Stop sharing" : confirm ? `Share version ${review.revision}` : "Create link"}
         </Button>}
       </div>

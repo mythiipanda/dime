@@ -608,7 +608,7 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
               <NotebookIcon size={16} aria-hidden="true" />Download template
             </OverflowMenuItem>}
             <OverflowMenuItem onSelect={() => window.print()}><PrinterIcon size={16} aria-hidden="true" />Print or save PDF</OverflowMenuItem>
-            {!desktopApp && <OverflowMenuItem disabled={saveFailed || runningCell} onSelect={() => setShareOpen(true)}>
+            {!desktopApp && <OverflowMenuItem disabled={runningCell} onSelect={() => setShareOpen(true)}>
               <ShareNetworkIcon size={16} aria-hidden="true" />{dashboard ? "Share full notebook" : "Share"}
             </OverflowMenuItem>}
             <OverflowMenuItem disabled={saveFailed} onSelect={() => { void flushPendingSave().then(saved => forkStoredNotebook(saved.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyIcon size={16} aria-hidden="true" />Duplicate</OverflowMenuItem>

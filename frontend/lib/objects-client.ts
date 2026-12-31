@@ -203,12 +203,11 @@ export interface NotebookShare {
   link: string;
 }
 
-export async function reviewNotebookShare({ id, revision }: { id: string; revision?: number }): Promise<NotebookShare> {
+export async function reviewNotebookShare(id: string): Promise<NotebookShare> {
   const book = await fetchOwnedObject(id);
   if (book?.kind !== "notebook" || book.archived || !book.read_token || !book.revision ||
       book.shared_version_seq === undefined || book.shared_revision === undefined)
     throw new Error("Couldn’t check who can open this notebook. Close this dialog and try again.");
-  if (book.revision !== revision) throw new ObjectRevisionConflict();
   return {
     id, revision: book.revision, sequence: book.shared_version_seq, sharedRevision: book.shared_revision,
     link: shareLink(book.read_token),

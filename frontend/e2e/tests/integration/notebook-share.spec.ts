@@ -83,9 +83,22 @@ test("copying a notebook link keeps private edits out of the recipient’s copy"
     await button("Stop sharing").click();
     await button("Cancel").click();
     await expect(linkField).toHaveValue(link);
+    await button("Done").click();
+
+    await button("Notebook").click();
+    await button("Note cell").click();
+    const draft = page.getByRole("textbox", { name: "Note cell source" }).last();
+    await draft.fill("a".repeat(8001));
+    await expect(draft).toHaveAttribute("aria-invalid", "true");
+    await button("Notebook actions").click();
+    await expect(button("Share")).toBeEnabled();
+    await button("Share").click();
+    await expect(linkField).toHaveValue(link);
+    await expect(button("Update link")).toHaveCount(0);
     await button("Stop sharing").click();
     await button("Stop sharing").click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(draft).toHaveValue("a".repeat(8001));
     await reader.reload();
     await expect(heading).toHaveText("Share link not found");
     await expect(reader.getByRole("link", { name: "Go to workspace" })).toHaveAttribute("href", "/");
