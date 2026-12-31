@@ -12,7 +12,9 @@ import { copyToClipboard } from "@/components/dime/MintedLink";
 import { ComposerSections } from "@/components/dime/ComposerSections";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
-import { SyncStatus, type SyncStatusState } from "@/components/ds/SyncStatus";
+import { SyncStatus } from "@/components/ds/SyncStatus";
+import { useDraftSave } from "./useDraftSave";
+import { getClientId } from "@/lib/api";
 
 type LoadState =
   | { phase: "loading" }
@@ -23,58 +25,41 @@ export function ComposerClient() {
   const params = useSearchParams();
   const objectId = params.get("id") ?? "";
   const skipped = Number(params.get("skipped") ?? "0") || 0;
+  return <ReportEditor key={objectId} objectId={objectId} skipped={skipped} />;
+}
+
+function ReportEditor({ objectId, skipped }: { objectId: string; skipped: number }) {
   const [state, setState] = useState<LoadState>({ phase: "loading" });
-  const [title, setTitle] = useState("");
+  const { queue, flush, status, onNavigate } = useDraftSave(objectId);
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean; rotating?: boolean } | { phase: "error" }>({ phase: "idle" });
-  const [syncNote, setSyncNote] = useState("");
-  const [syncState, setSyncState] = useState<SyncStatusState>("synced");
   const [stalePins, setStalePins] = useState<Record<number, boolean>>({});
   const [titlesById, setTitlesById] = useState<Record<string, string>>({});
-  const dirty = useRef(false);
-  const stateRef = useRef(state);
-  stateRef.current = state;
-  const titleRef = useRef(title);
-  titleRef.current = title;
+  const shareAttempt = useRef(0);
+  const ownerAtLoad = useRef("");
 
   useEffect(() => {
     if (!objectId) {
       setState({ phase: "error", reason: "No report id in the link. Compose starts from a board or an existing report." });
       return;
     }
+    let cancelled = false;
+    ownerAtLoad.current = getClientId();
     loadReport(objectId).then((loaded) => {
+      if (cancelled) return;
       if (!loaded) {
         setState({ phase: "error", reason: "This report could not be loaded. It may belong to another browser, or the link is incomplete." });
         return;
       }
-      setTitle(loaded.title);
-      setState({ phase: "ready", title: loaded.title, payload: loaded.payload });
+      setState({ phase: "ready", ...loaded });
     });
+    return () => { cancelled = true; shareAttempt.current++; };
   }, [objectId]);
 
+  const linkedSections = state.phase === "ready" ? state.payload.sections : undefined;
   useEffect(() => {
-    if (state.phase !== "ready" || !dirty.current) return;
-    const handle = setTimeout(() => {
-      const current = stateRef.current;
-      if (current.phase !== "ready") return;
-      const payloadAtStart = current.payload;
-      const titleAtStart = titleRef.current;
-      setSyncState("syncing");
-      void syncReport(objectId, payloadAtStart, titleAtStart).then((ok) => {
-        const latest = stateRef.current;
-        const unchanged = latest.phase === "ready" && latest.payload === payloadAtStart && titleRef.current === titleAtStart;
-        if (ok && unchanged) dirty.current = false;
-        setSyncNote(ok ? "" : "Your edits are kept in this browser only until they save.");
-        if (!ok) setSyncState("save-failed");
-        else setSyncState(unchanged ? "synced" : "session-only");
-      });
-    }, 600);
-    return () => clearTimeout(handle);
-  }, [state, objectId, title]);
-
-  useEffect(() => {
-    if (state.phase !== "ready") return;
+    if (!linkedSections) return;
     let cancelled = false;
-    const pins = state.payload.sections
+    const pins = linkedSections
       .map((section, index) => ({ section, index }))
       .filter((entry): entry is { section: ReportSection & { kind: "pin" }; index: number } => entry.section.kind === "pin" && !entry.section.captured);
     void Promise.all(pins.map(async ({ section, index }) => {
@@ -89,21 +74,26 @@ export function ComposerClient() {
     return () => {
       cancelled = true;
     };
-  }, [state]);
+  }, [linkedSections]);
 
-  function commit(next: ReportPayload) {
+  function commit(payload: ReportPayload, title?: string) {
     if (state.phase !== "ready") return;
-    dirty.current = true;
-    setSyncState("session-only");
-    setShare((current) => current.phase === "minted" ? { phase: "idle" } : current);
-    setState({ phase: "ready", title, payload: next });
+    const next = { ...state, payload, title: title ?? state.title };
+    const owner = ownerAtLoad.current;
+    queue(async () => owner === getClientId() && syncReport(objectId, payload, next.title.trim() || "Untitled report"));
+    shareAttempt.current++;
+    setShare({ phase: "idle" });
+    setState(next);
   }
 
   async function rotateReportLink() {
     if (share.phase !== "minted" || share.rotating) return;
+    const attempt = ++shareAttempt.current;
     setShare({ ...share, rotating: true });
     const pinned = await pinShare(objectId);
+    if (attempt !== shareAttempt.current) return;
     const token = pinned ? await rotateObjectShare(objectId) : null;
+    if (attempt !== shareAttempt.current) return;
     if (!token) {
       setShare({ phase: "error" });
       return;
@@ -115,15 +105,12 @@ export function ComposerClient() {
 
   async function shareReport() {
     if (state.phase !== "ready" || share.phase === "minting") return;
+    const attempt = ++shareAttempt.current;
     setShare({ phase: "minting" });
-    const synced = await syncReport(objectId, state.payload, title);
-    setSyncState(synced ? "synced" : "save-failed");
-    if (synced) dirty.current = false;
-    if (!synced) {
-      setShare({ phase: "error" });
-      return;
-    }
-    const pinned = await pinShare(objectId);
+    const synced = await flush();
+    if (attempt !== shareAttempt.current) return;
+    const pinned = synced && await pinShare(objectId);
+    if (attempt !== shareAttempt.current) return;
     if (!pinned) {
       setShare({ phase: "error" });
       return;
@@ -131,6 +118,7 @@ export function ComposerClient() {
     let token = readTokenFor(objectId);
     if (!token) {
       const owned = await fetchOwnedObject(objectId);
+      if (attempt !== shareAttempt.current) return;
       token = owned?.read_token ?? null;
     }
     if (!token) {
@@ -151,8 +139,8 @@ export function ComposerClient() {
       </main>
     );
 
-  const { payload } = state;
-  const sections = payload.sections;
+  const { payload, title } = state;
+  const { sections } = payload;
   const pinTitles = Object.fromEntries(sections.flatMap((section, index) =>
     section.kind === "pin" && titlesById[section.object_id] ? [[index, titlesById[section.object_id]]] : []));
   const action = desktopApp ? "exporting" : "sharing";
@@ -163,7 +151,7 @@ export function ComposerClient() {
   return (
     <main className="mx-auto max-w-[760px] px-4 py-12">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <a href="/" className="text-meta text-ink-3 transition-colors hover:text-ink">Back to the workbench</a>
+        <a href="/" onClick={onNavigate} className="text-meta text-ink-3 transition-colors hover:text-ink">Back to the workbench</a>
         <span className="text-meta font-medium text-ink-3">Compose report</span>
       </header>
 
@@ -179,14 +167,10 @@ export function ComposerClient() {
           className="w-full max-w-xl border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
           value={title}
           maxLength={200}
-          onChange={(event) => {
-            setTitle(event.target.value);
-            dirty.current = true;
-            setSyncState("session-only");
-          }}
+          onChange={(event) => commit(payload, event.target.value)}
           onBlur={() => {
             const trimmed = title.trim() || "Untitled report";
-            setTitle(trimmed);
+            if (title !== trimmed) setState({ ...state, title: trimmed });
           }}
         />
       </div>
@@ -207,7 +191,7 @@ export function ComposerClient() {
       <ComposerSections sections={sections} payload={payload} pinTitles={pinTitles} stalePins={stalePins} commit={commit} />
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
-        <SyncStatus state={syncState} />
+        <SyncStatus state={status} />
         <Button variant="accent" size="sm" disabled={!composeReady(sections) || share.phase === "minting"} onClick={desktopApp ? downloadReport : shareReport}>
           {desktopApp ? "Download HTML" : share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share report"}
         </Button>
@@ -227,7 +211,10 @@ export function ComposerClient() {
           </span>
         )}
         {share.phase === "error" && <span className="text-meta text-red">The share did not go through. Your edits are untouched; try again.</span>}
-        {syncNote && <span className="text-meta text-red">{syncNote}</span>}
+        {status === "save-failed" && <span role="alert" className="flex flex-wrap items-center gap-2 text-meta text-red">
+          Keep this report open until your changes save.
+          <Button size="sm" variant="secondary" onClick={() => void flush()}>Retry save</Button>
+        </span>}
       </div>
     </main>
   );

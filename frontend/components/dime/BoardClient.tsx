@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { rowsCsv } from "@/lib/csv";
+import { getClientId } from "@/lib/api";
+import { useDraftSave } from "./useDraftSave";
 import { downloadText } from "@/lib/download";
 import { desktopApp } from "@/lib/desktop";
 import { loadRankedBoard, syncRankedBoard, mintRankedBoard, moveEntry, POPULATION_LABELS, type RankedBoardPayload, type RankedBoardEntry } from "@/lib/ranked-board-client";
@@ -20,57 +22,53 @@ type LoadState =
 export function BoardClient() {
   const params = useSearchParams();
   const objectId = params.get("id") ?? "";
+  return <BoardEditor key={objectId} objectId={objectId} />;
+}
+
+function BoardEditor({ objectId }: { objectId: string }) {
   const [state, setState] = useState<LoadState>({ phase: objectId ? "loading" : "create" });
-  const [title, setTitle] = useState("");
+  const { queue, flush, status, onNavigate } = useDraftSave(state.phase === "ready" ? state.objectId : objectId);
   const [share, setShare] = useState<{ phase: "idle" } | { phase: "minting" } | { phase: "minted"; link: string; copied: boolean } | { phase: "error" }>({ phase: "idle" });
-  const [syncNote, setSyncNote] = useState("");
-  const dirty = useRef(false);
-  const stateRef = useRef(state);
-  stateRef.current = state;
+  const shareAttempt = useRef(0);
+  const ownerAtLoad = useRef("");
 
   useEffect(() => {
-    if (!objectId) return;
-    setState({ phase: "loading" });
-    loadRankedBoard(objectId).then((loaded) => {
+    let cancelled = false;
+    ownerAtLoad.current = getClientId();
+    if (objectId) loadRankedBoard(objectId).then((loaded) => {
+      if (cancelled) return;
       if (!loaded) {
         setState({ phase: "error", reason: "This board could not be loaded. It may belong to another browser, or the link is incomplete." });
         return;
       }
-      setTitle(loaded.title);
-      setState({ phase: "ready", objectId, title: loaded.title, payload: loaded.payload });
+      setState({ phase: "ready", objectId, ...loaded });
     });
+    return () => { cancelled = true; ownerAtLoad.current = ""; shareAttempt.current++; };
   }, [objectId]);
 
-  useEffect(() => {
-    if (state.phase !== "ready" || !dirty.current) return;
-    const handle = setTimeout(() => {
-      const current = stateRef.current;
-      if (current.phase !== "ready") return;
-      void syncRankedBoard(current.objectId, current.payload, title).then((ok) => {
-        setSyncNote(ok ? "" : "Sync failed. Your edits are kept in this browser only until they save.");
-        if (ok) dirty.current = false;
-      });
-    }, 600);
-    return () => clearTimeout(handle);
-  }, [state, title]);
-
-  function commit(next: RankedBoardPayload) {
+  function commit(payload: RankedBoardPayload, title?: string) {
     if (state.phase !== "ready") return;
-    dirty.current = true;
-    setShare((current) => current.phase === "minted" ? { phase: "idle" } : current);
-    setState({ ...state, payload: next });
+    const next = { ...state, payload, title: title ?? state.title };
+    const owner = ownerAtLoad.current;
+    queue(async () => owner === getClientId() && syncRankedBoard(next.objectId, payload, next.title.trim() || "Untitled board"));
+    shareAttempt.current++;
+    setShare({ phase: "idle" });
+    setState(next);
   }
 
   async function shareBoard() {
     if (state.phase !== "ready" || share.phase === "minting") return;
+    const attempt = ++shareAttempt.current;
     setShare({ phase: "minting" });
-    const synced = await syncRankedBoard(state.objectId, state.payload);
-    if (!synced) { setShare({ phase: "error" }); return; }
-    const pinned = await pinShare(state.objectId);
+    const synced = await flush();
+    if (attempt !== shareAttempt.current) return;
+    const pinned = synced && await pinShare(state.objectId);
+    if (attempt !== shareAttempt.current) return;
     if (!pinned) { setShare({ phase: "error" }); return; }
     let token = readTokenFor(state.objectId);
     if (!token) {
       const owned = await fetchOwnedObject(state.objectId);
+      if (attempt !== shareAttempt.current) return;
       token = owned?.read_token ?? null;
     }
     if (!token) { setShare({ phase: "error" }); return; }
@@ -89,12 +87,16 @@ export function BoardClient() {
     );
   if (state.phase === "create")
     return <CreateBoard onCreated={(id, boardTitle, payload) => {
-      setTitle(boardTitle);
+      if (!ownerAtLoad.current) return;
+      if (ownerAtLoad.current !== getClientId()) {
+        setState({ phase: "error", reason: "The active owner changed. Reopen the board from the workbench." });
+        return;
+      }
       setState({ phase: "ready", objectId: id, title: boardTitle, payload });
       window.history.replaceState(null, "", `/board?id=${encodeURIComponent(id)}`);
     }} />;
 
-  const { payload } = state;
+  const { payload, title } = state;
   const tierLabels = payload.tiers ?? [];
 
   function exportBoard() {
@@ -113,7 +115,7 @@ export function BoardClient() {
   return (
     <main className="mx-auto max-w-[760px] px-4 py-8">
       <header className="mb-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <a href="/" className="text-body font-bold tracking-tight text-ink">dime</a>
+        <a href="/" onClick={onNavigate} className="text-body font-bold tracking-tight text-ink">dime</a>
         <span className="text-meta tracking-[0.08em] text-ink-3">ranked board</span>
       </header>
       <div className="flex items-baseline justify-between gap-4">
@@ -121,13 +123,16 @@ export function BoardClient() {
           <p className="text-meta tracking-wide text-ink-3">{POPULATION_LABELS[payload.population]}, {payload.season}</p>
           <input
             value={title}
-            onChange={(event) => { setTitle(event.target.value); dirty.current = true; }}
+            onChange={(event) => commit(payload, event.target.value)}
+            onBlur={() => {
+              const trimmed = title.trim() || "Untitled board";
+              if (title !== trimmed) setState({ ...state, title: trimmed });
+            }}
             className="mt-1 w-full bg-transparent font-head text-[19px] font-semibold tracking-[-0.015em] text-ink outline-none"
             aria-label="Board title"
           />
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {syncNote ? <span className="text-meta text-red">{syncNote}</span> : null}
           {desktopApp ? (
             <Button size="sm" variant="secondary" onClick={exportBoard} disabled={!payload.entries.length}>Export CSV</Button>
           ) : (
@@ -137,6 +142,10 @@ export function BoardClient() {
           )}
         </div>
       </div>
+      {status === "save-failed" && <p role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-meta text-red">
+        Couldn’t save your changes. Keep this board open until they save.
+        <Button size="sm" variant="secondary" onClick={() => void flush()}>Retry save</Button>
+      </p>}
       {share.phase === "minted" ? (
         <div className="mt-3 flex items-center gap-2 rounded-control bg-surface px-4 py-3 shadow-hairline">
           <span className="min-w-0 flex-1 truncate text-ui text-ink-2">{share.link}</span>
