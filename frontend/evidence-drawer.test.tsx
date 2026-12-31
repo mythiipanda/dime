@@ -92,7 +92,8 @@ test("the full query inputs live inside source details, not only the header prev
 });
 test("project evidence leads with the named row, with SQL available under source details", async (t) => {
   const project = { ...source([{ Player: "Alex", Salary: 1234567 }], {}), tool: "query_project_source",
-    label: "NBA contracts · v2", args: { sql: "SELECT * FROM contracts" }, data: {} };
+    label: "NBA contracts · v2", args: { sql: "SELECT * FROM contracts" },
+    data: { meta: { source: "NBA contracts · v2" } } };
   t.after(await openDrawer({ source: project, row: 0, columns: ["Salary"], figure: "$1,234,567" }));
   assert.equal(document.querySelector(".evidence-drawer-title")?.textContent, "Alex, $1,234,567");
   assert.equal(document.querySelector(".evidence-drawer-subtitle")?.textContent, "NBA contracts · v2, Row 1 of 1");

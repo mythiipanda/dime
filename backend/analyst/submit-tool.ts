@@ -38,6 +38,29 @@ export const storedAnswerSubmissionSchema = Type.Object({
 
 export type AnswerSubmission = Static<typeof submitAnswerSchema> & { host_notes?: string[] };
 
+export function submissionCitedRefs(submission: AnswerSubmission | undefined): Set<string> {
+    const refs = new Set<string>();
+    if (!submission)
+        return refs;
+    const walk = (value: unknown) => {
+        if (Array.isArray(value)) {
+            for (const item of value)
+                walk(item);
+            return;
+        }
+        if (value !== null && typeof value === "object") {
+            for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+                if ((key === "ref" || key === "sourceRef") && typeof item === "string" && item)
+                    refs.add(item);
+                else
+                    walk(item);
+            }
+        }
+    };
+    walk(submission);
+    return refs;
+}
+
 const submitAnswerInputSchema = Type.Object({
     blocks: Type.Array(Type.Union([answerBlockSchema, Type.String({ minLength: 1 })]), { minItems: 1 }),
     artifacts: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()))),

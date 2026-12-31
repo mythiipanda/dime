@@ -304,8 +304,11 @@ export function createProductServer(options: {
     route("GET", /^\/api\/v2\/runs\/([^/]+)\/sources$/, async ({ res, url, params }) => {
         requireProjects();
         const owner = identity(url);
+        const scope = url.searchParams.get("scope") ?? "thread";
+        if (scope !== "thread" && scope !== "answer")
+            throw new HttpError(422, "scope must be thread or answer");
         try {
-            json(res, analyst.store.readSources(owner, params[0]));
+            json(res, analyst.store.readSources(owner, params[0], scope));
         }
         catch {
             throw new HttpError(404, "not found");

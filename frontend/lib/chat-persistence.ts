@@ -1,5 +1,4 @@
-import { appendCachedRun, getClientId, getRuns, rememberCachedThread, type RunInfo } from "./api";
-import { BACKEND } from "./chat";
+import { appendCachedRun, getClientId, getRuns, loadAnswerSources, rememberCachedThread, type RunInfo } from "./api";
 import { DimeStream, type StreamSnapshot } from "./dime-stream";
 import { projectSourceLabel } from "./evidence";
 import { toolLabelFor } from "./stream/labels";
@@ -182,7 +181,16 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
   const hydrated = await Promise.all(runs.map(async (run: PersistedRun) => {
     if (run.snapshot) {
       const snapshot = run.snapshot;
-      for (const source of snapshot.carry?.sources ?? []) {
+      const { carry } = snapshot;
+      // Older local snapshots include every result from every previous question.
+      if (carry?.submission && carry.sources && !snapshot.artifacts?.length) {
+        const cited = new Set(carry.submission.blocks.flatMap(block => block.anchors.map(anchor => anchor.ref)));
+        if (cited.size) {
+          carry.sources = carry.sources.filter(source => cited.has(source.ref));
+          carry.sourceRefs = [...cited];
+        }
+      }
+      for (const source of carry?.sources ?? []) {
         source.label = projectSourceLabel(source) || source.label;
       }
       for (const tool of snapshot.tools ?? []) {
@@ -190,19 +198,7 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
       }
       return { question: run.question, snapshot, ...(runIsInFlight(run) ? { inFlight: true } : {}) };
     }
-    let carry: unknown;
-    if (run.id) {
-      try {
-        const url = new URL(`${BACKEND}/api/v2/runs/${encodeURIComponent(run.id)}/sources`, window.location.origin);
-        url.searchParams.set("client", getClientId());
-        url.searchParams.set("thread", thread);
-        const response = await fetch(url);
-        if (response.ok) {
-          const source = await response.json();
-          carry = { run_id: run.id, source_refs: source.source_refs ?? source.sources?.map((item: { ref: string }) => item.ref), sources: source.sources, submission: source.submission };
-        }
-      } catch {  }
-    }
+    const carry = run.id ? await loadAnswerSources(thread, run.id) : undefined;
     const stream = new DimeStream();
     if (run.reasoning) stream.handle("reasoning", { text: run.reasoning });
     stream.handle("custom_data", { tables: run.tables });

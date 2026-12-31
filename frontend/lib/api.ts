@@ -135,32 +135,30 @@ export function getClientId(): string {
   return id;
 }
 
-async function withPiSources(payload: unknown, thread: string | null | undefined, signal: AbortSignal): Promise<unknown> {
-  if (thread && payload && typeof payload === "object" &&
-      "carry" in payload && payload.carry && typeof payload.carry === "object" &&
-      "run_id" in payload.carry && typeof payload.carry.run_id === "string" &&
-      "source_refs" in payload.carry) {
-    try {
-      const query = new URLSearchParams({ thread, client: getClientId() });
-      const sources = await fetch(`${BACKEND}/api/v2/runs/${encodeURIComponent(payload.carry.run_id)}/sources?${query}`, { signal });
-      if (sources.ok) {
-        const artifact: unknown = await sources.json();
-        if (artifact && typeof artifact === "object" && "sources" in artifact) {
-          payload = {
-            ...payload,
-            carry: {
-              ...payload.carry,
-              sources: artifact.sources,
-              ...("submission" in artifact && artifact.submission ? { submission: artifact.submission } : {})
-            }
-          };
-        }
-      }
-    } catch {
-      // Keep the answer and opaque refs when source retrieval is unavailable.
-    }
+export async function loadAnswerSources(thread: string, run: string, signal?: AbortSignal) {
+  try {
+    const query = new URLSearchParams({ thread, client: getClientId(), scope: "answer" });
+    const response = await fetch(`${BACKEND}/api/v2/runs/${encodeURIComponent(run)}/sources?${query}`, { signal });
+    if (!response.ok) return;
+    const artifact = await response.json();
+    if (!Array.isArray(artifact?.sources)) return;
+    const sources: { ref: string }[] = artifact.sources.filter((source: { ref?: unknown } | null) => typeof source?.ref === "string");
+    return {
+      run_id: run, sources, source_refs: sources.map(source => source.ref),
+      ...(artifact.submission ? { submission: artifact.submission } : {}),
+    };
+  } catch {
+    // The answer is still readable when the source request fails.
+    return;
   }
-  return payload;
+}
+
+async function withPiSources(payload: unknown, thread: string | null | undefined, signal: AbortSignal): Promise<unknown> {
+  if (!thread || !payload || typeof payload !== "object" || !("carry" in payload)) return payload;
+  const { carry } = payload;
+  if (!carry || typeof carry !== "object" || !("run_id" in carry) || typeof carry.run_id !== "string" || !("source_refs" in carry)) return payload;
+  const evidence = await loadAnswerSources(thread, carry.run_id, signal);
+  return evidence ? { ...payload, carry: { ...carry, ...evidence } } : payload;
 }
 
 function parseSseFrame(frame: string): { type: string; payload: unknown } {

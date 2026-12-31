@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { sourceRecordSchema, type SourceRecord } from "./python-tools.js";
-import { storedAnswerSubmissionSchema, type AnswerSubmission } from "./submit-tool.js";
+import { storedAnswerSubmissionSchema, submissionCitedRefs, type AnswerSubmission } from "./submit-tool.js";
 import { MEMORY_RETRIEVAL_LIMIT, MEMORY_ROWS_PER_RUN, MEMORY_TTL_MS, memoryMatchScore, normalizeMemoryEntity, normalizeMemoryMetric, normalizeMemorySeason, type EvidenceMemoryEntry } from "./memory.js";
 
 const MAX_TURN_CHARS = 64000;
@@ -266,18 +266,24 @@ export class ProductStore {
             db.close();
         }
     }
+    private artifact(run: string) {
+        if (!/^run-[a-f0-9]{32}$/.test(run))
+            return;
+        const path = resolve(this.sources, run + ".json");
+        if (!existsSync(path))
+            return;
+        const data: unknown = JSON.parse(readFileSync(path, "utf8"));
+        if (!Value.Check(artifactSchema, data) || data.run_id !== run)
+            throw new Error("Source artifact identity mismatch");
+        return data;
+    }
     private artifacts(input: Identity) {
         const artifacts = new Map<string, Static<typeof artifactSchema>>();
         for (const { run_id: run } of this.references(input)) {
-            if (!run || !/^run-[a-f0-9]{32}$/.test(run) || artifacts.has(run))
+            if (!run || artifacts.has(run))
                 continue;
-            const path = resolve(this.sources, run + ".json");
-            if (!existsSync(path))
-                continue;
-            const data: unknown = JSON.parse(readFileSync(path, "utf8"));
-            if (!Value.Check(artifactSchema, data) || data.run_id !== run)
-                throw new Error("Source artifact identity mismatch");
-            artifacts.set(run, data);
+            const data = this.artifact(run);
+            if (data) artifacts.set(run, data);
         }
         return artifacts;
     }
@@ -300,17 +306,31 @@ export class ProductStore {
         }
         return out;
     }
-    readSources(input: Identity, run: string) {
-        const artifacts = this.artifacts(input), artifact = artifacts.get(run);
+    readSources(input: Identity, run: string, scope: "thread" | "answer" = "thread") {
+        const runs = [...new Set(this.references(input).map(row => row.run_id))];
+        const index = runs.indexOf(run);
+        const artifact = index >= 0 ? this.artifact(run) : undefined;
         if (!artifact)
             throw new Error("Source not found");
-        const records = new Map([...artifacts.values()].flatMap(a => a.sources.map(r => [r.ref, r] satisfies [
-            string,
-            SourceRecord
-        ])));
+        const current = artifact.sources.map(source => source.ref);
+        let refs = artifact.source_refs ?? current;
+        if (scope === "answer") {
+            const cited = submissionCitedRefs(artifact.submission);
+            refs = cited.size ? refs.filter(ref => cited.has(ref)) : current;
+        }
+        const records = new Map(artifact.sources.map(record => [record.ref, record]));
+        const missing = new Set(refs.filter(ref => !records.has(ref)));
+        // A follow-up can cite an earlier turn. Skip unrelated files for self-contained answers.
+        for (let i = index - 1; i >= 0 && missing.size; i--) {
+            const prior = runs[i];
+            if (!prior) continue;
+            for (const record of this.artifact(prior)?.sources ?? []) {
+                if (missing.delete(record.ref)) records.set(record.ref, record);
+            }
+        }
         return {
             run_id: run,
-            sources: (artifact.source_refs ?? artifact.sources.map(r => r.ref)).map(ref => {
+            sources: refs.map(ref => {
                 const record = records.get(ref);
                 if (!record)
                     throw new Error("Source not found");

@@ -223,13 +223,16 @@ export function TurnIssue({
 
 export function SourceRefDetails({ carry, prefix = "" }: { carry: VerificationCarry; prefix?: string }) {
   const count = carry.sources?.length ?? 0;
+  if (!count) return carry.sourceRefs?.length ? <span className="text-meta text-ink-3">Source details unavailable</span> : null;
   const label = count === 1 ? "1 source" : `${count} sources`;
   return (
     <QuietDetails subtle className="mt-0" label={label}>
       {carry.sources?.map((source) => (
         <details key={source.ref} id={`${prefix}source-${source.ref}`} className="mt-2 text-meta">
           <summary>{humanizeSourceName(source.label)}</summary>
-          <p className="mt-1 text-meta text-ink-3">{source.label}</p>
+          {humanizeSourceName(source.label) !== source.label && (
+            <p className="mt-1 text-meta text-ink-3">{source.label}</p>
+          )}
           {source.rows.length > 0 && (
             <div className="overflow-auto source-table-wrap">
               <table className="mt-2 w-full text-left">

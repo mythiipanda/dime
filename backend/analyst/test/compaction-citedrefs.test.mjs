@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { submissionCitedRefs } from "../dist/pi-execution.js";
+import { submissionCitedRefs } from "../dist/submit-tool.js";
 
 test("submissionCitedRefs collects anchor, artifact-source and card refs recursively", () => {
     const refs = submissionCitedRefs({
@@ -8,10 +8,11 @@ test("submissionCitedRefs collects anchor, artifact-source and card refs recursi
         artifacts: [
             { kind: "table", title: "t", columns: [], rows: [], sources: [{ ref: "ref-b", rows: [0] }] },
             { kind: "trade_verdict", title: "v", ref: "ref-c" },
+            { kind: "player_card", sourceRef: "ref-e", sections: [{ sourceRef: "ref-f" }] },
             { kind: "memo", title: "m", sections: [{ heading: "h", body: "b", anchors: [{ ref: "ref-d", row: 1, columns: [] }] }] },
         ],
     });
-    assert.deepEqual([...refs].sort(), ["ref-a", "ref-b", "ref-c", "ref-d"]);
+    assert.deepEqual([...refs].sort(), ["ref-a", "ref-b", "ref-c", "ref-d", "ref-e", "ref-f"]);
 });
 
 test("submissionCitedRefs is empty for undefined or ref-less drafts", () => {

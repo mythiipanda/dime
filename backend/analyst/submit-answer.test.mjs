@@ -214,6 +214,41 @@ test("a substantive resubmission still replaces the prior answer", async () => {
   assert.match(accepted.at(-1).blocks[0].text, /revised synthetic answer/);
 });
 
+test("answer scope includes cited prior rows, card evidence and fresh results only when no references exist", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "dime-cited-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = new ProductStore(join(dir, "chats.sqlite3"), join(dir, "sources"));
+  const identity = { owner: "analyst", thread: "contracts" };
+  const earlier = makeSourceRecord("earlier", { rows: [{ salary: 42 }] });
+  const extra = makeSourceRecord("unrelated", { rows: [{ other: 10 }] });
+  const card = makeSourceRecord("card", { rows: [{ name: "Sky" }] });
+  const unused = makeSourceRecord("intermediate", { rows: [{ salary: 84 }] });
+  const fresh = makeSourceRecord("new", { rows: [{ salary: 109 }] });
+  function save(n, sources, visible, submission) {
+    const run = "run-" + String(n).repeat(32);
+    store.saveSources(run, sources, visible, submission);
+    store.append(identity, "Show values " + n, "Result " + n, run);
+    return run;
+  }
+  const prior = [earlier, extra];
+  save(1, prior, prior);
+  const all = [...prior, card, unused];
+  const answer = save(2, [card, unused], all, {
+    blocks: [{ text: "42", anchors: [{ ref: "earlier", row: 0, columns: ["salary"] }] }],
+    artifacts: [{ kind: "player_card", sourceRef: "card", sourceRow: 0 }],
+  });
+  const standalone = save(3, [fresh], [...all, fresh], { blocks: [{ text: "Summary" }] });
+  const noEvidence = save(4, [], [...all, fresh], { blocks: [{ text: "How can I help?" }] });
+  const refs = (run, scope) => store.readSources(identity, run, scope).sources.map(row => row.ref);
+  assert.deepEqual(refs(answer, "answer"), ["earlier", "card"]);
+  assert.deepEqual(refs(standalone, "answer"), ["new"]);
+  assert.deepEqual(refs(noEvidence, "answer"), []);
+  assert.deepEqual(refs(answer), all.map(row => row.ref));
+  assert.deepEqual(store.priorSources(identity).map(row => row.ref), [...all, fresh].map(row => row.ref));
+  assert.throws(() => store.readSources({ ...identity, owner: "other" }, answer, "answer"), /Source not found/);
+  assert.throws(() => store.readSources({ ...identity, thread: "other" }, answer, "answer"), /Source not found/);
+});
+
 test("ProductStore persists and reads submission in pi-sources artifact", async () => {
   const tempDir = await mkdtemp(join(tmpdir(), "dime-r625-test-"));
   try {

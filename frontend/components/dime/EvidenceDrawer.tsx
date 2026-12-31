@@ -118,6 +118,13 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
     : source.label ? humanizeSourceName(source.label) : capabilityLabel(source.tool);
   const title = headlineTitle(detail?.headline ?? null, fallbackTitle, request.figure);
   const position = target !== null ? `Row ${target + 1} of ${rows.length}` : rows.length === 1 ? "1 row" : `${rows.length} rows`;
+  const subtitle = [...new Set([
+    detail?.headline ? fallbackTitle : "",
+    project ? "" : capabilityLabel(source.tool),
+    position,
+    season,
+    origin,
+  ].filter(part => part && part !== title))].join(", ");
   const queryInputs = Object.entries(source.args);
   const summaryInputs = queryInputs.filter(([name]) => name.toLowerCase() !== "sql");
   const numeric = new Set(headers.filter(key => rows.some(item => typeof item[key] === "number") &&
@@ -128,13 +135,7 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
         <div className="min-w-0 flex-1">
           <DialogPrimitive.Title className="evidence-drawer-title">{title}</DialogPrimitive.Title>
           <DialogPrimitive.Description className="evidence-drawer-subtitle">
-            {[
-              detail?.headline ? fallbackTitle : null,
-              project ? null : capabilityLabel(source.tool),
-              position,
-              season || null,
-              origin || null,
-            ].filter(Boolean).join(", ")}
+            {subtitle}
           </DialogPrimitive.Description>
           {summaryInputs.length > 0 && (
             <p className="evidence-drawer-query">

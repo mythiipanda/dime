@@ -4455,6 +4455,12 @@
         "operationId": "run_sources_api_v2_runs__run_id__sources_get",
         "parameters": [
           {
+            "name": "scope",
+            "in": "query",
+            "description": "Use answer to load the rows behind the submitted text and artifacts. When no rows are cited, return only results retrieved on this turn.",
+            "schema": { "type": "string", "enum": ["thread", "answer"], "default": "thread" }
+          },
+          {
             "name": "run_id",
             "in": "path",
             "required": true,

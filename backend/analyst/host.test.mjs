@@ -53,6 +53,11 @@ test(`Node product host ${stage}`,async()=>{
   assert.equal(source.sources.length,2);assert(JSON.stringify(source).includes("RAW_SECRET_ROW"));assert(!JSON.stringify(requests).includes("RAW_SECRET_ROW"));
   assert(requests.some(r=>r.messages.some(m=>m.role==="tool"&&/"denied"\s*:\s*true/.test(m.content))));
   assert.equal((await fetch(sourceUrl.replace("client=fixture","client=wrong"))).status,404);
+  assert.equal((await fetch(sourceUrl + "&scope=unknown")).status, 422);
+  assert.equal((await fetch(sourceUrl.replace("client=fixture", "client=wrong") + "&scope=answer")).status, 404);
+  const answerOnly = await fetch(sourceUrl + "&scope=answer");
+  assert.equal(answerOnly.status, 200);
+  assert.deepEqual((await answerOnly.json()).sources.map(row => row.ref), source.sources.map(row => row.ref));
   const ledger=analyst.store.references({owner:"fixture",thread:"thread"});assert.equal(ledger.length,3);assert.equal(ledger[1].run_id,final.carry.run_id);assert.equal(analyst.store.branches({owner:"fixture",thread:"thread"}).length,1);
   await writeFile(join(root,"host-events.json"),JSON.stringify(first));return;
   }

@@ -6,7 +6,7 @@ import { createAnalystSession } from "./runtime.js";
 import { connectPythonTools, objectValue, sourceEvidenceCard, sourceOutputSchema, sourceResult, type SourceRecord, type PythonToolsOptions } from "./python-tools.js";
 import { priorSourceTool, resolvedRuntime } from "./pi-context.js";
 import { validateSuccessfulTranscriptSubmission } from "./submit-transcript.js";
-import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, unwrapJsonEncodedBlockText, validateAnswerSubmission, substantiveSubmissionBlocks } from "./submit-tool.js";
+import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, unwrapJsonEncodedBlockText, validateAnswerSubmission, submissionCitedRefs, substantiveSubmissionBlocks } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { namespacedOwner } from "./product-store.js";
 import { createProjectTools } from "./project-tools.js";
@@ -1267,29 +1267,6 @@ function wrapBridgeTools(
             }
         }
     }));
-}
-
-export function submissionCitedRefs(submission: AnswerSubmission | undefined): Set<string> {
-    const refs = new Set<string>();
-    if (!submission)
-        return refs;
-    const walk = (value: unknown) => {
-        if (Array.isArray(value)) {
-            for (const item of value)
-                walk(item);
-            return;
-        }
-        if (value !== null && typeof value === "object") {
-            for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-                if (key === "ref" && typeof item === "string" && item)
-                    refs.add(item);
-                else
-                    walk(item);
-            }
-        }
-    };
-    walk(submission);
-    return refs;
 }
 
 function emitFatalTerminalAuditBlock(emit: (event: AnalystEvent) => void, hostLog: (event: string, fields?: Record<string, unknown>) => void, path: string, fatalReasons: string[]): void {

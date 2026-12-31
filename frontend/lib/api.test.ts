@@ -107,6 +107,39 @@ test("an unconfirmed stop leaves the stream attached and a disconnect sends no c
   assert.equal(transport.mock.callCount(), 1);
 });
 
+test("live answers and restored chats request the same cited evidence without unrelated tool results", async t => {
+  installLocalStorage();
+  const sources = [{ ref: "cited", tool: "query_project_source", response: { content: [{ type: "text", text: '{"rows":[{"Salary":420}]}' }] } }];
+  const queries: string[] = [];
+  const previous = "previous";
+  const final = { text: "$420.", carry: { run_id: "live-one", source_refs: [previous, "cited"] } };
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input, "http://localhost");
+    if (url.pathname.endsWith("/stream")) return new Response(
+      `event: final_answer\ndata: ${JSON.stringify(final)}\n\nevent: graph_end\ndata: {}\n\n`,
+      { headers: { "content-type": "text/event-stream" } },
+    );
+    if (url.pathname.endsWith("/runs")) return Response.json({ runs: [{
+      id: "archived-one", question: "What's the salary?", answer: "$420.", tables: [], suggestions: [], created_at: new Date().toISOString(),
+    }] });
+    if (url.pathname.endsWith("/sources")) {
+      queries.push([url.pathname, url.searchParams.get("scope"), url.searchParams.get("thread")].join(" "));
+      return Response.json({ sources });
+    }
+    throw new Error("Unexpected fetch");
+  });
+  const answers: unknown[] = [];
+  await postChatStream("What's the salary?", null, {
+    onEvent: (kind, data) => { if (kind === "final_answer") answers.push(data); },
+    onError: assert.fail, onDone: () => {},
+  }, undefined, "book-1");
+  assert.deepEqual(answers, [{ ...final, carry: { run_id: "live-one", sources, source_refs: ["cited"] } }]);
+  const [restored] = await loadChatRuns("book-1");
+  assert.deepEqual(restored.snapshot.carry?.sourceRefs, ["cited"]);
+  assert.deepEqual(restored.snapshot.carry?.sources?.[0].rows, [{ Salary: 420 }]);
+  assert.deepEqual(queries, ["/api/v2/runs/live-one/sources answer book-1", "/api/v2/runs/archived-one/sources answer book-1"]);
+});
+
 test("thread loading status distinguishes cached failures from successful empty results", async () => {
   const storage = installLocalStorage();
   const previous = globalThis.fetch;
