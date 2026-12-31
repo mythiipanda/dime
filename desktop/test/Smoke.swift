@@ -12,7 +12,7 @@ private final class Smoke: NSObject, NSApplicationDelegate {
     let resources = URL(fileURLWithPath: CommandLine.arguments[1])
     let output = URL(fileURLWithPath: CommandLine.arguments[2])
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1360, height: 864),
-                          styleMask: [.borderless], backing: .buffered, defer: false)
+                          styleMask: [.titled], backing: .buffered, defer: false)
 
     static func main() {
         let system = NSApplication.shared
@@ -55,7 +55,8 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         let transfer = SavedWork(resources: resources, file: output.appendingPathComponent("Boston.dimework"))
         let exported = try String(contentsOf: transfer.file, encoding: .utf8)
         guard !exported.localizedCaseInsensitiveContains(client.uuidString),
-              !exported.contains("original-settings"), !exported.contains("private-draft-fixture") else {
+              !exported.contains("original-settings"), !exported.contains("zoomPercent"),
+              !exported.contains("private-draft-fixture") else {
             throw Failure("An export included private profile or draft data.")
         }
         let preview = try await transfer.inspect()
@@ -73,7 +74,8 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         try reopened.activate(original)
         let current = try Profile.load(from: folder)
         guard current.client == client, reopened.directory == folder, current.previous?.count == 1,
-              current.preferences.model == "original-settings", current.port == original.port else {
+              current.preferences.model == "original-settings", current.preferences.zoom == 120,
+              current.port == original.port else {
             throw Failure("Couldn’t recover the original workspace.")
         }
         let missing = WorkspaceEntry(id: UUID(), importedName: "Missing", port: nil,
@@ -152,8 +154,13 @@ private final class Smoke: NSObject, NSApplicationDelegate {
                 try await wait(view, "Jordan Walsh")
                 try await snapshot(view, "dashboard")
                 try await downloadDashboard(page)
+                try checkRetryPath(page)
+                try await checkFind(view)
                 guard await page.readyToLeave() else { throw Failure("Pending dashboard edit blocked export.") }
-                try workspace.update { $0.preferences.model = "original-settings" }
+                try workspace.update {
+                    $0.preferences.model = "original-settings"
+                    $0.preferences.zoomPercent = 120
+                }
                 _ = try await view.evaluateJavaScript("""
                     localStorage.setItem('bui-theme', 'dark')
                     localStorage.setItem('dime.chat-draft:fixture', 'private-draft-fixture')
@@ -198,6 +205,53 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         window.contentView = nil
         browser = nil
         await service.stop()
+    }
+
+    func checkRetryPath(_ page: Browser) throws {
+        let session = page.session
+        func path(_ value: String) -> String? { session.workspacePath(for: URL(string: session.origin + value)) }
+        let notebook = "/notebooks?thread=thread-1&project=project_1&nb=obj-abc"
+        let source = "/compare?files=1&source=source-1&sourceRevision=2&project=project_1"
+        guard let current = page.workspacePath, current.hasPrefix("/dashboards?"), current.contains("nb="),
+              path(notebook + "&token=discard#private") == notebook, path(source) == source,
+              path("/ask?fixture=example") == nil, path("/ask?replay=example") == nil,
+              path("/_dime/api/threads") == nil, path("/s/private") == nil,
+              session.workspacePath(for: URL(string: "https://example.invalid/project")) == nil else {
+            throw Failure("A service retry lost the document or retained an unsupported URL.")
+        }
+    }
+
+    func checkFind(_ view: WKWebView) async throws {
+        window.makeFirstResponder(view)
+        _ = try await view.evaluateJavaScript("""
+            (() => {
+              const title = document.querySelector('textarea[aria-label="Notebook title"]')
+              title.focus()
+              title.setSelectionRange(1, 4)
+            })()
+            """)
+        let finder = PageFindBar(page: view)
+        for action in [PageFindBar.Action.show, .next, .previous] {
+            finder.perform(action)
+            guard let editor = window.firstResponder as? NSTextView else { throw Failure("Find did not take focus.") }
+            if action == .show {
+                editor.insertText("Jordan Walsh", replacementRange: NSRange(location: 0, length: 0))
+            }
+            let deadline = ContinuousClock.now + .seconds(3)
+            while try await view.evaluateJavaScript("document.getSelection()?.toString()") as? String != "Jordan Walsh" {
+                guard ContinuousClock.now < deadline else { throw Failure("Find did not select a dashboard row.") }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            guard window.firstResponder === editor else { throw Failure("Find lost the keyboard after matching.") }
+            editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            let restored = try await view.evaluateJavaScript("""
+                document.activeElement?.getAttribute("aria-label") === "Notebook title" &&
+                  document.activeElement.selectionStart === 1 && document.activeElement.selectionEnd === 4
+                """)
+            guard window.firstResponder === view, window.titlebarAccessoryViewControllers.isEmpty, restored as? Bool == true
+            else { throw Failure("Escape did not return to the notebook title and selected text.") }
+        }
+        print("Kept the local dashboard route and restored the editor selection after Find.")
     }
 
     func expectConnections(_ view: WKWebView, google: Bool, slack: Bool) async throws {

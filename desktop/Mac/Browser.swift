@@ -1,6 +1,35 @@
 import AppKit
 import WebKit
 
+extension Session {
+    // Keep only local workspace destinations and document identifiers in memory for a retry.
+    func workspacePath(for url: URL?) -> String? {
+        guard let url, owns(url), let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              ["/project", "/ask", "/notebooks", "/dashboards", "/sources", "/boards", "/library",
+               "/compare", "/scout", "/cap", "/trades", "/draft", "/workflows", "/league", "/planner",
+               "/scenarios", "/matchups", "/history", "/awards", "/data", "/today", "/board", "/compose"]
+                .contains(parts.path) else { return nil }
+        let items = parts.queryItems ?? []
+        guard !items.contains(where: { ["replay", "fixture"].contains($0.name) }) else { return nil }
+        let keys = ["project", "thread", "nb", "source", "sourceRevision", "board", "artifact", "id",
+                    "object", "md", "team", "opponent", "season", "pin_season"]
+        let retained = items.filter { item in
+            guard let value = item.value, (1...80).contains(value.count) else { return false }
+            switch item.name {
+            case "files": return value == "1"
+            case "player", "pin_player": return value.wholeMatch(of: /[\p{L}\p{M}0-9 .'+’-]+/) != nil
+            case "window": return value.wholeMatch(of: /[0-9-]*\.\.[0-9-]*/) != nil
+            case "players": return value.wholeMatch(of: /[0-9:,-]+/) != nil
+            default: return keys.contains(item.name) && value.wholeMatch(of: /[a-zA-Z0-9_-]+/) != nil
+            }
+        }
+        var route = URLComponents()
+        route.path = parts.path
+        if !retained.isEmpty { route.queryItems = retained }
+        return route.string
+    }
+}
+
 @MainActor
 private final class AppCommands: NSObject, WKScriptMessageHandler {
     let session: Session
@@ -35,6 +64,8 @@ final class Browser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloadDel
         return panel.url
     }
     private var downloads: [ObjectIdentifier: (staging: URL, destination: URL)] = [:]
+
+    var workspacePath: String? { session.workspacePath(for: view.url) }
 
     init(session: Session, client: UUID) {
         self.session = session

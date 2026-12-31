@@ -9,12 +9,14 @@ extension App: NSMenuItemValidation {
             main.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = child
             return child
         }
+        @discardableResult
         func item(_ parent: NSMenu, _ label: String, _ key: String, _ action: String,
-                  modifiers: NSEvent.ModifierFlags = [.command]) {
+                  modifiers: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
             let entry = parent.addItem(withTitle: label, action: #selector(performMenuAction(_:)), keyEquivalent: key)
             entry.representedObject = action
             entry.keyEquivalentModifierMask = modifiers
             entry.target = self
+            return entry
         }
         let app = menu("Dime")
         app.addItem(withTitle: "About Dime", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
@@ -48,11 +50,18 @@ extension App: NSMenuItemValidation {
             let selector = name == "Select All" ? "selectAll:" : name.lowercased() + ":"
             edit.addItem(withTitle: name, action: NSSelectorFromString(selector), keyEquivalent: key)
         }
+        edit.addItem(.separator())
+        item(edit, "Find…", "f", "find")
+        item(edit, "Find Next", "g", "findNext")
+        item(edit, "Find Previous", "G", "findPrevious")
         let view = menu("View")
         item(view, "Command Menu", "k", "palette")
         view.addItem(.separator())
         item(view, "Actual Size", "0", "actual")
-        item(view, "Zoom In", "=", "in")
+        item(view, "Zoom In", "+", "in")
+        let equal = item(view, "Zoom In", "=", "in")
+        equal.isHidden = true
+        equal.allowsKeyEquivalentWhenHidden = true
         item(view, "Zoom Out", "-", "out")
         view.addItem(.separator())
         view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)),
@@ -84,6 +93,8 @@ extension App: NSMenuItemValidation {
         switch action {
         case "back": return browser?.view.canGoBack == true
         case "forward": return browser?.view.canGoForward == true
+        case "in": return (browser?.view.pageZoom ?? 2) < 2
+        case "out": return (browser?.view.pageZoom ?? 0.75) > 0.75
         case "exportWork": return canImportWork && browser != nil
         case "importWork": return canImportWork
         case "reopenWork": return canReopenWork
@@ -101,13 +112,12 @@ extension App: NSMenuItemValidation {
         case "reopenWork": reopenWorkspace()
         case "folder": showFolder()
         case "print": browser?.printPage()
+        case "find": findInPage(.show)
+        case "findNext": findInPage(.next)
+        case "findPrevious": findInPage(.previous)
         case "back": browser?.view.goBack()
         case "forward": browser?.view.goForward()
-        case "actual": browser?.view.pageZoom = 1
-        case "in", "out":
-            if let view = browser?.view {
-                view.pageZoom = min(2, max(0.75, view.pageZoom + (action == "in" ? 0.1 : -0.1)))
-            }
+        case "actual", "in", "out": zoom(action)
         case "help", "integrations":
             let path = action == "help" ? "#quickstart" : "/blob/main/INTEGRATIONS.md"
             if let url = URL(string: "https://github.com/mythiipanda/dime" + path) { NSWorkspace.shared.open(url) }

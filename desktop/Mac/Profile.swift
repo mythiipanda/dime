@@ -29,6 +29,13 @@ struct Preferences: Codable, Equatable {
     var model = ""
     var warehouse: Warehouse?
     var useWarehouse = false
+    var zoomPercent: Int?
+
+    static let zoomLevels = [75] + Array(stride(from: 80, through: 200, by: 10))
+    var zoom: Int {
+        guard let zoomPercent, Self.zoomLevels.contains(zoomPercent) else { return 100 }
+        return zoomPercent
+    }
 }
 
 struct WorkspaceEntry: Codable, Identifiable, Equatable {
@@ -140,7 +147,7 @@ enum WorkspaceError: LocalizedError {
         case .missingKey: "Your model key is missing. Add it in Settings or choose No model."
         case .portInUse(let port):
             "Dime needs local port \(port) to reopen your drafts. Close the app using that port, then choose Try Again. If the port stays busy, restart your Mac."
-        case .launch: "The local service stopped. Try again or check your warehouse in Settings."
+        case .launch: "The local service stopped. Try again or review your settings."
         case .unsaved: "Finish the current edit, analysis or download before continuing."
         case .timedOut: "The local service took too long to start. Check the available disk space and try again."
         }

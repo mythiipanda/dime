@@ -34,6 +34,9 @@ private enum ProfileTests {
         let original: UUID
         let copy = WorkspaceEntry(id: UUID(), importedName: "Scouting", port: 47867,
                                   preferences: Preferences(), lastUsed: Date())
+        for value in [0, 74, 123, 201] {
+            try check(Preferences(zoomPercent: value).zoom == 100, "Invalid page zoom was applied.")
+        }
         do {
             let workspace = try Workspace(directory: dir)
             original = workspace.profile.client
@@ -48,6 +51,7 @@ private enum ProfileTests {
             try workspace.update {
                 $0.port = 47866
                 $0.preferences.model = "local-model"
+                $0.preferences.zoomPercent = 120
             }
             let imported = copy.directory(in: dir)
             try fm.createDirectory(at: imported, withIntermediateDirectories: false)
@@ -57,6 +61,7 @@ private enum ProfileTests {
             }
             try workspace.activate(copy)
             try check(workspace.profile.client == copy.id, "Import did not switch profiles.")
+            try check(workspace.profile.preferences.zoom == 100, "The imported workspace inherited the page zoom.")
         }
 
         try fm.removeItem(at: main)
@@ -75,7 +80,8 @@ private enum ProfileTests {
         do {
             let restored = try Workspace(directory: dir)
             try check(restored.profile.client == original && restored.profile.port == 47866 &&
-                      restored.profile.preferences.model == "local-model" && restored.profile.previous?.first?.id == copy.id,
+                      restored.profile.preferences.model == "local-model" && restored.profile.preferences.zoom == 120 &&
+                      restored.profile.previous?.first?.id == copy.id,
                       "Malformed profile recovery lost the identity, settings or prior workspace.")
             let saved = try Data(contentsOf: mirror)
             try fm.moveItem(at: main, to: dir.appending(path: "hold"))
@@ -93,6 +99,7 @@ private enum ProfileTests {
             """.utf8)
         try bytes.write(to: legacyFile)
         try check(try Workspace(directory: legacy).profile.client == original, "Legacy identity changed.")
+        try check(try Workspace(directory: legacy).profile.preferences.zoom == 100, "Legacy page zoom was not 100%.")
         try check(try Data(contentsOf: legacyFile) == bytes, "Opening a legacy workspace rewrote its profile.")
         try check(fm.fileExists(atPath: legacyCopy.path), "A legacy profile was not protected.")
         try malformed.write(to: legacyCopy)
@@ -113,7 +120,7 @@ private enum ProfileTests {
         try expectRecoveryError(missing)
         try check(!fm.fileExists(atPath: missing.appending(path: "profile.json").path), "Minted a new owner over old data.")
 
-        print("Profile recovery, imported identities, failed writes and concurrent launch checks passed.")
+        print("Profile recovery, page zoom, imported identities, failed writes and concurrent launch checks passed.")
     }
 
     private struct Failure: Error { let message: String }

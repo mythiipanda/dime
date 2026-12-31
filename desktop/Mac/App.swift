@@ -4,6 +4,7 @@ import WebKit
 
 private struct LaunchView: View {
     let issue: String?
+    let interrupted: Bool
     let retry: () -> Void
     let settings: (() -> Void)?
     let reopen: (() -> Void)?
@@ -13,8 +14,9 @@ private struct LaunchView: View {
         VStack(spacing: 16) {
             if let issue {
                 Image(systemName: "exclamationmark.triangle").font(.title).foregroundStyle(.secondary)
-                Text("Couldn’t open Dime").font(.title2.bold())
-                Text(issue).foregroundStyle(.secondary).frame(maxWidth: 360).multilineTextAlignment(.center)
+                Text(interrupted ? "Your workspace closed unexpectedly" : "Couldn’t open Dime").font(.title2.bold())
+                Text(interrupted ? "Choose Try Again to restart the local service and reopen your work." : issue)
+                    .foregroundStyle(.secondary).frame(maxWidth: 360).multilineTextAlignment(.center)
                 HStack {
                     Button("Show in Finder", action: showFolder)
                     if let reopen { Button("Reopen Workspace…", action: reopen) }
@@ -43,6 +45,8 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var service: Service?
     private(set) var browser: Browser?
     private var launchID = UUID()
+    private var retryPath = "/project"
+    private var finder: PageFindBar?
     private var terminating = false
     private var opening = false
 
@@ -106,10 +110,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func showStatus(_ issue: String? = nil) {
+        let interrupted = issue != nil && browser?.view.window === window
+        if issue != nil, let browser { retryPath = browser.workspacePath ?? "/project" }
+        finder?.dismiss()
+        finder = nil
+        browser = nil
         opening = issue == nil
         let settings: (() -> Void)? = workspace == nil ? nil : { [weak self] in self?.settings() }
         let reopen: (() -> Void)? = canReopenWork ? { [weak self] in self?.reopenWorkspace() } : nil
-        let state = LaunchView(issue: issue, retry: { [weak self] in self?.open() },
+        let state = LaunchView(issue: issue, interrupted: interrupted,
+                               retry: { [weak self, retryPath] in self?.open(retryPath) },
                                settings: settings, reopen: reopen, showFolder: { [weak self] in self?.showFolder() })
         window.contentView = NSHostingView(rootView: state)
     }
@@ -117,7 +127,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func open(_ path: String = "/project") {
         let id = UUID()
         launchID = id
-        browser = nil
+        retryPath = path
         showStatus()
         Task {
             await service?.stop()
@@ -126,7 +136,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             service = next
             next.onDisconnect = { [weak self] in
                 guard let self, self.launchID == id else { return }
-                self.browser = nil
                 self.showStatus(WorkspaceError.launch.localizedDescription)
             }
             do {
@@ -137,6 +146,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let session = try await next.start(in: workspace, resources: resources, key: key, connections: tokens)
                 guard launchID == id else { return }
                 let page = Browser(session: session, client: workspace.profile.client)
+                page.view.pageZoom = CGFloat(workspace.profile.preferences.zoom) / 100
                 browser = page
                 page.onSettings = { [weak self] in self?.settings() }
                 page.onConnections = { [weak self] provider in self?.connections(provider) }
@@ -149,7 +159,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
                 page.onError = { [weak self] in
                     guard let self, self.launchID == id else { return }
-                    self.browser = nil
                     self.showStatus("The workspace stopped responding. Reopen it to load your saved work.")
                 }
                 try await page.load(path)
@@ -163,6 +172,30 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func showFolder() {
         NSWorkspace.shared.open(workspace?.directory ?? directory)
+    }
+
+    func findInPage(_ action: PageFindBar.Action) {
+        guard let view = browser?.view else { return }
+        if finder == nil { finder = PageFindBar(page: view) }
+        finder?.perform(action)
+    }
+
+    func zoom(_ action: String) {
+        guard let workspace, let view = browser?.view else { return }
+        let current = workspace.profile.preferences.zoom
+        let next: Int?
+        switch action {
+        case "in": next = Preferences.zoomLevels.first { $0 > current }
+        case "out": next = Preferences.zoomLevels.last { $0 < current }
+        default: next = 100
+        }
+        guard let next, next != current else { return }
+        do {
+            try workspace.update { $0.preferences.zoomPercent = next == 100 ? nil : next }
+            view.pageZoom = CGFloat(next) / 100
+        } catch {
+            window.presentError(error)
+        }
     }
 
     @objc func settings() {
@@ -232,7 +265,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             try credentials.save(key, for: prefs.provider)
         }
         try workspace.update { $0.preferences = prefs }
-        let route = browser?.view.url.map { $0.path + ($0.query.map { "?" + $0 } ?? "") } ?? "/project"
+        let route = browser?.workspacePath ?? retryPath
         dismissSettings()
         open(route)
     }
