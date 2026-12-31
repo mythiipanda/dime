@@ -178,12 +178,15 @@
   --color-line-strong: var(--line-strong);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
+  --color-accent-hover: color-mix(in oklab, var(--accent-ink) 88%, var(--ink));
   --color-accent-tint: var(--accent-tint);
   --color-green: var(--green);
+  --color-green-hover: color-mix(in oklab, var(--green) 88%, var(--ink));
   --color-green-tint: var(--green-tint);
   --color-orange: var(--orange);
   --color-orange-tint: var(--orange-tint);
   --color-red: var(--red);
+  --color-red-hover: color-mix(in oklab, var(--red) 88%, var(--ink));
   --color-red-tint: var(--red-tint);
 
   --color-background: var(--page);
