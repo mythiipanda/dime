@@ -81,8 +81,13 @@ test("a project payroll dashboard survives refresh, offline export and notebook 
   await button("Build a payroll dashboard").click();
   const form = page.getByRole("dialog", { name: "Payroll notebook" });
   await expect(form.getByLabel("Contracts", { exact: true })).toContainText(filename);
-  await form.getByLabel(/Spending limit in dollars/).fill("5000000");
-  await form.getByRole("button", { name: "Create dashboard" }).click();
+  const budget = form.getByLabel(/Spending limit in dollars/);
+  const submit = form.getByRole("button", { name: "Create dashboard" });
+  await expect(submit).toBeEnabled();
+  await budget.fill("50,00");
+  await expect(submit).toBeDisabled();
+  await budget.fill("$5,000,000");
+  await submit.click();
   await expect(notebook).toHaveValue(title, { timeout: 30_000 });
 
   async function expectPayroll() {

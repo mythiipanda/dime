@@ -2,9 +2,25 @@
 
 import { useId, type ComponentProps } from "react";
 import { Select } from "@/components/ds/Select";
-import { contractGroups, salaryUnit, salaryUnits, type ContractMapping } from "@/lib/contracts";
+import { TextField } from "@/components/ds/TextField";
+import { contractGroups, money, salaryUnit, salaryUnits, spendingLimit, type ContractMapping } from "@/lib/contracts";
 import type { SourceSnapshot } from "@/lib/integrations";
 import { identifierColumn, playerRows } from "@/lib/table-analysis";
+
+export function SpendingLimitField({ value, change, describedBy, disabled, required }: {
+  value: string;
+  change: (text: string) => void;
+  describedBy: string;
+  disabled?: boolean;
+  required?: boolean;
+}) {
+  const amount = spendingLimit(value);
+  return <TextField className="tabular-nums text-ink" inputMode="numeric" value={value}
+    disabled={disabled} required={required} placeholder={required ? undefined : "Optional"}
+    aria-describedby={describedBy} aria-invalid={amount === null || (!!required && amount === undefined)}
+    onFocus={event => event.target.select()} onChange={event => change(event.target.value)}
+    onBlur={() => { if (amount) change(money(amount)); }} />;
+}
 
 export function SelectField({ label, ...props }: ComponentProps<typeof Select> & { label: string }) {
   const id = useId();

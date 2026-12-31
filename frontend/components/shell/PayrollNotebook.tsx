@@ -3,10 +3,9 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { Checkbox } from "@/components/motion/checkbox";
 import { Button } from "@/components/ds/Button";
-import { ContractFields, SelectField } from "@/components/analysis/ContractFields";
+import { ContractFields, SelectField, SpendingLimitField } from "@/components/analysis/ContractFields";
 import { useSpreadsheet } from "@/components/analysis/useSpreadsheet";
-import { contractMapping, contractPreview, money, type ContractMapping } from "@/lib/contracts";
-import { TextField } from "@/components/ds/TextField";
+import { contractMapping, contractPreview, money, spendingLimit, type ContractMapping } from "@/lib/contracts";
 import { SourceForm } from "@/components/sources/SourceForm";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { bostonTax } from "@/lib/boston-tax";
@@ -55,7 +54,7 @@ function PayrollForm({ projectId, startWithExample, busy, setBusy, onAdded, clos
   const [sample, setSample] = useState<SourceSnapshot>();
   const [fields, setFields] = useState<ContractMapping>();
   const [threshold, setThreshold] = useState("");
-  const [exampleLimit, setExampleLimit] = useState(String(bostonTax.taxDollars));
+  const [exampleLimit, setExampleLimit] = useState(() => money(bostonTax.taxDollars));
   const [failure, setFailure] = useState("");
   const [waiting, setWaiting] = useState(0);
   const running = useRef<AbortController | null>(null);
@@ -66,9 +65,10 @@ function PayrollForm({ projectId, startWithExample, busy, setBusy, onAdded, clos
   const mapping = table && (fields ?? contractMapping(table));
   const preview = mapping && table && contractPreview(table, mapping);
   const limit = example ? exampleLimit : threshold;
-  const validLimit = (!example && !limit) || (Number.isSafeInteger(Number(limit)) && Number(limit) > 0);
+  const amount = spendingLimit(limit);
+  const validLimit = amount !== null && (!example || amount !== undefined);
   const candidate = sheet.tables?.find(entry => entry.title === bostonContractsTitle && entry.row_count === bostonTax.rows.length);
-  const difference = Number(limit) - signedPayroll - (includeOptions ? optionTotal : 0);
+  const difference = (amount ?? 0) - signedPayroll - (includeOptions ? optionTotal : 0);
   const ready = validLimit && (example || preview?.error === null);
 
   function saved(source: SourceSnapshot) {
@@ -102,8 +102,8 @@ function PayrollForm({ projectId, startWithExample, busy, setBusy, onAdded, clos
         onAdded();
       }
       const id = await createPayrollNotebook(snapshot, mapping
-        ? { ...mapping, threshold: limit ? Number(limit) : undefined }
-        : { player: "Player", salary: "Salary", threshold: Number(limit), example: includeOptions ? "all" : "signed" }, controller.signal, setWaiting);
+        ? { ...mapping, threshold: amount ?? undefined }
+        : { player: "Player", salary: "Salary", threshold: amount ?? undefined, example: includeOptions ? "all" : "signed" }, controller.signal, setWaiting);
       if (controller.signal.aborted) return;
       close();
       openWorkLocation("dashboards", "nb", id);
@@ -125,7 +125,10 @@ function PayrollForm({ projectId, startWithExample, busy, setBusy, onAdded, clos
         options={[...sheet.options, { value: "sample", label: "Boston example" }]}
         onValueChange={id => { setFields(undefined); setFailure(""); sheet.select(id); }} />}
       {example && <div className="grid gap-1 rounded-control bg-inset p-3">
-        <strong className="font-medium">Boston example · {bostonTax.season} · {bostonTax.date}</strong>
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <strong className="font-medium">Boston example</strong>
+          <span className="text-meta text-ink-2">{bostonTax.season} · {bostonTax.date}</span>
+        </div>
         <p className="text-ink-2">{sample ? "Contracts saved in Sources." : candidate
           ? "Reuses the copy in Sources if the contracts match."
           : `Adds ${bostonTax.rows.length} contracts to Sources.`} Signed salaries total {money(signedPayroll)}.</p>
@@ -155,15 +158,15 @@ function PayrollForm({ projectId, startWithExample, busy, setBusy, onAdded, clos
       </div>}
       {(example || table) && <div className="grid gap-2">
         <label className="grid gap-2">Spending limit in dollars{table ? " (optional)" : ""}
-          <TextField type="number" disabled={busy} min={1} max={Number.MAX_SAFE_INTEGER} step={1} required={example} inputMode="numeric"
-            aria-describedby="payroll-limit-help" value={limit} onChange={event => (table ? setThreshold : setExampleLimit)(event.target.value)} />
+          <SpendingLimitField value={limit} change={example ? setExampleLimit : setThreshold}
+            disabled={busy} required={example} describedBy="payroll-limit-help" />
         </label>
         <div id="payroll-limit-help" className="text-meta text-ink-2">
-          {!validLimit ? <p>Enter a positive whole-dollar amount.</p> : table ? <p>{limit ? "Room is the limit minus the listed salaries." : "Leave blank to show payroll without a limit."}</p>
+          {!validLimit ? <p className="text-red" role="status">Enter a positive whole-dollar amount.</p> : table ? <p>{amount ? "Room is the limit minus the listed salaries." : "Leave blank to show payroll without a limit."}</p>
             : <p role="status">{difference === 0 ? "Payroll matches this limit." : `Payroll is ${money(Math.abs(difference))} ${difference > 0 ? "below" : "above"} this limit.`}</p>}
-          {example && (limit === String(bostonTax.taxDollars)
+          {example && (amount === bostonTax.taxDollars
             ? <p>The starting limit is the example’s tax line.</p>
-            : <Button variant="quiet" size="sm" disabled={busy} onClick={() => setExampleLimit(String(bostonTax.taxDollars))}>Reset to {money(bostonTax.taxDollars)} tax line</Button>)}
+            : <Button variant="quiet" size="sm" disabled={busy} onClick={() => setExampleLimit(money(bostonTax.taxDollars))}>Reset to {money(bostonTax.taxDollars)} tax line</Button>)}
         </div>
       </div>}
       {waiting > 0 && <p role="status" className="text-ink-2">The server is busy. Saving will resume in up to {waiting} seconds.</p>}

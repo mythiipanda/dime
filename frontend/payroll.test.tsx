@@ -97,14 +97,27 @@ for (const importsOnly of [true, false]) test(`empty project offers a dated payr
     assert.ok(launch);
     await act(async () => launch.click());
     const form = window.document.querySelector('[role="dialog"]')!;
-    const limit = form.querySelector<HTMLInputElement>('input[type="number"]')!;
-    assert.equal(limit.value, String(bostonTax.taxDollars));
-    assert.match(form.textContent!, /below/);
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(limit, "180000000");
+    const limit = form.querySelector<HTMLInputElement>('input[aria-describedby="payroll-limit-help"]')!;
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    const edit = (amount: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(limit, amount);
       limit.dispatchEvent(new window.Event("input", { bubbles: true }));
     });
-    assert.match(form.textContent!, /above/);
+    assert.equal(limit.value, "$200,428,000");
+    assert.match(form.textContent!, /9,523,783 below/);
+    for (const bad of ["200,00", "2e8", "0", "-1", "100.50", "", "9007199254740991"]) {
+      await edit(bad);
+      assert.equal(limit.value, bad);
+      assert.equal(submit.disabled, true);
+      assert.equal(limit.getAttribute("aria-invalid"), "true");
+    }
+    await edit("$180,000,000");
+    assert.equal(submit.disabled, false);
+    assert.match(form.textContent!, /10,904,217 above/);
+    await edit("200428000");
+    assert.doesNotMatch(form.textContent!, /Reset to/);
+    await act(async () => { limit.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })); });
+    assert.equal(limit.value, "$200,428,000");
     assert.match(form.textContent!, /Use my own spreadsheet/);
     assert.ok(calls.every(call => call === "list"));
   } finally {

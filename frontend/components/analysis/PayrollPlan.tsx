@@ -9,24 +9,17 @@ import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { TextField } from "@/components/ds/TextField";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { bostonTax } from "@/lib/boston-tax";
-import { contractMapping, contractPreview, money, salaryUnits, type contracts, type ContractMapping } from "@/lib/contracts";
+import { contractMapping, contractPreview, money, salaryUnits, spendingLimit, type contracts, type ContractMapping } from "@/lib/contracts";
 import { sourceContext } from "@/lib/integrations";
 import type { PayrollLink } from "@/lib/notebooks";
 import { AnalysisError, AnalysisOrigin, type Saved } from "./SavedAnalysis";
 import { payrollCells, payrollSql } from "@/lib/payroll-notebook";
 import { isBostonExample } from "@/lib/example-spreadsheets";
 import { folded } from "@/lib/table-analysis";
-import { ContractFields } from "./ContractFields";
+import { ContractFields, SpendingLimitField } from "./ContractFields";
 import type { AnalysisProps } from "./SpreadsheetWorkspace";
 import { SaveAnalysis } from "@/components/notebooks/SaveEvidence";
 import { useSheetDraft } from "./useSheetDraft";
-
-function spendingLimit(text: string) {
-  if (!text.trim()) return;
-  const value = Number(text.replace(/[$,]/g, ""));
-  if (/^\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text.trim()) && value > 0 && Number.isSafeInteger(value * 100)) return value;
-  return null;
-}
 
 type SavedPlan = Saved<PayrollLink>;
 
@@ -132,10 +125,7 @@ function Roster({ source, header, mapping, roster, example, saved }: AnalysisPro
         </div>
         <div className="grid min-w-0 gap-1">
           <label className="grid gap-1 text-meta font-medium text-ink-2">Spending limit (USD)
-            <TextField className="tabular-nums text-ink" value={budget} aria-invalid={threshold === null}
-              inputMode="numeric" maxLength={32} placeholder="Optional" aria-describedby="plan-room"
-              onChange={event => setBudget(event.target.value)}
-              onFocus={event => event.target.select()} onBlur={() => { if (threshold) setBudget(money(threshold)); }} />
+            <SpendingLimitField value={budget} change={setBudget} describedBy="plan-room" />
           </label>
           <p id="plan-room" role="status" className={`text-ui tabular-nums ${threshold === null || (room ?? 0) < 0 ? "text-red" : "text-ink-2"}`}>
             {threshold === null ? "Enter a positive whole-dollar limit." : room === undefined ? "Set a limit to see remaining room."

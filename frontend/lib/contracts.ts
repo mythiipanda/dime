@@ -22,6 +22,13 @@ export function money(dollars: number) {
   });
 }
 
+export function spendingLimit(text: string) {
+  if (!text.trim()) return;
+  const value = Number(text.replace(/[$,]/g, ""));
+  if (/^\$?\s*(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(text.trim()) && value > 0 && Number.isSafeInteger(value * 100)) return value;
+  return null;
+}
+
 export function salaryHeaderUnit(salary: string): SalaryUnit | "" {
   const key = columnKey(salary);
   if (/\b(m|mm|mil|millions?|mn|usdm)\b/.test(key)) return "millions";
