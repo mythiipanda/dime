@@ -85,7 +85,12 @@ test("a notebook link can only publish the reviewed version and can be retired w
         assert.equal(updated.status, 200);
         const latest = updated.json.shared_version_seq;
         assert.equal((await get()).json.shared_version_seq, latest);
-        assert.equal((await read()).json.title, "Private edits");
+        const live = await read();
+        assert.equal(live.json.title, "Private edits");
+        const copyFrom = expected_shared_version_seq => call(base, "POST", "/api/fork", { read_token, expected_shared_version_seq });
+        assert.equal((await copyFrom(seq)).status, 409);
+        assert.equal(live.json.shared_version_seq, latest);
+        assert.equal((await copyFrom(latest)).status, 201);
         assert.equal((await call(base, "POST", "/api/fork", { read_token })).status, 201);
         assert.equal((await read()).json.newer_exists, false);
         assert.equal((await retire(0)).status, 422);
@@ -120,11 +125,15 @@ test("notebook recipients keep saved values and provenance without local workspa
             sources: [{ title: "Box score", id: source, project_id: project, table, revision: 2,
                 row_count: 5, updated_at: "2026-01-02T00:00:00Z" }],
         };
+        const projectLink = `/sources?project=${project}&source=${source}&sourceRevision=2`;
+        const external = "https://stats.example.org/sources?project=external&source=clip";
         const payload = { cells: [
             { id: "one", kind: "sql", source: `SELECT Assists FROM ${table}`, result,
                 dashboard: { title: "First quarter", display: "metric" } },
             { id: "two", kind: "markdown",
                 source: `[Film note · version 2](/sources?source=${source}&sourceRevision=2&project=${project})` },
+            { id: "three", kind: "markdown", source: `[Film](${projectLink}) [Match](http://127.0.0.1:3000${projectLink}) [Public](${external})` },
+            { id: "four", kind: "markdown", source: `Source https://localhost:3000${projectLink}` },
         ] };
         const saved = await call(base, "POST", "/api/objects", { kind: "notebook", title: "Assist review", payload });
         const { object_id, read_token, owner_token } = saved.json;
@@ -140,6 +149,8 @@ test("notebook recipients keep saved values and provenance without local workspa
         assert.equal(stats.result.tables[0], stats.result.sources[0].table);
         assert.equal(stats.source, `SELECT Assists FROM ${stats.result.tables[0]}`);
         assert.equal(note.source, "Film note · version 2");
+        assert.equal(shared.payload.cells[2].source, `Film · version 2 Match · version 2 [Public](${external})`);
+        assert.equal(shared.payload.cells[3].source, "Source Project source · version 2");
         const recipient = { ...OWNER, "x-dime-owner": "recipient" };
         const fork = await call(base, "POST", "/api/fork", { read_token }, recipient);
         assert.equal(fork.status, 201);

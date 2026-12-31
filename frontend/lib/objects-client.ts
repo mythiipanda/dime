@@ -328,7 +328,7 @@ export async function listObjects(kind?: string): Promise<ObjectMetadata[]> {
   return (await listObjectsDetailed(kind)).objects;
 }
 
-export async function forkObject(input: { read_token?: string; object_id?: string }): Promise<ForkedObject> {
+export async function forkObject(input: { read_token?: string; object_id?: string; expected_shared_version_seq?: number }): Promise<ForkedObject> {
   const headers: Record<string, string> = { "content-type": "application/json", "x-dime-owner": getClientId() };
   if (input.object_id) {
     const token = ownerTokenFor(input.object_id);
@@ -340,6 +340,7 @@ export async function forkObject(input: { read_token?: string; object_id?: strin
     body: JSON.stringify({ ...input, project_id: selectedProjectId() }),
   });
   const body = await response.json().catch(() => null);
+  if (response.status === 409) throw new ObjectRevisionConflict();
   if (!response.ok || !body?.object_id || !body?.owner_token) throw new Error("fork failed");
   retainOwnerToken(body.object_id, body.owner_token);
   if (typeof body.read_token === "string") retainReadToken(body.object_id, body.read_token);

@@ -18,7 +18,7 @@ export function SharedNotebookView({ object, token }: { object: SharedNotebookOb
   const pinned = cells.filter(cell => cell.dashboard);
   const notes = cells.filter(cell => !cell.dashboard);
   const hasImports = cells.some(cell => cell.result?.sources?.length);
-  return <SharedFrame label="shared notebook" fork={{ readToken: token, kind: "notebook", payload: object.payload }}>
+  return <SharedFrame label="shared notebook" fork={{ readToken: token, kind: "notebook", payload: object.payload, sharedVersion: object.shared_version_seq }}>
     <div className="dashboard mt-6">
       <h1 className="ds-page-title font-head [overflow-wrap:anywhere]">{object.title}</h1>
       <p className="mt-1 text-ui text-ink-2">Shared {sharedDate(object.pinned_at ?? object.updated_at)}

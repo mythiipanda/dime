@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { humanDate } from "@/lib/provenance";
 import { describeScenarioMove, deadMoneyBasisWords } from "@/lib/capsheet-fixture";
 import type { MoveGroupsMap } from "@/lib/move-groups";
@@ -40,7 +40,7 @@ function sharedExceptionLabel(exception: string): string {
   return EXCEPTION_LABELS[exception] ?? exception.replace(/_/g, " ");
 }
 
-export function SharedFrame({ children, label, fork, disclosure, narrow }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "notebook" | "comparison_board" | "matchup_dossier" | "workflow_template"; payload: Record<string, unknown> }; disclosure?: ReactNode; narrow?: boolean }) {
+export function SharedFrame({ children, label, fork, disclosure, narrow }: { children: ReactNode; label?: string; fork?: ComponentProps<typeof ForkButton>; disclosure?: ReactNode; narrow?: boolean }) {
   return (
     <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-4 py-12 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

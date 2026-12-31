@@ -1,17 +1,30 @@
 import type { SqlSource } from "./api";
 
-const sourcePath = /^\/sources\?source=[a-f0-9]{32}&sourceRevision=([1-9]\d*)&project=[a-f0-9]{32}$/;
+const localSource = /^(?:https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?)?\/sources\?(.+)$/i;
+
+function localSourceParams(href: string) {
+  const query = localSource.exec(href)?.[1];
+  if (!query) return;
+  const params = new URLSearchParams(query.replaceAll("&amp;", "&"));
+  if (/^[a-f0-9]{32}$/i.test(params.get("source") ?? "")) return params;
+}
 
 export function isFilmNoteLink(label: unknown, href: string) {
-  const match = sourcePath.exec(href);
-  return !!match && label === `Film note · version ${match[1]}`;
+  if (!href.startsWith("/sources?")) return false;
+  const params = localSourceParams(href);
+  const version = params?.get("sourceRevision");
+  return !!version && /^[1-9]\d*$/.test(version) && /^[a-f0-9]{32}$/.test(params?.get("project") ?? "") &&
+    label === `Film note · version ${version}`;
 }
 
 export function portableNote(source: string) {
-  return source.replace(/\[([^\]\n]+)\]\((\/sources\?[^)\n]+)\)/g, (link, label, href) => {
-    const match = sourcePath.exec(href);
-    if (!match) return link;
-    return isFilmNoteLink(label, href) ? label : `${label} · version ${match[1]}`;
+  return source.replace(/(?:\[([^\]\n]+)\]\()?((?:https?:\/\/[^\s/]+|(?<![\w/]))\/sources\?[^\s<>)]+)(\))?/gi, (link, label, href, close) => {
+    const params = localSourceParams(href);
+    if (!params) return link;
+    const version = params.get("sourceRevision");
+    const suffix = version && /^[1-9]\d*$/.test(version) ? ` · version ${version}` : "";
+    const title = label || "Project source";
+    return title + (title.endsWith(suffix) ? "" : suffix) + (!label && close ? close : "");
   });
 }
 

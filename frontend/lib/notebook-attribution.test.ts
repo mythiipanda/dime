@@ -89,6 +89,18 @@ test("Markdown keeps multiline scouting observations and video links on the same
   }
 });
 
+test("copied project links become version labels in exported notes in either parameter order", () => {
+  const path = `/sources?project=${file.project_id}&source=${id}&sourceRevision=1`;
+  const external = "https://example.org/sources?source=public";
+  const notes = { ...book, cells: [{ id: "copy", kind: "markdown" as const,
+    source: `[Plays](${path}) and [Goals](http://127.0.0.1:3000${path}) or [Public](${external})` }] };
+  for (const text of [notebookMarkdown(notes), exportDocumentMarkdown(notebookDocument(notes, false))]) {
+    assert.doesNotMatch(text, /sourceRevision=|127\.0\.0\.1/);
+    assert.match(text, /Plays · version 1 and Goals · version 1/);
+    assert.ok(text.includes(external));
+  }
+});
+
 test("a captured film note keeps its revision and timestamp in a file without exposing an unusable local link", () => {
   const link = `/sources?source=${id}&sourceRevision=1&project=${file.project_id}`;
   const cells = evidenceCells({

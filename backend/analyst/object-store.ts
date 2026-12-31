@@ -144,12 +144,22 @@ export type StoredObject = Omit<Row, "payload" | "archived"> & { payload: unknow
 const tokenHash = (objectId: string, token: string) => createHash("sha256").update(objectId + ":" + token).digest("hex");
 const readToken = () => randomBytes(24).toString("base64url");
 
-export function sharedNotebookPayload(objectId: string, payload: unknown) {
+function omitSourceLinks(text: string) {
+    return text.replace(/(?<![\w/])(?:\[([^\]\n]+)\]\()?(?:https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?)?\/sources\?([^\s<>)]+)(\))?/gi,
+        (link, label, query, close) => {
+            const params = new URLSearchParams(query.replaceAll("&amp;", "&"));
+            if (!/^[a-f0-9]{32}$/i.test(params.get("source") ?? "")) return link;
+            const revision = params.get("sourceRevision");
+            const suffix = revision && /^[1-9]\d*$/.test(revision) ? ` · version ${revision}` : "";
+            const title = label || "Project source";
+            return title + (title.endsWith(suffix) ? "" : suffix) + (!label && close ? close : "");
+        });
+}
+
+function sharedNotebookPayload(objectId: string, payload: unknown) {
     if (!Value.Check(notebookPayloadSchema, payload)) throw new Error("Invalid notebook snapshot");
     const alias = (id: string) => createHash("sha256").update(`notebook:${objectId}:${id.toLowerCase()}`).digest("hex").slice(0, 32);
-    const visibleText = (text: string) => text
-        .replace(/\[([^\]\n]+)\]\(\/sources\?source=[a-f0-9]{32}&sourceRevision=(\d+)&project=[a-f0-9]{32}\)/gi,
-            (_, label, revision) => label === `Film note · version ${revision}` ? label : `${label} · version ${revision}`)
+    const visibleText = (text: string) => omitSourceLinks(text)
         .replace(/\bsrc_([a-f0-9]{32})(?=\b|_v\d+\b)/gi, (_, id) => `src_${alias(id)}`);
     const result = structuredClone(payload);
     for (const cell of result.cells) {
@@ -309,9 +319,12 @@ export class ObjectStore {
         this.captureVersion(db, objectId, serialized, title, "create", author, 1);
         return { object_id: objectId, owner_token: ownerToken };
     }
-    fork(source: StoredObject, owner: string, access: "share" | "owner" = "share") {
+    fork(source: StoredObject, owner: string, access: "share" | "owner" = "share", expectedSharedSeq?: number) {
         return this.write(db => {
             const fresh = this.current(db, source.object_id);
+            if (access === "share" && (fresh.archived || fresh.read_token !== source.read_token ||
+                (expectedSharedSeq !== undefined && fresh.shared_version_seq !== expectedSharedSeq)))
+                throw new ObjectRevisionConflict(fresh.revision);
             const live = db.prepare("SELECT seq FROM object_versions WHERE object_id=? AND revision=?").get(fresh.object_id, fresh.revision);
             const duplicate = access === "owner" && fresh.kind === "notebook" && fresh.owner === namespacedOwner(owner);
             const fromVersion = (duplicate ? null : fresh.shared_version_seq) ?? Number(live?.seq);
@@ -571,6 +584,23 @@ export class ObjectStore {
             db.close();
         }
         return token;
+    }
+    readShare(token: string) {
+        const object = this.getByReadToken(token);
+        if (!object) return;
+        const seq = object.shared_version_seq;
+        if (typeof seq !== "number") return { value: object };
+        const pinned = this.versionAt(object.object_id, seq);
+        if (!pinned) return;
+        const payload = object.kind === "notebook" ? sharedNotebookPayload(object.object_id, pinned.payload) : pinned.payload;
+        return {
+            value: { ...object, payload, title: pinned.title },
+            snapshot: {
+                pinned: true, pinned_at: pinned.captured_at,
+                newer_exists: object.revision > (this.sharedRevision(object) ?? 0),
+                ...(object.kind === "notebook" ? { shared_version_seq: seq } : {}),
+            },
+        };
     }
     getByReadToken(token: string): StoredObject | undefined {
         const db = this.connect();

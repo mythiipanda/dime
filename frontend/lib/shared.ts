@@ -172,6 +172,7 @@ export type SharedReportObject = {
 
 export type SharedNotebookObject = {
   kind: string;
+  shared_version_seq?: number;
   title: string;
   payload: { cells: NotebookCell[] };
   schema_version: number;
@@ -374,6 +375,8 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
       updated_at: envelope.updated_at,
       archived: envelope.archived,
       ...(bodyNotebook.pinned === true ? { pinned: true } : {}),
+      ...(typeof bodyNotebook.shared_version_seq === "number" && Number.isSafeInteger(bodyNotebook.shared_version_seq) &&
+        bodyNotebook.shared_version_seq > 0 ? { shared_version_seq: bodyNotebook.shared_version_seq } : {}),
       ...(typeof bodyNotebook.pinned_at === "string" ? { pinned_at: bodyNotebook.pinned_at } : {}),
       ...(bodyNotebook.newer_exists === true ? { newer_exists: true } : {}),
     };

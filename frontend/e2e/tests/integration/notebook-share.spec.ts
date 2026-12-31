@@ -78,7 +78,10 @@ test("copying a notebook link keeps private edits out of the recipient’s copy"
     await button("Share version 2").click();
     await expect(dialog).toContainText("Version 2 is shared");
     await expect(linkField).toHaveValue(link);
-    await reader.reload();
+    await reader.getByRole("button", { name: "Make a copy" }).click();
+    await expect(reader.getByRole("main").getByRole("alert")).toContainText("The owner updated this link");
+    await expect(heading).toHaveText(original);
+    await reader.getByRole("button", { name: "Review new version" }).click();
     await expect(heading).toHaveText(edited);
     await button("Stop sharing").click();
     await button("Cancel").click();

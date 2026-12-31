@@ -10,7 +10,7 @@ import { writeChatEventStream } from "./http-terminal.js";
 import { createAnalyst, analystRequestSchema, backendRoot, productPaths, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
 import { IntegrationService, IntegrationStore, IntegrationError, integrationStorePath } from "./integrations.js";
-import { ObjectStore, ObjectRevisionConflict, sharedNotebookPayload, type StoredObject, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
+import { ObjectStore, ObjectRevisionConflict, type StoredObject, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
 import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
 import { objectValue } from "./python-tools.js";
@@ -612,6 +612,7 @@ export function createProductServer(options: {
         const input = parseBody(Type.Object({
             project_id: Type.Optional(text(80)),
             read_token: Type.Optional(Type.String({ maxLength: 120 })),
+            expected_shared_version_seq: Type.Optional(revision),
             object_id: Type.Optional(Type.String({ maxLength: 60 }))
         }, { additionalProperties: false }), await body(req));
         let source;
@@ -632,7 +633,16 @@ export function createProductServer(options: {
             throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects. Fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards, notebooks, comparison boards, matchup dossiers, workflow templates and custom workflows`, source.kind)]);
         const owner = objectOwner(req);
         const project = projectFor(owner, input.project_id);
-        const created = objects.fork(source, owner, input.read_token ? "share" : "owner");
+        if (!input.read_token && input.expected_shared_version_seq !== undefined)
+            throw new HttpError(422, "A shared version requires a read token");
+        let created;
+        try {
+            created = objects.fork(source, owner, input.read_token ? "share" : "owner", input.expected_shared_version_seq);
+        }
+        catch (error) {
+            if (error instanceof ObjectRevisionConflict) throw new HttpError(409, "The shared version changed. Reload the link before copying.");
+            throw error;
+        }
         if (project)
             workspaces.update(project, { add_object_ids: [created.object_id] });
         const copy = objects.get(created.object_id);
@@ -663,22 +673,11 @@ export function createProductServer(options: {
     route("GET", /^\/s\/([^/]+)$/, async ({ res, params }) => {
         if (!readTokenShape.test(params[0]))
             throw new HttpError(422, [validationDetail("read_token_format", ["params", "read_token"], "Invalid share token", params[0])]);
-        let value = objects.getByReadToken(params[0]);
-        if (!value)
+        const resolved = objects.readShare(params[0]);
+        if (!resolved)
             throw new HttpError(404, "not found");
-        let pinnedCapturedAt: string | null = null;
-        const pinSeq = value.shared_version_seq;
-        if (typeof pinSeq === "number") {
-            const pinned = objects.versionAt(value.object_id, pinSeq);
-            if (pinned) {
-                pinnedCapturedAt = pinned.captured_at;
-                const payload = value.kind === "notebook" ? sharedNotebookPayload(value.object_id, pinned.payload) : pinned.payload;
-                value = { ...value, payload, title: pinned.title };
-            }
-            else if (value.kind === "notebook") throw new HttpError(404, "shared version unavailable");
-        }
-        const newerExists = typeof pinSeq === "number" && value.revision > (objects.sharedRevision(value) ?? 0);
-        const shared = { ...publicObject(value), ...(pinnedCapturedAt ? { pinned: true, pinned_at: pinnedCapturedAt, newer_exists: newerExists } : {}) };
+        const { value, snapshot } = resolved;
+        const shared = { ...publicObject(value), ...snapshot };
         if (value.archived) {
             json(res, { ...shared, title: "Archived", payload: {} });
             return;
