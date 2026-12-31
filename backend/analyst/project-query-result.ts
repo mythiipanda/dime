@@ -25,7 +25,7 @@ export function withProjectResult(cell: Cell, records: SourceRecord[]): Cell {
         sources, tables, ms, capped, bytes_capped, total_rows, offset, limit,
     };
     const payload: unknown = { cells: [{ ...cell, result, ran_at }] };
-    if (!Value.Check(notebookPayloadSchema, payload))
+    if (!Value.Check(notebookPayloadSchema, payload) || !payload.cells[0])
         throw new Error("The imported query result does not fit a notebook cell. Select fewer columns or shorter values.");
     return payload.cells[0];
 }

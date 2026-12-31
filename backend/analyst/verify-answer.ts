@@ -1340,6 +1340,43 @@ function unsupportedClaimFlagMapper(
 
 export type SavedDashboard = Readonly<{ hasPins: boolean; hasTable: boolean }>;
 
+function missingRequestedArtifacts(
+    question: string,
+    input: Pick<AnswerSubmission, "blocks" | "artifacts">,
+    savedDashboard?: SavedDashboard
+): string[] {
+    const tokens = [...new Set((question.match(ARTIFACT_ASK_RE) ?? []).map(token => token.toLowerCase()))];
+    if (tokens.length === 0)
+        return [];
+    const concrete = tokens.filter(token => token in ARTIFACT_KIND_TOKENS);
+    const artifacts = (input.artifacts ?? []) as Record<string, unknown>[];
+    const inlineKinds = new Set<string>();
+    const blocksText = (input.blocks ?? []).map(block => block.text ?? "").join("\n");
+    for (const [, kind] of blocksText.matchAll(/"kind"\s*:\s*"([a-z_]+)"/gi))
+        if (kind)
+            inlineKinds.add(kind.toLowerCase());
+    if (artifacts.length === 0 && inlineKinds.size === 0) {
+        if (savedDashboard?.hasPins && tokens.some(token => /^dashboards?$/.test(token))) {
+            const inline = /\binline\b|\bin (?:the |this |your |my )?(?:chat|answer|reply|response)\b/i.test(question);
+            return tokens.filter(token => !/^dashboards?$/.test(token)
+                && !(savedDashboard.hasTable && !inline && /^tables?$/.test(token)));
+        }
+        return concrete.length > 0 ? tokens.filter(token => token in ARTIFACT_KIND_TOKENS || !/^(artifacts?|artefacts?|specs?)$/.test(token)) : ["artifact"];
+    }
+    const kinds = new Set(artifacts.map(artifact => String(artifact.kind ?? "").toLowerCase()));
+    inlineKinds.forEach(kind => kinds.add(kind));
+    const wantedKinds = [...new Set(concrete
+        .map(token => ARTIFACT_KIND_TOKENS[token.replace(/ /g, "_")])
+        .filter((kind): kind is string => kind !== undefined))];
+    if (wantedKinds.length === 0)
+        return [];
+    const chartSpecKinds = new Set(["line", "bar", "area", "pie"]);
+    const matched = wantedKinds.some(kind => kinds.has(kind)
+        || (kind === "chart" && [...kinds].some(candidate => chartSpecKinds.has(candidate)))
+        || (kind === "card" && (kinds.has("player_card") || kinds.has("team_card"))));
+    return matched ? [] : wantedKinds;
+}
+
 export function auditAnswerNumbers(
     input: Pick<AnswerSubmission, "blocks" | "artifacts">,
     sources: readonly SourceRecord[],
@@ -1411,35 +1448,7 @@ export function auditAnswerNumbers(
         : [];
     const uncovered_asks = question ? auditAskCoverage(question, input) : [];
     const metric_value_gaps = question ? auditMetricCoverage(question, input) : [];
-    const no_artifacts_on_artifact_ask = question
-        ? (() => {
-            const tokens = [...new Set((question.match(ARTIFACT_ASK_RE) ?? []).map(token => token.toLowerCase()))];
-            if (tokens.length === 0)
-                return [];
-            const concrete = tokens.filter(token => token in ARTIFACT_KIND_TOKENS);
-            const artifacts = (input.artifacts ?? []) as Record<string, unknown>[];
-            const inlineKinds = new Set<string>();
-            const blocksText = (input.blocks ?? []).map(block => block.text ?? "").join("\n");
-            for (const match of blocksText.matchAll(/"kind"\s*:\s*"([a-z_]+)"/gi))
-                inlineKinds.add(match[1].toLowerCase());
-            if (artifacts.length === 0 && inlineKinds.size === 0) {
-                if (savedDashboard?.hasPins && tokens.some(token => /^dashboards?$/.test(token))) {
-                    const inline = /\binline\b|\bin (?:the |this |your |my )?(?:chat|answer|reply|response)\b/i.test(question);
-                    return tokens.filter(token => !/^dashboards?$/.test(token)
-                        && !(savedDashboard.hasTable && !inline && /^tables?$/.test(token)));
-                }
-                return concrete.length > 0 ? tokens.filter(token => token in ARTIFACT_KIND_TOKENS || !/^(artifacts?|artefacts?|specs?)$/.test(token)) : ["artifact"];
-            }
-            const kinds = new Set(artifacts.map(artifact => String(artifact.kind ?? "").toLowerCase()));
-            inlineKinds.forEach(kind => kinds.add(kind));
-            const wantedKinds = [...new Set(concrete.map(token => ARTIFACT_KIND_TOKENS[token.replace(/ /g, "_")]))];
-            if (wantedKinds.length === 0)
-                return [];
-            const chartSpecKinds = new Set(["line", "bar", "area", "pie"]);
-            const matched = wantedKinds.some(kind => kinds.has(kind) || (kind === "chart" && [...kinds].some(candidate => chartSpecKinds.has(candidate))) || (kind === "card" && (kinds.has("player_card") || kinds.has("team_card"))));
-            return matched ? [] : wantedKinds;
-        })()
-        : [];
+    const no_artifacts_on_artifact_ask = question ? missingRequestedArtifacts(question, input, savedDashboard) : [];
     const wrongValueCandidate = (claim: NumericClaim): number | null => {
         const candidates = new Set<number>();
         for (const value of claim.values) {
@@ -1493,7 +1502,23 @@ export function auditAnswerNumbers(
     season_misalignments.push(...directional_inversions);
     const dropped_retrieved_figures = question ? auditDroppedRetrievedFigures(question, input, numericEvidenceSources) : [];
     const leaderframe_conflicts = question ? auditLeaderframeQualifiers(question, input, numericEvidenceSources) : [];
-    return { checked: claims.length, supported, unsupported, evidence_count: evidence.length, missing_in_artifacts, uncovered_asks, no_artifacts_on_artifact_ask, prose_table_without_artifact, metric_value_gaps, unsupported_claims: mergedUnsupportedClaims(dropped_retrieved_figures, unsupported_claims), unevidenced_asks, missing_entities, season_misalignments, dropped_retrieved_figures, leaderframe_conflicts };
+    return {
+        checked: claims.length,
+        supported,
+        unsupported,
+        evidence_count: evidence.length,
+        missing_in_artifacts,
+        uncovered_asks,
+        no_artifacts_on_artifact_ask,
+        prose_table_without_artifact,
+        metric_value_gaps,
+        unsupported_claims: mergedUnsupportedClaims(dropped_retrieved_figures, unsupported_claims),
+        unevidenced_asks,
+        missing_entities,
+        season_misalignments,
+        dropped_retrieved_figures,
+        leaderframe_conflicts
+    };
 }
 
 export function unauditedGapDisclosures(

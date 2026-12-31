@@ -21,7 +21,7 @@ const policies = {
     seek100m: { models: ["deepseek-v4.1-flash-free"], key: "SEEK100M_API_KEY", url: "https://100milionseek.top/v1" },
     meta: { models: ["muse-ember-1.1"], key: "META_API_KEY", url: "https://api.meta.ai/v1" },
     uvarc: { models: ["Kimi K2.5"], key: "UVARC_RELAY_API_KEY", url: "" },
-};
+} satisfies Record<string, { models: [string, ...string[]]; key: string; url: string }>;
 
 type Provider = keyof typeof policies;
 type TokenLimits = { contextWindow: number; maxTokens: number };
@@ -111,8 +111,10 @@ function customSlug(label: string): string {
 async function checkEndpoint(entry: CustomEndpoint): Promise<string | undefined> {
     const signal = AbortSignal.timeout(4000);
     try {
-        const headers = entry.api_key ? { authorization: "Bearer " + entry.api_key } : undefined;
-        const res = await fetch(entry.base_url.replace(/\/+$/, "") + "/models", { headers, signal, redirect: "error" });
+        const request: RequestInit = { signal, redirect: "error" };
+        if (entry.api_key)
+            request.headers = { authorization: "Bearer " + entry.api_key };
+        const res = await fetch(entry.base_url.replace(/\/+$/, "") + "/models", request);
         await res.body?.cancel();
         if (!res.ok) return "endpoint returned HTTP " + res.status;
     } catch {

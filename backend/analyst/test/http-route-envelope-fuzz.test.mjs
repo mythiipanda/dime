@@ -7,9 +7,10 @@ import { join } from "node:path";
 import { createAnalyst } from "../dist/analyst.js";
 import { createProductServer } from "../dist/http.js";
 
-function fixture() {
+function fixture(allowedOrigins) {
     const root = mkdtempSync(join(tmpdir(), "dime-envelope-fuzz-"));
     const env = { ...process.env, DIME_CONVERSATION_STORE: join(root, "chat.sqlite"), DIME_PROJECT_STORE: join(root, "projects.sqlite"), DIME_WORKSPACE_STORE: join(root, "workspaces.sqlite") };
+    if (allowedOrigins !== undefined) env.CORS_ALLOWED_ORIGINS = allowedOrigins;
     const analyst = createAnalyst({ env, resolveModel: () => { throw new Error("No provider required"); }, saveChat: async () => {}, saveRun: async () => {} });
     const data = { close: async () => {}, call: async () => ({ ok: true }) };
     const server = createProductServer({ env, data, analyst, manifest: {} });
@@ -145,6 +146,35 @@ test("GET path params with adversarial segments never 500", async () => {
     } finally {
         server.close();
         rmSync(root, { recursive: true, force: true });
+    }
+});
+
+test("integration and imported SQL requests require an explicit origin even if wildcard preflight succeeds", async t => {
+    const origin = "http://127.0.0.1:4217";
+    for (const { allowed, cors, status, access } of [
+        { allowed: "http://localhost:3000, " + origin, cors: origin, status: 200, access: 200 },
+        { allowed: "http://localhost:3000", cors: null, status: 400, access: 403 },
+        { allowed: "*", cors: "*", status: 200, access: 403 },
+    ]) {
+        const { server, root } = fixture(allowed);
+        t.after(() => {
+            server.close();
+            rmSync(root, { recursive: true, force: true });
+        });
+        const base = await listen(server);
+        const preflight = await fetch(base + "/api/integrations", {
+            method: "OPTIONS",
+            headers: { origin, "access-control-request-method": "POST", "access-control-request-headers": "x-dime-owner" },
+        });
+        assert.equal(preflight.status, status);
+        assert.equal(preflight.headers.get("access-control-allow-origin"), cors);
+        assert.equal(preflight.headers.get("access-control-allow-headers"), "x-dime-owner");
+        const post = (path, payload) => fetch(base + path, {
+            method: "POST", headers: { origin, "x-dime-owner": "fixture", "content-type": "application/json" },
+            body: JSON.stringify(payload),
+        });
+        assert.equal((await post("/api/integrations", { action: "connections" })).status, access);
+        assert.equal((await post("/api/sql/rerun", { sql: "SELECT * FROM src_" + "a".repeat(32) })).status, access);
     }
 });
 

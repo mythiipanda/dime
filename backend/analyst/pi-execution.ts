@@ -13,9 +13,10 @@ import { createProjectTools } from "./project-tools.js";
 import { agentRevision } from "./object-store.js";
 import { notebookPayloadSchema } from "./object-payloads.js";
 import type { ProjectSession } from "./project-session.js";
+import { draftNotebookCells, draftReportSections } from "./pi-draft-content.js";
 import { withProjectResult } from "./project-query-result.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
-import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSqlSeasonScope, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
+import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import { auditSalvageSubmission } from "./pi-salvage-gate.js";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
 import { countToolCall, createRunStatusTool, type RunStatusTracker } from "./run-status.js";
@@ -1397,21 +1398,6 @@ function evidenceReminder(importsOnly: boolean, project: boolean) {
     return `This is a data question and no data tool has been called yet, so nothing has failed. ${find} ${route} Cite the evidence in submit_answer and disclose gaps in omitted.`;
 }
 
-function chunkProse(prose: string, cap: number, maxChunks: number): string[] {
-    const chunks: string[] = [];
-    let rest = prose;
-    while (rest.length > cap && chunks.length < maxChunks) {
-        let cut = rest.lastIndexOf("\n\n", cap);
-        if (cut < Math.floor(cap / 2))
-            cut = cap;
-        chunks.push(rest.slice(0, cut).trim());
-        rest = rest.slice(cut).trimStart();
-    }
-    if (rest.trim())
-        chunks.push(rest.trim());
-    return chunks.filter(chunk => chunk.length > 0);
-}
-
 export function createPiExecution(deps: AnalystDeps = {}) {
     const resolveRuntime = deps.resolveRuntime ?? resolvedRuntime;
     const connectTools = deps.connectTools ?? connectPythonTools;
@@ -1746,27 +1732,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                         const owner = namespacedOwner(compileContext.identity.owner);
                         try {
                             if (!compiledNotebookLink && /\bnotebook\b|\brerun\b|\breproducib/i.test(question)) {
-                                const seenSql = new Set<string>();
-                                const sqlCells: { kind: "sql"; source: string }[] = [];
-                                for (const record of compileSources) {
-                                    const sql = typeof record.args?.sql === "string" ? record.args.sql.trim() : "";
-                                    const key = record.tool === "query_project_source" ? sql : sql.replace(/\s+/g, " ").toLowerCase();
-                                    if (!sql || seenSql.has(key))
-                                        continue;
-                                    seenSql.add(key);
-                                    if (auditSqlSeasonScope(question, sql).length > 0)
-                                        continue;
-                                    sqlCells.push({ kind: "sql", source: sql.slice(0, 8000) });
-                                    if (sqlCells.length >= 8)
-                                        break;
-                                }
-                                const chunks = chunkProse(prose, 7800, 30);
-                                const cells: { kind: "markdown" | "sql"; source: string }[] = [];
-                                if (chunks.length > 0)
-                                    cells.push({ kind: "markdown", source: chunks[0] });
-                                cells.push(...sqlCells);
-                                for (const chunk of chunks.slice(1))
-                                    cells.push({ kind: "markdown", source: chunk });
+                                const cells = draftNotebookCells(question, prose, compileSources);
                                 if (cells.length > 0 && cells.length <= 40) {
                                     const title = question.trim().slice(0, 160);
                                     const notebook = compileContext.objects.create({
@@ -1786,18 +1752,18 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 }
                             }
                             if (!compiledReportLink && /\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(question)) {
-                                const chunks = chunkProse(prose, 3800, 40);
-                                if (chunks.length > 0) {
+                                const sections = draftReportSections(prose);
+                                if (sections.length > 0) {
                                     const title = question.trim().slice(0, 200);
                                     const report = compileContext.objects.create({
                                         kind: "report",
                                         owner,
                                         title,
-                                        payload: { sections: chunks.map(body => ({ kind: "text", body, authored: "agent" })) }
+                                        payload: { sections }
                                     }, agentRevision(compileContext.run));
                                     compileContext.project?.capture(report.object_id);
                                     compiledReportLink = { object_id: report.object_id, title, owner_token: report.owner_token };
-                                    hostLog("auto_compile", { kind: "report", object_id: report.object_id, sections: chunks.length });
+                                    hostLog("auto_compile", { kind: "report", object_id: report.object_id, sections: sections.length });
                                 }
                             }
                         }

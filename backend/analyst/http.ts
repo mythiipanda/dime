@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { readFile, stat } from "node:fs/promises";
-import { gzipSync } from "node:zlib";
 import { join, basename } from "node:path";
 import { Type, type TSchema, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { validationDetails, validationDetail } from "./http-validation.js";
+import { body, createRouteServer, HttpError, json, type HttpHandler, type HttpRoute } from "./http-router.js";
 import { writeChatEventStream } from "./http-terminal.js";
 import { createAnalyst, analystRequestSchema, backendRoot, productPaths, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
@@ -20,9 +20,8 @@ import { RUN_CANCELLED } from "./pi-events.js";
 import type { DirectData } from "./direct-data.js";
 import { referencesSource, runProjectSql } from "./project-sql.js";
 import { simulateScenario } from "./scenario-simulator.js";
-export class HttpError extends Error {
-    constructor(readonly status: number, readonly detail: unknown, readonly headers: Record<string, string> = {}) { super(typeof detail === "string" ? detail : "Request failed"); }
-}
+export { HttpError };
+
 const text = (max = 2000) => Type.String({ minLength: 1, maxLength: max, pattern: "\\S" });
 const isoDate = Type.String({ format: "date" });
 const seasonKey = Type.String({ pattern: "^\\d{4}-\\d{2}$" });
@@ -50,35 +49,11 @@ const boardSeason = Type.Optional(Type.String({ pattern: "^\\d{4}-\\d{2}$" }));
 const boardMetric = Type.String({ minLength: 1, maxLength: 80 });
 const boardFill = Type.Object({ season: boardSeason, player_ids: Type.Array(Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }), { maxItems: 50 }), metric_ids: Type.Array(boardMetric, { maxItems: 30 }) }, { additionalProperties: false });
 const boardSeed = Type.Object({ season: boardSeason, metric_id: boardMetric, n: Type.Optional(Type.Integer({ minimum: 1, maximum: 25 })), min_gp: Type.Optional(Type.Union([Type.Integer({ minimum: 0 }), Type.Null()])), min_mpg: Type.Optional(Type.Union([Type.Number({ minimum: 0 }), Type.Null()])) }, { additionalProperties: false });
-const CORS_ALLOWED_METHODS = ["GET", "POST", "PATCH", "DELETE"];
-const CORS_ALLOWED_METHODS_HEADER = CORS_ALLOWED_METHODS.join(", ");
 export function parseBody<S extends TSchema>(schema: S, input: unknown): Static<S> {
     if (!Value.Check(schema, input))
         throw new HttpError(422, validationDetails(schema, input));
     return input;
 }
-const MAX_BODY_BYTES = Number(process.env.DIME_MAX_BODY_BYTES ?? 1_048_576);
-
-async function body(req: IncomingMessage): Promise<unknown> {
-    let value = "";
-    for await (const chunk of req) {
-        value += String(chunk);
-        if (value.length > MAX_BODY_BYTES) {
-            throw new HttpError(413, [validationDetail("payload_too_large", ["body"], `body exceeds ${MAX_BODY_BYTES} bytes`, null)]);
-        }
-    }
-    try {
-        return JSON.parse(value);
-    }
-    catch (error) {
-        const message = error instanceof Error ? error.message : "JSON decode error";
-        const match = /position (\d+)/.exec(message);
-        const loc: (string | number)[] = match ? ["body", Number(match[1])] : ["body"];
-        throw new HttpError(422, [validationDetail("json_invalid", loc, "JSON decode error", {}, { error: message })]);
-    }
-}
-type GzipTagged = ServerResponse & { dimeGzipOk?: boolean };
-function json(res: ServerResponse, value: unknown, status = 200) { const body = JSON.stringify(value); if ((res as GzipTagged).dimeGzipOk && body.length > 1024) { res.writeHead(status, { "content-type": "application/json", "content-encoding": "gzip" }); res.end(gzipSync(body)); return; } res.writeHead(status, { "content-type": "application/json" }); res.end(body); }
 function identity(url: URL) {
     const owner = (url.searchParams.get("client") ?? "").trim().slice(0, 80), thread = (url.searchParams.get("thread") ?? "").trim().slice(0, 80);
     if (!owner || !thread)
@@ -168,19 +143,9 @@ export function createProductServer(options: {
         if (!enabled(env))
             throw new HttpError(404, "not found");
     };
-    type Context = {
-        req: IncomingMessage;
-        res: ServerResponse;
-        url: URL;
-        params: string[];
-    };
-    type Handler = (ctx: Context) => Promise<void>;
-    const routes: {
-        method: string;
-        pattern: RegExp;
-        run: Handler;
-    }[] = [];
-    const route = (method: string, pattern: RegExp, run: Handler) => routes.push({ method, pattern, run });
+    const origins = (env.CORS_ALLOWED_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000").split(",").map(s => s.trim());
+    const routes: HttpRoute[] = [];
+    const route = (method: string, pattern: RegExp, run: HttpHandler) => routes.push({ method, pattern, run });
     for (const [path, file, contentType] of [["/openapi.json", "openapi.json", "application/json"], ["/docs", "docs.html", "text/html; charset=utf-8"], ["/redoc", "redoc.html", "text/html; charset=utf-8"], ["/docs/oauth2-redirect", "oauth2-redirect.html", "text/html; charset=utf-8"]]) {
         route("GET", new RegExp("^" + path.replaceAll(".", "\\.") + "$"), async ({ res }) => { res.writeHead(200, { "content-type": contentType }); res.end(await readFile(join(backendRoot, "analyst/http-assets", file))); });
     }
@@ -917,7 +882,7 @@ export function createProductServer(options: {
         });
         json(res, result, result.ok === false ? 422 : 200);
     });
-    const chat: Handler = async ({ req, res, url }) => {
+    const chat: HttpHandler = async ({ req, res, url }) => {
         const rawInput = req.method === "POST" ? await body(req) : { q: url.searchParams.get("q") ?? "", model: url.searchParams.get("model"), thread: url.searchParams.get("thread"), client: url.searchParams.get("client") ?? (url.searchParams.has("thread") ? req.headers["x-dime-client"] ?? null : null), diagnostics: queryBoolean(url, "diagnostics") };
         if (req.method === "GET" && !Value.Check(analystRequestSchema, rawInput))
             throw new Error("Invalid GET chat");
@@ -1007,59 +972,7 @@ export function createProductServer(options: {
     };
     route("GET", /^\/api\/v2\/chat\/stream$/, chat);
     route("POST", /^\/api\/v2\/chat\/stream$/, chat);
-    const origins = (env.CORS_ALLOWED_ORIGINS ?? "http://localhost:3000,http://127.0.0.1:3000").split(",").map(s => s.trim());
-    return createServer((req, res) => {
-        void (async () => {
-            const origin = req.headers.origin;
-            const wildcard = origins.includes("*");
-            if (origin && wildcard)
-                res.setHeader("access-control-allow-origin", "*");
-            if (origin && ((!wildcard && origins.includes(origin)) || (wildcard && req.headers.cookie))) {
-                res.setHeader("vary", "Origin");
-                res.setHeader("access-control-allow-origin", origin);
-            }
-            if (origin && req.method === "OPTIONS" && req.headers["access-control-request-method"]) {
-                if (!wildcard)
-                    res.setHeader("vary", "Origin");
-                else
-                    res.removeHeader("vary");
-                res.setHeader("access-control-allow-methods", CORS_ALLOWED_METHODS_HEADER);
-                res.setHeader("access-control-max-age", "600");
-                const requested = req.headers["access-control-request-headers"];
-                if (requested)
-                    res.setHeader("access-control-allow-headers", requested);
-                const failures = [];
-                if (!wildcard && !origins.includes(origin))
-                    failures.push("origin");
-                if (!CORS_ALLOWED_METHODS.includes(String(req.headers["access-control-request-method"])))
-                    failures.push("method");
-                res.writeHead(failures.length ? 400 : 200, { "content-type": "text/plain; charset=utf-8" });
-                res.end(failures.length ? "Disallowed CORS " + failures.join(", ") : "OK");
-                return;
-            }
-            const url = new URL(req.url ?? "/", "http://localhost");
-            const found = routes.find(route => route.method === req.method && route.pattern.test(url.pathname));
-            if (!found)
-                throw new HttpError(routes.some(route => route.pattern.test(url.pathname)) ? 405 : 404, routes.some(route => route.pattern.test(url.pathname)) ? "Method Not Allowed" : "Not Found");
-            const match = found.pattern.exec(url.pathname);
-            (res as GzipTagged).dimeGzipOk = (req.headers["accept-encoding"] ?? "").includes("gzip");
-            await found.run({ req, res, url, params: match?.slice(1).map(decodeURIComponent) ?? [] });
-        })().catch(error => {
-            if (res.headersSent) {
-                res.end();
-                return;
-            }
-            if (error instanceof HttpError) {
-                for (const [name, value] of Object.entries(error.headers))
-                    res.setHeader(name, value);
-                json(res, { detail: error.detail }, error.status);
-            }
-            else {
-                res.writeHead(500, { "content-type": "text/plain; charset=utf-8" });
-                res.end("Internal Server Error");
-            }
-        });
-    });
+    return createRouteServer(routes, origins);
 }
 function positive(value: string | undefined, fallback: number) { const n = Number(value); return Number.isFinite(n) && n > 0 ? n : fallback; }
 function exportTable(table: Record<string, unknown>) {
