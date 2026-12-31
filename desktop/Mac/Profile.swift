@@ -31,7 +31,7 @@ struct Preferences: Codable, Equatable {
     var useWarehouse = false
 }
 
-struct WorkspaceEntry: Codable, Identifiable {
+struct WorkspaceEntry: Codable, Identifiable, Equatable {
     let id: UUID
     let importedName: String?
     let port: UInt16?
@@ -58,7 +58,10 @@ struct WorkspaceEntry: Codable, Identifiable {
     }
 }
 
-struct Profile: Codable {
+struct Profile: Codable, Equatable {
+    private static let primary = "profile.json"
+    private static let recovery = "profile.recovery.json"
+
     var client = UUID()
     var port: UInt16?
     var preferences = Preferences()
@@ -71,18 +74,46 @@ struct Profile: Codable {
     }
 
     static func load(from directory: URL) throws -> Profile {
-        let file = directory.appendingPathComponent("profile.json")
-        if FileManager.default.fileExists(atPath: file.path) {
-            return try JSONDecoder().decode(Profile.self, from: Data(contentsOf: file))
+        let entries = Set(try FileManager.default.contentsOfDirectory(atPath: directory.path))
+        func read(_ name: String) throws -> Profile? {
+            guard entries.contains(name) else { return nil }
+            let file = directory.appending(path: name)
+            let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else { throw WorkspaceError.missingProfile }
+            return try? JSONDecoder().decode(Profile.self, from: Data(contentsOf: file))
         }
+
+        let saved = try read(primary)
+        let backup = try read(recovery)
+        if let profile = saved ?? backup {
+            if saved == nil { try profile.write(to: directory.appending(path: primary)) }
+            if backup != profile { try profile.write(to: directory.appending(path: recovery)) }
+            return profile
+        }
+
+        // Only a new folder can be assigned a new owner. A different UUID hides all prior work.
+        guard entries.isSubset(of: ["workspace.lock", ".DS_Store"]) else { throw WorkspaceError.missingProfile }
         let profile = Profile()
-        try profile.save(in: directory)
+        try profile.write(to: directory.appending(path: recovery))
+        try profile.write(to: directory.appending(path: primary))
         return profile
     }
 
     func save(in directory: URL) throws {
-        let file = directory.appendingPathComponent("profile.json")
-        try JSONEncoder().encode(self).write(to: file, options: .atomic)
+        try write(to: directory.appending(path: Self.primary))
+        // A committed import must never be rolled back because its mirror could not be updated.
+        // On the next launch the primary wins and repairs a stale mirror.
+        try? write(to: directory.appending(path: Self.recovery))
+    }
+
+    private func write(to file: URL) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let temporary = file.appendingPathExtension(UUID().uuidString)
+        try encoder.encode(self).write(to: temporary, options: .withoutOverwriting)
+        defer { unlink(temporary.path) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temporary.path)
+        guard rename(temporary.path, file.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }
 }
 
@@ -90,8 +121,10 @@ enum WorkspaceError: LocalizedError {
     case inUse
     case missingData
     case missingCopy
+    case missingProfile
     case keychain(OSStatus)
     case missingKey
+    case portInUse(UInt16)
     case launch
     case unsaved
     case timedOut
@@ -101,9 +134,12 @@ enum WorkspaceError: LocalizedError {
         case .inUse: "This workspace is already open. Switch to the other Dime window or quit it first."
         case .missingData: "Choose a Dime warehouse file or switch back to imported sources in Settings."
         case .missingCopy: "This workspace is missing data. Reopen another workspace or import a saved copy."
+        case .missingProfile: "Dime can’t identify this workspace. Restore this folder’s profile.json from a Mac backup, then choose Try Again. Your saved work hasn’t been changed."
         case .keychain(let status):
             "Dime couldn’t access the saved key. \(SecCopyErrorMessageString(status, nil) as String? ?? "Check Keychain Access.")"
         case .missingKey: "Your model key is missing. Add it in Settings or choose No model."
+        case .portInUse(let port):
+            "Dime needs local port \(port) to reopen your drafts. Close the app using that port, then choose Try Again. If the port stays busy, restart your Mac."
         case .launch: "The local service stopped. Try again or check your warehouse in Settings."
         case .unsaved: "Finish the current edit, analysis or download before continuing."
         case .timedOut: "The local service took too long to start. Check the available disk space and try again."

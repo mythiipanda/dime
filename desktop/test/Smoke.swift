@@ -49,14 +49,19 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         }
         let reopened = try Workspace(directory: folder)
         guard client == reopened.profile.client else { throw Failure("Workspace identity changed.") }
+        try await checkOccupiedPort(reopened)
         try await visit(reopened, firstLaunch: false)
 
         let transfer = SavedWork(resources: resources, file: output.appendingPathComponent("Boston.dimework"))
+        let exported = try String(contentsOf: transfer.file, encoding: .utf8)
+        guard !exported.localizedCaseInsensitiveContains(client.uuidString),
+              !exported.contains("original-settings"), !exported.contains("private-draft-fixture") else {
+            throw Failure("An export included private profile or draft data.")
+        }
         let preview = try await transfer.inspect()
         guard preview.projects > 0, preview.sources > 0, preview.dashboards > 0 else {
             throw Failure("Saved work preview missed the local dashboard.")
         }
-        try reopened.update { $0.preferences.model = "original-settings" }
         try await transfer.openCopy(in: reopened, preview: preview)
         let copy = try Profile.load(from: folder)
         guard reopened.profile.client != client, reopened.directory != folder, copy.client == reopened.profile.client,
@@ -79,6 +84,38 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         } catch WorkspaceError.missingCopy {}
         guard try Profile.load(from: folder).client == client else { throw Failure("Original workspace lost.") }
         print("Imported source and dashboard opened under a fresh identity. Original workspace recovered.")
+    }
+
+    func checkOccupiedPort(_ workspace: Workspace) async throws {
+        let original = workspace.profile
+        guard let port = original.port else { throw Failure("First launch did not pin a port.") }
+        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        guard listener >= 0 else { throw Failure("No test socket.") }
+        defer { close(listener) }
+        var reuse: Int32 = 1
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        let size = socklen_t(address.sin_len)
+        guard setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout.size(ofValue: reuse))) == 0,
+              withUnsafePointer(to: &address, { pointer in
+                  pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(listener, $0, size) }
+              }) == 0, listen(listener, 1) == 0 else { throw Failure("Couldn’t reserve the workspace port.") }
+
+        let service = Service()
+        do {
+            _ = try await service.start(in: workspace, resources: resources, key: nil)
+            await service.stop()
+            throw Failure("A blocked workspace switched WebKit origins.")
+        } catch WorkspaceError.portInUse(let blocked) where blocked == port {}
+        var events = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+        guard poll(&events, 1, 0) == 0, workspace.profile == original,
+              try Profile.load(from: workspace.root) == original else {
+            throw Failure("Startup contacted a different local listener or changed the workspace profile.")
+        }
+        print("Occupied port blocked startup without connecting to the listener or changing the profile.")
     }
 
     func visit(_ workspace: Workspace, firstLaunch: Bool) async throws {
@@ -116,6 +153,11 @@ private final class Smoke: NSObject, NSApplicationDelegate {
                 try await snapshot(view, "dashboard")
                 try await downloadDashboard(page)
                 guard await page.readyToLeave() else { throw Failure("Pending dashboard edit blocked export.") }
+                try workspace.update { $0.preferences.model = "original-settings" }
+                _ = try await view.evaluateJavaScript("""
+                    localStorage.setItem('bui-theme', 'dark')
+                    localStorage.setItem('dime.chat-draft:fixture', 'private-draft-fixture')
+                    """)
                 let temp = SavedWork(resources: resources, file: output.appendingPathComponent("Export.tmp"))
                 _ = try await temp.export(from: workspace.directory, client: workspace.profile.client)
                 do {
@@ -125,6 +167,15 @@ private final class Smoke: NSObject, NSApplicationDelegate {
                 try await temp.save(to: output.appendingPathComponent("Boston.dimework"), outside: workspace.root)
                 print("Created the Boston dashboard using the bundled host.")
             } else {
+                let draft = try await view.evaluateJavaScript("localStorage.getItem('dime.chat-draft:fixture')") as? String
+                if workspace.profile.importedName == nil {
+                    let theme = try await view.evaluateJavaScript("localStorage.getItem('bui-theme')") as? String
+                    guard theme == "dark", draft == "private-draft-fixture" else {
+                        throw Failure("The original workspace lost its theme or draft after retrying.")
+                    }
+                } else if draft != nil {
+                    throw Failure("The imported workspace received a private draft.")
+                }
                 try await snapshot(view, "reopened")
                 try await click(view, "Dashboard")
                 try await wait(view, "Jordan Walsh")

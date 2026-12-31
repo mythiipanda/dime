@@ -75,8 +75,13 @@ final class Service {
         for try await line in output.fileHandleForReading.bytes.lines {
             if let session = try? JSONDecoder().decode(Session.self, from: Data(line.utf8)) {
                 guard !stopping, process.isRunning else { throw WorkspaceError.launch }
+                // WebKit scopes drafts and local settings to the full origin, including the port.
+                if let port = profile.port, port != session.port {
+                    await stop()
+                    throw WorkspaceError.portInUse(port)
+                }
+                if profile.port == nil { try workspace.update { $0.port = session.port } }
                 started = true
-                if session.port != profile.port { try workspace.update { $0.port = session.port } }
                 return session
             }
         }

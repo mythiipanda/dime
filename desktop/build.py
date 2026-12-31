@@ -16,7 +16,7 @@ SWIFT = ["xcrun", "swiftc", "-swift-version", "6", "-warnings-as-errors", "-targ
 
 
 def validate_resources(resources):
-    unexpected = {".env", ".env.local", ".env.production", "profile.json", "warehouse.duckdb"}
+    unexpected = {".env", ".env.local", ".env.production", "profile.json", "profile.recovery.json", "warehouse.duckdb"}
     for item in resources.rglob("*"):
         if item.is_symlink() and (not item.exists() or not item.resolve().is_relative_to(resources)):
             raise RuntimeError(f"Invalid bundle link: {item.relative_to(resources)}")
@@ -100,6 +100,9 @@ def main():
     run("node", "--test", *sorted((DESKTOP / "test").glob("*.test.mjs")))
     with tempfile.TemporaryDirectory(prefix="dime-", dir=out) as work:
         cache = Path(work)
+        profiles = cache / "ProfileTests"
+        run(*SWIFT, "-parse-as-library", DESKTOP / "Mac/Profile.swift", DESKTOP / "test/ProfileTests.swift", "-o", profiles)
+        run(profiles, env=clean_environment())
         app = cache / "volume/Dime.app"
         application(app, cache)
         smoke(app, cache)
