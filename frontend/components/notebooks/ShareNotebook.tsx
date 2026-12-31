@@ -90,11 +90,11 @@ export function ShareNotebook({ editor: { status, notebook }, onClose, returnFoc
       <DialogDescription className="mt-2 text-ui text-ink-2 [overflow-wrap:anywhere]">
         {stopping ? "The link will stop working. People keep any copies they’ve already saved." :
           confirm ? `Everyone with the link will see version ${review?.revision} of “${notebook?.title}”, including all notes, queries and results.` :
-          "Anyone with access to this Dime server and the link can read and copy the entire notebook, including cells outside the dashboard."}
+          "Anyone who can open the link can read and copy all notes, queries and saved results, including unpinned cells."}
       </DialogDescription>
       {review && !confirm && <>
         <p className="mt-4 truncate text-ui font-medium" title={notebook?.title}>{notebook?.title}</p>
-        <p className="mt-1 text-ui text-ink-2">
+        <p className="mt-1 text-balance text-ui text-ink-2">
           {shared && `${version} is shared. `}
           {!canPublish ? (status === "saved" ? "Reload the latest version before sharing changes." : "Save your changes before sharing a new version.") :
             !shared ? `Create a link to version ${review.revision}. Later edits stay private.` :
@@ -109,7 +109,7 @@ export function ShareNotebook({ editor: { status, notebook }, onClose, returnFoc
       </>}
       <div role="status" className="mt-3 text-ui text-ink-2 empty:hidden">{notice || (!review && !error ? "Checking link access…" : "")}</div>
       {error && <p role="alert" className="mt-3 text-ui text-red">{error}</p>}
-      <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-2 max-sm:gap-1 max-sm:[&>button]:px-2! max-sm:[&>button]:text-meta!">
         {shared && !confirm && <>
           <Button variant="quiet" className="mr-auto text-red hover:bg-red-tint" onClick={() => choose("stop")}>Stop sharing</Button>
           {canPublish && review.sharedRevision !== review.revision && <Button onClick={() => choose("update")}>Update link</Button>}
