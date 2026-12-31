@@ -286,21 +286,14 @@ function useSigningForm(
   };
 }
 
-export function useCapScenario({
-  scope,
-  team,
-  setTeam,
-  sheet,
-  seed,
-  fixture,
-}: {
+type ScenarioDraftOptions = {
   scope: string | null;
   team: string;
   setTeam: (next: string) => void;
-  sheet: CapSheetResponse | null;
   seed: CapScenarioSeed | null | undefined;
-  fixture: boolean;
-}) {
+};
+
+function useScenarioDraft({ scope, team, setTeam, seed }: ScenarioDraftOptions) {
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
   const movesVersion = useRef(0);
@@ -399,32 +392,6 @@ export function useCapScenario({
     return () => { active = false; };
   }, [scope, team, scenarioSeason, moves, groups, edited, preserve, queue, flush]);
 
-  const { scenario, scenarioError, evaluating } = useScenarioEvaluation({
-    moves,
-    team,
-    fixture,
-    scenarioSeason,
-  });
-
-  const { share, mintShare, copyShareLink } = useScenarioShare({
-    scope,
-    preserve,
-    team,
-    scenarioSeason,
-    moves,
-    groups,
-  });
-
-  const { saveState, boardPin, loadFromBoard } = useBoardScenario({
-    team,
-    sheet,
-    scenario,
-    scenarioSeason,
-    moves,
-    groups,
-    openPlan,
-  });
-
   const signing = useSigningForm(setMoves);
 
   function selectTeam(next: string) {
@@ -445,9 +412,8 @@ export function useCapScenario({
     moves,
     groups,
     setMoves,
-    scenario,
-    scenarioError,
-    evaluating,
+    openPlan,
+    preserve,
     handoffNote,
     basisNote,
     restoreFailed: !!preserve && !edited,
@@ -455,15 +421,28 @@ export function useCapScenario({
     draftSyncState: scenarioSeason && scope !== null ? status : "session-only" as const,
     retrySave: flush,
     scenarioSeason,
-    saveState,
-    share,
-    mintShare,
-    copyShareLink,
-    boardPin,
-    loadFromBoard,
     ...signing,
     selectTeam,
   };
+}
+
+export function useCapScenario(options: ScenarioDraftOptions & { sheet: CapSheetResponse | null; fixture: boolean }) {
+  const { scope, team, sheet, fixture } = options;
+  const { openPlan, preserve, ...draft } = useScenarioDraft(options);
+  const { moves, groups, scenarioSeason } = draft;
+  const evaluation = useScenarioEvaluation({ moves, team, fixture, scenarioSeason });
+  const sharing = useScenarioShare({ scope, preserve, team, scenarioSeason, moves, groups });
+  const board = useBoardScenario({
+    team,
+    sheet,
+    scenario: evaluation.scenario,
+    scenarioSeason,
+    moves,
+    groups,
+    openPlan,
+  });
+
+  return { ...draft, ...evaluation, ...sharing, ...board };
 }
 
 export type CapScenarioView = ReturnType<typeof useCapScenario>;

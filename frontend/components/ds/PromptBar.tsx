@@ -118,6 +118,35 @@ function useAttachmentInput(
   return { paste, dragOver, drop, dropActive, setDropActive, addFiles };
 }
 
+function useModelNavigation(open: boolean, navOptions: ModelOption[], selectedId?: string) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    const selectedIndex = Math.max(0, navOptions.findIndex(item => item.id === selectedId));
+    setActiveIndex(selectedIndex);
+  }, [open, navOptions, selectedId]);
+
+  useEffect(() => {
+    if (!open) return;
+    optionRefs.current[activeIndex]?.focus();
+  }, [open, activeIndex]);
+
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    setActiveIndex(index => {
+      if (event.key === "Home") return 0;
+      if (event.key === "End") return navOptions.length - 1;
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      return (index + delta + navOptions.length) % navOptions.length;
+    });
+  }
+
+  return { activeIndex, optionRefs, moveFocus };
+}
+
 function ModelSetup({ offline, onCheck }: { offline?: ModelOption; onCheck: () => void }) {
   return (
     <div className="grid gap-2 p-3 text-ui">
@@ -158,11 +187,9 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
   const [open, setOpen] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [showUnavailable, setShowUnavailable] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const insertFocusPending = useRef(false);
-  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const bindInputRef = useCallback((node: HTMLTextAreaElement | null) => {
     inputRef.current = node;
     if (externalInputRef) externalInputRef.current = node;
@@ -186,27 +213,7 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
     autosize();
   }, [value, autosize]);
 
-  useEffect(() => {
-    if (!open) return;
-    const selectedIndex = Math.max(0, navOptions.findIndex(item => item.id === selected?.id));
-    setActiveIndex(selectedIndex);
-  }, [open, navOptions, selected?.id]);
-
-  useEffect(() => {
-    if (!open) return;
-    optionRefs.current[activeIndex]?.focus();
-  }, [open, activeIndex]);
-
-  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    setActiveIndex(index => {
-      if (event.key === "Home") return 0;
-      if (event.key === "End") return navOptions.length - 1;
-      const delta = event.key === "ArrowDown" ? 1 : -1;
-      return (index + delta + navOptions.length) % navOptions.length;
-    });
-  }
+  const { activeIndex, optionRefs, moveFocus } = useModelNavigation(open, navOptions, selected?.id);
 
   useEffect(() => () => {
     const el = inputRef.current;

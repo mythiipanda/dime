@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { boardScope, listBoards, registerBrowserBoards } from "@/lib/boards";
 import { startBoardSync } from "@/lib/board-objects";
 import { boardMembership, comparisonBoardUrlSegment } from "@/lib/comparison-boards";
@@ -192,6 +192,131 @@ function useShellTheme() {
   return { dark, toggleTheme };
 }
 
+function usePaletteItems(palette: boolean, index: ProjectIndex) {
+  const [paletteSources, setPaletteSources] = useState<SourceSummary[]>([]);
+  const projectId = index.current?.id;
+  useEffect(() => {
+    if (!palette || !projectId) return;
+    const controller = new AbortController();
+    void listSources(projectId, controller.signal).then(items => {
+      if (!controller.signal.aborted) setPaletteSources(items);
+    }).catch(() => { if (!controller.signal.aborted) setPaletteSources([]); });
+    return () => controller.abort();
+  }, [palette, projectId]);
+  const [paletteBoards, setPaletteBoards] = useState<{ scope: string; items: { id: string; title: string; updated_at?: string }[] }>();
+  useEffect(() => {
+    const current = index.current;
+    if (!palette || !current || index.importsOnly) return;
+    const scope = boardScope(current.id);
+    const belongs = boardMembership(current, index.projects);
+    const local = listBoards(scope).map(({ id, title, updated_at }) => ({ id, title, updated_at }));
+    setPaletteBoards({ scope, items: local });
+    let active = true;
+    void listValidatedObjects("comparison_board", "Could not load comparisons.").then(objects => {
+      if (!active || boardScope() !== scope) return;
+      const comparisons = objects.filter(item => !item.archived && belongs(item.object_id))
+        .map(({ object_id, title, updated_at }) => ({ id: comparisonBoardUrlSegment(object_id), title, updated_at }));
+      setPaletteBoards({ scope, items: [...local, ...comparisons] });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [palette, index.current, index.projects, index.importsOnly]);
+  const [paletteNotebooks, setPaletteNotebooks] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
+  useEffect(() => {
+    if (!palette) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void import("../../lib/notebook-store")
+      .then(mod => mod.listStoredNotebooks({ limit: 3, signal }))
+      .then(list => {
+        if (!signal.aborted) setPaletteNotebooks(list.map(nb => ({ id: nb.object_id, title: nb.title, updated_at: nb.updated_at })));
+      }).catch(() => { if (!signal.aborted) setPaletteNotebooks([]); });
+    return () => controller.abort();
+  }, [palette]);
+
+  const boards = palette && projectId && paletteBoards?.scope === boardScope(projectId) && !index.importsOnly
+    ? paletteBoards.items : [];
+  return { projectId, paletteSources, paletteNotebooks, boards };
+}
+
+function useShellDestinations({ index, thread, navigate, freshThreads, setBoardId, setNotebookId }: {
+  index: ProjectIndex;
+  thread: string;
+  navigate: (tab: ShellTab, thread?: string, projectId?: string) => void;
+  freshThreads: RefObject<Set<string>>;
+  setBoardId: (id: string | null) => void;
+  setNotebookId: (id: string | null) => void;
+}) {
+  const [workflowRequest, setWorkflowRequest] = useState<{ thread: string; text: string } | null>(null);
+  const workflowStarting = useRef(false);
+
+  const newChat = () => {
+    const id = crypto.randomUUID();
+    freshThreads.current.add(id);
+    navigate("chat", id);
+  };
+
+  const openBoard = (id: string | null) => {
+    navigate("boards");
+    setBoardId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("board", id); else url.searchParams.delete("board");
+    window.history.replaceState({}, "", url);
+  };
+
+  const openNotebook = (id: string | null, target: "notebooks" | "dashboards" = "notebooks") => {
+    const destination = id ? projectForItem(index.projects, index.current, "object", id) : index.current;
+    const nextThread = destination?.id !== index.current?.id ? crypto.randomUUID() : thread;
+    if (nextThread !== thread) freshThreads.current.add(nextThread);
+    navigate(target, nextThread, destination?.id);
+    setNotebookId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("nb", id); else url.searchParams.delete("nb");
+    window.history.replaceState({}, "", url);
+  };
+
+  const askBoard = (text: string, context?: ViewContext) => {
+    const id = crypto.randomUUID();
+    freshThreads.current.add(id);
+    saveWorkflowDraft({ ...createWorkflowDraft(id, text, context), edited: true });
+    setWorkflowRequest(null);
+    navigate("chat", id);
+  };
+
+  const runWorkflow = (text: string) => {
+    if (workflowStarting.current) return;
+    workflowStarting.current = true;
+    const nextThread = crypto.randomUUID();
+    freshThreads.current.add(nextThread);
+    createWorkflowDraft(nextThread, text);
+    setWorkflowRequest({ thread: nextThread, text });
+    navigate("chat", nextThread);
+    queueMicrotask(() => { workflowStarting.current = false; });
+  };
+
+  const pick = (id: string, jump?: SearchJump) => {
+    if (!validThread(id)) return;
+    const destination = projectForItem(index.projects, index.current, "thread", id);
+    navigate("chat", id, destination?.id);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("sq");
+    const validJump = jump && jump.thread === id && jump.turn >= 1 ? jump : null;
+    if (validJump) url.searchParams.set("jump", encodeSearchJump(validJump));
+    else url.searchParams.delete("jump");
+    window.history.replaceState({}, "", url);
+    if (validJump) window.dispatchEvent(new Event("dime:search-jump"));
+  };
+
+  function onWorkflowConsumed() {
+    workflowStarting.current = false;
+    setWorkflowRequest(null);
+  }
+
+  return {
+    openBoard, openNotebook, pick, newChat, askBoard, runWorkflow, onWorkflowConsumed,
+    workflowRequest: workflowRequest?.thread === thread ? workflowRequest : null,
+  };
+}
+
 export function DimeShell() {
   const [tab, setTab] = useState<ShellTab>("project");
   const [thread, setThread] = useState("");
@@ -231,10 +356,8 @@ export function DimeShell() {
     if (tab === "project" || tab === "chat") setAgentOpen(false);
   }, [tab, refreshProject]);
   const { dark, toggleTheme } = useShellTheme();
-  const [workflowRequest, setWorkflowRequest] = useState<{ thread: string; text: string } | null>(null);
   const [tradeSeed, setTradeSeed] = useState<TradeConstructionSeed | null>(null);
   const [capSeed, setCapSeed] = useState<CapScenarioSeed | null>(null);
-  const workflowStarting = useRef(false);
   const freshThreads = useRef(new Set<string>());
   useEffect(() => {
     const read = () => {
@@ -324,11 +447,9 @@ export function DimeShell() {
     window.history.pushState({}, "", url);
     setLocationKey(url.search);
   };
-  const newChat = () => {
-    const id = crypto.randomUUID();
-    freshThreads.current.add(id);
-    navigate("chat", id);
-  };
+  const { openBoard, openNotebook, pick, newChat, askBoard, runWorkflow, workflowRequest, onWorkflowConsumed } =
+    useShellDestinations({ index, thread, navigate, freshThreads, setBoardId, setNotebookId });
+  openNotebookRef.current = openNotebook;
   const desktopCommand = useEffectEvent((event: Event) => {
     const command = (event as CustomEvent<string>).detail;
     if (command === "palette") return setPalette(current => !current);
@@ -349,89 +470,7 @@ export function DimeShell() {
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
   }, [working.length]);
-  const [paletteSources, setPaletteSources] = useState<SourceSummary[]>([]);
-  const projectId = index.current?.id;
-  useEffect(() => {
-    if (!palette || !projectId) return;
-    const controller = new AbortController();
-    void listSources(projectId, controller.signal).then(items => {
-      if (!controller.signal.aborted) setPaletteSources(items);
-    }).catch(() => { if (!controller.signal.aborted) setPaletteSources([]); });
-    return () => controller.abort();
-  }, [palette, projectId]);
-  const [paletteBoards, setPaletteBoards] = useState<{ scope: string; items: { id: string; title: string; updated_at?: string }[] }>();
-  useEffect(() => {
-    const current = index.current;
-    if (!palette || !current || index.importsOnly) return;
-    const scope = boardScope(current.id);
-    const belongs = boardMembership(current, index.projects);
-    const local = listBoards(scope).map(({ id, title, updated_at }) => ({ id, title, updated_at }));
-    setPaletteBoards({ scope, items: local });
-    let active = true;
-    void listValidatedObjects("comparison_board", "Could not load comparisons.").then(objects => {
-      if (!active || boardScope() !== scope) return;
-      const comparisons = objects.filter(item => !item.archived && belongs(item.object_id))
-        .map(({ object_id, title, updated_at }) => ({ id: comparisonBoardUrlSegment(object_id), title, updated_at }));
-      setPaletteBoards({ scope, items: [...local, ...comparisons] });
-    }).catch(() => {});
-    return () => { active = false; };
-  }, [palette, index.current, index.projects, index.importsOnly]);
-  const [paletteNotebooks, setPaletteNotebooks] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
-  useEffect(() => {
-    if (!palette) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    void import("../../lib/notebook-store")
-      .then(mod => mod.listStoredNotebooks({ limit: 3, signal }))
-      .then(list => {
-        if (!signal.aborted) setPaletteNotebooks(list.map(nb => ({ id: nb.object_id, title: nb.title, updated_at: nb.updated_at })));
-      }).catch(() => { if (!signal.aborted) setPaletteNotebooks([]); });
-    return () => controller.abort();
-  }, [palette]);
-  const openBoard = (id: string | null) => {
-    navigate("boards"); setBoardId(id);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set("board", id); else url.searchParams.delete("board");
-    window.history.replaceState({}, "", url);
-  };
-  openNotebookRef.current = (id, target = "notebooks") => {
-    const destination = id ? projectForItem(index.projects, index.current, "object", id) : index.current;
-    const nextThread = destination?.id !== index.current?.id ? crypto.randomUUID() : thread;
-    if (nextThread !== thread) freshThreads.current.add(nextThread);
-    navigate(target, nextThread, destination?.id);
-    setNotebookId(id);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set("nb", id); else url.searchParams.delete("nb");
-    window.history.replaceState({}, "", url);
-  };
-  const askBoard = (text: string, context?: import("../../lib/view-context").ViewContext) => {
-    const id = crypto.randomUUID();
-    freshThreads.current.add(id);
-    saveWorkflowDraft({ ...createWorkflowDraft(id, text, context), edited: true });
-    setWorkflowRequest(null); navigate("chat", id);
-  };
-  const runWorkflow = (text: string) => {
-    if (workflowStarting.current) return;
-    workflowStarting.current = true;
-    const nextThread = crypto.randomUUID();
-    freshThreads.current.add(nextThread);
-    createWorkflowDraft(nextThread, text);
-    setWorkflowRequest({ thread: nextThread, text });
-    navigate("chat", nextThread);
-    queueMicrotask(() => { workflowStarting.current = false; });
-  };
-  const pick = (id: string, jump?: SearchJump) => {
-    if (!validThread(id)) return;
-    const destination = projectForItem(index.projects, index.current, "thread", id);
-    navigate("chat", id, destination?.id);
-    const url = new URL(window.location.href);
-    url.searchParams.delete("sq");
-    const validJump = jump && jump.thread === id && jump.turn >= 1 ? jump : null;
-    if (validJump) url.searchParams.set("jump", encodeSearchJump(validJump));
-    else url.searchParams.delete("jump");
-    window.history.replaceState({}, "", url);
-    if (validJump) window.dispatchEvent(new Event("dime:search-jump"));
-  };
+  const { projectId, paletteSources, paletteNotebooks, boards } = usePaletteItems(palette, index);
   const sidebarUtilities = [
     ...(desktopApp ? [{ id: "settings", label: "Settings", icon: <GearSixIcon size={16} />, onSelect: openDesktopSettings }] : []),
     { id: "theme", label: dark ? "Switch to light theme" : "Switch to dark theme", icon: dark ? <SunIcon size={16} /> : <MoonIcon size={16} />, onSelect: toggleTheme },
@@ -495,12 +534,12 @@ export function DimeShell() {
       <EvidenceProvider index={index}>
       <ShellHeader label={label} selection={selection} index={index} agentOpen={agentOpen} toggleAgent={() => setAgentOpen(value => !value)} tab={tab} thread={thread} threads={threads} replay={replay} onOpenNavigation={() => setMobileNav(true)} onCommand={() => setPalette(true)} />
       <SelectionContext.Provider value={setSelection}>
-      <ShellContent selection={selection} index={index} threads={threads} agentOpen={agentOpen} closeAgent={() => setAgentOpen(false)} tab={tab} thread={thread} locationKey={locationKey} viewKey={viewKey} newChat={newChat} replay={replay} isFreshThread={(value) => freshThreads.current.has(value)} onRunDone={onRunDone} onRunStart={onRunStart} workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null} onWorkflowConsumed={() => { workflowStarting.current = false; setWorkflowRequest(null); }} runWorkflow={runWorkflow} boardId={boardId} openBoard={openBoard} askBoard={askBoard} notebookId={notebookId} openNotebook={(id) => openNotebookRef.current(id)} navigate={(nextTab) => navigate(nextTab)} pick={pick} tradeSeed={tradeSeed} capSeed={capSeed} />
+      <ShellContent selection={selection} index={index} threads={threads} agentOpen={agentOpen} closeAgent={() => setAgentOpen(false)} tab={tab} thread={thread} locationKey={locationKey} viewKey={viewKey} newChat={newChat} replay={replay} isFreshThread={(value) => freshThreads.current.has(value)} onRunDone={onRunDone} onRunStart={onRunStart} workflowRequest={workflowRequest} onWorkflowConsumed={onWorkflowConsumed} runWorkflow={runWorkflow} boardId={boardId} openBoard={openBoard} askBoard={askBoard} notebookId={notebookId} openNotebook={(id) => openNotebookRef.current(id)} navigate={(nextTab) => navigate(nextTab)} pick={pick} tradeSeed={tradeSeed} capSeed={capSeed} />
       </SelectionContext.Provider>
       </EvidenceProvider>
     </main>
     {!(narrowShell && mobileNav) && <DimeToaster />}
-    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={index.importsOnly || index.checkingData ? undefined : (kind, hit) => leaveForDestination(() => openEntityDestination(kind, hit, thread))} boards={palette && projectId && paletteBoards?.scope === boardScope(projectId) && !index.importsOnly ? paletteBoards.items : []} onOpenBoard={id => leaveForDestination(() => openBoard(id))} notebooks={paletteNotebooks} notebookProject={id => otherProject("object", id)} onOpenNotebook={id => leaveForDestination(() => openNotebookRef.current(id))} />
+    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={index.importsOnly || index.checkingData ? undefined : (kind, hit) => leaveForDestination(() => openEntityDestination(kind, hit, thread))} boards={boards} onOpenBoard={id => leaveForDestination(() => openBoard(id))} notebooks={paletteNotebooks} notebookProject={id => otherProject("object", id)} onOpenNotebook={id => leaveForDestination(() => openNotebookRef.current(id))} />
   </div>
   </Dialog>;
 }

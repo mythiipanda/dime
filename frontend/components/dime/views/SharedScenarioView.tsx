@@ -16,7 +16,7 @@ import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { reportArtifact, reportSourceLine, reportTradeResult } from "@/lib/report-artifact";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import { projectedRoster } from "@/lib/scenario-step-results";
-import type { ProjectionResponse } from "@/lib/planner";
+import type { ProjectionResponse, ProjectionSeason } from "@/lib/planner";
 import { exactnessNote } from "@/lib/contract-labels";
 import { sharedDate } from "@/lib/shared-date";
 import { isTradeExceptions, sharedTradeVerdict, tradeIssues, tradePickLabel } from "@/lib/trade-terms";
@@ -114,6 +114,118 @@ function captureDisclosure(object: { pinned?: boolean; pinned_at?: string; newer
   );
 }
 
+function SharedSeason({ season, isBase }: { season: ProjectionSeason; isBase: boolean }) {
+  return (
+    <section className="rounded-card bg-surface p-4 shadow-hairline">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-ui font-bold text-ink">{season.season}</h2>
+        <span className=" text-meta tabular-nums text-ink">
+          payroll {money(season.pay_after)}
+        </span>
+      </div>
+      <div className="mt-2 space-y-1 text-meta tabular-nums text-ink-3">
+        {season.lines === null || season.lines === undefined ? (
+          <>
+            <div className="flex justify-between"><span>cap room</span><span>-</span></div>
+            <div className="flex justify-between"><span>cap</span><span>-</span></div>
+            <div className="flex justify-between"><span>tax line</span><span>-</span></div>
+            <div className="flex justify-between"><span>first apron</span><span>-</span></div>
+            <div className="flex justify-between"><span>second apron</span><span>-</span></div>
+            {season.coverage_disclosure ? (
+              <p className="pt-1 font-sans text-meta leading-[1.5] text-ink-3">{season.coverage_disclosure}</p>
+            ) : null}
+          </>
+        ) : (
+          <>
+            <div className="flex justify-between"><span>cap room</span><span className={(season.cap_room ?? 0) < 0 ? "text-red" : ""}>{money(season.cap_room ?? 0)}</span></div>
+            <div className="flex justify-between"><span>cap</span><span>{money(season.lines.cap)}</span></div>
+            <div className="flex justify-between"><span>tax line</span><span>{money(season.lines.tax)}</span></div>
+            <div className="flex justify-between"><span>first apron</span><span>{money(season.lines.apron1)}</span></div>
+            <div className="flex justify-between"><span>second apron</span><span>{money(season.lines.apron2)}</span></div>
+          </>
+        )}
+        {(season.cap_holds ?? 0) > 0 && (
+          <div className="flex justify-between">
+            <span>cap holds{exactnessNote(season.cap_holds_exactness) ? ` (${exactnessNote(season.cap_holds_exactness)})` : ""}</span>
+            <span>{money(season.cap_holds)}</span>
+          </div>
+        )}
+        {((season.dead_money ?? 0) > 0 || (season.dead_money_players ?? []).some((d) => d.amount_unknown)) && (
+          <div className="flex justify-between">
+            <span title={(season.dead_money_players ?? []).map((d) => d.amount_unknown ? `${d.player}: amount unknown, ${deadMoneyBasisWords(d.basis)}` : `${d.player} ${money(d.salary)}`).join(", ")}>
+              dead money{(season.dead_money_players ?? []).length > 0 ? ` (${(season.dead_money_players ?? []).map((d) => d.player.split(" ").slice(-1)[0]).join(", ")})` : ""}
+            </span>
+            <span title={(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "excludes obligations of unknown amount; this figure is a floor, not an exact total" : undefined}>
+              {money(season.dead_money)}{(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "+" : ""}
+            </span>
+          </div>
+        )}
+      </div>
+      {season.effects.length > 0 && (
+        <ol className="mt-2 space-y-1 pt-2">
+          {season.effects.map((effect, i) => (
+            <li key={i} className="flex items-baseline justify-between gap-3 text-meta">
+              <span className="min-w-0 text-ink-2">
+                {effect.detail}
+                {exactnessNote(effect.exactness) && (
+                  <span className="ml-2 text-meta text-ink-3">{" "}{exactnessNote(effect.exactness)}</span>
+                )}
+              </span>
+              <span className="shrink-0 text-meta tabular-nums text-ink-3">
+                {effect.delta > 0 ? "+" : ""}{money(effect.delta)}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {(season.exceptions ?? []).length > 0 && (
+        <div className="mt-2 space-y-1 pt-2">
+          {(season.exceptions ?? []).map((ex) => (
+            <div key={ex.exception} className="flex items-baseline justify-between gap-3 text-meta">
+              <span className="text-ink-2">
+                {sharedExceptionLabel(ex.exception)}
+                {ex.hard_caps && <span className="ml-2 text-meta font-semibold text-red">hard-caps</span>}
+                {ex.unavailable && <span className="ml-2 text-meta text-ink-3">unavailable</span>}
+              </span>
+              <span className=" text-meta tabular-nums text-ink-3">
+                {ex.used > 0 ? `${money(ex.used)} used, ` : ""}{money(ex.remaining)} left
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {(season.trade_exceptions ?? []).length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2 pt-2">
+          {(season.trade_exceptions ?? []).map((tpe, i) => (
+            <span
+              key={i}
+              title={tpe.note}
+              className={`rounded px-2 py-0 text-meta ${tpe.status === "active" ? "bg-field text-ink-2" : "bg-field/50 text-ink-3 line-through"}`}
+            >
+              TPE {money(tpe.amount)}{exactnessNote(tpe.exactness) ? `, ${exactnessNote(tpe.exactness)}` : ""}
+            </span>
+          ))}
+        </div>
+      )}
+      {season.roster_issues.length > 0 && (
+        <div className="mt-2 pt-2">
+          {!isBase && projectedRoster(season) ? <p className="text-meta text-ink-2">{projectedRoster(season)}</p>
+            : season.roster_issues.map((issue, i) => (
+              <p key={i} className="text-meta leading-[1.5] text-ink-3">{issue}</p>
+            ))}
+        </div>
+      )}
+      {season.ordering_notes.length > 0 && (
+        <div className="mt-2 pt-2">
+          {season.ordering_notes.map((note, i) => (
+            <p key={i} className="text-meta leading-[1.5] text-ink-3">{note}</p>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function SharedScenarioView({
   object,
   evaluation,
@@ -164,113 +276,7 @@ export function SharedScenarioView({
           </section>
 
           {seasons.map((season) => (
-            <section key={season.season} className="rounded-card bg-surface p-4 shadow-hairline">
-              <div className="flex items-baseline justify-between gap-3">
-                <h2 className="text-ui font-bold text-ink">{season.season}</h2>
-                <span className=" text-meta tabular-nums text-ink">
-                  payroll {money(season.pay_after)}
-                </span>
-              </div>
-              <div className="mt-2 space-y-1 text-meta tabular-nums text-ink-3">
-                {season.lines === null || season.lines === undefined ? (
-                  <>
-                    <div className="flex justify-between"><span>cap room</span><span>-</span></div>
-                    <div className="flex justify-between"><span>cap</span><span>-</span></div>
-                    <div className="flex justify-between"><span>tax line</span><span>-</span></div>
-                    <div className="flex justify-between"><span>first apron</span><span>-</span></div>
-                    <div className="flex justify-between"><span>second apron</span><span>-</span></div>
-                    {season.coverage_disclosure ? (
-                      <p className="pt-1 font-sans text-meta leading-[1.5] text-ink-3">{season.coverage_disclosure}</p>
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                <div className="flex justify-between"><span>cap room</span><span className={(season.cap_room ?? 0) < 0 ? "text-red" : ""}>{money(season.cap_room ?? 0)}</span></div>
-                <div className="flex justify-between"><span>cap</span><span>{money(season.lines.cap)}</span></div>
-                <div className="flex justify-between"><span>tax line</span><span>{money(season.lines.tax)}</span></div>
-                <div className="flex justify-between"><span>first apron</span><span>{money(season.lines.apron1)}</span></div>
-                <div className="flex justify-between"><span>second apron</span><span>{money(season.lines.apron2)}</span></div>
-                  </>
-                )}
-                {(season.cap_holds ?? 0) > 0 && (
-                  <div className="flex justify-between">
-                    <span>cap holds{exactnessNote(season.cap_holds_exactness) ? ` (${exactnessNote(season.cap_holds_exactness)})` : ""}</span>
-                    <span>{money(season.cap_holds)}</span>
-                  </div>
-                )}
-                {((season.dead_money ?? 0) > 0 || (season.dead_money_players ?? []).some((d) => d.amount_unknown)) && (
-                  <div className="flex justify-between">
-                    <span title={(season.dead_money_players ?? []).map((d) => d.amount_unknown ? `${d.player}: amount unknown, ${deadMoneyBasisWords(d.basis)}` : `${d.player} ${money(d.salary)}`).join(", ")}>
-                      dead money{(season.dead_money_players ?? []).length > 0 ? ` (${(season.dead_money_players ?? []).map((d) => d.player.split(" ").slice(-1)[0]).join(", ")})` : ""}
-                    </span>
-                    <span title={(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "excludes obligations of unknown amount; this figure is a floor, not an exact total" : undefined}>
-                      {money(season.dead_money)}{(season.dead_money_players ?? []).some((d) => d.amount_unknown) ? "+" : ""}
-                    </span>
-                  </div>
-                )}
-              </div>
-              {season.effects.length > 0 && (
-                <ol className="mt-2 space-y-1 pt-2">
-                  {season.effects.map((effect, i) => (
-                    <li key={i} className="flex items-baseline justify-between gap-3 text-meta">
-                      <span className="min-w-0 text-ink-2">
-                        {effect.detail}
-                        {exactnessNote(effect.exactness) && (
-                          <span className="ml-2 text-meta text-ink-3">{" "}{exactnessNote(effect.exactness)}</span>
-                        )}
-                      </span>
-                      <span className="shrink-0 text-meta tabular-nums text-ink-3">
-                        {effect.delta > 0 ? "+" : ""}{money(effect.delta)}
-                      </span>
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {(season.exceptions ?? []).length > 0 && (
-                <div className="mt-2 space-y-1 pt-2">
-                  {(season.exceptions ?? []).map((ex) => (
-                    <div key={ex.exception} className="flex items-baseline justify-between gap-3 text-meta">
-                      <span className="text-ink-2">
-                        {sharedExceptionLabel(ex.exception)}
-                        {ex.hard_caps && <span className="ml-2 text-meta font-semibold text-red">hard-caps</span>}
-                        {ex.unavailable && <span className="ml-2 text-meta text-ink-3">unavailable</span>}
-                      </span>
-                      <span className=" text-meta tabular-nums text-ink-3">
-                        {ex.used > 0 ? `${money(ex.used)} used, ` : ""}{money(ex.remaining)} left
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {((season as { trade_exceptions?: { amount: number; kind: string; exactness: string; status: string; note: string }[] }).trade_exceptions ?? []).length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-2 pt-2">
-                  {((season as { trade_exceptions?: { amount: number; kind: string; exactness: string; status: string; note: string }[] }).trade_exceptions ?? []).map((tpe, i) => (
-                    <span
-                      key={i}
-                      title={tpe.note}
-                      className={`rounded px-2 py-0 text-meta ${tpe.status === "active" ? "bg-field text-ink-2" : "bg-field/50 text-ink-3 line-through"}`}
-                    >
-                      TPE {money(tpe.amount)}{exactnessNote(tpe.exactness) ? `, ${exactnessNote(tpe.exactness)}` : ""}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {season.roster_issues.length > 0 && (
-                <div className="mt-2 pt-2">
-                  {season !== baseSeason && projectedRoster(season) ? <p className="text-meta text-ink-2">{projectedRoster(season)}</p>
-                    : season.roster_issues.map((issue, i) => (
-                    <p key={i} className="text-meta leading-[1.5] text-ink-3">{issue}</p>
-                  ))}
-                </div>
-              )}
-              {season.ordering_notes.length > 0 && (
-                <div className="mt-2 pt-2">
-                  {season.ordering_notes.map((note, i) => (
-                    <p key={i} className="text-meta leading-[1.5] text-ink-3">{note}</p>
-                  ))}
-                </div>
-              )}
-            </section>
+            <SharedSeason key={season.season} season={season} isBase={season === baseSeason} />
           ))}
         </div>
 
