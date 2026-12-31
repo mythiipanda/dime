@@ -77,6 +77,7 @@ function consequenceSentence(emptyContent: boolean, omittedCount: number, figure
 
 function failureSentence(kind: string, emptyContent: boolean): string {
   const copy = failureCopy(kind);
+  if (kind === "no_evidence") return copy.body;
   const body = copy.body.replace(/\.$/, "");
   if (kind === "timeout" && !emptyContent) return "The analysis ran past the time limit, so the answer below is partial and may be incomplete or unverified.";
   if (emptyContent) return `${body}, so no answer came through.`;
@@ -111,14 +112,14 @@ function issueDiagnostics({ failureMessage, payloadNoise, omitted, tools, durati
 function IssueFrame({ tone, role, sentence, detail, diagnostics, onRetry, onEditQuestion }: { tone: "error" | "warning"; role: "alert" | "note"; sentence: string; detail?: string | null; diagnostics: { label: string; detail: string }[]; onRetry?: () => void; onEditQuestion?: () => void }) {
   return (
     <div role={role} data-tone={tone} className="turn-issue my-4 w-full rounded-control border px-4 py-3 text-meta">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 grow basis-80">
           <p className="text-ui leading-relaxed text-ink">{sentence}</p>
           {detail ? <p className="mt-1 leading-relaxed text-ink-2">{detail}</p> : null}
         </div>
-        {(onRetry || onEditQuestion) ? <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+        {(onRetry || onEditQuestion) ? <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           {onEditQuestion ? <button type="button" className="min-h-8 text-meta font-semibold text-accent-ink underline-offset-3 transition-colors hover:underline" onClick={onEditQuestion}>Edit the question</button> : null}
-          {onRetry ? <Button variant="accent" size="sm" className="w-full sm:w-fit" onClick={onRetry}><ArrowCounterClockwiseIcon width={14} height={14} aria-hidden="true" />Try again</Button> : null}
+          {onRetry ? <Button variant="accent" size="sm" onClick={onRetry}><ArrowCounterClockwiseIcon width={14} height={14} aria-hidden="true" />Try again</Button> : null}
         </div> : null}
       </div>
       {diagnostics.length > 0 && (
@@ -161,7 +162,9 @@ export function TurnFailure({
   const degraded = payloadNoise || omitted.length > 0;
   const missing = degraded ? missingSentence(payloadNoise, omitted, emptyContent) : null;
   const consequence = degraded ? consequenceSentence(emptyContent, omitted.length, figuresInAnswer) : null;
-  const detail = figureWarning(omitted, "", []) ?? ([missing, consequence].filter(Boolean).join(" ") || null);
+  const detail = failure.kind === "no_evidence"
+    ? "Choose a source or retry with a model that supports tools."
+    : figureWarning(omitted, "", []) ?? ([missing, consequence].filter(Boolean).join(" ") || null);
   return <IssueFrame tone="error" role="alert" sentence={failureSentence(failure.kind, emptyContent)} detail={detail} diagnostics={issueDiagnostics({ failureMessage: failure.message, payloadNoise, omitted, tools, durationMs })} onRetry={onRetry} onEditQuestion={onEditQuestion} />;
 }
 

@@ -886,9 +886,8 @@ test("createPiExecution reprompts once when a sourceless data ask ends in plain 
   events = await run({ runTimeoutMs: 1 });
   const reprompts2 = events.filter((e) => e.type === "tool_call" && e.name === "zero_evidence_reprompt");
   assert.equal(reprompts2.length, 0, "reprompt skipped when budget cannot allow it");
-  const landed = events.find((e) => e.type === "answer");
-  assert.deepEqual(landed.submission?.omitted, ["zero data tool calls and no evidence sources before submitting a data-grounded answer"]);
-  assert.equal(landed.text, longText);
+  assert.equal(events.some(e => e.type === "answer"), false, "budget exhaustion must not publish unsupported prose");
+  assert.deepEqual(events.filter(e => e.type === "failure").map(e => e.kind), ["no_evidence"]);
 
   await rm(cwd, { recursive: true, force: true });
 });

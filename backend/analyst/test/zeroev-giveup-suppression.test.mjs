@@ -98,6 +98,7 @@ async function runScenario(behavior, options = {}) {
         const events = [];
         const context = validContext(root);
         if (options.importsOnly) context.bridge.env.DIME_IMPORTS_ONLY = "1";
+        if (options.question) context.q = options.question;
         for await (const event of execution.stream(context, options.signal))
             events.push(event);
         return events;
@@ -112,7 +113,18 @@ function toolCallNames(events) {
     return events.filter(event => event.type === "tool_call").map(event => event.name);
 }
 
-test("zero-evidence data ask: give-up submit-push never fires and the run terminates with the zero-evidence fallback", async () => {
+test("a short salary claim with an invented source never reaches the answer or token stream", async () => {
+    const invented = "Jordan Walsh’s listed salary is $24,250,000. Source: query_project_source result for src_boston_contracts_v1.";
+    const events = await runScenario({
+        async prompt({ session }) { session.messages.push(assistantMessage(invented)); },
+    }, { importsOnly: true, question: "Using the Boston contracts in this project, what is Jordan Walsh’s listed salary?" });
+    assert.equal(events.some(event => event.type === "answer" || event.type === "token"), false);
+    assert.deepEqual(events.filter(event => event.type === "failure").map(event => event.kind), ["no_evidence"]);
+    assert.equal(toolCallNames(events).filter(name => name === "zero_evidence_reprompt").length, 1);
+    assert.equal(events.filter(event => event.type === "closed").length, 1);
+});
+
+test("zero-evidence data ask: give-up submit-push never fires and unsupported narration stays out of the answer", async () => {
     const events = await runScenario({
         async prompt({ session }) {
             session.messages.push(assistantMessage(LONG_PROSE));
@@ -124,11 +136,9 @@ test("zero-evidence data ask: give-up submit-push never fires and the run termin
     const repromptIndex = names.indexOf("zero_evidence_reprompt");
     const steerIndex = names.indexOf("turn_end_steer");
     assert.ok(repromptIndex !== -1 && steerIndex !== -1 && repromptIndex < steerIndex, "the zero-evidence reprompt precedes the plain turn-end steer");
-    const terminal = events.find(event => event.type === "answer");
-    assert.ok(terminal, "the run still terminates with an answer rather than looping forever");
-    assert.equal(terminal.path, "zero_evidence_fallback");
-    assert.ok((terminal.submission?.omitted ?? []).some(clause => clause.includes("zero data tool calls")), "the fallback carries the zero-evidence disclosure");
-    assert.equal(events.filter(event => event.type === "closed").length, 1, "the loop closes after the terminal answer — no further iteration path");
+    assert.equal(events.some(event => event.type === "answer"), false);
+    assert.deepEqual(events.filter(event => event.type === "failure").map(event => event.kind), ["no_evidence"]);
+    assert.equal(events.filter(event => event.type === "closed").length, 1);
 });
 
 test("evidenced run with the same non-submitting behavior: give-up steer fires exactly once", async () => {

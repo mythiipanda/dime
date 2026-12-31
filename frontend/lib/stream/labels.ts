@@ -219,6 +219,10 @@ export function thinkingLabelFor(node: unknown): string {
 }
 
 const FAILURE_COPY: Record<string, { title: string; body: string }> = {
+  no_evidence: {
+    title: "No supporting source",
+    body: "Dime couldn’t verify this answer against a source.",
+  },
   timeout: {
     title: "This took too long",
     body: "The analysis ran past the time limit.",

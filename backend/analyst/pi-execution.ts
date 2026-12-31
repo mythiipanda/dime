@@ -1306,7 +1306,6 @@ type FallbackTerminalOutcomeParams = {
     zeroEvidence: boolean;
     uncoveredTerminalReasons: string[];
     replayReasoning: Record<string, unknown>;
-    withCompiledLink: (submission: AnswerSubmission) => AnswerSubmission;
 };
 
 function emitFallbackTerminalOutcome(params: FallbackTerminalOutcomeParams): boolean {
@@ -1317,8 +1316,8 @@ function emitFallbackTerminalOutcome(params: FallbackTerminalOutcomeParams): boo
     if (params.zeroEvidence) {
         params.emit({ type: "tool_call", name: "submit_answer_audit" });
         params.emit({ type: "tool_result", name: "submit_answer_audit", status: "fail", error: JSON.stringify({ no_evidence_on_data_ask: [ZERO_EVIDENCE_DATA_ASK_FLAG] }) });
-        params.emit({ type: "answer", text: params.text, submission: params.withCompiledLink({ blocks: [{ text: params.text, anchors: [] }], omitted: [ZERO_EVIDENCE_DATA_ASK_FLAG] }), path: "zero_evidence_fallback", ...params.replayReasoning });
-        return true;
+        params.emit({ type: "failure", kind: "no_evidence", message: "The model did not retrieve any evidence for this question." });
+        return false;
     }
     params.emit({ type: "answer", text: params.text, path: "fallback_text", ...params.replayReasoning });
     return true;
@@ -1834,6 +1833,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
                     let dataToolCalls = 0;
+                    const needsEvidence = () => dataToolCalls === 0 && !start.sources?.length
+                        && connected.results.size === 0 && isDataAsk(start.q);
                     let finalSubmissionCall: number | undefined;
                     const submitTool = createSubmitAnswerTool(
                         () => [...(start.sources ?? []), ...connected.results.values()],
@@ -2332,12 +2333,9 @@ createSubmissionPreAudit({
                                 }
                             }
                         }
-                        if (acceptedSubmission || text.trim().length < TURN_END_STEER_MIN_CHARS)
+                        if (acceptedSubmission || !text.trim())
                             break;
-                        const zeroEvidenceDataAsk = dataToolCalls === 0
-                            && (start.sources?.length ?? 0) === 0
-                            && connected.results.size === 0
-                            && isDataAsk(start.q);
+                        const zeroEvidenceDataAsk = needsEvidence();
                         if (zeroEvidenceDataAsk && !zeroEvidenceRepromptUsed) {
                             const remainingMs = start.runTimeoutMs !== undefined
                                 ? Math.max(0, start.runTimeoutMs - (Date.now() - startedAt))
@@ -2350,11 +2348,15 @@ createSubmissionPreAudit({
                                 continue;
                             }
                         }
+                        if (text.trim().length < TURN_END_STEER_MIN_CHARS || (zeroEvidenceDataAsk && !zeroEvidenceRepromptUsed))
+                            break;
                         if (!submitSteerUsed) {
                             submitSteerUsed = true;
                             emit({ type: "tool_call", name: "turn_end_steer" });
                             emit({ type: "tool_result", name: "turn_end_steer", status: "ok" });
-                            await session.prompt("You ended the run with an answer but never called submit_answer. Route it through a direct submit_answer tool call now (plain tool name, no tools. prefix): put that answer's text into blocks, add the artifacts and source anchors it should carry, list anything left out in omitted, and submit. Do not rewrite the answer.");
+                            await session.prompt(zeroEvidenceDataAsk
+                                ? "The draft still has no supporting data. Retrieve the relevant rows with a tool call before submit_answer. Never invent a source or result."
+                                : "You ended the run with an answer but never called submit_answer. Route it through a direct submit_answer tool call now (plain tool name, no tools. prefix): put that answer's text into blocks, add the artifacts and source anchors it should carry, list anything left out in omitted, and submit. Do not rewrite the answer.");
                             continue;
                         }
                         if (!giveUpSteerUsed && !zeroEvidenceDataAsk) {
@@ -2395,10 +2397,9 @@ createSubmissionPreAudit({
                             emit,
                             hostLog,
                             text,
-                            zeroEvidence: dataToolCalls === 0 && (start.sources?.length ?? 0) === 0 && connected.results.size === 0 && isDataAsk(start.q),
+                            zeroEvidence: needsEvidence(),
                             uncoveredTerminalReasons,
-                            replayReasoning,
-                            withCompiledLink: submission => withCompiledLink(submission)
+                            replayReasoning
                         });
                     }
                 }

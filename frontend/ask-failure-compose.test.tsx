@@ -186,6 +186,20 @@ test("a stopped partial turn keeps the answer visible with the quiet note", () =
   assert.equal(html.includes('data-tone="warning"'), false, "no warning frame");
 });
 
+test("a missing source explains how to recover without suggesting a partial answer exists", () => {
+  const html = renderToStaticMarkup(
+    <AssistantTurn
+      message={message({ text: "", failure: { kind: "no_evidence", message: "No data retrieved" } }) as never}
+      prefix="no-evidence-" thread="t" onFollowUp={() => {}} onRetry={() => {}}
+    />,
+  );
+  assert.match(html, /role="alert"/);
+  assert.match(html, /verify this answer against a source/);
+  assert.match(html, /Choose a source or retry/);
+  assert.match(html, /Try again/);
+  assert.doesNotMatch(html, /visual couldn|partial answer|answer below/i);
+});
+
 test("a genuine failure still renders an actionable alert distinct from a stop", () => {
   const html = renderToStaticMarkup(
     <AssistantTurn
