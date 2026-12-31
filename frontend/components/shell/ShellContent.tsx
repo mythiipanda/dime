@@ -115,6 +115,7 @@ export function ShellContent(props: ShellContentProps) {
   const params = new URLSearchParams(locationKey);
   const tool = !params.has("fixture") && !replay && needsWarehouse.has(tab);
   const localData = tool && (index.importsOnly || params.get("files") === "1");
+  const needsProject = localData || (tool && tab === "scenarios");
   const label = viewLabel(tab, localData);
   const sourceId = params.get("source");
   const revision = params.get("sourceRevision");
@@ -140,9 +141,9 @@ export function ShellContent(props: ShellContentProps) {
     <div className="workspace-split">
       <div className="dime-content" key={showingChat ? "conversation" : "tool"}>
       <ViewErrorBoundary resetKey={`${tab}:${thread}:${locationKey}`} onHome={newChat}>
-        {localData && !project && index.error ? <div className="workspace-page flex flex-wrap items-center gap-3" role="alert">
+        {needsProject && !project && index.error ? <div className="workspace-page flex flex-wrap items-center gap-3" role="alert">
           <p className="text-ui text-ink-2">{index.error}</p><Button size="sm" onClick={index.reload}>Retry</Button>
-        </div> : (tool && index.checkingData) || (localData && !project) ? <ToolRouteLoading /> :
+        </div> : (tool && index.checkingData) || (needsProject && !project) ? <ToolRouteLoading /> :
         localData && project && tab === "scout" ? <FilmRoom projectId={project.id} projects={index.projects} sourceId={sourceId} sourceRevision={revision} /> :
         localData && project && (tab === "compare" || tab === "cap") ? <SpreadsheetWorkspace
           key={`${tab}:${project.id}:${sourceId}:${revision}:${analysis?.book}:${analysis?.group}`} tab={tab} projectId={project.id}
@@ -177,7 +178,7 @@ export function ShellContent(props: ShellContentProps) {
         {tab === "cap" && <div className="tools-view"><CapSheetView key={`${viewKey}-${project?.id ?? "loading"}`} projectId={project?.id ?? null} seed={capSeed} /></div>}
         {tab === "league" && <div className="tools-view"><LeagueCapView key={viewKey} /></div>}
         {tab === "planner" && <div className="tools-view"><PlannerView /></div>}
-        {tab === "scenarios" && <div className="tools-view"><ScenarioSimulatorView key={viewKey} /></div>}
+        {tab === "scenarios" && <div className="tools-view"><ScenarioSimulatorView key={`${viewKey}-${project?.id}`} project={project} projects={index.projects} /></div>}
         {tab === "history" && <div className="tools-view"><HistoryView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "awards" && <div className="tools-view"><AwardsView onAsk={askBoard} /></div>}
         </>}

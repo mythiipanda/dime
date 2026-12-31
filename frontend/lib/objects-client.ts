@@ -103,11 +103,11 @@ function retainOwnerToken(objectId: string, ownerToken: string) {
   } catch {}
 }
 
-export async function mintObject(kind: string, title: string, payload: unknown): Promise<MintedObject> {
+export async function mintObject(kind: string, title: string, payload: unknown, projectId = selectedProjectId()): Promise<MintedObject> {
   const response = await fetch(`${BACKEND}/api/objects`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-dime-owner": getClientId() },
-    body: JSON.stringify({ kind, title, payload, project_id: selectedProjectId() }),
+    body: JSON.stringify({ kind, title, payload, project_id: projectId }),
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.object_id || !body?.read_token || !body?.owner_token) throw new Error("Couldn’t save this item. Check the connection and try again.");

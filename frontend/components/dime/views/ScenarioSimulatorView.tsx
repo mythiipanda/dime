@@ -16,7 +16,11 @@ import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
 import { ScenarioMoveExport } from "@/components/dime/ScenarioMoveExport";
 import { desktopApp } from "@/lib/desktop";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
-import { pinShare, shareLink, fetchOwnedObject, readTokenFor, listObjectsDetailed, type ObjectMetadata } from "@/lib/objects-client";
+import { useDraftSave } from "../useDraftSave";
+import { projectItems, type Project } from "@/lib/analyst-projects";
+import { getClientId } from "@/lib/api";
+import { selectedProjectId } from "@/lib/project-selection";
+import { mintObject, pinShare, shareLink, fetchOwnedObject, readTokenFor, listObjectsDetailed, type ObjectMetadata } from "@/lib/objects-client";
 import { deadMoneyBasisWords, type ScenarioMove } from "@/lib/capsheet-fixture";
 import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { fetchProjection, type ProjectionSeason } from "@/lib/planner";
@@ -318,11 +322,11 @@ function scenarioUpdatedLabel(updatedAt: string): string {
   return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(date);
 }
 
-function RecentScenarioRow({ object }: { object: ObjectMetadata }) {
+function RecentScenarioRow({ object, projectId }: { object: ObjectMetadata; projectId?: string }) {
   const parsed = parseScenarioTitle(object.title ?? "");
   const updated = scenarioUpdatedLabel(object.updated_at ?? "");
   return <li>
-    <a href={`/?tab=scenarios&object=${encodeURIComponent(object.object_id)}`} className="group flex min-w-0 items-center gap-x-3 px-1 py-2 outline-none">
+    <a href={`/scenarios?object=${encodeURIComponent(object.object_id)}${projectId ? `&project=${projectId}` : ""}`} className="group flex min-w-0 items-center gap-x-3 px-1 py-2 outline-none">
       {parsed ? <TeamDot team={parsed.abbr} /> : null}
       <span className="min-w-0 flex-1 truncate text-ui font-medium text-ink underline-offset-4 group-hover:underline group-focus-visible:underline">
         {parsed ? `${teamDisplayName(parsed.abbr)}, ${parsed.season}` : object.title}
@@ -332,12 +336,12 @@ function RecentScenarioRow({ object }: { object: ObjectMetadata }) {
   </li>;
 }
 
-function RecentScenarioRail({ objects }: { objects: ObjectMetadata[] }) {
+function RecentScenarioRail({ objects, projectId }: { objects: ObjectMetadata[]; projectId?: string }) {
   if (!objects.length) return null;
   return <section aria-label="Your scenarios" className="mt-8">
     <h2 className="px-1 text-meta font-semibold text-ink-3">Your scenarios</h2>
     <ul className="mt-2 divide-y divide-line-soft border-y border-line-soft">
-      {objects.map(object => <RecentScenarioRow key={object.object_id} object={object} />)}
+      {objects.map(object => <RecentScenarioRow key={object.object_id} object={object} projectId={projectId} />)}
     </ul>
   </section>;
 }
@@ -362,7 +366,7 @@ function ShareAction({ blocked, muted, working, hint, onShare }: { blocked: bool
   return <Tooltip side="bottom" align="end" content={hint}>{control}</Tooltip>;
 }
 
-export default function ScenarioSimulatorView() {
+export default function ScenarioSimulatorView({ project, projects }: { project?: Project; projects?: Project[] }) {
   const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
   const [moves, setMoves] = useState<ScenarioMove[]>([]);
   const [groups, setGroups] = useState<MoveGroupsMap>({});
@@ -371,8 +375,7 @@ export default function ScenarioSimulatorView() {
   const [simulation, setSimulation] = useState<ScenarioSimulation | null>(null);
   const [simulationState, setSimulationState] = useState<"idle" | "loading" | "error">("idle");
   const [simulationAttempt, setSimulationAttempt] = useState(0);
-  const [saveState, setSaveState] = useState<SaveState>("idle");
-  const [saveRetry, setSaveRetry] = useState(0);
+  const { queue, flush, status } = useDraftSave(project?.id ?? "", 350);
   const [share, setShare] = useState<ShareState>({ phase: "idle" });
   const [objectId, setObjectId] = useState<string | null>(null);
   const [evaluationDate, setEvaluationDate] = useState("");
@@ -391,13 +394,13 @@ export default function ScenarioSimulatorView() {
   const [stretch, setStretch] = useState(false);
   const [formOpen, setFormOpen] = useState(true);
   const [tradeDraftReset, setTradeDraftReset] = useState(0);
-  const [writer] = useState(() => new ScenarioWorkspaceWriter());
+  const [writer] = useState(() => new ScenarioWorkspaceWriter((kind, title, payload) =>
+    mintObject(kind, title, payload, project?.id)));
   const [baseline, setBaseline] = useState<ProjectionSeason | null>(null);
   const [baselineSeasons, setBaselineSeasons] = useState<ProjectionSeason[]>([]);
   const [baselineStatus, setBaselineStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [recentScenarios, setRecentScenarios] = useState<ObjectMetadata[]>([]);
-  const simulationSeq = useRef(0);
-  const saveSeq = useRef(0);
+  const edited = useRef(false);
   const moveFocusIndex = useRef<number | null>(null);
   const restoreBuilderFocus = useRef(false);
   const focusBuilderOnOpen = useRef(false);
@@ -432,7 +435,7 @@ export default function ScenarioSimulatorView() {
     }
     void fetchOwnedObject(objectParam).then(object => {
       if (cancelled) return;
-      if (!object || object.kind !== "cap_scenario" || !validScenarioPayload(object.payload)) {
+      if (!object || object.archived || object.kind !== "cap_scenario" || !validScenarioPayload(object.payload)) {
         setLoadError("This scenario can't be edited from this browser. Open it from the browser that created or forked it.");
         setHydrated(true);
         return;
@@ -452,10 +455,10 @@ export default function ScenarioSimulatorView() {
   }, []);
 
   const applyMoves = useCallback((nextMoves: ScenarioMove[], nextGroups?: MoveGroupsMap) => {
+    edited.current = true;
     const liveGroups = pruneGroups(nextMoves, nextGroups ?? groups);
     setMoves(nextMoves);
     setGroups(liveGroups);
-    setShare({ phase: "idle" });
   }, [groups]);
 
   useEffect(() => {
@@ -530,60 +533,65 @@ export default function ScenarioSimulatorView() {
     return () => cancelAnimationFrame(frame);
   }, [outgoing, incoming]);
 
+  const payload = useMemo(() => ({
+    team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator" as const,
+    ...(evaluationDate ? { evaluation_date: evaluationDate } : {}),
+  }), [team, moves, groups, evaluationDate]);
+
   useEffect(() => {
-    if (!hydrated) return;
-    const timer = window.setTimeout(() => {
-      const payload = { team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator" as const, ...(evaluationDate ? { evaluation_date: evaluationDate } : {}) };
-      if (!moves.length && !writer.peek()) {
-        setSaveState("idle");
-        return;
-      }
-      const seq = ++saveSeq.current;
-      setSaveState("saving");
-      void writer.write(payload).then(() => {
-        if (seq !== saveSeq.current) return;
-        const saved = writer.peek();
-        setObjectId(saved?.objectId ?? null);
-        setSaveState(saved ? "saved" : "idle");
-        const url = new URL(window.location.href);
-        if (saved) url.searchParams.set("object", saved.objectId);
-        else url.searchParams.delete("object");
-        window.history.replaceState(null, "", url);
-      }).catch(() => {
-        if (seq === saveSeq.current) setSaveState("error");
-      });
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [hydrated, moves, groups, team, evaluationDate, writer, saveRetry]);
+    if (!hydrated || !edited.current) return;
+    setShare({ phase: "idle" });
+    const owner = getClientId();
+    queue(async () => {
+      if (owner !== getClientId()) return false;
+      await writer.write(payload);
+      return true;
+    });
+  }, [hydrated, payload, writer, queue]);
+
+  useEffect(() => {
+    if (!hydrated || status !== "synced" || !edited.current) return;
+    const id = writer.peek()?.objectId ?? null;
+    if (id === objectId || (project && selectedProjectId() !== project.id)) return;
+    setObjectId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("object", id);
+    else url.searchParams.delete("object");
+    window.history.replaceState(window.history.state, "", url);
+  }, [hydrated, objectId, project, writer, status]);
 
   useEffect(() => {
     if (!hydrated) return;
-    if (!moves.length) {
-      setSimulation(null);
+    setSimulation(null);
+    if (!payload.moves.length) {
       setSimulationState("idle");
       return;
     }
-    const seq = ++simulationSeq.current;
+    let cancelled = false;
     setSimulationState("loading");
     const timer = window.setTimeout(() => {
-      void simulateScenario({ team, season: BASE_SEASON, moves, groups, surface: "scenario_simulator", ...(evaluationDate ? { evaluation_date: evaluationDate } : {}) }).then(result => {
-        if (seq !== simulationSeq.current) return;
+      void simulateScenario(payload).then(result => {
+        if (cancelled) return;
         setSimulation(result);
         setSimulationState(result ? "idle" : "error");
       });
     }, 350);
-    return () => window.clearTimeout(timer);
-  }, [hydrated, team, moves, groups, evaluationDate, simulationAttempt]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [hydrated, payload, simulationAttempt]);
 
   useEffect(() => {
     if (!hydrated || moves.length) return;
     let cancelled = false;
-    void listObjectsDetailed("cap_scenario", { limit: 8 }).then(({ objects }) => {
+    const belongs = project && projects && projectItems(project, projects, "object");
+    void listObjectsDetailed("cap_scenario").then(({ objects }) => {
       if (cancelled) return;
-      setRecentScenarios(objects.filter(object => !object.archived).slice(0, 5));
+      setRecentScenarios(objects.filter(object => !object.archived && (!belongs || belongs(object.object_id))).slice(0, 5));
     });
     return () => { cancelled = true; };
-  }, [hydrated, moves.length]);
+  }, [hydrated, moves.length, project, projects]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -716,12 +724,14 @@ export default function ScenarioSimulatorView() {
 
   function makeShare() {
     const current = writer.peek();
-    if (!current?.objectId || !current.readToken || share.phase === "working") return;
+    if (status !== "synced" || !current?.objectId || share.phase === "working") return;
+    const token = readTokenFor(current.objectId) ?? current.readToken;
+    if (!token) return setShare({ phase: "error" });
     setShare({ phase: "working" });
     void pinShare(current.objectId).then(ok => {
       if (!ok) throw new Error("pin failed");
-      setShare({ phase: "ready", link: shareLink(current.readToken!), copied: false });
-    }).catch(() => setShare({ phase: "error" }));
+      setShare(previous => previous.phase === "working" ? { phase: "ready", link: shareLink(token), copied: false } : previous);
+    }).catch(() => setShare(previous => previous.phase === "working" ? { phase: "error" } : previous));
   }
 
   const canAdd = unitCount < 3;
@@ -729,7 +739,6 @@ export default function ScenarioSimulatorView() {
   const baseLines = baseline?.lines ?? null;
   const baseRoster = baseline && Number.isFinite(baseline.roster_before) ? baseline.roster_before : null;
   const disclosures = Array.isArray(simulation?.disclosures) ? simulation.disclosures.filter(disclosure => typeof disclosure === "string") : [];
-  const hasVisibleEvaluation = Boolean(simulation?.steps.length);
   const rosterPlayers = baseline && Array.isArray(baseline.players) ? baseline.players.filter(entry => entry && Number.isFinite(entry.salary)).sort((a, b) => b.salary - a.salary) : [];
   const capLine = baseLines && Number.isFinite(baseLines.cap) ? baseLines.cap : null;
   const capHolds = baseline && Array.isArray(baseline.cap_hold_details) ? baseline.cap_hold_details.filter(hold => hold && typeof hold === "object") : [];
@@ -821,9 +830,9 @@ export default function ScenarioSimulatorView() {
     </summary>
     <div className="border-t border-line-soft px-4 pb-4 pt-2">{payrollBreakdown}</div>
   </details> : null;
-  const shareBlocked = !objectId || saveState === "saving" || share.phase === "working";
-  const shareHint = saveState === "saving" ? "Available when the draft finishes saving." : !objectId ? "Add a move before sharing." : undefined;
-  const hasDraft = objectId != null || moves.length > 0;
+  const saveState: SaveState = status === "save-failed" ? "error" : status !== "synced" ? "saving" : objectId ? "saved" : "idle";
+  const shareBlocked = saveState !== "saved" || share.phase === "working";
+  const shareHint = saveState === "error" ? "Retry saving before sharing." : saveState === "saving" ? "Available when the draft finishes saving." : !objectId ? "Add a move before sharing." : undefined;
   const sequenceActive = moves.length > 0;
   const builderFields = (
   <div className="space-y-4">
@@ -833,7 +842,10 @@ export default function ScenarioSimulatorView() {
                 <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="w-fit max-w-full [&_button]:min-h-9 [&_button]:px-4 [&_button]:text-ui" />
               </div>
               <QuietDetails subtle className="mt-0" label={<>Evaluation date{" "}<span className="ml-1 text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
-                <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value || todayInputValue())} /></label>
+                <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => {
+                  if (moves.length) edited.current = true;
+                  setEvaluationDate(event.target.value || todayInputValue());
+                }} /></label>
               </QuietDetails>
             </div>
             {moveType === "trade" ? <>
@@ -870,11 +882,16 @@ export default function ScenarioSimulatorView() {
           </div>
   );
   const formCollapsed = moves.length > 0 && !formOpen;
+  if (!hydrated) return <div className="workspace-page" role="status">Loading scenario…</div>;
   if (!sequenceActive) {
     return <div className="workspace-page flex min-h-full flex-col">
       {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
       <section aria-labelledby="scenario-resting-title" className="mx-auto w-full max-w-[72rem] min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-raised">
         <div className="px-4 py-4 sm:px-8 xl:px-12">
+          {saveState === "error" && <div role="alert" className="mb-4 flex flex-wrap items-center gap-2 text-ui text-ink-2">
+            The last move is still in the saved scenario.
+            <Button variant="quiet" size="sm" onClick={() => void flush()}>Retry removal</Button>
+          </div>}
           <div className="mb-6">
             <h1 id="scenario-resting-title" className="ds-page-title font-head">New scenario</h1>
             <p className="mt-2 text-ui leading-relaxed text-ink-2">Up to three moves in order. Legality, roster, and payroll update after each.</p>
@@ -884,19 +901,19 @@ export default function ScenarioSimulatorView() {
         <RestingBaselineStrip team={team} basePayroll={basePayroll} baseLines={baseLines} baseRoster={baseRoster} seasons={baselineSeasons} baselineStatus={baselineStatus} distribution={restingDistribution} rosterLedger={restingLedger} />
       </section>
       <div className="mx-auto w-full max-w-[72rem]">
-        <RecentScenarioRail objects={recentScenarios} />
+        <RecentScenarioRail objects={recentScenarios} projectId={project?.id} />
       </div>
     </div>;
   }
   return <div className="@container mx-auto w-full max-w-[1180px] px-4 py-4 sm:px-6 sm:py-8">
-    <PageHeader title="Roster scenario" actions={hasDraft ? (
+    <PageHeader title="Roster scenario" actions={(
       <div className="flex flex-wrap items-center gap-3 pb-1">
-        <SaveStatus state={saveState} hasObject={objectId != null} onRetry={() => setSaveRetry(current => current + 1)} />
+        <SaveStatus state={saveState} hasObject={objectId != null} onRetry={() => void flush()} />
         {desktopApp
           ? <ScenarioMoveExport team={team} season={BASE_SEASON} moves={moves} groups={groups} describe={describeMove} />
-          : <ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} />}
+          : <ShareAction blocked={shareBlocked} muted={saveState !== "saved"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} />}
       </div>
-    ) : undefined} />
+    )} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
@@ -921,8 +938,8 @@ export default function ScenarioSimulatorView() {
       </div>
       <div className={`min-w-0 space-y-4 ${formCollapsed ? "@min-[60rem]:col-start-2 @min-[60rem]:row-span-2 @min-[60rem]:row-start-1" : ""}`}>
         {sequenceActive ? <>
-        {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating the sequence…{hasVisibleEvaluation ? " The last completed evaluation stays visible until this run finishes." : ""}</p>}
-        {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged.{hasVisibleEvaluation ? " Showing the last completed evaluation." : ""} <button type="button" className="ml-2 inline-flex min-h-8 items-center rounded-control px-2 font-bold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink any-pointer-coarse:min-h-11" onClick={() => setSimulationAttempt(current => current + 1)}>Try again</button></p>}
+        {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating payroll and checking moves…</p>}
+        {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged. <button type="button" className="ml-2 inline-flex min-h-8 items-center rounded-control px-2 font-bold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink any-pointer-coarse:min-h-11" onClick={() => setSimulationAttempt(current => current + 1)}>Try again</button></p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
         {simulation?.steps.map((step, i) => <ScenarioEvaluationCard review={reviews[i]} key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
         {disclosures.length ? <QuietDetails className="rounded-control bg-surface px-3 pb-1 text-meta text-ink-3 shadow-hairline" label="Evaluation basis and disclosures"><ul className="list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index}>{disclosure}</li>)}</ul></QuietDetails> : null}

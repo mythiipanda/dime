@@ -803,6 +803,8 @@ test("first-run cap position composes payroll concentration and a landmark-ancho
 
 test("resting scenarios surface lists saved scenarios as a way back into prior work", async () => {
   const { dom, host } = mountHost("/?tab=scenarios");
+  const project = { id: "a".repeat(32), name: "Boston", member_object_ids: ["obj-live"], member_thread_ids: [], created_at: "", updated_at: "" };
+  const other = { ...project, id: "b".repeat(32), name: "Elsewhere", member_object_ids: ["obj-elsewhere"] };
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
     const url = String(input);
@@ -811,6 +813,7 @@ test("resting scenarios surface lists saved scenarios as a way back into prior w
         objects: [
           { object_id: "obj-live", kind: "cap_scenario", title: "BOS multi-move scenario, 2026-27", created_at: "2026-12-01T00:00:00Z", updated_at: new Date(2026, 11, 2, 12).toISOString(), archived: false },
           { object_id: "obj-archived", kind: "cap_scenario", title: "DEN multi-move scenario, 2026-27", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z", archived: true },
+          { object_id: "obj-elsewhere", kind: "cap_scenario", title: "Alternative plan", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-03T00:00:00Z", archived: false },
           { object_id: "obj-custom", kind: "cap_scenario", title: "forked scenario copy", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-03T00:00:00Z", archived: false },
         ],
       });
@@ -820,12 +823,14 @@ test("resting scenarios surface lists saved scenarios as a way back into prior w
   const root = createRoot(host);
   try {
     await act(async () => {
-      root.render(<ScenarioSimulatorView />);
+      root.render(<ScenarioSimulatorView project={project} projects={[project, other]} />);
       await new Promise(resolve => setTimeout(resolve, 150));
     });
     const rail = host.querySelector("section[aria-label='Your scenarios']")!;
     assert.ok(rail, "the resting surface offers a way back into prior scenarios");
     const bostonRow = [...rail.querySelectorAll("a")].find(link => link.textContent?.includes("Boston Celtics"))!;
+    assert.doesNotMatch(rail.textContent!, /Alternative plan/);
+    assert.equal(new URL(bostonRow.href).searchParams.get("project"), project.id);
     assert.ok(bostonRow, "a saved scenario row names its team in plain language");
     assert.match(bostonRow.textContent!, /2026-27/, "the row carries the scenario season");
     assert.match(bostonRow.textContent!, /Dec 2/, "the row carries the last-saved date");
@@ -858,6 +863,62 @@ test("resting scenarios surface stays honest when no prior scenarios exist", asy
   } finally {
     globalThis.fetch = previousFetch;
     await act(async () => root.unmount());
+    dom.window.document.body.innerHTML = "";
+  }
+});
+test("opening a saved scenario is read-only until an edit, and a failed edit blocks sharing and closing", async () => {
+  const { dom, host } = mountHost("/scenarios?object=obj-boston");
+  const object = {
+    object_id: "obj-boston", kind: "cap_scenario", read_token: "read", title: "Boston",
+    payload: {
+      team: "BOS", season: "2026-27", surface: "scenario_simulator", groups: { t: { partner: "DEN" } },
+      moves: [{ kind: "trade_out", player: "Derrick White", group: "t" }, { kind: "trade_in", player: "Aaron Gordon", group: "t" }],
+    },
+  };
+  dom.window.localStorage.setItem("dime_object_token:obj-boston", "owner");
+  const writes: unknown[] = [];
+  const before = globalThis.fetch;
+  let fail = true;
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("/objects/obj-boston")) {
+      if (init?.method === "PATCH") {
+        writes.push(JSON.parse(String(init.body)));
+        if (fail) return new Response(null, { status: 503 });
+      }
+      return Response.json(object);
+    }
+    return Response.json({ ok: true, steps: [] });
+  };
+  const root = createRoot(host);
+  const button = (label: string) => [...host.querySelectorAll("button")].find(b => b.textContent === label)!;
+  async function close() {
+    const saves: Promise<boolean>[] = [];
+    dom.window.dispatchEvent(new dom.window.CustomEvent("dime:prepare-close", {
+      detail: { waitUntil: (save: Promise<boolean>) => saves.push(save) },
+    }));
+    return Promise.all(saves);
+  }
+  try {
+    await act(async () => root.render(<ScenarioSimulatorView />));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 450)); });
+    assert.ok(button("Split"));
+    assert.equal(writes.length, 0);
+    await act(async () => button("Split").click());
+    assert.ok(button("Share").disabled);
+    await act(async () => assert.deepEqual(await close(), [false]));
+    assert.equal(writes.length, 1);
+    assert.ok(button("Share").disabled);
+    assert.deepEqual(await close(), [false]);
+    assert.equal(writes.length, 1);
+    fail = false;
+    await act(async () => button("Retry").click());
+    assert.equal(writes.length, 2);
+    assert.deepEqual(writes[1], writes[0]);
+    assert.equal(button("Share").disabled, false);
+    assert.deepEqual(await close(), []);
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = before;
     dom.window.document.body.innerHTML = "";
   }
 });
