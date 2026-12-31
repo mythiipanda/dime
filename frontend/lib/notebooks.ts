@@ -71,12 +71,20 @@ export interface Notebook {
 export const MAX_CELLS = 40;
 export const MAX_CELL_SOURCE = 8000;
 const MAX_STORED_ROWS = 25;
+const MAX_STORED_COLUMNS = 60;
+const MAX_COLUMN_NAME = 120;
 const MAX_CONTEXT_ROWS = 10;
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown): value is string => typeof value === "string";
 const date = (value: unknown) => text(value) && Number.isFinite(Date.parse(value));
 const cellValue = (value: unknown) => value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
+
+export function queryColumnIssue(columns: string[]) {
+  if (columns.length > MAX_STORED_COLUMNS) return `Select up to ${MAX_STORED_COLUMNS} columns and run the query again.`;
+  if (columns.some(name => name.length > MAX_COLUMN_NAME && Array.from(name).length > MAX_COLUMN_NAME))
+    return `Use AS to shorten column names to ${MAX_COLUMN_NAME} characters or fewer, then run the query again.`;
+}
 
 function validResult(value: unknown, kind: NotebookCellKind): value is NotebookCellResult {
   if (kind === "markdown") return false;
@@ -92,11 +100,11 @@ function validResult(value: unknown, kind: NotebookCellKind): value is NotebookC
   for (const key of ["capped", "bytes_capped"] as const) if (value[key] !== undefined && typeof value[key] !== "boolean") return false;
   for (const key of ["total_rows", "offset", "limit"] as const) if (value[key] !== undefined && !(typeof value[key] === "number" && Number.isInteger(value[key]) && value[key] >= 0)) return false;
   if (value.answer !== undefined && !text(value.answer)) return false;
-  if (value.columns !== undefined && (!Array.isArray(value.columns) || value.columns.length > 60 || !value.columns.every(text))) return false;
+  if (value.columns !== undefined && (!Array.isArray(value.columns) || !value.columns.every(text) || queryColumnIssue(value.columns))) return false;
   if (value.rows !== undefined) {
     if (!Array.isArray(value.rows) || value.rows.length > MAX_STORED_ROWS) return false;
     for (const row of value.rows)
-      if (!Array.isArray(row) || row.length > 60 || !row.every(cellValue)) return false;
+      if (!Array.isArray(row) || row.length > MAX_STORED_COLUMNS || !row.every(cellValue)) return false;
   }
   if (kind === "sql" && value.answer !== undefined) return false;
   if (kind === "ask" && (value.columns !== undefined || value.rows !== undefined)) return false;
@@ -170,6 +178,27 @@ export function validNotebookDraft(value: unknown): value is Notebook {
     ids.add(cell.id);
   }
   return true;
+}
+
+function recoverWideQuery(cell: unknown) {
+  if (!object(cell) || cell.kind !== "sql" || !object(cell.result)) return cell;
+  const { columns, rows, ...metadata } = cell.result;
+  if (!Array.isArray(columns) || !columns.every(text)) return cell;
+  const issue = queryColumnIssue(columns);
+  if (!issue || !Array.isArray(rows) || rows.length > MAX_STORED_ROWS ||
+    !rows.every(row => Array.isArray(row) && row.length === columns.length && row.every(cellValue)) ||
+    !validDraftCell({ ...cell, result: metadata })) return cell;
+  return {
+    ...cell, result: undefined, ran_at: undefined, error_line: undefined, error_column: undefined,
+    error_kind: "validation", error: `Recovered your edits without this result. ${issue}`,
+  };
+}
+
+export function readNotebookDraft(value: unknown): Notebook | undefined {
+  if (validNotebookDraft(value)) return value;
+  if (!object(value) || !Array.isArray(value.cells) || value.cells.length > MAX_CELLS) return;
+  const recovered = { ...value, cells: value.cells.map(recoverWideQuery) };
+  if (validNotebookDraft(recovered)) return recovered;
 }
 
 export function validNotebook(value: unknown): value is Notebook {

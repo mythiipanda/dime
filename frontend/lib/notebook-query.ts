@@ -1,5 +1,5 @@
 import { rerunSql, SqlExecutionError } from "./api";
-import type { NotebookCell, NotebookErrorKind } from "./notebooks";
+import { queryColumnIssue, type NotebookCell, type NotebookErrorKind } from "./notebooks";
 
 export const PAGE_SIZE = 25;
 export type CellPatch = Partial<Omit<NotebookCell, "id" | "kind">>;
@@ -44,6 +44,8 @@ export async function queryCell(cell: NotebookCell, offset: number, signal: Abor
       return run();
     });
     const columns = out.columns ?? [];
+    const issue = queryColumnIssue(columns);
+    if (issue) return { error: issue, error_kind: "validation", error_line: undefined, error_column: undefined };
     const rows = (out.rows ?? []).map(row => columns.map(column => primitive(row[column])));
     return {
       result: { columns, rows, tables: out.tables, sources: out.sources, ms: out.ms, capped: out.capped, bytes_capped: out.bytes_capped, total_rows: out.total_rows, offset: out.offset, limit: out.limit },

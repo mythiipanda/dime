@@ -1,5 +1,5 @@
 import { getClientId } from "./api";
-import { validNotebookDraft, type Notebook } from "./notebooks";
+import { readNotebookDraft, type Notebook } from "./notebooks";
 
 export type DraftHandle = { key: string; raw: string };
 type LocalDraft = DraftHandle & { notebook: Notebook; edited: number };
@@ -35,8 +35,9 @@ export function notebookDrafts() {
   const read = (key: string, raw: string | null) => {
     if (!key.startsWith(start) || !raw) return;
     try {
-      const { notebook, edited } = JSON.parse(raw);
-      if (!Number.isSafeInteger(edited) || !validNotebookDraft(notebook) || !key.startsWith(start + notebook.id + ":")) return;
+      const { notebook: value, edited } = JSON.parse(raw);
+      const notebook = readNotebookDraft(value);
+      if (!Number.isSafeInteger(edited) || !notebook || !key.startsWith(start + notebook.id + ":")) return;
       if (notebook.revision !== undefined && (!Number.isSafeInteger(notebook.revision) || notebook.revision < 1)) return;
       if ((drafts.get(notebook.id)?.edited ?? -1) <= edited) drafts.set(notebook.id, { key, raw, notebook, edited });
     } catch {}

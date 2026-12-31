@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { addCell, askCellContext, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, splitNote, MAX_CELLS, sqlCellChart, updateCell, validNotebook, validNotebookDraft, type Notebook, type NotebookCell } from "./notebooks";
 import type { TableArtifactPayload, MemoArtifactPayload } from "./stream/types";
+import { queryCell } from "./notebook-query";
 
 const sqlCell: NotebookCell = { id: "cell-1", kind: "sql", source: "SELECT PLAYER, PTS FROM t", result: { columns: ["PLAYER", "PTS"], rows: [["Shai", 31.4], ["Jokic", 29.0]], ms: 42, capped: false, total_rows: 2, offset: 0, limit: 25 }, ran_at: "2026-11-19T01:00:00Z" };
 const askCell: NotebookCell = { id: "cell-2", kind: "ask", source: "Who leads?", result: { answer: "Shai leads on 31.4." }, ran_at: "2026-11-19T01:05:00Z" };
@@ -27,6 +28,33 @@ test("oversized input is recoverable only as a draft and can never be silently s
   assert.throws(() => notebookPayload(input), /8,000 characters/);
   assert.equal(validNotebookDraft({ ...input, cells: [sqlCell, sqlCell] }), false);
 });
+
+test("query refresh accepts 60 columns with names up to 120 characters", async t => {
+  const columns = Array.from({ length: 60 }, (_, index) => index ? "col" + index : "🏀".repeat(120));
+  const row = Object.fromEntries(columns.map((column, index) => [column, index]));
+  t.mock.method(globalThis, "fetch", async () => Response.json({ rows: { columns, rows: [row] } }));
+  const patch = await queryCell(sqlCell, 0, new AbortController().signal);
+  assert.deepEqual(patch.result?.columns, columns);
+  assert.deepEqual(patch.result?.rows, [Object.values(row)]);
+  assert.equal(validNotebook(updateCell(nb(), sqlCell.id, patch)), true);
+});
+
+for (const { label, columns, message } of [
+  { label: "61 columns", columns: Array.from({ length: 61 }, (_, i) => "col" + i), message: /60 columns/ },
+  { label: "a 121-character alias", columns: ["x".repeat(121)], message: /120 characters/ },
+]) {
+  test(`a refresh with ${label} keeps the previous result and timestamp`, async t => {
+    t.mock.method(globalThis, "fetch", async () => Response.json({ rows: { columns, rows: [] } }));
+    const patch = await queryCell(sqlCell, 0, new AbortController().signal);
+    const saved = updateCell(nb(), sqlCell.id, patch);
+    const cell = saved.cells[0];
+    assert.equal(cell.error_kind, "validation");
+    assert.match(cell.error ?? "", message);
+    assert.deepEqual(cell.result, sqlCell.result);
+    assert.equal(cell.ran_at, sqlCell.ran_at);
+    assert.equal(validNotebook(saved), true);
+  });
+}
 
 test("cell helpers add, patch, remove and reorder immutably", () => {
   const base = newNotebook();
