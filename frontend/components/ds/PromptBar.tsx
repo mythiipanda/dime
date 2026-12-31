@@ -225,6 +225,7 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
+    if (stopping) return;
     if (setup && desktopApp && value.trim()) openDesktopSettings();
     else if ((setup || chooseAgain) && value.trim()) setOpen(true);
     else if (canSend || (liveResponse && value.trim().length > 0)) onSend(value);
@@ -455,9 +456,9 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
             <button
               type="button"
               className="composer-queue"
-              disabled={queueFull}
+              disabled={stopping || queueFull}
               aria-label="Queue message"
-              title={queueFull ? "A message is already queued" : "Queue message — sends when the current answer finishes"}
+              title={stopping ? "Waiting for Dime to stop" : queueFull ? "A message is already queued" : "Queue message — sends when the current answer finishes"}
               onClick={() => onSend(value)}
             >
               <ListPlusIcon aria-hidden="true" className="size-4" />

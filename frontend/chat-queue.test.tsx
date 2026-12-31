@@ -9,7 +9,7 @@ let sharedStorage: Storage | null = null;
 
 type Gate = { release: () => void; opened: boolean };
 
-async function boot(thread: string, opts?: { holdHistory?: boolean; firstStreamEvents?: string }) {
+async function boot(thread: string, opts?: { holdHistory?: boolean; firstStreamEvents?: string; cancelResponse?: Promise<Response> }) {
   const dom = new JSDOM("<div id='root'></div>", { url: `http://localhost/?tab=chat&thread=${thread}` });
   if (!sharedStorage) sharedStorage = dom.window.localStorage;
   Object.defineProperty(dom.window, "localStorage", { value: sharedStorage, configurable: true });
@@ -39,7 +39,7 @@ async function boot(thread: string, opts?: { holdHistory?: boolean; firstStreamE
     const url = String(input);
     if (url.endsWith("/cancel") && init?.method === "POST") {
       stops.push({ url, payload: JSON.parse(String(init.body)) });
-      return Response.json({ ok: true });
+      return opts?.cancelResponse ?? Response.json({ ok: true });
     }
     if (url.includes("/api/v2/chat/stream") && init?.method === "POST") {
       callIndex += 1;
@@ -442,6 +442,41 @@ test("stop keeps the queued message paused — no automatic send, explicit Send 
   } finally {
     sharedStorage?.removeItem(`dime.chat-draft:${thread}`);
     session.gates.forEach(gate => gate.release());
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("Stop pauses the queue even when the answer arrives before cancellation", async () => {
+  const thread = "answer-beats-cancel";
+  const cancel = Promise.withResolvers<Response>();
+  const session = await boot(thread, { cancelResponse: cancel.promise });
+  try {
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} skipHistory onRunDone={() => {}} />));
+    await flush();
+    for (const question of ["What is the payroll?", "Compare with last year"]) {
+      await act(async () => typeTextarea(session.dom, ta(session.host), question));
+      await pressEnter(session.dom, ta(session.host));
+    }
+    await act(async () => session.host.querySelector<HTMLButtonElement>('[aria-label="Stop response"]')!.click());
+    assert.equal(session.stops.length, 1);
+    const status = session.host.querySelector(".tool-chips [role=status]")?.textContent;
+    await act(async () => session.gates[0].release());
+    await flush();
+    await act(async () => cancel.resolve(Response.json({ ok: false })));
+    assert.equal(session.posted.length, 1, "finishing a cancelled turn must not send the queued question");
+    assert.match(status ?? "", /Waiting for Dime to stop/);
+    assert.match(session.host.textContent ?? "", /first answer/);
+    assert.doesNotMatch(session.host.textContent ?? "", /Response stopped/);
+    const send = session.host.querySelector<HTMLButtonElement>('[aria-label="Send queued message now"]');
+    assert.ok(send && !send.disabled);
+    await act(async () => send.click());
+    await flush();
+    assert.equal(session.posted.length, 2);
+    assert.equal(session.posted[1].body?.q, "Compare with last year");
+    assert.match(session.host.textContent ?? "", /queued answer/);
+  } finally {
+    cancel.resolve(Response.json({ ok: false }));
     await act(async () => session.root.unmount());
     session.restore();
   }

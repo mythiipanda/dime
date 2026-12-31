@@ -162,6 +162,7 @@ test("live reasoning settles once answer text starts", () => {
   const reasoningOnly = { ...runOf([["reasoning", { text: "checking the season rows" }]]), done: false };
   const streamingHtml = liveAnswer(reasoningOnly);
   assert.ok(streamingHtml.includes("reasoning-trace-stream"), streamingHtml);
+  assert.doesNotMatch(streamingHtml, /stream-caret/);
   assert.ok(!streamingHtml.includes("reasoning-trace-summary"), streamingHtml);
   const answering = { ...runOf([["reasoning", { text: "checking the season rows" }], ["token", { text: "The answer starts." }]]), done: false };
   const answeringHtml = liveAnswer(answering);

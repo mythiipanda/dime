@@ -144,7 +144,7 @@ function rememberChoice(key: string, open: boolean) {
   openChoices.set(key, open);
 }
 
-export function ToolChips({ tools, thinking = [], busy = false, startedAt, durationMs, turnKey }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; startedAt?: number; durationMs?: number; turnKey?: string }) {
+export function ToolChips({ tools, thinking = [], busy = false, stopping = false, startedAt, durationMs, turnKey }: { tools: ToolState[]; thinking?: { label: string; detail?: string }[]; busy?: boolean; stopping?: boolean; startedAt?: number; durationMs?: number; turnKey?: string }) {
   const elapsed = useElapsedSeconds(startedAt, busy);
   const [choice, setChoice] = useState<boolean | null>(() => turnKey ? openChoices.get(turnKey) ?? null : null);
   const listRef = useRef<HTMLOListElement>(null);
@@ -163,7 +163,8 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
   const interrupted = !busy && tools.length > 0 && tools.some(tool => tool.status === "running");
   const compact = !busy && durationMs !== undefined ? compactDurationMs(durationMs) : null;
   const lookupWord = (count: number) => `${count} ${count === 1 ? "lookup" : "lookups"}`;
-  const summary = active
+  const progress = stopping ? "Waiting for Dime to stop…" : "Data lookup activity is in progress";
+  const summary = stopping ? progress : active
     ? (active.label ?? active.name)
     : busy
       ? "Working"
@@ -181,11 +182,11 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
         <div className="flex min-h-9 w-full items-center gap-2 rounded-full py-1">
           <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center text-muted-foreground"><WrenchIcon className="size-4" /></span>
           <span className="flex min-w-0 flex-1 items-baseline gap-2">
-            <span className="min-w-0 truncate font-medium text-foreground/90">{summary}</span>
+            <span className="min-w-0 font-medium text-foreground/90">{summary}</span>
             {meta ? <span className="shrink-0 text-xs text-ink-3">{meta}</span> : null}
           </span>
         </div>
-        {busy && <span className="sr-only" role="status">Data lookup activity is in progress</span>}
+        {busy && <span className="sr-only" role="status">{progress}</span>}
       </section>
     );
   }
@@ -237,7 +238,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
             ))}
           </ol>
       </ToolResult>
-      {busy && <span className="sr-only" role="status">Data lookup activity is in progress</span>}
+      {busy && <span className="sr-only" role="status">{progress}</span>}
     </section>
   );
 }

@@ -331,7 +331,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     const q = (raw ?? draft).trim();
     if (!q) return false;
     if (!canSubmit()) {
-      if (live && !historyLoading && !pending) {
+      if (live && !stopping && !historyLoading && !pending) {
         setPending({ text: raw ?? draft, context: context ?? editTarget?.context ?? undefined, seed: queueMeta?.seed ?? null });
         editEndReason.current = "submit";
         setEditTarget(null);
@@ -524,6 +524,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     stop: async () => {
       const request = abortRef.current;
       if (!request || !live || stopping) return;
+      setPending(item => item && !item.paused ? { ...item, paused: true } : item);
       setStopping(true);
       const stopped = await request.stop();
       if (abortRef.current !== request) return;

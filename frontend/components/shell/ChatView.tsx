@@ -182,14 +182,14 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
   </Message>;
 }
 
-export function LiveTurn({ live, thread, commitIndex, hoistLarge = false }: { live: { thinking: { label: string }[]; reasoning?: string; reasoningMs?: number; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; commitIndex: number; hoistLarge?: boolean }) {
+export function LiveTurn({ live, thread, commitIndex, stopping, hoistLarge = false }: { stopping?: boolean; live: { thinking: { label: string }[]; reasoning?: string; reasoningMs?: number; tools: ToolState[]; text: string; carry: VerificationCarry | null; artifacts: DimeArtifact[]; startedAt?: number }; thread: string; commitIndex: number; hoistLarge?: boolean }) {
   return (
     <Message from="assistant" className="assistant-turn" aria-label="Dime response">
       <MessageContent className="gap-0">
         <ReasoningTrace text={live.reasoning ?? ""} streaming={!live.text} durationMs={live.reasoningMs} />
-        <ToolChips busy thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} turnKey={`${thread}-${commitIndex}`} />
+        <ToolChips busy stopping={stopping} thinking={live.thinking} tools={live.tools} startedAt={live.startedAt} turnKey={`${thread}-${commitIndex}`} />
         <StreamingResponse status="streaming" showActions={false} announce={false} contentClassName="agent-response-content">
-          <StreamingText streaming><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-${commitIndex}-`} animating /></StreamingText>
+          <StreamingText streaming={!stopping && !!live.text.trim()}><PiAnswer text={live.text} carry={live.carry} prefix={`${thread}-${commitIndex}-`} animating={!stopping} /></StreamingText>
         </StreamingResponse>
         <div className="w-full min-w-0"><StreamArtifacts artifacts={live.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${thread}-live-`} shareContext={live.carry?.runId ? { run_id: live.carry.runId, thread } : undefined} /></div>
       </MessageContent>
@@ -713,7 +713,7 @@ export function ChatView(props: ChatViewProps) {
             <div className="conversation" ref={chat.scrollRef} role="log" aria-live="polite" aria-busy={busy} aria-label="Conversation" onScroll={chat.onConversationScroll} >
               {conversationRows}
               {pendingQuestionMissing && chat.pendingServerRun && <UserTurn text={chat.pendingServerRun.question} />}
-              {chat.live && <LiveTurn live={chat.live} thread={thread} commitIndex={chat.messages.length} hoistLarge={hoistLarge} />}
+              {chat.live && <LiveTurn live={chat.live} stopping={chat.stopping} thread={thread} commitIndex={chat.messages.length} hoistLarge={hoistLarge} />}
               {chat.pending && <QueuedTurnRow onCancel={cancelQueued} paused={!!chat.pending.paused} onSendNow={chat.sendPendingNow} sendNowDisabled={!chat.canSubmit}><UserTurn text={queuedWireText({ ...chat.pending, text: chat.pending.text.trim() })} /></QueuedTurnRow>}
             </div>
           </div>
