@@ -46,6 +46,7 @@ def sandbox_config(environ: Mapping[str, str] | None = None) -> dict[str, object
         return {
             "requested": requested,
             "backend": "bwrap",
+            "bwrap_path": os.path.abspath(bwrap),
             "bwrap_available": True,
             "ok": True,
             "error": None,
@@ -131,14 +132,10 @@ def python_command(
         env: Mapping[str, str],
         config: Mapping[str, object],
         ) -> list[str]:
-    direct = [python_executable, "-B", "-c", script]
-    if config.get("backend") != "bwrap":
-        return direct
-    bwrap_path = shutil.which("bwrap")
-    if not bwrap_path:
-        return direct
+    if config["backend"] == "unconfined":
+        return [python_executable, "-B", "-c", script]
     return bwrap_python_command(
-        bwrap_path,
+        str(config["bwrap_path"]),
         python_executable,
         script,
         workspace,

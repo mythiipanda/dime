@@ -65,6 +65,31 @@ def test_required_missing_bwrap_fails_closed_before_execution(sandboxed_workspac
     assert not (workspace / "must-not-exist").exists()
 
 
+@pytest.mark.parametrize("persistent", [False, True])
+def test_runner_unavailable_after_probe_never_falls_back_to_direct_python(
+        sandboxed_workspace, monkeypatch, tmp_path, persistent):
+    if not persistent:
+        monkeypatch.delenv("DIME_THREAD_WORKSPACE")
+    monkeypatch.setenv("DIME_PY_SANDBOX", "required")
+    runner = str(tmp_path / "missing-bwrap")
+    lookups = iter([runner, None])
+    monkeypatch.setattr(python_sandbox.shutil, "which", lambda name: next(lookups))
+    commands = []
+    start = subprocess.Popen
+
+    def record_start(command, *args, **kwargs):
+        commands.append(command[0])
+        assert command[0] == runner
+        return start(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "Popen", record_start)
+    res = run_python.invoke({"code": "out = 1"})
+    assert commands == [runner]
+    assert res["ok"] is False
+    assert res["meta"]["python_sandbox"]["backend"] == "rejected"
+    assert "bubblewrap" in res["error"]
+
+
 def test_invalid_mode_fails_closed_with_exact_contract(sandboxed_workspace, monkeypatch):
     for invalid in ("sometimes", ""):
         monkeypatch.setenv("DIME_PY_SANDBOX", invalid)
@@ -112,7 +137,7 @@ def test_bwrap_command_is_exactly_ordered_and_isolated(tmp_path, monkeypatch):
         workspace,
         db,
         env,
-        {"backend": "bwrap"},
+        python_sandbox.sandbox_config({"DIME_PY_SANDBOX": "required"}),
     )
     prefix = [
         "/usr/bin/bwrap",

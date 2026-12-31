@@ -868,6 +868,13 @@ def run_python(code: str) -> dict[str, Any]:
                 "recovery_hint": "Check script imports, memory usage, or stderr output.",
             }, sandbox)
         return _with_sandbox_meta(_format_subprocess_result(_json.loads(raw)), sandbox)
+    except OSError as exc:
+        if sandbox["backend"] != "bwrap" or exc.filename != sandbox["bwrap_path"]:
+            raise
+        return _sandbox_unavailable_result({
+            **sandbox, "backend": "rejected", "bwrap_available": False,
+            "error": "Could not start bubblewrap. Python did not run.",
+        })
     finally:
         try:
             result_path.unlink(missing_ok=True)
