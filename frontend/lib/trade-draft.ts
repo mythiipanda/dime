@@ -1,6 +1,7 @@
 import { mintObject, updateObjectDetailed, fetchOwnedObject } from "./objects-client";
 import { fetchWarehouseBasis } from "./cap-draft";
 import { toolDraftScope as tradeDraftScope } from "./tool-draft-scope";
+import { selectedProjectId } from "./project-selection";
 
 export { tradeDraftScope };
 
@@ -68,12 +69,22 @@ function legsForPayload(legs: TradeLegInput[]) {
   }));
 }
 
-export async function syncTradeDraft(legs: TradeLegInput[], season: string, tpes?: unknown[], scope = tradeDraftScope()): Promise<boolean> {
-  if (!legs.length || scope === null || scope !== tradeDraftScope()) return false;
+export function forgetLastTrade(scope: string) {
+  // The saved construction stays in Library. Only the pointer that reopens it is cleared.
+  try {
+    window.localStorage.removeItem("dime_trade_last" + scope);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncTradeDraft(legs: TradeLegInput[], season: string, tpes?: unknown[], scope = tradeDraftScope(), projectId = selectedProjectId()): Promise<boolean> {
+  if (!legs.length || scope === null || scope !== tradeDraftScope(projectId)) return false;
   const key = constructionKey(legs, season);
   const existing = tradeDraftMapping(legs, season, scope);
   const revision = await fetchWarehouseBasis();
-  if (scope !== tradeDraftScope()) return false;
+  if (scope !== tradeDraftScope(projectId)) return false;
   const basis = revision ? { warehouse_revision: revision, evaluated_at: new Date().toISOString() } : undefined;
   const payload = {
     legs: legsForPayload(legs),
@@ -83,7 +94,7 @@ export async function syncTradeDraft(legs: TradeLegInput[], season: string, tpes
   };
   if (existing) {
     const updated = await updateObjectDetailed(existing, { payload });
-    if (scope !== tradeDraftScope()) return false;
+    if (scope !== tradeDraftScope(projectId)) return false;
     if (updated.ok) {
       retainMapping(key, existing, scope);
       return true;
@@ -92,7 +103,8 @@ export async function syncTradeDraft(legs: TradeLegInput[], season: string, tpes
     clearMapping(key, scope);
   }
   try {
-    const minted = await mintObject("trade_scenario", `${legs.map(leg => leg.from).join(" ↔ ")} trade · ${season}`, payload);
+    const minted = await mintObject("trade_scenario", `${legs.map(leg => leg.from).join(" ↔ ")} trade · ${season}`, payload, projectId);
+    if (scope !== tradeDraftScope(projectId)) return false;
     retainMapping(key, minted.object_id, scope);
     return true;
   } catch {

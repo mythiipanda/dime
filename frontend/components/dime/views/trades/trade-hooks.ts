@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { nbaTeams } from "../../../../lib/dime-data-trades";
-import type { SyncStatusState } from "@/components/ds/SyncStatus";
+import { useDraftSave } from "@/components/dime/useDraftSave";
+import { selectedProjectId } from "@/lib/project-selection";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { apiPath, resolvePlayers } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import { tradeIssues, tradeVerdict, isTradeExceptions } from "@/lib/trade-terms";
-import { syncTradeDraft, loadLastTradeDraft } from "@/lib/trade-draft";
+import { forgetLastTrade, syncTradeDraft, loadLastTradeDraft } from "@/lib/trade-draft";
 import { fetchWarehouseBasis } from "@/lib/cap-draft";
 import type {
   Assets,
@@ -383,6 +384,7 @@ export function useDraftRestore(
   setSeason: (season: string) => void,
   setInventory: (inventory: TpeRow[]) => void,
 ) {
+  const restoredPackages = useRef<Package[] | null>(null);
   useEffect(() => {
     if (scope === null || seed?.legs?.length) return;
     let active = true;
@@ -403,6 +405,7 @@ export function useDraftRestore(
           (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
         );
         if (hasWork) return current;
+        restoredPackages.current = hydrated.pkgs;
         setTeams(hydrated.teams);
         setSeason(restored.season);
         setInventory(isTradeExceptions(restored.tpes) ? restored.tpes : []);
@@ -413,46 +416,29 @@ export function useDraftRestore(
       active = false;
     };
   }, [scope, requestedTeam, seed]);
+  return restoredPackages;
 }
 
 export function useDraftSync(
   scope: string | null,
-  teams: string[],
-  pkgs: Package[],
-  inventory: TpeRow[],
-  season: string,
+  { teams, pkgs, inventory, season }: TradeDraft,
+  restored: React.RefObject<Package[] | null>,
 ) {
-  const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
-  const pending = useRef<(() => void) | null>(null);
+  const { queue, flush, status } = useDraftSave(scope ?? "", 700);
+  const hadWork = useRef(false);
   useEffect(() => {
-    const populated = pkgs.filter(
-      (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
-    ).length;
-    if (scope === null || populated === 0 || teams.length < 2) return;
-    setDraftSyncState("session-only");
-    let active = true;
-    const save = () => {
-      clearTimeout(handle);
-      pending.current = null;
-      setDraftSyncState("syncing");
-      void syncTradeDraft(
-        tradeLegs(teams, pkgs),
-        season,
-        inventory.length ? inventory : undefined,
-        scope,
-      ).then((ok) => {
-        if (active) setDraftSyncState(ok ? "synced" : "save-failed");
-      });
-    };
-    const handle = setTimeout(save, 700);
-    pending.current = save;
-    return () => {
-      active = false;
-      pending.current = null;
-      clearTimeout(handle);
-    };
-  }, [scope, teams, pkgs, inventory, season]);
-  return { draftSyncState, flushDraft: () => pending.current?.() };
+    if (scope === null || teams.length < 2) return;
+    const populated = pkgs.some(pkg => pkg.players.length || pkg.picks.length);
+    if (!populated) {
+      if (hadWork.current) queue(async () => forgetLastTrade(scope));
+    } else if (pkgs !== restored.current) {
+      const project = selectedProjectId();
+      queue(() => syncTradeDraft(tradeLegs(teams, pkgs), season, inventory.length ? inventory : undefined, scope, project));
+    }
+    restored.current = null;
+    hadWork.current = populated;
+  }, [scope, teams, pkgs, inventory, season, queue, restored]);
+  return { draftSyncState: status, flushDraft: flush };
 }
 
 function tradeCapLines(value: unknown): TradeCapLines | undefined {

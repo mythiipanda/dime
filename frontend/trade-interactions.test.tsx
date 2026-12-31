@@ -125,7 +125,18 @@ test("trade draft restores its season, exception and pick before evaluation, Ask
     assert.equal(selections.at(-1)?.entities.legal, null);
     assert.deepEqual(selections.at(-1)?.entities.issues, ["Payroll incomplete"]);
     await act(async () => new Promise(resolve => setTimeout(resolve, 730)));
-    assert.deepEqual(saved, [payload]);
+    assert.deepEqual(saved, [], "opening a trade must not overwrite its recorded basis");
+    const swap = [...host.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Swap teams" || b.textContent === "Swap teams")!;
+    await act(async () => swap.click());
+    await act(async () => swap.click());
+    const pending: Promise<boolean>[] = [];
+    await act(async () => {
+      window.dispatchEvent(new dom.window.CustomEvent("dime:prepare-close", {
+        detail: { waitUntil: (save: Promise<boolean>) => pending.push(save) },
+      }));
+      assert.deepEqual(await Promise.all(pending), [true]);
+    });
+    assert.deepEqual(saved, [payload], "an explicit edit retains the original pick and exception");
   } finally {
     await act(async () => root.unmount());
     assert.equal(selections.at(-1), undefined);
@@ -262,5 +273,45 @@ test("team selects never offer a team already in another column", async () => {
   } finally {
     globalThis.fetch = previous;
     await act(async () => root.unmount());
+  }
+});
+test("clearing the builder forgets the last trade without removing it from Library", async () => {
+  const { dom, host } = domHost();
+  const previous = installTradeFetch();
+  const mock = globalThis.fetch;
+  const root = createRoot(host);
+  const writes: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("/api/objects") && init?.method) {
+      writes.push(init.method);
+      return Response.json({ object_id: "obj-cleared", read_token: "read", owner_token: "owner" });
+    }
+    return mock(input);
+  };
+  async function close() {
+    const pending: Promise<boolean>[] = [];
+    await act(async () => {
+      window.dispatchEvent(new dom.window.CustomEvent("dime:prepare-close", {
+        detail: { waitUntil: (save: Promise<boolean>) => pending.push(save) },
+      }));
+      assert.deepEqual(await Promise.all(pending), [true]);
+    });
+  }
+  try {
+    await act(async () => root.render(<TradesView />));
+    await settle();
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-roster-row][data-player-name='Kyrie Irving']")!.click());
+    await close();
+    const key = dom.window.localStorage.getItem("dime_trade_last");
+    assert.ok(key);
+    await act(async () => host.querySelector<HTMLButtonElement>("button[aria-label='Remove Kyrie Irving']")!.click());
+    await close();
+    assert.equal(dom.window.localStorage.getItem("dime_trade_last"), null);
+    assert.equal(dom.window.localStorage.getItem("dime_trade_draft:" + key), "obj-cleared");
+    assert.deepEqual(writes, ["POST"]);
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previous;
+    dom.window.close();
   }
 });

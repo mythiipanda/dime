@@ -135,3 +135,29 @@ test("trade autosave does not cross projects or clients or fall back to an old u
     globalThis.fetch = previousFetch;
   }
 });
+test("a pending trade saves into its original project while the analyst switches workspaces", async () => {
+  freshDom();
+  const { syncTradeDraft } = await import("./lib/trade-draft");
+  const previous = globalThis.fetch;
+  const first = "a".repeat(32);
+  const second = "b".repeat(32);
+  window.localStorage.setItem("dime_client", "anon:first");
+  window.history.replaceState({}, "", "/trades?project=" + first);
+  const destinations: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith("/api/warehouse/basis")) {
+      window.history.replaceState({}, "", "/project?project=" + second);
+      return Response.json({ warehouse_revision: "2026-11-28T16:00:00.000Z" });
+    }
+    if (init?.method === "POST") destinations.push(JSON.parse(String(init.body)).project_id);
+    return Response.json({ object_id: "obj-bos", read_token: "read", owner_token: "owner" });
+  };
+  try {
+    assert.equal(await syncTradeDraft(legs, "2026-27"), true);
+    assert.equal(new URL(window.location.href).searchParams.get("project"), second);
+    assert.deepEqual(destinations, [first]);
+    assert.equal(window.localStorage.getItem("dime_trade_last:anon:first:" + second), null);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});

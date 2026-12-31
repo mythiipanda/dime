@@ -85,7 +85,6 @@ export default function TradesView({
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
   const playerIds = usePlayerIds(assets);
-  const { draftSyncState, flushDraft } = useDraftSync(scope, teams, pkgs, inventory, season);
 
   useEffect(() => {
     if (scope === null) return;
@@ -96,7 +95,8 @@ export default function TradesView({
   }, [scope, teams]);
 
   useSeedHydration(seed, setTeams, setPkgs, setSeason, setInventory, setCheck, setSnapshot, setLoadNote);
-  useDraftRestore(session ? null : scope, requestedTeam, seed, setTeams, setPkgs, setBasisNote, setSeason, setInventory);
+  const restored = useDraftRestore(session ? null : scope, requestedTeam, seed, setTeams, setPkgs, setBasisNote, setSeason, setInventory);
+  const { draftSyncState, flushDraft } = useDraftSync(scope, draft, restored);
   useEffect(() => {
     if (seed?.legs.length) writeTradeSession(scope, null);
   }, [scope, seed]);
@@ -212,7 +212,9 @@ export default function TradesView({
             <div className="text-meta leading-none text-ink-3">{season}</div>
           </div>
           <div className="flex max-w-full flex-wrap items-center justify-end gap-y-1 sm:gap-x-2">
-            {hasWork && draftSyncState !== "session-only" && <SyncStatus state={draftSyncState} className="px-1" />}
+            {draftSyncState === "save-failed" ? <span role="alert" className="inline-flex items-center gap-1 text-meta text-red">
+              Save failed <Button variant="quiet" size="sm" onClick={() => void flushDraft()}>Retry</Button>
+            </span> : hasWork && <SyncStatus state={draftSyncState} label={draftSyncState === "synced" ? "Saved" : "Saving…"} className="px-1" />}
             {teams.length === 2 && (
               <Button
                 variant="quiet"
