@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeftIcon, ArrowUpRightIcon, CaretRightIcon, CheckIcon, CopyIcon, DownloadSimpleIcon, FilesIcon, FileTextIcon, FilmStripIcon, NotebookIcon, TableIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { DataState } from "@/components/ds/DataState";
@@ -9,12 +9,14 @@ import { downloadText, rowsCsv } from "@/lib/dashboard";
 import { useCopy } from "@/components/motion/vendor-lib/hooks/use-copy";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { getSource, listSources, sourceContext, sourceLabels, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
+import { openWorkLocation } from "@/lib/open-work";
 import { SourceForm } from "./SourceForm";
 import { ExportButton } from "./ExportButton";
 
 type Props = {
   projectId: string;
   sourceId?: string | null;
+  sourceRevision?: string | null;
   onOpen?: (id: string | null) => void;
   onNotebook?: (source: SourceSnapshot) => void;
   onChange?: () => void;
@@ -89,8 +91,8 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook }: {
   return <article className="min-w-0 space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0 [overflow-wrap:anywhere]">
-        <h1 className="font-head text-title leading-tight font-semibold tracking-tight">{source.title}</h1>
-        <p className="mt-2 text-ui text-ink-2">{metadata(source)}</p>
+        <h1 id={`source-${source.id}`} tabIndex={-1} aria-describedby={`source-meta-${source.id}`} className="font-head text-title leading-tight font-semibold tracking-tight">{source.title}</h1>
+        <p id={`source-meta-${source.id}`} className="mt-2 text-ui text-ink-2">{metadata(source)}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {source.url && <a href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 px-1 text-ui text-accent-ink hover:underline">
@@ -127,13 +129,15 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook }: {
   </article>;
 }
 
-export function SourcesPanel({ projectId, sourceId, onOpen, onNotebook, onChange }: Props) {
+export function SourcesPanel({ projectId, sourceId, sourceRevision, onOpen, onNotebook, onChange }: Props) {
   const [local, setLocal] = useState<string | null>(null);
   const selected = onOpen ? sourceId : local;
   const [sources, setSources] = useState<SourceSummary[]>([]);
   const [snapshot, setSnapshot] = useState<SourceSnapshot | null>(null);
   const [version, setVersion] = useState<{ id: string; revision: number }>();
-  const revision = version?.id === selected ? version?.revision : undefined;
+  const localRevision = version?.id === selected ? version?.revision : undefined;
+  const revision = sourceRevision == null ? localRevision : /^[1-9]\d*$/.test(sourceRevision) ? Number(sourceRevision) : NaN;
+  const focusVersion = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -148,8 +152,13 @@ export function SourcesPanel({ projectId, sourceId, onOpen, onNotebook, onChange
       if (signal.aborted) return;
       setSources(list);
       if (!selected) return;
-      if (!list.some(entry => entry.id === selected)) throw new Error("This source is unavailable in this project.");
+      const item = list.find(entry => entry.id === selected && entry.project_id === projectId);
+      if (!item) throw new Error("This source is unavailable in this project.");
+      if (revision !== undefined && (!Number.isSafeInteger(revision) || revision > item.revision))
+        throw new Error("The requested version is unavailable.");
       const saved = await getSource(selected, revision, signal);
+      if (saved.id !== selected || saved.project_id !== projectId || (revision !== undefined && saved.revision !== revision))
+        throw new Error("The requested source version could not be verified.");
       if (!signal.aborted) setSnapshot(saved);
     }).catch(cause => {
       if (!signal.aborted) setError(cause instanceof Error ? cause.message : "Could not load sources.");
@@ -157,21 +166,33 @@ export function SourcesPanel({ projectId, sourceId, onOpen, onNotebook, onChange
     return () => controller.abort();
   }, [projectId, selected, attempt, revision]);
 
+  useEffect(() => {
+    if (!focusVersion.current || loading) return;
+    focusVersion.current = false;
+    if (snapshot) document.getElementById(`source-${snapshot.id}`)?.focus();
+  }, [loading, snapshot, error]);
+
   function open(id: string | null) {
     setVersion(undefined);
     if (onOpen) onOpen(id);
     else setLocal(id);
   }
 
+  function selectRevision(next?: number) {
+    focusVersion.current = true;
+    if (sourceRevision !== undefined) openWorkLocation("sources", "sourceRevision", next ? String(next) : null);
+    else setVersion(selected && next ? { id: selected, revision: next } : undefined);
+  }
+
   function saved(next: SourceSnapshot) {
     setSnapshot(next);
     setSources(previous => [next, ...previous.filter(source => source.id !== next.id)]);
     if (selected !== next.id) open(next.id);
-    else setVersion(undefined);
+    else if (revision !== undefined) selectRevision();
     onChange?.();
   }
 
-  const latest = sources.find(source => source.id === selected)?.revision;
+  const latest = sources.find(source => source.id === selected && source.project_id === projectId)?.revision;
   const add = <SourceForm projectId={projectId} onSaved={saved} />;
   return <section className="workspace-page min-w-0 space-y-6 any-pointer-coarse:[--control-sm:2.75rem]" aria-label="Project sources">
     {selected ? <Button variant="quiet" size="sm" className="-ml-3" onClick={() => open(null)}><ArrowLeftIcon size={20} aria-hidden="true" />All sources</Button>
@@ -184,9 +205,12 @@ export function SourcesPanel({ projectId, sourceId, onOpen, onNotebook, onChange
       </header>}
     {loading ? <p className="text-ui text-ink-3" role="status">Loading sources…</p> : error ? <>
       <DataState tone="error" label={error} />
-      <Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button>
-    </> : selected ? snapshot && snapshot.project_id === projectId && snapshot.id === selected && latest &&
-      <SourceDetail key={`${selected}:${snapshot.revision}`} source={snapshot} latest={latest} selectRevision={revision => setVersion({ id: selected, revision })} onSaved={saved} onNotebook={onNotebook} />
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button>
+        {latest && revision !== undefined && <Button size="sm" onClick={() => selectRevision()}>Open latest version</Button>}
+      </div>
+    </> : selected ? snapshot && snapshot.project_id === projectId && snapshot.id === selected && latest && (revision === undefined || snapshot.revision === revision) &&
+      <SourceDetail key={`${selected}:${snapshot.revision}`} source={snapshot} latest={latest} selectRevision={selectRevision} onSaved={saved} onNotebook={onNotebook} />
       : !sources.length ? <div className="flex flex-col items-center border-t border-line py-12 text-center sm:py-12">
         <FilesIcon size={24} className="mb-4 text-ink-2" aria-hidden="true" />
         <h2 className="font-head text-body font-semibold">No sources in this project</h2>

@@ -12,12 +12,29 @@ import { AssistantTurn, PiAnswer } from "./components/shell/ChatView";
 import { PromptBar } from "./components/ds/PromptBar";
 import { EvidenceAction } from "./components/ds/CitationChip";
 import { parseShellTab, shellNavigation, shellUrl, tabFromUrl, validThread } from "./lib/shell-navigation";
+import { openWorkLocation } from "./lib/open-work";
 import { citationDetails } from "./lib/citation-details";
 import { DimeStream, streamDimeChat } from "./lib/dime-stream";
 import { scoutingEvents } from "./lib/replay-fixture";
 import { getClientId, getThreads } from "./lib/api";
 import { LibraryView } from "./components/shell/WorkspaceViews";
 import { SidebarNav } from "./components/ds/SidebarNav";
+
+test("a source revision stays with its source and clears when changing views or opening another file", () => {
+  const before = window.location.href;
+  try {
+    window.history.replaceState({}, "", "/sources?project=p&source=film");
+    openWorkLocation("sources", "sourceRevision", "2");
+    const pinned = new URL(window.location.href);
+    assert.equal(pinned.searchParams.get("source"), "film");
+    assert.equal(pinned.searchParams.get("sourceRevision"), "2");
+    assert.equal(shellUrl(pinned.href, "scout").search, "?project=p");
+    openWorkLocation("sources", "source", "roster");
+    assert.equal(window.location.search, "?project=p&source=roster");
+  } finally {
+    window.history.replaceState({}, "", before);
+  }
+});
 
 test("the project opens first and every tool and saved conversation stays reachable", () => {
   assert.equal(tabFromUrl(new URL("http://localhost/")), "project");

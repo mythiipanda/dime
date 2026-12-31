@@ -3,7 +3,7 @@ import { sourceLabels, type RemoteKind } from "@/lib/integrations";
 
 export const services: RemoteKind[] = ["sheets", "drive", "slack", "notion"];
 export const fieldClass = "flex min-w-0 flex-col gap-2 text-meta font-medium text-ink";
-export const areaClass = "w-full min-w-0 resize-y rounded-control border border-control-edge bg-surface px-3 py-2 text-body font-normal text-ink";
+export const areaClass = "w-full min-w-0 resize-y rounded-control border border-[color:var(--control-edge)] bg-surface px-3 py-2 text-body font-normal text-ink";
 export const serviceOptions = services.map(value => ({ value, label: sourceLabels[value] }));
 
 export function LinkFields({ kind, writing, link, setLink, selection, setSelection }: {

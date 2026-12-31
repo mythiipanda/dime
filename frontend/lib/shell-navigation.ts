@@ -88,7 +88,10 @@ export function shellUrl(href: string, tab: ShellTab, thread?: string): URL {
   if (tab !== "boards") url.searchParams.delete("board");
   if (tab !== "matchups") url.searchParams.delete("md");
   if (tab !== "notebooks" && tab !== "dashboards") url.searchParams.delete("nb");
-  if (tab !== "sources") url.searchParams.delete("source");
+  if (tab !== "sources") {
+    url.searchParams.delete("source");
+    url.searchParams.delete("sourceRevision");
+  }
   if (tab !== "briefs") url.searchParams.delete("artifact");
   return url;
 }

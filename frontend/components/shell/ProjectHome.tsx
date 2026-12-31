@@ -68,10 +68,10 @@ function openSource(source: SourceSnapshot) {
   openWorkLocation("sources", "source", source.id);
 }
 
-export function ImportStarts({ projectId }: { projectId: string }) {
+export function ImportStarts({ projectId, navigate }: { projectId: string; navigate: Props["navigate"] }) {
   return <nav className="project-starts" aria-label="Start an analysis">
     <SourceForm projectId={projectId} initialKind="file" trigger={startTrigger(0, "Analyze a file")} onSaved={openSource} />
-    <SourceForm projectId={projectId} initialKind="film" trigger={startTrigger(1, "Log a clip")} onSaved={openSource} />
+    {startTrigger(1, "Review film notes", () => navigate("scout"))}
     <PayrollNotebook projectId={projectId} trigger={startTrigger(2, "Model payroll")} />
   </nav>;
 }
@@ -176,7 +176,7 @@ export function ProjectHome({ index, threads, navigate, open, composer }: Props)
     </div>
     <div className="project-launch">
       {composer}
-      {index.importsOnly && project ? <ImportStarts projectId={project.id} /> : <nav className="project-starts" aria-label="Start an analysis">
+      {index.importsOnly && project ? <ImportStarts projectId={project.id} navigate={navigate} /> : <nav className="project-starts" aria-label="Start an analysis">
         {starts.map(({ action, tab }, i) => startTrigger(i, action, () => navigate(tab)))}
       </nav>}
     </div>

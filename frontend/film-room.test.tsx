@@ -1,0 +1,229 @@
+import "./test-dom";
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { act, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
+import { SelectionContext } from "./components/shell/ToolAgent";
+import { FilmRoom } from "./components/sources/FilmRoom";
+import { SourcesPanel } from "./components/sources/SourcesPanel";
+import { filmClip, filterClips, loadFilm, noteExcerpt, scoutingCells, sourcePath } from "./components/sources/film";
+import type { SourceSnapshot } from "./lib/integrations";
+import { validCell } from "./lib/notebooks";
+import type { ViewContext } from "./lib/view-context";
+
+const projectId = "a".repeat(32);
+const video = "https://film.example.org/review?t=65&play=2";
+const first: SourceSnapshot = {
+  id: "b".repeat(32), project_id: projectId, kind: "film", title: "García on the wing", url: video, selection: "1:05",
+  created_at: "2026-01-01", updated_at: "2026-01-02", revision: 2, row_count: 1, columns: ["timecode", "notes"],
+  rows: [{ timecode: "1:05", notes: "Tags the roller, then closes out." }],
+};
+const next = { ...first, id: "c".repeat(32), title: "Corner switch", selection: "0:59",
+  rows: [{ timecode: "0:59", notes: "The wing stays home." }] };
+
+function serve(t: TestContext, reply: (request: Record<string, unknown>, url: string) => unknown) {
+  const previous = globalThis.fetch;
+  const requests: Record<string, unknown>[] = [];
+  window.localStorage.setItem("dime_client", "anon:scouting-test");
+  globalThis.fetch = async (url, init) => {
+    const request = JSON.parse(String(init?.body));
+    requests.push(request);
+    const result = await reply(request, String(url));
+    return result instanceof Response ? result : Response.json(result);
+  };
+  t.after(() => { globalThis.fetch = previous; });
+  return requests;
+}
+
+async function mount(t: TestContext, element: ReactNode) {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  window.history.replaceState({}, "", "/scout?project=" + projectId);
+  document.body.innerHTML = "<main></main>";
+  const root = createRoot(document.querySelector("main")!);
+  t.after(async () => { await act(async () => root.unmount()); });
+  await act(async () => root.render(element));
+  return root;
+}
+
+async function click(text: string) {
+  const container = document.querySelector('[role="dialog"]') ?? document;
+  const button = [...container.querySelectorAll("button")].find(node => node.textContent === text);
+  assert.ok(button && !button.disabled, text);
+  await act(async () => button.click());
+}
+
+async function enter(selector: string, value: string) {
+  const field = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+  assert.ok(field, selector);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+test("scouting lists only this project's clips and requests their exact versions", async t => {
+  const requests = serve(t, request => request.action === "list" ? {
+    sources: [first, { ...next, kind: "note" }, { ...next, project_id: "different" }, next],
+  } : { source: request.id === first.id ? first : { ...next, revision: 3 } });
+  const context: (ViewContext | undefined)[] = [];
+  assert.match(renderToString(<FilmRoom projectId={projectId} />), /Loading film notes/);
+  assert.equal(requests.length, 0);
+  await mount(t, <SelectionContext.Provider value={selection => context.push(selection)}>
+    <FilmRoom projectId={projectId} />
+  </SelectionContext.Provider>);
+  assert.deepEqual(requests, [{ action: "list", project_id: projectId },
+    { action: "get", id: first.id, revision: 2 }, { action: "get", id: next.id, revision: 2 }]);
+  assert.equal(document.querySelectorAll("li").length, 1);
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /1 film note/);
+  assert.equal(document.querySelector("a")?.getAttribute("href"), video);
+  assert.equal(document.querySelectorAll("a")[1].getAttribute("href"), sourcePath(first));
+  assert.equal(context.at(-1)?.entities.table, `src_${first.id}_v2`);
+  await enter('input[type="search"]', "no match");
+  assert.equal(context.at(-1), undefined);
+  await click("Clear search");
+  assert.equal(document.activeElement?.getAttribute("type"), "search");
+  assert.equal(requests.length, 3);
+});
+
+test("a new play reuses only the video and editing it keeps its timecode and history", async t => {
+  const requests = serve(t, request => {
+    if (request.action === "list") return { sources: [first] };
+    if (request.action === "get") return { source: first };
+    if (request.action === "import") return { source: next };
+    return { source: { ...next, revision: 3, rows: [{ timecode: "0:59", notes: request.notes }] } };
+  });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  await click("Log another play");
+  assert.equal(document.querySelector<HTMLInputElement>('input[type="url"]')?.value, video);
+  assert.equal(document.querySelector<HTMLInputElement>('[name="timecode"]')?.value, "");
+  assert.equal(document.querySelector("textarea")?.value, "");
+  await enter('[name="timecode"]', "0:60");
+  await enter('input[maxlength="160"]', next.title);
+  await enter("textarea", next.rows[0].notes);
+  await click("Save clip");
+  assert.equal(requests.length, 2);
+  assert.equal(document.querySelector('[name="timecode"]')?.getAttribute("aria-invalid"), "true");
+  await enter('[name="timecode"]', next.selection);
+  await click("Save clip");
+  assert.deepEqual(requests[2], { action: "import", project_id: projectId, title: next.title,
+    source: { kind: "film", url: video, notes: next.rows[0].notes, timecode: next.selection } });
+  await click("Edit notes");
+  assert.equal(document.querySelector('input[type="url"]'), null);
+  assert.equal(document.querySelector('[name="timecode"]'), null);
+  await enter("textarea", "Switch late.");
+  await click("Save version");
+  assert.deepEqual(requests[3], { action: "refresh", id: next.id, revision: 2, title: next.title, notes: "Switch late." });
+  assert.equal(document.querySelectorAll("li").length, 2);
+  assert.match(document.querySelectorAll("a")[1].href, /sourceRevision=3/);
+});
+
+test("a conflicting edit keeps the draft and requires another save against the newer revision", async t => {
+  const latest = { ...first, revision: 3, rows: [{ timecode: first.selection, notes: "Other tab" }] };
+  const requests = serve(t, request => {
+    if (request.action === "list") return { sources: [first] };
+    if (request.action === "get") return { source: request.revision ? first : latest };
+    if (request.revision === first.revision) return Response.json({ detail: "Source changed" }, { status: 409 });
+    return { source: { ...latest, revision: 4, rows: [{ timecode: first.selection, notes: request.notes }] } };
+  });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  await click("Edit notes");
+  await enter("textarea", "My draft");
+  await click("Save version");
+  assert.equal(document.querySelector("textarea")?.value, "My draft");
+  assert.match(document.querySelector('[role="alert"]')?.textContent ?? "", /Other tab/);
+  assert.equal(requests.filter(request => request.action === "refresh").length, 1);
+  await click("Save as version 4");
+  assert.equal(requests.at(-1)?.revision, 3);
+  assert.equal(requests.at(-1)?.notes, "My draft");
+  assert.match(document.querySelectorAll("a")[1].href, /sourceRevision=4/);
+});
+
+test("collapsed observations show the search hit even when it is near the end of a long note", () => {
+  const notes = "Watch the screen. ".repeat(400) + "He slips to the rim.";
+  const snippet = noteExcerpt(notes, "  guard   SLIPS ", false);
+  assert.equal(snippet.hit, "slips");
+  assert.ok(snippet.before.startsWith("…"));
+  const full = noteExcerpt(notes, "slips", true);
+  assert.equal(full.before + full.hit + full.rest, notes);
+});
+
+test("search highlights the original spelling across languages and combining accents", () => {
+  const notes = "Garci\u0301a 림 guard SLIP";
+  for (const [query, expected] of [["garcia", "Garci\u0301a"], ["림", "림"], ["slip", "SLIP"]]) {
+    const { before, hit, rest } = noteExcerpt(notes, query, true);
+    assert.equal(hit, expected);
+    assert.equal(before + hit + rest, notes);
+  }
+});
+
+test("search crosses titles, notes and times, and the notebook contains only checked plays", async t => {
+  const clips = [filmClip(first), filmClip(next)];
+  assert.deepEqual(filterClips(clips, "garcia ROLLER 1:05", "Recent"), [clips[0]]);
+  assert.deepEqual(filterClips(clips, "", "Timecode"), [clips[1], clips[0]]);
+  const requests = serve(t, (request, url) => {
+    if (url.endsWith("/api/objects")) return { object_id: "fixture-book", owner_token: "owner", read_token: "reader" };
+    if (request.action === "list") return { sources: [first, next] };
+    return { source: request.id === first.id ? first : next };
+  });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  await enter('input[type="search"]', "wing");
+  await click("Create notebook");
+  await click("Clear all");
+  const checkbox = document.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  await act(async () => checkbox.click());
+  await click("Create notebook");
+  assert.equal(requests.length, 4);
+  const book = requests[3];
+  assert.equal(book.kind, "notebook");
+  assert.equal(book.project_id, projectId);
+  const { cells } = book.payload as { cells: { source: string }[] };
+  assert.equal(cells.length, 1);
+  assert.ok(validCell(cells[0]));
+  assert.ok(cells[0].source.includes(sourcePath(first)));
+  assert.ok(cells[0].source.includes("1:05"));
+  assert.equal(window.location.pathname, "/notebooks");
+});
+
+test("film notebooks escape embedded Markdown and carry source links through long notes", () => {
+  const clip = filmClip({ ...first, rows: [{ timecode: first.selection, notes: "![image](https://example.org) " + "Rotate. ".repeat(1400) }] });
+  const cells = scoutingCells([clip], new Date());
+  assert.ok(cells.length > 1);
+  assert.ok(cells.every(cell => validCell(cell) && cell.source.includes(sourcePath(first))));
+  assert.ok(!cells[0].source.includes("![image]"));
+  assert.throws(() => scoutingCells(Array(41).fill(filmClip(first)), new Date()), /fewer clips/);
+  assert.throws(() => filmClip({ ...first, url: "file:///video" }), /unavailable/);
+});
+
+test("jersey numbers at line starts stay literal instead of becoming a numbered list", () => {
+  const notes = "23. Tracks the ball.\n14. Switch at the nail.\n---\n&copy;";
+  const clip = filmClip({ ...first, rows: [{ timecode: first.selection, notes }] });
+  const [cell] = scoutingCells([clip], new Date());
+  assert.ok(cell.source.includes("23\\. Tracks the ball.  \n14\\. Switch at the nail.  \n\\---  \n\\&copy;"));
+});
+
+test("an interrupted load never schedules the next batch or publishes to the new project", async t => {
+  const abort = new AbortController();
+  const requests = serve(t, request => {
+    if (request.action === "list") return { sources: Array(9).fill(first) };
+    abort.abort();
+    return { source: first };
+  });
+  await assert.rejects(loadFilm(projectId, abort.signal, () => assert.fail()), { name: "AbortError" });
+  assert.equal(requests.filter(request => request.action === "get").length, 4);
+});
+
+test("a link to an old note cannot silently show the current version", async t => {
+  const requests = serve(t, request => request.action === "list" ? { sources: [first] }
+    : { source: { ...first, revision: 1, rows: [{ timecode: first.selection, notes: "First read" }] } });
+  const view = (version: string) => <SourcesPanel projectId={projectId} sourceId={first.id} sourceRevision={version} onOpen={() => {}} />;
+  const root = await mount(t, view("1"));
+  assert.match(document.body.textContent ?? "", /First read/);
+  assert.equal(requests[1].revision, 1);
+  for (const revision of ["0", "", "3", "1.5", "invalid", "2"]) {
+    await act(async () => root.render(view(revision)));
+    assert.ok(document.querySelector('[role="alert"]'));
+    assert.doesNotMatch(document.body.textContent ?? "", /First read/);
+  }
+  assert.equal(requests.filter(request => request.action === "get").length, 2);
+});

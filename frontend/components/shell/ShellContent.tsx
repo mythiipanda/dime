@@ -38,6 +38,7 @@ function ToolRouteLoading() {
   </div>;
 }
 
+const FilmRoom = dynamic(() => import("../sources/FilmRoom").then(module => module.FilmRoom), { loading: RouteLoading });
 const SourcesPanel = dynamic(() => import("../sources/SourcesPanel").then(module => module.SourcesPanel), { loading: RouteLoading });
 const HomeView = dynamic(() => import("./WorkspaceViews").then(module => module.HomeView), { loading: RouteLoading });
 const LibraryView = dynamic(() => import("./WorkspaceViews").then(module => module.LibraryView), { loading: RouteLoading });
@@ -110,7 +111,8 @@ export function ShellContent(props: ShellContentProps) {
   const showingChat = tab === "chat" || tab === "project";
   const label = shellNavigation.find(item => item.id === tab)?.label ?? "Dime";
   const project = index.current;
-  const localData = index.importsOnly && project && needsWarehouse.has(tab) && !new URLSearchParams(locationKey).has("fixture");
+  const params = new URLSearchParams(locationKey);
+  const localData = index.importsOnly && project && !params.has("fixture") && needsWarehouse.has(tab);
   const chat = thread && (showingChat || agentOpen) ? <ChatView
             key={`${thread}-${replay ?? "live"}`}
             thread={replay ? `replay:${replay}:${thread}` : thread}
@@ -131,14 +133,18 @@ export function ShellContent(props: ShellContentProps) {
     <div className="workspace-split">
       <div className="dime-content" key={showingChat ? "conversation" : "tool"}>
       <ViewErrorBoundary resetKey={`${tab}:${thread}:${locationKey}`} onHome={newChat}>
-        {localData ? <div className="project-home">
+        {localData && tab === "scout" ? <FilmRoom key={project.id} projectId={project.id} /> : localData ? <div className="project-home">
           <h1>{label}</h1>
           <p className="text-body text-ink-2">This tool needs the NBA warehouse. Your server is set up for imported files and notes.</p>
-          <ImportStarts projectId={project.id} />
+          <ImportStarts projectId={project.id} navigate={navigate} />
           <a className="text-accent-ink hover:underline" href="https://github.com/mythiipanda/dime#run-against-the-warehouse" target="_blank" rel="noreferrer">NBA warehouse setup</a>
         </div> : <>
         {showingChat && chat}
-        {tab === "sources" && (project ? <SourcesPanel projectId={project.id} sourceId={new URLSearchParams(locationKey).get("source")} onOpen={id => openWorkLocation("sources", "source", id)} onNotebook={sourceNotebook} onChange={index.reload} /> : index.error ? <p role="alert" className="workspace-page">{index.error}</p> : <RouteLoading />)}
+        {tab === "sources" && (project ? <SourcesPanel
+          projectId={project.id} sourceId={params.get("source")} sourceRevision={params.get("sourceRevision")}
+          onOpen={id => openWorkLocation("sources", "source", id)}
+          onNotebook={sourceNotebook} onChange={index.reload}
+        /> : index.error ? <p role="alert" className="workspace-page">{index.error}</p> : <RouteLoading />)}
         {tab === "workflows" && <WorkflowsPanel onRun={runWorkflow} />}
         {tab === "boards" && <BoardsPanel boardId={boardId} onOpen={openBoard} onAsk={askBoard} />}
         {(tab === "notebooks" || tab === "dashboards") && <NotebooksPanel

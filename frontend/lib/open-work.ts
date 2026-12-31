@@ -5,6 +5,7 @@ import { openCapScenarioInWorkbench, openTradeInWorkbench, type CapScenarioSeed,
 
 export function openWorkLocation(tab: ShellTab, key: string, id: string | null) {
   const url = shellUrl(window.location.href, tab);
+  if (key === "source") url.searchParams.delete("sourceRevision");
   if (id) url.searchParams.set(key, id);
   else url.searchParams.delete(key);
   window.history.pushState({}, "", url);
