@@ -29,16 +29,18 @@ export function useAskHandoff({
   const seedRange = useRef<AskSeedRange | null>(null);
   const previousDraft = useRef(draft);
   const handoffConsumed = useRef(false);
-  const pendingCaret = useRef<{ start: number; end: number } | null>(null);
+  const [handoffCaret, setHandoffCaret] = useState<{ start: number; end: number } | null>(null);
+  function requestCaret(start: number, end: number) {
+    const caret = { start, end };
+    setHandoffCaret(caret);
+    patchChatContinuity(thread, { caret });
+  }
   useLayoutEffect(() => {
-    const caret = pendingCaret.current;
-    if (!caret) return;
-    pendingCaret.current = null;
     const input = inputRef.current;
-    if (!input) return;
+    if (!input || !handoffCaret) return;
+    input.setSelectionRange(handoffCaret.start, handoffCaret.end);
     input.focus({ preventScroll: true });
-    input.setSelectionRange(caret.start, caret.end);
-  }, [draft, handoffContext, inputRef]);
+  }, [handoffCaret, inputRef]);
   useEffect(() => {
     const previous = previousDraft.current;
     previousDraft.current = draft;
@@ -112,8 +114,7 @@ export function useAskHandoff({
       start = merged.length;
       end = merged.length;
     }
-    pendingCaret.current = { start, end };
-    patchChatContinuity(thread, { caret: pendingCaret.current });
+    requestCaret(start, end);
   }, [replay]);
   const clear = () => {
     seedRange.current = null;
@@ -127,8 +128,7 @@ export function useAskHandoff({
     const storedCaret = loadChatContinuity(thread)?.caret ?? null;
     const end = Math.min(storedCaret?.end ?? next.length, next.length);
     const start = Math.min(storedCaret?.start ?? end, end);
-    pendingCaret.current = { start, end };
-    patchChatContinuity(thread, { caret: pendingCaret.current });
+    requestCaret(start, end);
   };
   useEffect(() => {
     if (replay) return;
