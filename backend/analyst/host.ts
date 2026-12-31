@@ -35,7 +35,10 @@ export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv)
         return;
     }
     try {
-        execFileSync(python, [script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, ...env, DIME_WAREHOUSE: warehouse }, timeout: 120000 });
+        execFileSync(python, ["-B", script], {
+            encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120000,
+            env: { PATH: process.env.PATH, ...dataEnvironment(env, productPaths(env).private) },
+        });
     }
     catch (error) {
         process.stderr.write("warehouse inventory build failed — limitation challenges inactive: " + String(error instanceof Error ? error.message : error) + "\n");
@@ -55,16 +58,24 @@ export function resolvePython(env: NodeJS.ProcessEnv): string {
     }
 }
 export function probePythonBridge(python: string): void {
-    execFileSync(python, ["-c", "import mcp"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    try {
+        execFileSync(python, ["-B", "-c", "import mcp"], { stdio: ["ignore", "pipe", "pipe"], timeout: 15000 });
+    }
+    catch (cause) {
+        throw new Error(`Python bridge unusable: ${python} cannot import the MCP package — point DIME_PI_PYTHON at the backend virtualenv (backend/.venv/bin/python) or install backend/requirements.txt into it`, { cause });
+    }
 }
 export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: ResolveModel) {
     const python = resolvePython(env);
     try {
+        return await startProduct(env, python, resolveModel);
+    }
+    catch (error) {
         probePythonBridge(python);
+        throw error;
     }
-    catch {
-        throw new Error(`Python bridge unusable: ${python} cannot import the MCP package — point DIME_PI_PYTHON at the backend virtualenv (backend/.venv/bin/python) or install backend/requirements.txt into it`);
-    }
+}
+async function startProduct(env: NodeJS.ProcessEnv, python: string, resolveModel?: ResolveModel) {
     ensureWarehouseInventory(python, env);
     const paths = productPaths(env);
     await mkdir(paths.private, { recursive: true });
