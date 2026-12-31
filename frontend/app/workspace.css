@@ -331,6 +331,22 @@
 .dime-header > div:first-child { flex: 1; }
 .dime-header .project-switcher > span { min-width: 0; }
 .dime-header #dime-agent-toggle[aria-expanded=true] { visibility: hidden; }
+.answer-markdown em:has(> .notebook-film-note) {
+  display: block;
+  color: var(--ink-2);
+  font-size: var(--type-meta);
+  font-style: normal;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+@media (any-pointer: coarse) {
+  .notebook-film-note, .answer-markdown em:has(> .notebook-film-note) a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    max-width: 100%;
+  }
+}
 .notebook-header.ds-page-header { align-items: center; margin-bottom: 16px; gap: 8px 24px; }
 .notebook-path { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; flex-basis: 100%; }
 .notebook-title { flex: 1 1 320px; min-width: 0; }
