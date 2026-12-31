@@ -1,61 +1,81 @@
-import { ArrowUpRightIcon, CaretDownIcon } from "@phosphor-icons/react/dist/ssr";
+import { ArrowUpRightIcon } from "@phosphor-icons/react/dist/ssr";
+import { publicAsset } from "@/lib/public-asset";
 import { docs } from "@/lib/links";
 import { ProductView } from "@/components/ProductView";
+
+function Recording({ name, label, backdrop }: {
+  name: "boston-options" | "payroll-workspace";
+  label: string;
+  backdrop: "clay" | "harbor";
+}) {
+  const base = publicAsset(`/media/${name}`);
+  return (
+    <div className="product-view" style={{ backgroundImage: `url(${publicAsset(`/media/${backdrop}.webp`)})` }}>
+      <video controls muted playsInline preload="none" width={1920} height={1200}
+        aria-labelledby={label + "-title"} aria-describedby={label + "-summary"}
+        poster={base + ".png"} src={base + ".mp4"}>
+        <track kind="captions" label="English" srcLang="en" src={base + ".vtt"} />
+        <a href={base + ".mp4"}>Download the recording</a>
+      </video>
+    </div>
+  );
+}
 
 export function AgentWalkthrough() {
   return (
     <section id="harness" className="chapter" aria-labelledby="agent-title">
       <div className="agent-heading">
-        <h2 id="agent-title">How Dime checks an answer</h2>
-        <p>Dime draws on 18 basketball skills and 114 Python tools. Follow one question through the agent, from the first lookup to a cited answer.</p>
+        <h2 id="agent-title">What would all three team options cost Boston?</h2>
+        <p>Dime queries the contracts in your project. Select a figure in the answer to see the file version and the exact row behind it.</p>
       </div>
       <div className="agent-story">
-        <ProductView view="crop-agent" alt="Dime checks two data sources and shows Nikola Jokić leading the NBA with 10.7 assists per game in 2025–26" />
+        <Recording name="boston-options" label="agent" backdrop="clay" />
         <div className="agent-copy">
-          <div>
-            <h3>Who led the NBA in assists per game?</h3>
-            <p>For the 2025–26 season, Dime ranks players who logged at least 500 minutes. The result shows that cutoff alongside the leader.</p>
-          </div>
-          <div>
-            <h3>Check the leaderboard</h3>
-            <p>Dime queries the player and season tables in DuckDB. It checks the figures in its draft against the returned rows before sending the answer.</p>
-          </div>
-          <div>
-            <h3>Inspect the evidence</h3>
-            <p>Nikola Jokić led with 10.7 assists per game, 0.8 ahead of Cade Cunningham.</p>
-            <details className="group mt-1">
-              <summary className="flex min-h-11 w-fit list-none items-center gap-2 text-sm font-medium hover:underline">
-                View source rows
-                <CaretDownIcon aria-hidden="true" className="size-4 motion-safe:transition-transform group-open:rotate-180" />
-              </summary>
-              <table className="w-full text-right text-sm tabular-nums">
-                <caption className="sr-only">2025–26 assists per game from Dime’s player seasons query, minimum 500 minutes</caption>
-                <thead className="text-ink-2">
-                  <tr>
-                    <th scope="col" className="py-2 text-left font-normal">Player</th>
-                    <th scope="col" className="font-normal">Games</th>
-                    <th scope="col" className="px-3 font-normal">Minutes</th>
-                    <th scope="col" className="font-normal"><abbr title="Assists per game">APG</abbr></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="border-t border-line">
-                    <th scope="row" className="py-2 pr-2 text-left font-normal">Nikola Jokić</th>
-                    <td>65</td><td className="px-3">2,265</td><td className="font-semibold">10.7</td>
-                  </tr>
-                  <tr className="border-y border-line">
-                    <th scope="row" className="py-2 pr-2 text-left font-normal">Cade Cunningham</th>
-                    <td>64</td><td className="px-3">2,172</td><td>9.9</td>
-                  </tr>
-                </tbody>
-              </table>
-            </details>
-          </div>
+          <table className="w-full text-right text-sm tabular-nums">
+            <caption className="pb-3 text-left text-base font-medium">Boston contracts · Dec 2, 2026</caption>
+            <thead className="text-ink-2">
+              <tr>
+                <th scope="col" className="py-2 text-left font-normal">Player</th>
+                <th scope="col" className="font-normal">Team option</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ["Baylor Scheierman", "$2,744,040"],
+                ["Neemias Queta", "$2,667,944"],
+                ["Jordan Walsh", "$2,406,205"],
+              ].map(([player, salary]) => (
+                <tr key={player} className="border-t border-line">
+                  <th scope="row" className="py-2 pr-2 text-left font-normal">{player}</th>
+                  <td>{salary}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="border-t border-line font-semibold">
+              <tr>
+                <th scope="row" className="py-3 text-left">Total</th>
+                <td>$7,818,189</td>
+              </tr>
+            </tfoot>
+          </table>
+          <p id="agent-summary">Gemini 3.8 Flash answered in 59 seconds. This 25-second recording skips the wait and reopens the saved answer.</p>
           <a href={docs.architecture} className="text-link">
-            Read the agent architecture <ArrowUpRightIcon aria-hidden="true" className="size-4" />
+            How the agent works <ArrowUpRightIcon aria-hidden="true" className="size-4" />
           </a>
         </div>
       </div>
+    </section>
+  );
+}
+
+export function ProjectWalkthrough() {
+  return (
+    <section id="walkthrough" className="chapter" aria-labelledby="walkthrough-title">
+      <div className="agent-heading">
+        <h2 id="walkthrough-title">What if Boston picks up Jordan Walsh’s option?</h2>
+        <p id="walkthrough-summary">In this 42-second example, one contract changes. Review the $2,406,205 increase in payroll, save the new dashboard and export a copy that opens offline.</p>
+      </div>
+      <Recording name="payroll-workspace" label="walkthrough" backdrop="harbor" />
     </section>
   );
 }

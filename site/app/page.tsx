@@ -1,5 +1,5 @@
 import { ArrowDownIcon } from "@phosphor-icons/react/dist/ssr";
-import { AgentWalkthrough, Research } from "@/components/AgentWalkthrough";
+import { AgentWalkthrough, ProjectWalkthrough, Research } from "@/components/AgentWalkthrough";
 import { BottomCta } from "@/components/BottomCta";
 import { HeroStage } from "@/components/HeroStage";
 import { LeagueCoverage } from "@/components/LeagueCoverage";
@@ -16,9 +16,9 @@ export default function HomePage() {
       <SiteNav />
       <main id="main" tabIndex={-1} className="site-width focus:outline-none">
         <section aria-labelledby="title" className="intro">
-          <h1 id="title">An AI agent for <span className="inline-block">NBA front offices</span></h1>
+          <h1 id="title">An AI workspace <span className="inline-block">for NBA analysts</span></h1>
           <div className="intro-copy">
-            <p>Compare two players, check the numbers behind an answer, or see how a trade changes both teams’ payrolls.</p>
+            <p>Ask Dime to compare players, scout a matchup or test a trade. Follow the numbers to their sources and keep the results in a project.</p>
             <ButtonLink href="#agent" size="lg">
               Explore examples <ArrowDownIcon className="size-4" aria-hidden="true" />
             </ButtonLink>
@@ -28,6 +28,7 @@ export default function HomePage() {
         <LeagueCoverage />
         <AgentWalkthrough />
         <WorkspacesShowcase />
+        <ProjectWalkthrough />
         <Research />
       </main>
       <BottomCta />

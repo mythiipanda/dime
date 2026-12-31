@@ -9,8 +9,8 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
-const title = "Dime | An AI agent for NBA front offices";
-const description = "Ask Dime about NBA players, trades and payroll. Trace the numbers to source rows and test a move in the open-source front-office workspace.";
+const title = "Dime | An AI workspace for NBA analysts";
+const description = "Research players, scout matchups and test roster moves with Dime. Run the open-source web app locally and save your analysis in notebooks and dashboards.";
 const canonical = "https://mythiipanda.github.io/dime/";
 const image = new URL("og.png", canonical);
 

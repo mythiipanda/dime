@@ -10,7 +10,9 @@ Dime is open source under the MIT license and contributions are welcome. This gu
 
 ## Local development
 
-Prerequisites: Node 22.19+, Python 3.11+, and [uv](https://docs.astral.sh/uv/). The full quickstart — warehouse download included — is in the [README](README.md#quickstart). The warehouse is currently invite-only while Dime is in beta; without it you can still iterate on most of the frontend, because the cap sheet, trade machine, draft board, notebooks, and chat replay fixtures run without the warehouse or a model provider:
+Follow the [quickstart](README.md#quickstart) to run the full local workspace with imported data. Add your own provider for model calls. The maintained NBA warehouse is a separate, optional download.
+
+To work only on the frontend, use Node.js 22.19+ and npm.
 
 ```bash
 cd frontend
@@ -20,7 +22,7 @@ npm run dev
 
 Then open http://localhost:3000 with the provider-free fixtures:
 
-- `http://localhost:3000/?replay=generative` — chat with a recorded generative answer (tables, charts, citations)
+- `http://localhost:3000/ask?replay=generative` — chat with a recorded generative answer (tables, charts, citations)
 - `http://localhost:3000/cap?fixture=cap` — cap sheet against fixture data
 
 ## Testing

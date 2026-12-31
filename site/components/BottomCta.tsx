@@ -4,10 +4,10 @@ import { docs, repository } from "@/lib/links";
 
 const columns = [
   { heading: "Product", links: [
-    ["Examples", "#agent"], ["Agent", "#harness"], ["Workspaces", "#capabilities"], ["Research", "#research"],
+    ["Examples", "#agent"], ["Agent", "#harness"], ["Workspaces", "#capabilities"], ["Walkthrough", "#walkthrough"], ["Research", "#research"],
   ] },
   { heading: "Documentation", links: [
-    ["Overview", docs.guide], ["Setup guide", docs.setup], ["Data coverage", docs.data], ["Architecture", docs.architecture],
+    ["Overview", docs.guide], ["Setup guide", docs.setup], ["Data coverage", docs.data], ["Integrations", docs.integrations], ["Architecture", docs.architecture],
   ] },
   { heading: "Project", links: [
     ["GitHub", repository], ["Contributing", docs.contributing], ["MIT license", docs.license],
@@ -33,7 +33,7 @@ export function BottomCta() {
             </nav>
           ))}
         </div>
-        <p className="data-access">Dime is open source. Access to the beta dataset is by invitation.</p>
+        <p className="data-access">Dime is open source. Run it locally with your own files. The maintained NBA warehouse is private.</p>
       </div>
     </footer>
   );

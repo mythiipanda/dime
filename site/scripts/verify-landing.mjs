@@ -51,6 +51,12 @@ function visit(node, inBody = false, control = false) {
       if (/\/_next\/static\/media\/[A-Z]{3}\..*\.webp$/.test(attr.src)) teamMarks.add(attr.alt);
       if (attr.src.endsWith(".png")) previews.add(attr.src);
     }
+    if (tagName === "video") {
+      assert.ok(addAsset(attr.src) && addAsset(attr.poster), "Video needs a local source and poster");
+      assert.ok("controls" in attr && "playsinline" in attr && !("autoplay" in attr), "Keep video playback user-controlled");
+      assert.ok(childNodes.some(child => child.tagName === "track"), "Missing video captions");
+    }
+    if (tagName === "track") assert.ok(attr.kind === "captions" && addAsset(attr.src), "Missing local captions");
     if (attr.srcset) {
       for (const candidate of attr.srcset.split(",")) addAsset(candidate.trim().split(/\s+/)[0]);
     }
@@ -69,7 +75,14 @@ for (const key of ["og:image", "twitter:image"]) assert.equal(metadata.get(key),
 addAsset(prefix + "/og.png");
 assert.ok(hasScript, "Missing local script");
 assert.equal(teamMarks.size, 30, "Expected all 30 team marks");
-assert.ok(previews.size >= 7, "Missing product views");
+for (const view of ["cap", "data", "notebooks", "scenarios", "scout", "trades"]) {
+  assert.ok(previews.has(`${prefix}/media/crop-${view}.png`), "Missing product view: " + view);
+}
+for (const recording of ["boston-options", "payroll-workspace"]) {
+  for (const format of ["png", "mp4", "vtt"]) {
+    assert.ok(assets.has(`${prefix}/media/${recording}.${format}`), `Missing ${recording} ${format}`);
+  }
+}
 for (const view of previews) {
   assert.ok(assets.has(view.replace(".png", "-mobile.png")), "Missing mobile view for " + view);
 }
@@ -83,7 +96,7 @@ for (const asset of assets) {
 for (const href of links) {
   if (href.startsWith("#")) assert.ok(ids.has(href.slice(1)), "Broken page link: " + href);
 }
-for (const id of ["main", "agent", "harness", "capabilities", "research", "docs", "quickstart"]) {
+for (const id of ["main", "agent", "harness", "capabilities", "walkthrough", "research", "docs", "quickstart"]) {
   assert.ok(ids.has(id), "Missing landing section: " + id);
 }
 for (const path of ["", "#quickstart", "#data-coverage", "/blob/main/ARCHITECTURE.md", "/blob/main/LICENSE"]) {

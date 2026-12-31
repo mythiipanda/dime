@@ -1,6 +1,6 @@
 # Dime design system
 
-Dime is a workspace for NBA research. A user should be able to ask a question, follow the calculation to a source row, and return to the same place in the conversation. The first screen puts the question field first. The next screen puts the answer first.
+Dime is a workspace for NBA research. A user should be able to ask a question, follow the calculation to a source row, and return to the same place in the conversation. Project brings together Ask, recent work and three starting points for analysis. A result should lead straight to its source, its calculation or the next decision.
 
 Open [the component reference](frontend/app/design-system/page.tsx) at `/design-system` to inspect both themes and try the controls. All example data there is fictional.
 
@@ -19,23 +19,34 @@ Use the existing button, input, checkbox and menu behavior. A component added fr
 
 ## Geometry
 
-Use a 4px grid. Align text, icons, clear actions and focus rings with the content they affect. Measure the final positions in the browser. A border or an inherited button style can move a label even when the padding tokens match.
+Use the spacing tokens `--space-1/2/3/4/6/8/12` for 4, 8, 12, 16, 24, 32 and 48px. Default to 4px between a label and its detail, 8px between related controls, 12px inside compact rows, 16px inside a panel, 24px at a workspace edge, 32px between sections and 48px between major regions. Control heights, glyph sizes, hairlines and chart coordinates have separate dimensions. Align text, icons, clear actions and focus rings with the content they affect. Measure the final positions in the browser. A border or an inherited button style can move a label even when the padding tokens match.
 
 | Element | Dimensions |
 | --- | --- |
 | Expanded / collapsed sidebar | 264 / 56px |
 | Sidebar content inset | 12px |
-| Sidebar row | 36px minimum, 44px on touch |
+| Navigation / conversation row | 36 / 32px minimum, 44px on touch |
 | Controls | 28px compact, 32px small, 40px standard, 44px touch |
 | Control / card / window radii | 8 / 16 / 20px |
 | Reading width / conversation / wide workspace | 45 / 49 / 75rem |
 | Conversation gutters | 24px desktop, 16px phone |
 
-Use a pill radius for compact tags and round icon actions. Keep tables square inside their parent container. A quiet change of surface separates the sidebar from the conversation. Reserve elevation for floating menus, dialogs and overlapping panels.
+Use a pill radius for compact tags and round icon actions. Keep tables square inside their parent container. A quiet change of surface separates the sidebar from the conversation. Use `--shadow-card` for a hairline, `--shadow-btn` for a raised control and `--shadow-composer` for Ask. Use `--shadow-raised` for popovers and `--shadow-overlay` for dialogs. A flat list needs only row separators.
 
 ## Typography and color
 
-Use Plus Jakarta Sans for headings and Inter for reading, controls and tabular figures. Use 30px for page titles, 15px for body copy, 14px for controls and 13px for supporting information. Data views can use 17px and 20px for key numbers. Use weight and alignment to separate labels from values.
+Use Plus Jakarta Sans for headings and Inter for reading, controls and tabular figures. Keep weights at 400 for prose, 500 for controls and 600 for titles and key numbers.
+
+| Role | Size / line height |
+| --- | --- |
+| Page title | 30 / 36px desktop, 24 / 32px compact |
+| Section | 20 / 28px |
+| Body | 15 / 24px |
+| Control / supporting text | 14 / 20px and 13 / 20px |
+| Dashboard metric | 32 / 40px |
+| Tabular data | 13 or 14px with 1.35 line height, 18 or 20px for emphasis |
+
+Use regular Phosphor glyphs at 16px for row actions and 20px in primary controls. Reserve 24px for a stand-alone action. Keep the glyph optically centered in the hit area. Icon-only actions need a specific accessible name and a visible tooltip when the meaning is ambiguous.
 
 Use the theme’s primary foreground and background together. Blue identifies linked evidence, selection and a focused action. Use green, orange and red for named outcomes. Team colors identify the team only. Pair every status color with text or a symbol.
 
@@ -43,7 +54,7 @@ Check both themes against the actual surface, including hover, tinted and transl
 
 ## Navigation and conversations
 
-- Keep New chat, Search chats, Ask and Library near the top. Group specialist tools under Tools. Expose the active tool even if the group is closed.
+- Keep the project, conversations, notebooks, dashboards, sources and library together. Group specialist tools under Tools. Expose the active tool even if the group is closed.
 - Give pinned and recent conversations one scroll area. Keep the bottom utilities reachable. Restore the active row immediately on reload and drawer open.
 - Align group headings, the wordmark and thread titles to the same inset. Reserve room for pin and menu actions before wrapping a title. Revealing actions must leave the title in place.
 - Use short, distinct titles. Preserve the words that separate similar questions. Search results may include the matching text from a turn.
@@ -60,6 +71,13 @@ Check both themes against the actual surface, including hover, tinted and transl
 The generative-answer surface uses the allowlisted artifact catalog —
 `table`, `compare`, `chart`, `histogram`, `shot_chart`, `scatter`, `timeline`,
 `player_card`, `team_card`, `memo`, `trade_verdict`, `cap_summary` — rendered by Dime. Keep the schema, parser, renderer and visual-artifacts skill aligned. Never execute model-generated HTML or JSX.
+
+## Working with saved results
+
+- Name the active project once. Use the same title for its notebook and dashboard. Opening a dashboard result should lead to the underlying calculation.
+- Distinguish a saved result from a proposed update. Show the source revision, old and new values and the difference. Carry full precision through the calculation. Show exact dollars when comparing payroll changes.
+- Keep a readable summary next to a chart. Preserve the unit, baseline and direction when colors disappear. Label the distance to a threshold separately from available spending room.
+- Make save progress, a conflict, a failed refresh and a successful revision distinguishable. Keep the draft available on errors. Review the destination and content of an external write before confirming it.
 
 ## Evidence and data
 

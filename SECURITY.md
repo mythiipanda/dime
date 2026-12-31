@@ -1,13 +1,16 @@
 # Security
 
-Dime is in invite-only beta and develops on the `dev` branch; there are no versioned releases. Only the current `dev` branch receives fixes.
+Dime runs on one analyst’s machine. The application is open source. Access to the maintained NBA warehouse is separate. Fixes land on `dev` and ship on `main`.
 
 ## Reporting
 
-For sensitive reports — anything that exposes data, keys, or another user — do not open a public issue. Contact the maintainer through the channel your beta invite came through. For everything else, open a regular issue.
+For sensitive reports, use [GitHub private vulnerability reporting](https://github.com/mythiipanda/dime/security/advisories/new) if available or contact the maintainer privately. Keep credentials, private data, screenshots of real work and logs containing prompts out of public issues. Report ordinary bugs with a small, sanitized reproduction.
 
-## Threat model notes for self-hosters
+## Local trust boundary
 
-- The backend is a local-first application. Provider keys and the Hugging Face token live in `backend/.env` on your machine and are never sent anywhere except the providers they authenticate to. Never commit `.env`; the repository CI scans for secrets.
-- The analyst executes Python inside a bubblewrap sandbox on Linux when `bwrap` is installed: no network, host mounts read-only, only the thread workspace and a private `/tmp` writable, with CPU, memory, and process hard limits. Without `bwrap` the host degrades to unconfined execution by default — install it, or set `DIME_PY_SANDBOX=required` to fail closed instead. SQL against the warehouse is read-only. Both are defense-in-depth for a single-user local deployment, not a multi-tenant boundary. Do not expose the backend port to a network you do not trust.
-- The frontend talks to the backend at the URL you configure; there is no authentication between them beyond the owner token model. Run both on the same machine or a private network.
+- Keep both servers on loopback. The browser stores a workspace identity. This separates records but offers no login or protection from other clients with access to the host. Put authentication and transport security in front of both servers if you operate them on a private network.
+- Keep `backend/.env`, browser storage, `backend/data/`, local databases, run traces and downloaded snapshots private. Back up saved work before changing browser profiles, clearing site data or moving machines. Treat a shared link as access to its contents for anyone who can reach the host.
+- Connecting a model lets it receive prompts, results, saved work and relevant extracts from **all** of your projects. Removing the current view from a prompt leaves saved sources searchable. Check your provider’s terms before using restricted material.
+- A refresh saves a new local version. The agent can update local notebooks and pins. [External exports](INTEGRATIONS.md) require separate credentials and confirmation of the destination and content. Leave write credentials unset until needed. Review spreadsheets, links and documents from other people before using them.
+- Treat generated Python as code running with local privileges unless you require isolation. On Linux, install bubblewrap and set `DIME_PY_SANDBOX=required` to refuse execution without it. The default `auto` can run without isolation if `bwrap` is absent. The sandbox disables networking, mounts host files read-only and allows writes in the thread workspace and a private temporary directory. The warehouse connection is read-only.
+- macOS cannot enforce a hard address-space limit for this tool. Setting `DIME_PY_RLIMIT_MEMORY_MB` there makes Python execution fail closed. Use Linux if you need this limit.

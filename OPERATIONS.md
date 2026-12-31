@@ -166,15 +166,34 @@ The real root fix is migrating `silver_contracts` to derive from the same
 live basketball-reference ingestion that powers `silver_salaries` — a schema
 migration (options, two-way flags, per-season rows), not a re-pull.
 
+## Workspace walkthrough
+
+Use a clean project and the [local launcher](README.md#quickstart). The payroll walkthrough needs no credentials.
+
+1. Name the project **Boston team options**. Choose **Try Boston payroll**, leave the example tax line at $200,428,000 and choose **Create dashboard**.
+2. Inspect the signed salaries, largest contracts and pending options. Open **Notebook** to show the source revision and SQL, then return to the dashboard.
+3. In **Sources**, open the Boston contracts and choose **Download CSV**. Change only Jordan Walsh’s status from `Option` to `Signed`. Use **Refresh** with that file. Give the scenario a recognizable title if you rename it.
+4. On the dashboard, choose **Review updates**. The four affected outputs should show $190,904,217 becoming $193,310,422 and $9,523,783 becoming $7,117,578. The all-contracts chart is unchanged. Save in one revision, inspect History and download the offline snapshot.
+5. Use the dashboard as the poster. Check playback, captions and the new duration in the page and README. Keep the MP4, poster and WebVTT track together in `site/public/media/`.
+
+## Agent recording
+
+Use a separate, clean project for the recording. The [dashboard walkthrough](#workspace-walkthrough) works without a provider. Generating a fresh answer requires an approved model and may cost money.
+
+1. Create the Boston payroll example without changing the contracts. In Ask, choose the December 2 contract source and ask “How much would it cost Boston to pick up all three team options? Show each salary and the total.”
+2. Check the three option salaries directly in the file. Their sum is $7,818,189. Open the total and Jordan Walsh’s salary to confirm both refer to the selected revision. Check the saved answer after reloading.
+3. Capture the actual submission and result at 1360 × 850. Keep the source, model and duration visible. Disclose edits to waiting time or a cut to the saved result. Never substitute a replay fixture. Keep the MP4, full-window poster and English captions together under `site/public/media/boston-options.*`.
+4. Check both videos in `#harness` and `#walkthrough` after exporting the site. Verify captions, the dollar amounts and the README links on desktop and phone.
+
 ## Landing media
 
-The screenshots in `site/public/media/crop-*.png` and [the README example](assets/readme/agent.png) come from the running app and warehouse. Refresh a screenshot when its controls, data or typography change. Use a clean workspace without private conversations, keys or personal data.
+The screenshots in `site/public/media/crop-*.png` and [the README example](assets/readme/agent.png) come from the running app with the local example or warehouse. Refresh a screenshot when its controls, data or typography change. Use a clean workspace without private conversations, keys or personal data.
 
 Start the app with [the quickstart](README.md#quickstart). Use Chromium in light mode with reduced motion and hidden scrollbars. Wait for fonts and data, then check the visible team, season, units and result against the page copy.
 
 | Surface | Reproduce the state |
 | --- | --- |
-| Ask | Ask “Who led the NBA in assists per game in 2025-26?” and show the qualification threshold. Expand the lookup history for the README. |
+| Ask | Reopen the Boston options answer above. Inspect Jordan Walsh’s salary and show the source row, file name and revision. |
 | Cap | Open `/cap?team=DAL` and include the contract years through 2029–30. |
 | Trades | Open `/trades` and select Kyrie Irving and Jalen Brunson. Include the rule blocking the exchange. |
 | Scenarios | Open `/scenarios`, select Derrick White and Michael Porter Jr. using the typeahead, then add the proposed move. |
@@ -190,6 +209,6 @@ ORDER BY pts / gp DESC
 LIMIT 5
 ```
 
-Capture workspace images at twice the CSS resolution. On a 1192 × 580 desktop viewport, the 264px sidebar leaves a 928 × 580 crop for the workspace. Export 1856 × 1160 pixels. For Ask, allow extra viewport height for the header and composer. On a 390px phone capture a 384 × 240 window centered on the decisive numbers and export 768 × 480 pixels. The README uses the full 1440 × 900 app.
+Capture workspace images at twice the CSS resolution. On a 1192 × 580 desktop viewport, the 264px sidebar leaves a 928 × 580 crop for the workspace. Export 1856 × 1160 pixels. For Ask, allow extra viewport height for the header and composer. On a 390px phone capture a 384 × 240 window centered on the decisive numbers and export 768 × 480 pixels. The README evidence panel uses the full 1440 × 940 app.
 
 For the social card, open the landing export under `/dime/` at 1680 × 882 with device scale factor `1200 / 1680`. Capture the hero to `site/public/og.png` at 1200 × 630. Run `npm run verify` from `site/` after replacing media.

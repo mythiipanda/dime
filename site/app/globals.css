@@ -119,7 +119,7 @@ summary::-webkit-details-marker { display: none; }
   padding: clamp(1rem, 3.25vw, 3.5rem);
   border-radius: 1rem;
 }
-.product-view img { display: block; width: 100%; border-radius: .5rem; aspect-ratio: auto 8 / 5; }
+.product-view img, .product-view video { display: block; width: 100%; height: auto; border-radius: .5rem; aspect-ratio: auto 8 / 5; }
 .agent-heading, .agent-story, .workspaces {
   display: grid;
   grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
@@ -127,7 +127,6 @@ summary::-webkit-details-marker { display: none; }
   align-items: center;
 }
 .agent-copy { max-width: 46ch; font-size: 1rem; }
-.agent-copy > div + div { margin-top: 1.75rem; }
 .agent-copy p, .research-pair p { margin-top: .5rem; line-height: 1.55; color: var(--color-ink-2); }
 .agent-copy a { margin-top: 1rem; font-size: .875rem; }
 

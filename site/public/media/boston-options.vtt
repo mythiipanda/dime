@@ -1,0 +1,27 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.600
+Select the December 2 Boston contracts
+as the source for this question.
+
+00:00:03.600 --> 00:00:07.300
+How much would all three team options cost?
+Show each salary and the total.
+
+00:00:07.300 --> 00:00:09.800
+Dime queries the sheet with Gemini 3.8 Flash.
+
+00:00:09.800 --> 00:00:13.500
+The 59-second run is condensed here.
+The saved answer lists three salaries.
+
+00:00:13.500 --> 00:00:17.300
+Select $7,818,189 to see the total
+in row four of the query results.
+
+00:00:17.300 --> 00:00:21.700
+Select Jordan Walsh’s $2,406,205 salary.
+Dime highlights his row in the same result.
+
+00:00:21.700 --> 00:00:24.600
+Close the evidence panel to return to the answer.

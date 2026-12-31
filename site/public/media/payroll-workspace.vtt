@@ -1,0 +1,37 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:04.700
+Start the Boston payroll example.
+Use the example’s $200,428,000 tax line.
+
+00:00:04.700 --> 00:00:08.800
+The dashboard shows $190.90M in signed salaries
+and $9.52M below the line.
+
+00:00:08.800 --> 00:00:13.800
+The notebook holds the calculations
+and the source version behind each result.
+
+00:00:13.900 --> 00:00:18.700
+Open the contracts file.
+Jordan Walsh has a pending option.
+
+00:00:18.700 --> 00:00:24.400
+Import a second version that treats
+Walsh’s option as a signed contract.
+
+00:00:24.400 --> 00:00:28.500
+Return to the dashboard and review
+the four results using the old file.
+
+00:00:28.500 --> 00:00:32.900
+Payroll rises by $2,406,205.
+Room below the line falls by the same amount.
+
+00:00:32.900 --> 00:00:37.800
+Save all four results in version 2.
+The original remains available in History.
+
+00:00:37.800 --> 00:00:42.300
+Download a snapshot to open the dashboard
+offline without running Dime.
