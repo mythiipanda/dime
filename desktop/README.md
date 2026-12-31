@@ -48,7 +48,7 @@ Model keys and connection tokens are stored in Keychain and shared across Dime w
 | --- | --- |
 | ⌘K · ⌘N | Open the command menu · start a chat |
 | ⌘1–5 | Project, Notebooks, Dashboards, Sources, Library |
-| ⌘6–8 | Research, Film Notes, Payroll |
+| ⌘6–8 | Research, Film Notes, Payroll with local files. Compare, Scout, Cap with a warehouse. |
 | ⌘F · ⌘G · ⇧⌘G | Find on this page · next match · previous match |
 | ⌘[ · ⌘] | Back · forward |
 | ⌘+ · ⌘− · ⌘0 | Zoom in · zoom out · actual size |

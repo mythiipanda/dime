@@ -45,7 +45,7 @@ Open **Research → Use Finals box score** to rank the ten starters from Boston 
 
 <img src="assets/readme/scouting.png" alt="Three plays from the 2024 Finals selected for a scouting notebook, with a source, game clock and video link on the active play" width="100%">
 
-Select plays across searches and choose **Save to notebook**. Each note keeps its source version and video reference. For your own film, use **Open local video** or [import a play log](INTEGRATIONS.md#study-film). You can download the selected notes as timed subtitles.
+Select plays across searches and choose **Save to notebook**. Each note keeps its source version and video reference. For your own film, use **Open local video** or [import a play log](INTEGRATIONS.md#study-film). For a local video, download the selected notes as timed subtitles.
 
 </details>
 
@@ -61,7 +61,7 @@ cd dime
 
 Open [your project](http://127.0.0.1:3000/project) when the launcher prints the address. The app and analyst host run on your machine. One analyst can import files, query them with SQL and save work without an account. The examples above use this setup.
 
-Stop both processes with Ctrl+C. To change the ports, set `DIME_WEB_PORT` and `DIME_API_PORT` when starting the app. Use the same browser profile and address to reopen saved work. Dime stores the workspace identity in the browser and the project data on the host. See [Security](SECURITY.md) before connecting a model or exposing either server.
+Stop both processes with Ctrl+C. To change the ports, set `DIME_WEB_PORT` and `DIME_API_PORT` when starting the app. Reopen Dime at the same address in the same browser profile. The host stores projects and source versions. The browser keeps your workspace identity, drafts and some board settings. Export important work before clearing site data. Clearing it can disconnect you from your projects. See [Security](SECURITY.md) before connecting a model or exposing either server.
 
 ### Connect a model
 
@@ -84,15 +84,17 @@ For a warehouse example, see [a previous run answering who led the NBA in assist
 
 ### Run against the warehouse
 
-The maintained [NBA warehouse](https://huggingface.co/datasets/mythiix/dime-warehouse) is private. If you have dataset access, set `HF_TOKEN` in your shell to a Hugging Face read token, stop the local app and run the following from the repository root.
+If you already have a compatible DuckDB warehouse, run `DIME_WAREHOUSE=/path/to/warehouse.duckdb ./scripts/start.sh --warehouse`. You can skip the download.
+
+The maintained [NBA warehouse](https://huggingface.co/datasets/mythiix/dime-warehouse) is private. With access, set `HF_TOKEN` in your shell to a Hugging Face read token, stop the local app and run the following from the repository root.
 
 ```bash
 ./scripts/fetch-data.sh
-unset HF_TOKEN
+unset HF_TOKEN DIME_WAREHOUSE
 ./scripts/start.sh --warehouse
 ```
 
-The download script verifies the published checksum before installing the file. If you already have a compatible DuckDB warehouse, use `DIME_WAREHOUSE=/path/to/warehouse.duckdb ./scripts/start.sh --warehouse`.
+The download script checks the published checksum. It always installs into `backend/data/`, regardless of `DIME_WAREHOUSE`. If either existing file differs, it stops before replacing anything. To upgrade, back up `warehouse.duckdb` and `warehouse-runtime.duckdb`, then use `./scripts/fetch-data.sh --replace` in the download step.
 
 ## What you can do
 
@@ -108,7 +110,7 @@ Choose individual sources from Google Sheets, Drive, Slack or Notion. Outbound w
 
 ## Data coverage
 
-The maintained warehouse includes 2026–27 data. Player and team seasons go back to 1946–47, draft history to 1947 and salary records to 1984–85. Game logs, shots, possessions, lineups and standings go back to 2009–10, and play-by-play to 2020–21. Coverage varies by table. Use **Tools → Data** to check the seasons in your copy.
+The maintained warehouse includes 2026–27 data. Player and team seasons go back to 1946–47, draft history to 1947 and salary records to 1984–85. Game logs, shots, possessions, lineups and standings go back to 2009–10, and play-by-play to 2020–21. Coverage varies by table. Use **NBA tools → Data** to check the seasons in your copy.
 
 ## Architecture
 

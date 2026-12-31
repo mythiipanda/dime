@@ -9,7 +9,9 @@ Run the [web app and analyst host](README.md#quickstart) or [Dime for Mac](deskt
 3. Select **Save source**. Check the imported rows or notes and open the original link to verify the evidence. The assistant can read saved sources across your projects. Relevant content may go to your configured model provider.
 4. Use **Refresh** to read the same remote selection again or choose a replacement local file of the same type. You can change the title when saving the new version. **Edit notes** revises a note at its original link and timecode. Use **Older** and **Newer** to inspect previous values and titles.
 
-The analyst host keeps normalized versions, links and selections in `backend/data/sources.sqlite3`. Set `DIME_INTEGRATION_STORE` to use another private absolute file path. Back it up as sensitive data. Removing a provider token disables future requests. Existing snapshots remain available. Dime does not crawl folders, monitor channels or sync in the background.
+On the web, the analyst host stores source versions, links and selections in `backend/data/sources.sqlite3` by default. Set `DIME_INTEGRATION_STORE` to choose another private absolute path. On Mac, use **File → Show Workspace in Finder** to locate the active workspace and **File → Export Saved Work** to [move source history](desktop/README.md#find-and-move-work). Treat the database and exported files as sensitive.
+
+Removing a provider token disables future requests. Existing snapshots remain available. Dime does not crawl folders, monitor channels or sync in the background.
 
 ### Work with a snapshot
 

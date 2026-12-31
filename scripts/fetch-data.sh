@@ -1,11 +1,16 @@
 #!/bin/sh
 set -eu
+umask 077
 cd "$(dirname "$0")/.."
+if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != --replace ]; }; then
+  echo "Usage: ./scripts/fetch-data.sh [--replace]" >&2
+  exit 1
+fi
 DATASET="${DIME_WAREHOUSE_DATASET:-mythiix/dime-warehouse}"
 REVISION="${DIME_WAREHOUSE_REVISION:-main}"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT INT TERM
 mkdir -p backend/data
+TMP="$(mktemp -d backend/data/.dime-fetch.XXXXXXXX)"
+trap 'rm -rf "$TMP"' EXIT INT TERM
 base="https://huggingface.co/datasets/${DATASET}/resolve/${REVISION}"
 hf_curl() {
   if [ -n "${HF_TOKEN:-}" ]; then
@@ -35,26 +40,41 @@ if [ "${#expected}" -ne 64 ]; then
   echo "fetch-data: invalid checksum length in warehouse.duckdb.sha256" >&2
   exit 1
 fi
-actual=""
-if [ -f backend/data/warehouse.duckdb ]; then
-  actual="$(checksum backend/data/warehouse.duckdb)"
-fi
-if [ "$actual" != "$expected" ]; then
+canonical="backend/data/warehouse.duckdb"
+runtime="backend/data/warehouse-runtime.duckdb"
+existing_checksum() {
+  if [ -L "$1" ] || { [ -e "$1" ] && [ ! -f "$1" ]; }; then
+    echo "fetch-data: $1 is not a regular file. Choose a different location for your own data." >&2
+    return 1
+  fi
+  if [ -f "$1" ]; then
+    current="$(checksum "$1")"
+    if [ "$current" != "$expected" ] && [ "$2" != --replace ]; then
+      echo "fetch-data: $1 differs from the download. Back up both warehouse files before running ./scripts/fetch-data.sh --replace." >&2
+      return 1
+    fi
+    printf '%s' "$current"
+  fi
+}
+installed="$(existing_checksum "$canonical" "${1:-}")"
+runtime_installed="$(existing_checksum "$runtime" "${1:-}")"
+source="$canonical"
+if [ "$installed" != "$expected" ]; then
   hf_curl -o "$TMP/warehouse.duckdb" "${base}/warehouse.duckdb"
   actual="$(checksum "$TMP/warehouse.duckdb")"
   if [ "$actual" != "$expected" ]; then
     echo "fetch-data: checksum mismatch for warehouse.duckdb (got $actual)" >&2
     exit 1
   fi
-  mv "$TMP/warehouse.duckdb" backend/data/warehouse.duckdb
+  source="$TMP/warehouse.duckdb"
 fi
-runtime="backend/data/warehouse-runtime.duckdb"
-runtime_actual=""
-if [ -f "$runtime" ]; then
-  runtime_actual="$(checksum "$runtime")"
+if [ "$runtime_installed" != "$expected" ]; then
+  cp "$source" "$TMP/warehouse-runtime.duckdb"
 fi
-if [ "$runtime_actual" != "$expected" ]; then
-  cp backend/data/warehouse.duckdb "$TMP/warehouse-runtime.duckdb"
+if [ "$source" != "$canonical" ]; then
+  mv "$source" "$canonical"
+fi
+if [ "$runtime_installed" != "$expected" ]; then
   mv "$TMP/warehouse-runtime.duckdb" "$runtime"
   echo "fetch-data: warehouse-runtime.duckdb synced to canonical ($expected)"
 fi

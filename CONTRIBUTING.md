@@ -49,7 +49,7 @@ Run each command from the repository root.
 | All Python domain tests with an authorized warehouse | `python -m pytest backend/tests` |
 | Mac build, native profile and app smoke tests | [Mac build guide](desktop/README.md) |
 
-The full Python suite reads the private NBA warehouse even when you exclude the `canonical_warehouse` marker. Use the local checks above without a warehouse. Browser screenshots are platform-specific. See [browser tests](frontend/e2e/README.md) before regenerating goldens. Intentionally changing a replay-covered surface requires regenerating its goldens in the same PR.
+The full Python suite reads the private NBA warehouse even when you exclude the `canonical_warehouse` marker. Use the local checks above without a warehouse. On macOS, run `cd frontend && DIME_BROWSER_SKIP_SCREENSHOTS=1 npm run test:browser:replay` for interaction checks. Use Linux for the CI screenshot comparison. The repository has Linux and Windows baselines only. See [browser tests](frontend/e2e/README.md) before regenerating goldens. Intentionally changing a replay-covered surface requires regenerating its goldens in the same PR.
 
 ## Conventions that CI enforces
 

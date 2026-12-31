@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -53,6 +54,49 @@ if [ "$bin" = next ] && [ "$FAIL_INSTALL" = 1 ]; then exit 1; fi
   copyFileSync(new URL("./start.sh", import.meta.url), join(root, "scripts/start.sh"));
   return root;
 }
+
+test("warehouse setup requires explicit replacement and keeps both files on a bad download", t => {
+  const root = checkout(t);
+  const script = join(root, "scripts/fetch-data.sh");
+  copyFileSync(new URL("./fetch-data.sh", import.meta.url), script);
+  const bytes = "new snapshot";
+  const env = {
+    PATH: [join(root, "bin"), "/usr/bin", "/bin"].join(":"),
+    EXPECTED: createHash("sha256").update(bytes).digest("hex"),
+    DOWNLOAD: bytes,
+  };
+  writeFileSync(join(root, "bin/curl"), `#!/bin/sh
+set -eu
+while [ "$1" != -o ]; do shift; done
+case "$3" in
+  *.sha256) printf '%s' "$EXPECTED" > "$2" ;;
+  *) printf '%s' "$DOWNLOAD" > "$2" ;;
+esac
+printf 200
+`, { mode: 0o700 });
+  const run = (...args) => spawnSync("/bin/sh", [script, ...args], { env, encoding: "utf8" });
+  const files = ["warehouse.duckdb", "warehouse-runtime.duckdb"].map(name => join(root, "backend/data", name));
+  const contents = () => files.map(file => readFileSync(file, "utf8"));
+  assert.equal(run().status, 0);
+  assert.deepEqual(contents(), [bytes, bytes]);
+  for (const file of files) assert.equal(statSync(file).mode & 0o077, 0);
+  for (const file of files) {
+    writeFileSync(file, "my own work");
+    const before = contents();
+    const blocked = run();
+    assert.equal(blocked.status, 1);
+    assert.match(blocked.stderr, /--replace/);
+    assert.deepEqual(contents(), before);
+    assert.equal(run("--replace").status, 0);
+    assert.deepEqual(contents(), [bytes, bytes]);
+  }
+  writeFileSync(files[0], "my own work");
+  env.DOWNLOAD = "incomplete";
+  const failed = run("--replace");
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /checksum mismatch/);
+  assert.deepEqual(contents(), ["my own work", bytes]);
+});
 
 async function launch(root, env = {}, stop = "interrupt") {
   const servers = [createServer(), createServer()];
