@@ -70,6 +70,11 @@ export function shownRows(cell: NotebookCell) {
   return `${count} ${count === 1 ? "row" : "rows"}`;
 }
 
+// Keep cents in amounts expressed in millions and significant digits in very small rates.
+const snapshotNumber = new Intl.NumberFormat("en-US", {
+  useGrouping: false, maximumFractionDigits: 8, maximumSignificantDigits: 12, roundingPriority: "morePrecision",
+});
+
 export function metricText(name: string, value: number | null, precision: "compact" | "exact" = "compact") {
   if (value == null) return "—";
   if (name === "USD millions") {
@@ -82,6 +87,7 @@ export function metricText(name: string, value: number | null, precision: "compa
     }
     return value.toLocaleString("en-US", { style: "currency", currency: "USD" }) + "M";
   }
+  if (value && Math.abs(value) < 0.000001) return snapshotNumber.format(value);
   return value.toLocaleString(undefined, { maximumFractionDigits: 6 });
 }
 
@@ -109,7 +115,9 @@ function exportBlock(cell: NotebookCell, index: number): ExportBlock {
     visual.bars = { column: columns.indexOf(value), domain, values: series.map(point => point.value) };
   if (!columns.length) lines.push("No saved result");
   else if (!rows.length) lines.push(emptyResultMessage(cell.result));
-  return { heading, meta, lines, query: snapshot?.query, wide: cell.dashboard?.wide, ...visual, ...(columns.length ? { table: { columns, rows: rows.map(row => row.map(value => String(value ?? "—"))) } } : {}) };
+  const table = columns.length ? { columns, rows: rows.map(row => row.map(value =>
+    typeof value === "number" && !Number.isInteger(value) ? snapshotNumber.format(value) : String(value ?? "—"))) } : undefined;
+  return { heading, meta, lines, query: snapshot?.query, wide: cell.dashboard?.wide, ...visual, table };
 }
 
 export function notebookDocument(book: Notebook, dashboard: boolean, generated = new Date().toISOString()): ExportDocument {

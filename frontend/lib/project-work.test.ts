@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { projectForItem, projectItems, type Project } from "./analyst-projects";
-import { cellCsv, dashboardData, notebookDocument, shownRows } from "./dashboard";
+import { cellCsv, dashboardData, metricText, notebookDocument, shownRows } from "./dashboard";
 import { exportDocumentHtml, exportDocumentMarkdown } from "./export-document";
 import { answerEvidence, evidenceCells } from "./notebook-evidence";
 import { newNotebook, type NotebookCell } from "./notebooks";
@@ -90,6 +90,37 @@ test("portable snapshots only include pins and escape spreadsheet formulas, quot
   assert.ok(exportDocumentMarkdown(snapshot).includes("a\\|b"));
   assert.equal(cellCsv(cell), '"Label","Delta"\r\n"\' =HYPERLINK(""x"")","-4"\r\n"a|b","2"');
 });
+
+test("snapshots show readable calculations and keep exact money, small values and literal IDs", () => {
+  const book = newNotebook("Shooting");
+  const rate = 0.417 * 100;
+  const gap = rate - 0.376 * 100;
+  const comparison: NotebookCell = {
+    id: "rates", kind: "sql", source: "SELECT * FROM wings",
+    dashboard: { title: "Shooting", display: "bar", label_column: "ID", value_column: "3P%" },
+    result: {
+      columns: ["ID", "3P%", "USD millions", "Salary", "Rate", "Zero", "Missing", "Active"],
+      rows: [["004", rate, 194.04567891, 123456789012.34, 0.0000000042, 0, null, false]],
+    },
+  };
+  book.cells = [comparison, {
+    id: "gap", kind: "sql", source: "SELECT MAX(rate) - MIN(rate) FROM wings",
+    dashboard: { title: "Difference", display: "metric" },
+    result: { columns: ["Percentage points"], rows: [[gap]] },
+  }];
+  const snapshot = notebookDocument(book, true, captured);
+  assert.deepEqual(snapshot.blocks[0].table?.rows, [["004", "41.7", "194.04567891", "123456789012.34", "0.0000000042", "0", "—", "false"]]);
+  assert.deepEqual(snapshot.blocks[0].bars?.values, [rate]);
+  assert.deepEqual(snapshot.blocks[1].table?.rows, [["4.1"]]);
+  assert.equal(snapshot.blocks[1].metric, "4.1");
+  for (const text of [exportDocumentHtml(snapshot), exportDocumentMarkdown(snapshot)]) {
+    assert.ok(!text.includes(String(rate)) && !text.includes(String(gap)));
+  }
+  assert.ok(cellCsv(comparison).includes(String(rate)));
+  assert.equal(metricText("Rate", 0.0000000042), "0.0000000042");
+  assert.equal(metricText("USD millions", 194.04567891, "exact"), "$194,045,678.91");
+});
+
 test("source attachments give Ask the schema and revision without including any file rows", () => {
   const { entities } = sourceContext(roster);
   assert.deepEqual(entities.columns, roster.columns);

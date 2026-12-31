@@ -154,6 +154,24 @@ test("numeric Excel percentages stay raw until the analyst chooses the scale, in
   assert.throws(() => researchCells(marked, fraction, []), /percentage/i);
 });
 
+test("saved comparison rows label unscaled rates without applying another column’s scale", () => {
+  const data = sheet([
+    { Player: "A", "3P%": 0.417, "TS%": 0.592, 'Other "pct"': 61.2, "FT%": "88%" },
+    { Player: "B", "3P%": 0.376, "TS%": 0.574, 'Other "pct"': 58.8, "FT%": "90%" },
+  ]);
+  const ranking = { ...view, metric: "3P%" };
+  const [, , table] = researchCells(data, { ...ranking, percentage: "fraction" }, ["A", "B"]);
+  assert.match(table.source, /SELECT \* REPLACE \(\("3P%" \* 100\) AS "3P%"\) RENAME/);
+  assert.ok(table.source.includes('"TS%" AS "TS% (raw)"'));
+  assert.ok(table.source.includes('"Other ""pct""" AS "Other ""pct"" (raw)"'));
+  assert.doesNotMatch(table.source, /"3P% \(raw\)"|"FT% \(raw\)"|"TS%" \* 100/);
+  const [, raw] = researchCells(data, ranking, []);
+  assert.ok(raw.source.includes('"3P%" AS "3P% (raw)"'));
+  const [, points] = researchCells(data, { ...ranking, percentage: "points" }, []);
+  assert.doesNotMatch(points.source, /"3P% \(raw\)"|\* 100/);
+  assert.ok(points.source.includes('"TS%" AS "TS% (raw)"'));
+});
+
 test("a USD header resolves mixed numeric and dollar cells without rescaling millions or unmarked columns", () => {
   const data = sheet([
     { Player: "A", "Budget USD": 12000.5, "USD millions": 1.25, Other: 12000.5, Rate: ".42" },

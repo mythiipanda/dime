@@ -54,7 +54,7 @@ function metricSpec(column: string, values: Row[string][], dollars: boolean): Me
   const symbol = dollars || currency ? "$" : unit === "%" ? "%" : "";
   const rawPercentage = !symbol && (column.includes("%") || /\b(pct|percent|percentage)\b/.test(columnKey(column)));
   const labeled = column.includes(symbol) || (symbol === "$" && salaryHeaderUnit(column) === "dollars");
-  const heading = rawPercentage ? `${column} (raw)` : symbol && !labeled ? `${column} (${symbol})` : column;
+  const heading = rawPercentage && !/\(raw\)$/i.test(column) ? `${column} (raw)` : symbol && !labeled ? `${column} (${symbol})` : column;
   let expression = quoted(column);
   if (values.some(value => typeof value === "string")) {
     const clean = `REGEXP_REPLACE(CAST(${expression} AS VARCHAR), '[,$%[:space:]]', '', 'g')`;
@@ -188,7 +188,13 @@ export function researchCells(source: SourceSnapshot, ranking: Ranking, compare:
     cells.push(cell("difference", "Difference", "metric",
       `SELECT ${gap} AS ${quoted(units)}\n${from}\nHAVING COUNT(*) = 2 AND COUNT(DISTINCT ${key}) = 2`));
   }
-  const fields = ranking.percentage === "fraction" ? `* REPLACE (${amount} AS ${quoted(metric)})` : "*";
+  let fields = ranking.percentage === "fraction" ? `* REPLACE (${amount} AS ${quoted(metric)})` : "*";
+  const renames = [...formats].flatMap(([column, field]) => {
+    const heading = column === metric ? spec.heading : field.heading;
+    if (!field.rawPercentage || source.columns.some(name => name.toLowerCase() === heading.toLowerCase())) return [];
+    return [`${quoted(column)} AS ${quoted(heading)}`];
+  });
+  if (renames.length) fields += ` RENAME (${renames.join(", ")})`;
   cells.push(cell("rows", picked.length ? "Comparison" : "Ranked rows", "table", `SELECT ${fields}\n${query}`, { wide: true }));
   return cells;
 }
