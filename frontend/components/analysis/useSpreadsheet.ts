@@ -1,22 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getSource, listSources, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
-import { spreadsheet } from "@/lib/table-analysis";
+import { spreadsheet, spreadsheetKind } from "@/lib/table-analysis";
 import { salaryColumn } from "@/lib/contracts";
 
 type Selection = { id: string; revision?: number };
-type Loaded = { source: SourceSnapshot; latest: number };
 
 type Tool = "cap" | "compare";
 
-function initialTable(available: SourceSummary[], key: string | undefined, tool?: Tool): Selection | undefined {
+function initialTable(sources: SourceSummary[], key: string | undefined, tool?: Tool): Selection | undefined {
   if (key) {
     try {
       const saved = JSON.parse(window.sessionStorage.getItem(key) ?? "null");
-      const table = available.find(entry => entry.id === saved?.id);
+      const table = sources.find(entry => entry.id === saved?.id);
       if (table && Number.isSafeInteger(saved.revision) && saved.revision > 0 && saved.revision <= table.revision)
         return { id: table.id, revision: saved.revision };
     } catch {}
   }
+  const available = sources.filter(spreadsheet);
   if (tool === "cap") return available.find(entry => entry.columns.some(salaryColumn));
   if (tool === "compare") return available.find(entry => !entry.columns.some(salaryColumn)) ?? available[0];
   return available[0];
@@ -26,7 +26,7 @@ export function useSpreadsheet(projectId: string, initial?: Selection, tool?: To
   const key = tool && `dime.sheet:${projectId}:${tool}`;
   const [tables, setTables] = useState<SourceSummary[]>();
   const [selection, setSelection] = useState<Selection>();
-  const [loaded, setLoaded] = useState<Loaded>();
+  const [loaded, setLoaded] = useState<SourceSnapshot>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const request = useRef<AbortController | null>(null);
@@ -34,7 +34,7 @@ export function useSpreadsheet(projectId: string, initial?: Selection, tool?: To
 
   useEffect(() => {
     if (!key || !loaded) return;
-    const { id, revision } = loaded.source;
+    const { id, revision } = loaded;
     try { window.sessionStorage.setItem(key, JSON.stringify({ id, revision })); } catch {}
   }, [loaded, key]);
 
@@ -56,7 +56,7 @@ export function useSpreadsheet(projectId: string, initial?: Selection, tool?: To
       if (controller.signal.aborted) return;
       if (snapshot.id !== entry.id || snapshot.revision !== version || snapshot.project_id !== projectId || !spreadsheet(snapshot))
         throw new Error("Unexpected source version.");
-      setLoaded({ source: snapshot, latest: entry.revision });
+      setLoaded(snapshot);
     }).catch(() => {
       if (!controller.signal.aborted) setError("Couldn’t load the selected version. Try again or choose another spreadsheet.");
     });
@@ -70,9 +70,13 @@ export function useSpreadsheet(projectId: string, initial?: Selection, tool?: To
     setLoaded(undefined);
     listSources(projectId, controller.signal).then(list => {
       if (controller.signal.aborted) return;
-      const available = list.filter(source => source.project_id === projectId && spreadsheet(source));
+      const sources = list.filter(source => source.project_id === projectId && spreadsheetKind(source));
+      const next = id !== undefined ? { id, revision } : initialTable(sources, key, tool);
+      // A replacement can have fewer columns. Validate the requested snapshot against its own schema.
+      const available = sources.filter(row => spreadsheet(row) ||
+        (row.id === next?.id && next.revision !== undefined && next.revision > 0 && next.revision < row.revision));
       setTables(available);
-      choose(id !== undefined ? { id, revision } : initialTable(available, key, tool), available);
+      choose(next, available);
     }).catch(() => {
       if (!controller.signal.aborted) setError("Couldn’t load this project’s spreadsheets.");
     });
@@ -90,17 +94,18 @@ export function useSpreadsheet(projectId: string, initial?: Selection, tool?: To
     setTables(items => [source, ...(items ?? []).filter(item => item.id !== source.id)]);
     setError("");
     setSelection(source);
-    setLoaded({ source, latest: source.revision });
+    setLoaded(source);
     return true;
   }
 
   const loading = !error && (!tables || (!!selection && selection.id !== "sample" && !loaded));
-  const options = (tables ?? []).map(row => ({
-    value: row.id,
-    label: "v" + (row.id === loaded?.source.id ? loaded.source.revision : row.revision) + " · " + row.title,
-  }));
+  const latest = tables?.find(row => row.id === selection?.id);
+  const options = (tables ?? []).map(row => {
+    const chosen = row.id === loaded?.id ? loaded : row;
+    return { value: row.id, label: `v${chosen.revision} · ${chosen.title}` };
+  });
   return {
-    tables, selected: selection?.id, source: loaded?.source, latest: loaded?.latest, options, error, loading, add,
+    tables, selected: selection?.id, source: loaded, latest, options, error, loading, add,
     select: (id: string) => choose({ id }, tables ?? []),
     retry: () => setAttempt(n => n + 1),
   };

@@ -9,6 +9,7 @@ import { SourceForm } from "@/components/sources/SourceForm";
 import { bostonTax } from "@/lib/boston-tax";
 import { bostonContractsTitle, finalsReport, importBostonContracts, importFinalsStarters } from "@/lib/example-spreadsheets";
 import { openSourceTool } from "@/lib/open-work";
+import { spreadsheet } from "@/lib/table-analysis";
 import { notifyProjectItemsChanged } from "@/lib/project-selection";
 import type { SourceSnapshot } from "@/lib/integrations";
 import { PayrollPlan } from "./PayrollPlan";
@@ -29,8 +30,10 @@ type Props = {
 
 export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision }: Props) {
   const payroll = tab === "cap";
-  const sheet = useSpreadsheet(projectId, sourceId === null ? undefined : { id: sourceId, revision: revision === null ? undefined : Number(revision) }, tab);
-  const { source } = sheet;
+  const version = revision === null ? undefined : /^[1-9]\d*$/.test(revision) ? Number(revision) : NaN;
+  const sheet = useSpreadsheet(projectId, sourceId === null ? undefined : { id: sourceId, revision: version }, tab);
+  const { source, latest } = sheet;
+  const invalid = latest && version !== undefined && (!Number.isSafeInteger(version) || version > latest.revision);
   const hasExample = sheet.tables?.some(entry => payroll ? entry.title === bostonContractsTitle : entry.url === finalsReport);
   const sampleName = payroll ? "Use Boston contracts" : "Use Finals box score";
   const active = useRef(true);
@@ -72,10 +75,11 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision }: Pro
     </header>
     {!!sheet.options.length && !sheet.loading && <div className="mb-4 flex flex-wrap items-center gap-2">
       <span id="active-spreadsheet" className="sr-only">Spreadsheet</span>
-      <Select aria-labelledby="active-spreadsheet" className="min-w-0 flex-1 @md:max-w-sm" value={sheet.selected ?? ""}
+      <Select aria-labelledby="active-spreadsheet" className="min-w-0 flex-1 @md:max-w-sm" value={source?.id ?? ""}
         title={source?.title} contentClassName="min-w-[min(24rem,calc(100vw-2rem))] [&_.truncate]:whitespace-normal [&_.truncate]:[overflow-wrap:anywhere]"
         placeholder={sample === "adding" ? "Adding example…" : "Choose a spreadsheet"} disabled={sample === "adding"}
         options={!source || hasExample ? sheet.options : [...sheet.options, { value: "example", label: sampleName }]} onValueChange={id => {
+          if (id === source?.id) return;
           if (id === "example") { void tryExample(); return; }
           const next = sheet.tables?.find(row => row.id === id);
           if (next) openSourceTool(tab, next);
@@ -84,13 +88,12 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision }: Pro
         <TableIcon size={16} aria-hidden="true" /><span className="hidden @md:inline">View source</span>
       </Button>}
       {upload}
-      {source && sheet.latest !== source.revision &&
+      {source && latest && latest.revision !== source.revision &&
         <div className="flex basis-full flex-wrap items-center justify-between gap-2 text-meta text-ink-2 @lg:basis-auto">
           Viewing version {source.revision}
-          <Button size="sm" variant="accentTint" onClick={() => {
-            const latest = sheet.tables?.find(entry => entry.id === source.id);
-            if (latest) openSourceTool(tab, latest);
-          }}>Use version {sheet.latest}</Button>
+          {spreadsheet(latest)
+            ? <Button size="sm" variant="accentTint" onClick={() => openSourceTool(tab, latest)}>Use version {latest.revision}</Button>
+            : <Button size="sm" onClick={() => openSourceTool("sources", latest)}>View version {latest.revision} in Sources</Button>}
         </div>}
     </div>}
   </>;
@@ -100,7 +103,8 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision }: Pro
     {sample === "failed" && <p role="alert" className="mb-4 text-ui text-red">Couldn’t add the example. Check your connection and try again.</p>}
     {sheet.error && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 text-ui text-red">
       {sheet.error}
-      {(!sheet.tables || sheet.selected) && <Button size="sm" onClick={sheet.retry}>Retry</Button>}
+      {invalid && latest ? <Button size="sm" onClick={() => openSourceTool(tab, latest)}>Use version {latest.revision}</Button>
+        : (!sheet.tables || sheet.selected) && <Button size="sm" onClick={sheet.retry}>Retry</Button>}
     </div>}
     {(empty || (!source && !sheet.loading && !sheet.error)) && <div className="grid justify-items-start gap-4 border-y border-line py-8">
       <TableIcon size={24} aria-hidden="true" className="text-ink-2" />

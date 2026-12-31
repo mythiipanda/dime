@@ -4,8 +4,12 @@ import { MAX_CELL_SOURCE, type DashboardPin, type NotebookCell } from "./noteboo
 import { selectedProjectId } from "./project-selection";
 import { pinnedSourceTable } from "./sql-completions";
 
+export function spreadsheetKind(source: SourceSummary) {
+  return ["csv", "tsv", "xlsx", "sheets", "drive"].includes(source.kind);
+}
+
 export function spreadsheet(source: SourceSummary) {
-  return source.columns.length > 1 && ["csv", "tsv", "xlsx", "sheets", "drive"].includes(source.kind);
+  return source.columns.length > 1 && spreadsheetKind(source);
 }
 
 export function columnKey(name: string) {
@@ -23,6 +27,53 @@ export function nameColumn(columns: string[]) {
     if (match) return match;
   }
   return "";
+}
+
+export function rosterGroup(column: string) {
+  return /^(team|tm|team name|team abbr|team abbreviation|team code|club|season|contract year|season year|year)$/.test(columnKey(column));
+}
+
+type Value = SourceSnapshot["rows"][number][string];
+
+export function groupOptions(values: Value[]) {
+  const options = new Map<string, string | number>();
+  for (const value of values) {
+    if (typeof value === "number" || typeof value === "string" && value.trim()) options.set(String(value), value);
+  }
+  return [...options.values()].sort((a, b) => String(a).localeCompare(String(b), "en", { numeric: true }));
+}
+
+export function inGroup(value: Value, selected: string | number) {
+  return (typeof value === "number" || typeof value === "string") && String(value) === String(selected);
+}
+
+export function groupCondition(source: SourceSnapshot, column: string, value: string | number) {
+  // A mix of numbers and text is a VARCHAR column in the imported DuckDB table.
+  const text = typeof value === "string" || source.rows.some(row => typeof row[column] === "string");
+  return `${quoted(column)} = ${literal(text ? String(value) : value)}`;
+}
+
+export function nameKey(value: string) {
+  return value.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export function folded(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
+export function playerRows(rows: SourceSnapshot["rows"], label: string) {
+  const totals = new Set<string>();
+  const players = rows.filter(row => {
+    const name = row[label];
+    if (typeof name !== "string" || !/^(?:(?:grand |team |roster |payroll |salary |sub ?)?totals?|total (?:payroll|salaries|salary)):?$/.test(nameKey(name)))
+      return true;
+    totals.add(name);
+    return false;
+  });
+  return {
+    rows: players, totals: rows.length - players.length,
+    condition: totals.size ? `${quoted(label)} NOT IN (${[...totals].map(literal).join(", ")})` : undefined,
+  };
 }
 
 export function quoted(name: string) {

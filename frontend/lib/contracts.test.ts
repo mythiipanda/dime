@@ -36,8 +36,18 @@ test("the analyst picks a unit for an ambiguous salary, including a column of ze
   assert.equal(contracts(data, { ...fields, units: "thousands" }).cents, 720_000);
   assert.equal(contracts(data, { ...fields, units: "dollars" }).cents, 720);
   assert.equal(money(7.2), "$7.20");
+  assert.equal(money(-0), "$0");
+  assert.equal(money(-0.00001), "$0");
+  assert.equal(money(-0.01), "-$0.01");
   const multiple = sheet([{ Name: "Lee", "Base salary": 2_000, "Cap hit": 3_000 }]);
   assert.equal(contractMapping(multiple).salary, "");
+});
+
+test("a total row does not establish an ambiguous salary scale or override an explicit dollar header", () => {
+  const data = sheet([{ Player: "Lee", Salary: 6000 }, { Player: "Lan", Salary: 6000 }, { Player: "Grand total", Salary: 12000 }]);
+  assert.equal(contractMapping(data).units, "");
+  assert.equal(contractMapping(sheet([{ Player: "Lee", "Salary ($)": "$500.00" }])).units, "dollars");
+  assert.equal(contractMapping(sheet([{ Player: "Lee", "Salary ($K)": 10 }])).units, "thousands");
 });
 
 test("a roster must resolve to one team and one season and include each player only once", () => {
@@ -84,5 +94,56 @@ test("invalid, missing or fractional-cent values cannot silently change a cost",
   for (const name of ["", null, "10203", 4102]) {
     const data = sheet([{ Player: name, Salary: 25_000 }]);
     assert.throws(() => contracts(data, contractMapping(data)), /player name/);
+  }
+});
+
+test("the planner and its saved queries exclude total rows without hiding players named Totalman", () => {
+  const data = sheet([
+    { Player: "Totalman", "Salary USD": "$12,450.50", Status: "Signed" },
+    { Player: "Élan Dù", "Salary USD": "$1,250.00", Status: "Team option" },
+    { Player: "郭 琪", "Salary USD": "$0", Status: "Signed" },
+    { Player: " Grand total:", "Salary USD": "$13,700.50", Status: null },
+  ]);
+  const fields = contractMapping(data);
+  const roster = contracts(data, fields);
+  assert.equal(roster.items.length, 3);
+  assert.equal(roster.cents, 1_370_050);
+  assert.equal(roster.items.filter(row => !row.option).reduce((sum, row) => sum + row.cents, 0), 1_245_050);
+  const cells = payrollCells(data, fields);
+  assert.ok(cells.every(cell => cell.source.includes(`"Player" NOT IN (' Grand total:')`)));
+  assert.equal(cells[1].dashboard?.value_column, "Salary ($)");
+  assert.doesNotMatch(cells[1].source, /ROUND\(|\/ 1000000/);
+});
+
+test("mixed season formats and common team abbreviations preserve the same payroll group in SQL", () => {
+  const data = sheet([
+    { Player: "A", Tm: "East", Season: 2026, "Salary USD": 100 },
+    { Player: "B", Tm: "West", Season: "2025-26", "Salary USD": 200 },
+    { Player: "C", Tm: "East", Season: "2026", "Salary USD": 400 },
+  ]);
+  const fields = contractMapping(data);
+  assert.throws(() => contracts(data, fields), /one team \(Tm\)/);
+  const scope = { ...fields, filters: { Tm: "East", Season: "2026" } };
+  assert.equal(contracts(data, scope).cents, 50_000);
+  assert.ok(payrollCells(data, scope).every(cell => cell.source.includes(`"Tm" = 'East' AND "Season" = '2026'`)));
+});
+
+test("positive amounts, explicit options and canonical duplicate names are checked before a plan is calculated", () => {
+  const data = sheet([
+    { Player: "Inez", "Salary USD": "+$12,450.50", Status: "Signed", "Option type": null },
+    { Player: "Joé   Du", "Salary USD": "$+1,250", Status: "Active", "Option type": "Player option" },
+    { Player: "郭 琪", "Salary USD": 450, Status: "Active", "Option type": "T.O." },
+    { Player: "Nika", "Salary USD": 425.75, Status: "Team Option (TO)", "Option type": null },
+  ]);
+  const fields = contractMapping(data);
+  const roster = contracts(data, fields);
+  assert.deepEqual(roster.items.map(item => item.option), [false, true, true, true]);
+  assert.equal(roster.items[1].status, "Player option");
+  assert.equal(roster.cents, 1_457_625);
+  data.rows.push({ ...data.rows[1], Player: "Joe\u0301 Du" });
+  assert.throws(() => contracts(data, fields), /more than once/);
+  for (const value of ["-$1", "$-1", "−25.00", "++1", "$+2.10%", "($1,300)", null]) {
+    data.rows[0]["Salary USD"] = value;
+    assert.throws(() => contracts(data, fields), /salary for Inez/);
   }
 });

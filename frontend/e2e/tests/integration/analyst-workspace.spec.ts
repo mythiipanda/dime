@@ -104,7 +104,11 @@ test("a project payroll dashboard survives refresh, offline export and notebook 
     await expect(offline.getByText(/Dime dashboard · Version 2/)).toBeVisible();
     await expect(offline.getByRole("cell", { name: "3.4", exact: true })).toBeVisible();
     await expect(offline.getByRole("cell", { name: "1.6", exact: true })).toBeVisible();
-    await expect(offline.getByRole("row").filter({ hasText: "Lane, Sky" }).filter({ hasText: "2200000" })).toBeVisible();
+    for (const section of ["Largest contracts", "All contracts"]) {
+      const table = offline.locator("section").filter({ has: offline.getByRole("heading", { name: section }) });
+      const contract = table.getByRole("row").filter({ hasText: "Lane, Sky" });
+      await expect(contract.getByRole("cell", { name: "2200000", exact: true })).toBeVisible();
+    }
     await expect(offline.locator("body")).toContainText(`${filename} · v1`);
     await expect(offline.locator("body")).not.toContainText(pinnedTable);
     await expect(offline.locator("body")).toContainText("Local table names are anonymized.");

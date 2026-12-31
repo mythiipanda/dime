@@ -13,6 +13,7 @@ import { contractMapping, contractPreview, money, salaryUnits, type contracts, t
 import { sourceContext } from "@/lib/integrations";
 import { payrollCells, payrollSql } from "@/lib/payroll-notebook";
 import { isBostonExample } from "@/lib/example-spreadsheets";
+import { folded } from "@/lib/table-analysis";
 import { ContractFields } from "./ContractFields";
 import type { AnalysisProps } from "./SpreadsheetWorkspace";
 import { SaveAnalysis } from "@/components/notebooks/SaveEvidence";
@@ -63,7 +64,8 @@ function Roster({ source, header, mapping, roster, example }: AnalysisProps & {
   const delta = total - baseline;
   const options = items.filter(item => item.option);
   const shown = filter === "Options" ? options : items;
-  const visible = shown.filter(item => item.name.toLowerCase().includes(search.trim().toLowerCase()))
+  const term = folded(search);
+  const visible = shown.filter(item => folded(item.name).includes(term))
     .sort((a, b) => Number(b.option) - Number(a.option) || b.cents - a.cents);
   const data = sourceContext(source);
   const names = included.map(row => row.name);

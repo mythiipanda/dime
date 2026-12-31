@@ -69,8 +69,13 @@ export function shownRows(cell: NotebookCell) {
 export function metricText(name: string, value: number | null, precision: "compact" | "exact" = "compact") {
   if (value == null) return "—";
   if (name === "USD millions") {
-    if (precision === "exact" || (value !== 0 && Math.abs(value) < .01))
-      return (value * 1_000_000).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    if (precision === "exact" || Math.abs(value) < 1) {
+      const cents = Math.round(Math.abs(value) * 100_000_000);
+      const dollars = cents === 0 ? 0 : Math.sign(value) * cents / 100;
+      return dollars.toLocaleString("en-US", {
+        style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(dollars) ? 0 : 2, maximumFractionDigits: 2,
+      });
+    }
     return value.toLocaleString("en-US", { style: "currency", currency: "USD" }) + "M";
   }
   return value.toLocaleString(undefined, { maximumFractionDigits: 6 });

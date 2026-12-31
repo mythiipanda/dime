@@ -16,6 +16,19 @@ test("an option changes payroll and room by the same dollars before rounding", (
   assert.equal(metricText("USD millions", 193.310422), "$193.31M");
 });
 
+test("small USD millions metrics show exact dollars, including cents, without changing unscaled values", () => {
+  assert.equal(metricText("USD millions", 0.0137005), "$13,700.50");
+  assert.equal(metricText("USD millions", -0.0012995), "-$1,299.50");
+  assert.equal(metricText("USD millions", 0.023550509999999997), "$23,550.51");
+  assert.equal(metricText("USD millions", 0.99999999), "$999,999.99");
+  assert.equal(metricText("USD millions", 1), "$1.00M");
+  assert.equal(metricText("USD millions", -1.00000001, "exact"), "-$1,000,000.01");
+  assert.equal(metricText("USD millions", -0.00000001), "-$0.01");
+  for (const value of [-0, -0.000000004, 0.000000004]) assert.equal(metricText("USD millions", value), "$0");
+  assert.equal(metricText("USD", 13700.5), (13700.5).toLocaleString());
+  assert.equal(metricText("USD millions", null), "—");
+});
+
 const created = { created_at: "2026-12-01", updated_at: "2026-12-02" };
 const project = { ...created, name: "Offseason", id: "a".repeat(32), member_object_ids: [], member_thread_ids: [] };
 const contracts = {

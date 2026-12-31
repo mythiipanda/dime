@@ -1,4 +1,5 @@
 import { bostonTax } from "./boston-tax";
+import { isBostonExample } from "./example-spreadsheets";
 import type { SourceSnapshot } from "./integrations";
 import type { NotebookCell } from "./notebooks";
 import type { WaitNotice } from "./notebook-query";
@@ -44,9 +45,13 @@ export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions):
   if (threshold !== undefined) cells.push(sql(taxLine ? "Room below the tax line" : example || included ? "Room below the spending limit" : "Room below the threshold", "metric",
     `SELECT (${threshold} - ${sum}) / 1000000 AS "USD millions"\n${base}`));
   const contractsFrom = example ? `FROM ${table}` : base;
+  const sample = example || isBostonExample(snapshot);
+  const millions = sample || units === "millions" && roster.items.every(row => row.cents % 10_000 === 0);
+  const salaryTitle = millions ? "Salary ($M)" : "Salary ($)";
+  const chartCost = sample ? `ROUND(${cost} / 1000000, 2)` : millions ? `${cost} / 1000000` : `CAST(${cost} AS DOUBLE)`;
   cells.push(sql("Largest contracts", "bar",
-    `SELECT ${quoted(player)} AS "Player", ROUND(${cost} / 1000000, 2) AS "Salary ($M)"\n${contractsFrom}\nORDER BY ${cost} DESC, 1 LIMIT 8`,
-    { label_column: "Player", value_column: "Salary ($M)" }));
+    `SELECT ${quoted(player)} AS "Player", ${chartCost} AS ${quoted(salaryTitle)}\n${contractsFrom}\nORDER BY ${cost} DESC, 1 LIMIT 8`,
+    { label_column: "Player", value_column: salaryTitle }));
   if (example && threshold !== undefined) {
     cells.push(sql(example === "all" ? "Included team options" : "Pending team options", "table", `SELECT Player, Salary AS "Salary ($)"\nFROM ${table} WHERE Status = 'Option'`));
     const limit = money(threshold);

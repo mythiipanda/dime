@@ -78,3 +78,71 @@ test("a page of ranked players and accent-insensitive search save the same range
   assert.throws(() => researchCells(data, { ...page, page: 4 }, []), /matching rows/);
   assert.throws(() => researchCells(data, page, data.rows.slice(0, 5).map(row => String(row.Player))), /four distinct/);
 });
+
+test("common missing markers omit just that observation, preserve zero, and stay out of the saved ranking", () => {
+  const data = sheet([
+    { Player: "Élan", Points: "1,024", Rate: "42.25%", Net: "+4", Invalid: "1,23" },
+    { Player: "Lu", Points: "—", Rate: "N/A", Net: "DNP", Invalid: 10 },
+    { Player: "郭 琪", Points: 0, Rate: "0%", Net: "−5", Invalid: 0 },
+    { Player: "Rey", Points: null, Rate: null, Net: null, Invalid: 8 },
+    { Player: "Grand total", Points: 1024, Rate: "42.25%", Net: -1, Invalid: 18 },
+  ]);
+  assert.deepEqual(researchColumns(data).metrics, ["Points", "Rate", "Net"]);
+  const result = rankTable(data, view);
+  assert.deepEqual(result.rows.map(row => [row.name, row.value]), [["Élan", 1024], ["郭 琪", 0]]);
+  assert.equal(result.omitted, 2);
+  assert.equal(result.totals, 1);
+  for (const cell of researchCells(data, view, [])) {
+    assert.match(cell.source, /TRY_CAST\(.+ AS DOUBLE\) IS NOT NULL/);
+    assert.match(cell.source, /"Player" NOT IN \('Grand total'\)/);
+  }
+});
+
+test("dates and team abbreviations filter repeated names, and a mixed season column uses text matches", () => {
+  const data = sheet([
+    { Player: "Élan  Dù", Tm: "EC", "Match date": "2026-05-01", Season: 2026, Points: 24 },
+    { Player: "E\u0301lan Dù", Tm: "WK", "Match date": "2026-05-05", Season: "2025-26", Points: 21 },
+    { Player: "Lu", Tm: "EC", "Match date": "2026-05-01", Season: "2026", Points: 0 },
+  ]);
+  const fields = researchColumns(data);
+  assert.deepEqual(fields.labels, ["Player"]);
+  assert.deepEqual([...fields.groups.keys()], ["Tm", "Match date", "Season"]);
+  assert.deepEqual(rankTable(data, view).rows.map(row => row.unique), [false, false, true]);
+  const filtered = { ...view, filters: [{ column: "Season", value: "2026" }] };
+  assert.deepEqual(rankTable(data, filtered).rows.map(row => row.value), [24, 0]);
+  assert.match(researchCells(data, filtered, [])[0].source, /"Season" = '2026'/);
+});
+
+test("numeric Excel percentages stay raw until the analyst chooses the scale, including the saved difference", () => {
+  const data = sheet([{ Player: "A", "FG%": 0.4225 }, { Player: "B", "FG%": 0.5775 }]);
+  const raw = { ...view, metric: "FG%" };
+  assert.deepEqual(rankTable(data, raw).rows.map(row => row.value), [0.5775, 0.4225]);
+  assert.equal(researchCells(data, raw, [])[0].dashboard?.value_column, "FG% (raw)");
+  const fraction = { ...raw, percentage: "fraction" as const };
+  assert.deepEqual(rankTable(data, fraction).rows.map(row => row.value), [57.75, 42.25]);
+  const [chart, gap, table] = researchCells(data, fraction, ["A", "B"]);
+  assert.equal(chart.dashboard?.value_column, "FG%");
+  assert.match(chart.source, /\* 100/);
+  assert.match(gap.source, /\* 100.+AS "Percentage points"/);
+  assert.match(table.source, /SELECT \* REPLACE \(\("FG%" \* 100\) AS "FG%"\)/);
+  const points = { ...raw, percentage: "points" as const };
+  assert.equal(researchCells(data, points, [])[0].dashboard?.value_column, "FG%");
+  assert.doesNotMatch(researchCells(data, points, [])[0].source, /\* 100/);
+  const marked = sheet([{ Player: "A", "FG%": "42%" }, { Player: "B", "FG%": "57%" }]);
+  assert.throws(() => researchCells(marked, fraction, []), /percentage/i);
+});
+
+test("a USD header resolves mixed numeric and dollar cells without rescaling millions or unmarked columns", () => {
+  const data = sheet([
+    { Player: "A", "Budget USD": 12000.5, "USD millions": 1.25, Other: 12000.5, Rate: ".42" },
+    { Player: "B", "Budget USD": "$4,000.25", "USD millions": 2, Other: "$4,000.25", Rate: "-.02" },
+    { Player: "C", "Budget USD": "$-100.05", "USD millions": 3, Other: "-$100.05", Rate: "+.3" },
+  ]);
+  const { formats } = researchColumns(data);
+  assert.equal(formats.get("Budget USD")?.unit, "$");
+  assert.equal(formats.get("Budget USD")?.heading, "Budget USD");
+  assert.equal(formats.get("USD millions")?.unit, "");
+  assert.equal(formats.has("Other"), false);
+  assert.deepEqual(rankTable(data, { ...view, metric: "Budget USD" }).rows.map(row => row.value), [12000.5, 4000.25, -100.05]);
+  assert.deepEqual(rankTable(data, { ...view, metric: "Rate" }).rows.map(row => row.value), [.42, .3, -.02]);
+});

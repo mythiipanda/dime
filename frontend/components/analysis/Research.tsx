@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
@@ -11,9 +11,8 @@ import { TextField } from "@/components/ds/TextField";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { money } from "@/lib/contracts";
 import { sourceContext } from "@/lib/integrations";
-import { parseMeasure } from "@/lib/numeric-semantics";
 import { openSourceTool } from "@/lib/open-work";
-import { rankingSql, rankTable, researchCells, researchColumns, type RankedRow, type Ranking } from "@/lib/source-research";
+import { metricValue, rankingMetric, rankingSql, rankTable, researchCells, researchColumns, type Metric, type RankedRow, type Ranking } from "@/lib/source-research";
 import { SelectField } from "./ContractFields";
 import { SaveAnalysis } from "@/components/notebooks/SaveEvidence";
 import { useSheetDraft } from "./useSheetDraft";
@@ -24,8 +23,7 @@ const counts = [5, 10, 25] as const;
 const fields = (names: string[]) => names.map(value => ({ label: value, value }));
 const number = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 12 });
 
-function formatted(columns: Columns, metric: string, value: number) {
-  const unit = columns.formats.get(metric)?.unit ?? "";
+function formatted({ unit }: Metric, value: number) {
   return unit === "$" ? money(value) : number.format(value) + unit;
 }
 
@@ -48,11 +46,16 @@ function RankingTable({ source, columns, header }: AnalysisProps & { columns: Co
   }, saved => columns.labels.includes(saved.label) && columns.metrics.includes(saved.metric) &&
     ["Highest", "Lowest"].includes(saved.order) && counts.includes(saved.limit) &&
     Number.isInteger(saved.page) && saved.page >= 0 && typeof saved.search === "string" &&
+    (saved.percentage === undefined || (["fraction", "points"].includes(saved.percentage) && !!columns.formats.get(saved.metric)?.rawPercentage)) &&
     saved.filters.every(({ column, value }) => columns.groups.get(column)?.includes(value)) &&
     (!saved.page || rankTable(source, saved).visible.length > 0));
-  const { rows, matches, visible, omitted } = useMemo(() => rankTable(source, view), [source, view]);
+  const { rows, matches, visible, omitted, totals } = useMemo(() => rankTable(source, view), [source, view]);
+  const format = columns.formats.get(view.metric)!;
+  const spec = rankingMetric(view, format);
   const [selected, setSelected] = useSheetDraft<string[]>(source, "comparison", [], names =>
     Array.isArray(names) && names.length <= 4 && names.every(name => rows.some(row => row.unique && row.name === name)));
+  const list = useRef<HTMLOListElement>(null);
+  const limit = useRef<HTMLButtonElement>(null);
   const active = selected.flatMap(name => rows.filter(row => row.name === name && row.unique));
   const values = rows.map(row => row.value);
   const min = Math.min(0, ...values);
@@ -60,22 +63,27 @@ function RankingTable({ source, columns, header }: AnalysisProps & { columns: Co
   const filters = [...columns.groups].flatMap(([column, values]) => view.filters.some(item => item.column === column)
     ? [] : values.map(value => ({ column, value })));
   const context = sourceContext(source);
-  const heading = selected.length ? `${view.metric} · ${active.map(row => row.name).join(" vs ")}`
-    : [`${view.order} ${view.metric}`, ...view.filters.map(item => item.value), view.search.trim(),
+  const heading = selected.length ? `${spec.heading} · ${active.map(row => row.name).join(" vs ")}`
+    : [`${view.order} ${spec.heading}`, ...view.filters.map(item => item.value), view.search.trim(),
       view.page ? `Page ${view.page + 1}` : "", source.title].filter(part => part !== "").join(" · ");
   useToolSelection({
     ...context, summary: selected.length ? heading : heading + ` · v${source.revision}`,
     entities: { ...context.entities, analysis: "ranking", ...view,
-      selection_sql: rankingSql(source, view, active, columns.formats.get(view.metric)!).select,
+      selection_sql: rankingSql(source, view, active, format).select,
       page: selected.length ? 0 : view.page + 1,
       search: selected.length ? "" : view.search, selected },
   });
 
   function update(patch: Partial<Ranking>) {
     if ("label" in patch || "filters" in patch) setSelected([]);
-    const metric = patch.metric;
-    if (metric) setSelected(active.filter(item => parseMeasure(item.row[metric])).map(item => item.name));
-    setView(current => ({ ...current, page: 0, ...patch }));
+    const metric = patch.metric !== view.metric ? patch.metric : undefined;
+    if (metric) setSelected(active.filter(item => metricValue(item.row[metric]) !== undefined).map(item => item.name));
+    setView(current => ({ ...current, page: 0, ...(metric && { percentage: undefined }), ...patch }));
+  }
+  function clearComparison() {
+    const target = list.current?.querySelector<HTMLInputElement>("input:checked") ?? limit.current;
+    setSelected([]);
+    target?.focus();
   }
   function toggle(name: string) {
     setSelected(list => list.includes(name) ? list.filter(item => item !== name) : [...list, name]);
@@ -91,6 +99,9 @@ function RankingTable({ source, columns, header }: AnalysisProps & { columns: Co
       {columns.labels.length > 1 && <SelectField label="Names" options={fields(columns.labels)}
         value={view.label} onValueChange={label => update({ label, search: "" })} />}
       <SelectField label="Rank by" options={fields(columns.metrics)} value={view.metric} onValueChange={metric => update({ metric })} />
+      {format.rawPercentage && <SelectField label="Percentage values" value={view.percentage ?? "raw"}
+        options={[{ value: "raw", label: "As stored" }, { value: "fraction", label: "0.42 as 42%" }, { value: "points", label: "42 as 42%" }]}
+        onValueChange={scale => update({ percentage: scale === "fraction" || scale === "points" ? scale : undefined })} />}
       {filters.length > 0 && <SelectField label="Filter" value="-1"
         options={[{ value: "-1", label: view.filters.length ? "Add filter" : "All rows" },
           ...filters.map(({ column, value }, i) => ({ value: String(i), label: `${column} · ${value}` }))]}
@@ -114,23 +125,25 @@ function RankingTable({ source, columns, header }: AnalysisProps & { columns: Co
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl value={view.order} label="Ranking order" options={["Highest", "Lowest"] as const} onChange={order => update({ order })} />
         <span id="ranking-count" className="sr-only">Row limit</span>
-        <Select aria-labelledby="ranking-count" className="w-auto" value={String(view.limit)}
+        <Select ref={limit} aria-labelledby="ranking-count" className="w-auto" value={String(view.limit)}
           options={counts.map(count => ({ value: String(count), label: `${count} rows` }))}
           onValueChange={n => update({ limit: counts.find(value => value === Number(n)) ?? 10 })} />
       </div>
-      {active.length > 0 && <Comparison active={active} columns={columns} metric={view.metric} remove={toggle} clear={() => setSelected([])} />}
+      {active.length > 0 && <Comparison active={active} columns={columns} metric={view.metric} spec={spec} remove={toggle} clear={clearComparison} />}
       <p className="text-meta text-ink-2" role="status">
         {matches.length > 0 && (matches.length > view.limit ? `${start + 1}–${end} of ${matches.length}. ` : "")}
         {selected.length === 4 ? "Remove a name to compare another." : "Choose up to four names to compare."}
         {omitted > 0 && ` ${omitted} ${omitted === 1 ? "row has" : "rows have"} no name or value.`}
-        {visible.some(item => !item.unique) && " Filter repeated names to a single row before comparing."}
+        {totals > 0 && ` Excluded ${totals} ${totals === 1 ? "row labeled as a total" : "rows labeled as totals"}.`}
+        {visible.some(item => !item.unique) && (filters.length ? " Filter repeated names to a single row before comparing."
+          : "Comparisons need one row per name. Check repeated names in the source.")}
       </p>
       {!visible.length ? <div className="border-y border-line py-6 text-ui text-ink-2">No rows match this search.</div> :
         <div>
           <div className="flex justify-between gap-4 px-2 pb-2 text-meta font-medium text-ink-2 [overflow-wrap:anywhere]">
-            <span>{view.label}</span><span className="text-right">{columns.formats.get(view.metric)?.heading}</span>
+            <span className="max-w-40 shrink-0">{view.label}</span><span className="min-w-0 text-right">{spec.heading}</span>
           </div>
-          <ol aria-label={`Ranked by ${view.metric}`} className="divide-y divide-line-soft border-y border-line">
+          <ol ref={list} aria-label={`Ranked by ${view.metric}`} className="divide-y divide-line-soft border-y border-line">
             {visible.map(item => {
               const checked = selected.includes(item.name);
               const disabled = !item.unique || (!checked && selected.length >= 4);
@@ -140,7 +153,7 @@ function RankingTable({ source, columns, header }: AnalysisProps & { columns: Co
                   <span className="w-6 text-right text-meta text-ink-2 tabular-nums">{item.rank}</span>
                   <span className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
                   <div aria-hidden="true" className="hidden @md:block"><DataBar value={item.value} domain={[min, max || (min === 0 ? 1 : 0)]} signed={min < 0} tone="accent" /></div>
-                  <span className="text-right font-medium tabular-nums [overflow-wrap:anywhere]">{formatted(columns, view.metric, item.value)}</span>
+                  <span className="text-right font-medium tabular-nums [overflow-wrap:anywhere]">{formatted(spec, item.value)}</span>
                 </label>
               </li>;
             })}
@@ -155,16 +168,22 @@ function RankingTable({ source, columns, header }: AnalysisProps & { columns: Co
   </>;
 }
 
-function Comparison({ active, columns, metric, remove, clear }: {
-  active: RankedRow[]; columns: Columns; metric: string; remove: (name: string) => void; clear: () => void;
+function Comparison({ active, columns, metric, spec, remove, clear }: {
+  active: RankedRow[]; columns: Columns; metric: string; spec: Metric; remove: (name: string) => void; clear: () => void;
 }) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  function removeAt(index: number) {
+    if (active.length === 1) return clear();
+    (buttons.current[index + 1] ?? buttons.current[index - 1])?.focus();
+    remove(active[index].name);
+  }
   const gap = active.length === 2 ? Math.abs(active[0].value - active[1].value) : undefined;
-  const difference = gap === undefined ? null : columns.formats.get(metric)?.unit === "%"
-    ? `${number.format(gap)} percentage ${gap === 1 ? "point" : "points"}` : formatted(columns, metric, gap);
+  const difference = gap === undefined ? null : spec.unit === "%"
+    ? `${number.format(gap)} percentage ${number.format(gap) === "1" ? "point" : "points"}` : formatted(spec, gap);
   return <section aria-label="Comparison" className="min-w-0 overflow-hidden rounded-control border border-line bg-surface">
     <div className="flex min-h-11 items-center justify-between gap-2 bg-inset px-2 text-ui">
       <p role="status" className="pl-1 tabular-nums [overflow-wrap:anywhere]">
-        {difference ? `${metric} difference · ${difference}` : `${active.length} selected`}
+        {difference ? `${spec.heading} difference · ${difference}` : `${active.length} selected`}
       </p>
       <Button size="sm" variant="quiet" onClick={clear}>Clear</Button>
     </div>
@@ -173,24 +192,28 @@ function Comparison({ active, columns, metric, remove, clear }: {
         <thead className="sticky top-0 z-10 bg-surface">
           <tr>
             <th scope="col" className="sticky left-0 bg-surface px-2 py-2 text-left font-medium @md:px-3">Metric</th>
-            {active.map(item => <th key={item.name} scope="col" className="min-w-24 p-1 font-medium">
+            {active.map((item, i) => <th key={item.name} scope="col" className="min-w-24 p-1 font-medium">
               <button type="button" className="ml-auto flex min-h-8 max-w-48 items-center justify-end gap-1 rounded-control px-1 text-right hover:bg-hover any-pointer-coarse:min-h-11"
-                aria-label={`Remove ${item.name}`} onClick={() => remove(item.name)}>
-                <span className="[overflow-wrap:anywhere]">{item.name}</span><XIcon size={16} className="shrink-0 text-ink-2" aria-hidden="true" />
+                ref={node => { buttons.current[i] = node; }} aria-label={`Remove ${item.name}`} onClick={() => removeAt(i)}>
+                <span className="line-clamp-2 [overflow-wrap:anywhere]" title={item.name}>{item.name}</span><XIcon size={16} className="shrink-0 text-ink-2" aria-hidden="true" />
               </button>
             </th>)}
           </tr>
         </thead>
-        <tbody>{[metric, ...columns.metrics.filter(item => item !== metric)].map(column =>
-          <tr key={column} className="border-t border-line-soft">
-            <th scope="row" className="sticky left-0 max-w-40 bg-surface px-2 py-2 text-left font-normal text-ink-2 [overflow-wrap:anywhere] @md:px-3">{column}</th>
+        <tbody>{[metric, ...columns.metrics.filter(item => item !== metric)].map(column => {
+          const format = column === metric ? spec : columns.formats.get(column)!;
+          return <tr key={column} className="border-t border-line-soft">
+            <th scope="row" className="sticky left-0 max-w-40 bg-surface px-2 py-2 text-left font-normal text-ink-2 [overflow-wrap:anywhere] @md:px-3">
+              <span className="line-clamp-3" title={format.heading}>{format.heading}</span>
+            </th>
             {active.map(item => {
-              const value = parseMeasure(item.row[column])?.value;
+              const value = column === metric ? item.value : metricValue(item.row[column]);
               return <td key={item.name} className="px-2 py-2 @md:px-3">
-                {value === undefined ? "—" : formatted(columns, column, value)}
+                {value === undefined ? "—" : formatted(format, value)}
               </td>;
             })}
-          </tr>)}</tbody>
+          </tr>;
+        })}</tbody>
       </table>
     </div>
   </section>;
