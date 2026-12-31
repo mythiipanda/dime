@@ -148,6 +148,15 @@ private final class Smoke: NSObject, NSApplicationDelegate {
                 try await expectConnections(view, google: false, slack: false)
                 print("Read and write tokens updated without reloading or contacting another service.")
                 try await snapshot(view, "home")
+                page.command("palette")
+                try await wait(view, "Esc")
+                page.command("compare")
+                try await wait(view, "Add spreadsheet")
+                page.command("project")
+                try await wait(view, "Try Boston payroll")
+                guard try await view.evaluateJavaScript("!document.querySelector('.command-search')") as? Bool == true else {
+                    throw Failure("The command menu still covers the new destination.")
+                }
                 try await click(view, "Try Boston payroll")
                 try await wait(view, "Create dashboard")
                 try await click(view, "Create dashboard")

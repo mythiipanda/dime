@@ -49,7 +49,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var finder: PageFindBar?
     private var terminating = false
     private var opening = false
+    private var pendingImport: URL?
 
+    var usesWarehouse: Bool { workspace?.profile.preferences.useWarehouse == true }
     var canImportWork: Bool { workspace != nil && !opening && !terminating }
     var canReopenWork: Bool { canImportWork && workspace?.profile.previous?.isEmpty == false }
 
@@ -122,6 +124,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                retry: { [weak self, retryPath] in self?.open(retryPath) },
                                settings: settings, reopen: reopen, showFolder: { [weak self] in self?.showFolder() })
         window.contentView = NSHostingView(rootView: state)
+        reviewPendingImport()
     }
 
     private func open(_ path: String = "/project") {
@@ -155,7 +158,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     page.onReady = nil
                     self.opening = false
                     self.window.contentView = page.view
+                    self.window.title = workspace.profile.importedName.map { "\($0) — Dime" } ?? "Dime"
                     self.window.makeFirstResponder(page.view)
+                    self.reviewPendingImport()
                 }
                 page.onError = { [weak self] in
                     guard let self, self.launchID == id else { return }
@@ -299,6 +304,23 @@ extension App {
                 close()
             }, close: close
         ))
+    }
+
+    func application(_ sender: NSApplication, openFile filename: String) -> Bool {
+        let file = URL(fileURLWithPath: filename)
+        guard file.pathExtension.lowercased() == "dimework", !terminating,
+              pendingImport == nil, window.attachedSheet == nil else { return false }
+        // Finder may ask us to open a file before applicationDidFinishLaunching.
+        pendingImport = file
+        reviewPendingImport()
+        return true
+    }
+
+    private func reviewPendingImport() {
+        guard canImportWork, let file = pendingImport else { return }
+        pendingImport = nil
+        window.makeKeyAndOrderFront(nil)
+        reviewSavedWork(file)
     }
 
     func chooseSavedWork() {

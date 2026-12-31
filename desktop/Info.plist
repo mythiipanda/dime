@@ -6,6 +6,42 @@
     <string>Dime</string>
     <key>CFBundleDisplayName</key>
     <string>Dime</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key>
+            <string>Dime Saved Work</string>
+            <key>CFBundleTypeRole</key>
+            <string>Viewer</string>
+            <key>LSHandlerRank</key>
+            <string>Owner</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>io.github.mythiipanda.dime.saved-work</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>io.github.mythiipanda.dime.saved-work</string>
+            <key>UTTypeDescription</key>
+            <string>Dime Saved Work</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.json</string>
+                <string>public.content</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>dimework</string>
+                </array>
+            </dict>
+        </dict>
+    </array>
     <key>CFBundleIdentifier</key>
     <string>io.github.mythiipanda.dime</string>
     <key>CFBundlePackageType</key>

@@ -35,7 +35,7 @@ extension App: NSMenuItemValidation {
         item(file, "New Chat", "n", "new")
         file.addItem(.separator())
         item(file, "Export Saved Work…", "", "exportWork")
-        item(file, "Import Saved Work…", "", "importWork")
+        item(file, "Import Saved Work…", "o", "importWork")
         item(file, "Reopen Workspace…", "", "reopenWork")
         item(file, "Show Workspace in Finder", "", "folder")
         file.addItem(.separator())
@@ -75,6 +75,10 @@ extension App: NSMenuItemValidation {
         item(go, "Dashboards", "3", "dashboards")
         item(go, "Sources", "4", "sources")
         item(go, "Library", "5", "briefs")
+        go.addItem(.separator())
+        item(go, "Research", "6", "compare")
+        item(go, "Film Notes", "7", "scout")
+        item(go, "Payroll", "8", "cap")
 
         let windows = menu("Window")
         windows.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
@@ -91,6 +95,9 @@ extension App: NSMenuItemValidation {
         guard window.attachedSheet == nil else { return false }
         guard let action = item.representedObject as? String else { return true }
         switch action {
+        case "compare": item.title = usesWarehouse ? "Compare" : "Research"
+        case "scout": item.title = usesWarehouse ? "Scout" : "Film Notes"
+        case "cap": item.title = usesWarehouse ? "Cap" : "Payroll"
         case "back": return browser?.view.canGoBack == true
         case "forward": return browser?.view.canGoForward == true
         case "in": return (browser?.view.pageZoom ?? 2) < 2
@@ -99,8 +106,9 @@ extension App: NSMenuItemValidation {
         case "importWork": return canImportWork
         case "reopenWork": return canReopenWork
         case "folder", "help", "integrations": return true
-        default: return browser != nil
+        default: break
         }
+        return browser?.view.window === window
     }
 
     @objc private func performMenuAction(_ sender: NSMenuItem) {

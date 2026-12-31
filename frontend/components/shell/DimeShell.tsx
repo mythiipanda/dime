@@ -308,9 +308,11 @@ export function DimeShell() {
   };
   const desktopCommand = useEffectEvent((event: Event) => {
     const command = (event as CustomEvent<string>).detail;
-    if (command === "palette") setPalette(current => !current);
-    else if (command === "new") newChat();
-    else if (shellNavigation.some(item => item.id === command)) navigate(parseShellTab(command));
+    if (command === "palette") return setPalette(current => !current);
+    const destination = navigation.find(item => item.id === command);
+    if (!destination && command !== "new") return;
+    setPalette(false);
+    leaveForDestination(destination ? () => navigate(destination.id) : newChat);
   });
   useEffect(() => {
     if (!desktopApp) return;
