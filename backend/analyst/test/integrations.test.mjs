@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -8,6 +8,7 @@ import { WorkspaceStore } from "../dist/catalog-stores.js";
 import { resolvePython } from "../dist/host.js";
 import { createProductServer } from "../dist/http.js";
 import { IntegrationError, IntegrationService, IntegrationStore } from "../dist/integrations.js";
+import { integrationRequestSchema } from "../dist/integration-schema.js";
 
 const google = "https://docs.google.com/spreadsheets/d/sheet0123456789/edit";
 const drive = "https://drive.google.com/file/d/drive0123456789/view";
@@ -153,6 +154,66 @@ test("Excel selects an explicit sheet and range, uses cached values and refuses 
     await reject(handle(input({ kind: "xlsx", data, selection: "Roster!B2:C4" })), 422);
     await reject(handle(input({ kind: "xlsx", data, selection: "Missing" })), 422);
     await reject(handle(input({ kind: "xlsx", data: encoded("invalid") })), 422);
+});
+
+test("replacement previews use the saved table format and Excel range without storing rows or a new revision", async t => {
+    const { handle, calls, store } = setup(t);
+    const book = workbook();
+    for (const [sourceInput, data, columns, row_count] of [
+        [{ kind: "csv", data: encoded("Player,PTS\nLee,5") }, encoded('Player,"Salary, USD"\nLee,2000\nSam,3000'), ["Player", "Salary, USD"], 2],
+        [{ kind: "tsv", data: encoded("Player\tPTS\nLee\t5") }, encoded("Player\tTeam\nLee\tWest"), ["Player", "Team"], 1],
+        [{ kind: "xlsx", selection: "Roster!B2:C3", data: book }, book, ["Player", "Assists"], 1],
+    ]) {
+        const { source } = await handle(input(sourceInput));
+        const preview = await handle({ action: "preview_refresh", id: source.id, revision: 1, data });
+        assert.deepEqual(preview, { preview: { id: source.id, revision: 1, columns, row_count } });
+        assert.deepEqual(store.get("owner", source.id), source);
+        const saved = await handle({ action: "refresh", id: source.id, revision: 1, data });
+        assert.equal(saved.source.revision, 2);
+        assert.deepEqual(saved.source.columns, columns);
+        assert.equal(saved.source.row_count, row_count);
+    }
+    assert.equal(calls.length, 0);
+});
+
+test("replacement previews reject stale, unauthorized, remote, malformed and oversized inputs", async t => {
+    const { handle, calls, store } = setup(t);
+    const { source } = await handle(input({ kind: "csv", data: encoded("Player,Salary\nLee,2000") }));
+    const request = { action: "preview_refresh", id: source.id, revision: 1, data: encoded("Player,Salary\nLee,3000") };
+    await reject(handle(request, "stranger"), 404);
+    await reject(handle(request, "owner", () => false), 404);
+    let accessChecks = 0;
+    await reject(handle(request, "owner", () => ++accessChecks === 1), 404);
+    await reject(handle({ ...request, revision: 2 }), 409);
+    await reject(handle({ ...request, selection: "Other" }), 422);
+    await reject(handle({ ...request, data: encoded("Player,Player\nLee,1") }), 422);
+    await reject(handle({ ...request, data: encoded("x".repeat(524289)) }), 413);
+    const wide = Array.from({ length: 20 }, (_, i) => "A".repeat(77) + i).join(",") + "\n" + ("1,".repeat(19) + "2\n").repeat(900);
+    await reject(handle({ ...request, data: encoded(wide) }), 413);
+    const remote = store.save("owner", { project_id: project, title: "Remote", kind: "drive", url: drive,
+        columns: ["Player"], rows: [{ Player: "Lee" }], selection: "" });
+    await reject(handle({ ...request, id: remote.id }), 422);
+    assert.equal(calls.length, 0);
+    assert.deepEqual(store.get("owner", source.id), source);
+});
+
+test("replacement preview and integration requests match the public API contract", () => {
+    const spec = JSON.parse(readFileSync(new URL("../http-assets/openapi.json", import.meta.url), "utf8"));
+    const endpoint = spec.paths["/api/integrations"].post;
+    assert.deepEqual(endpoint.requestBody.content["application/json"].schema, JSON.parse(JSON.stringify(integrationRequestSchema)));
+    const responses = endpoint.responses["200"].content["application/json"].schema.oneOf;
+    assert.ok(responses.some(response => response.properties?.preview?.$ref === "#/components/schemas/FileRefreshPreview"));
+    assert.deepEqual(spec.components.schemas.FileRefreshPreview.required, ["id", "revision", "columns", "row_count"]);
+});
+
+test("a replacement preview cannot report a stale comparison if another tab saves during parsing", async t => {
+    const { handle, store } = setup(t);
+    const { source } = await handle(input({ kind: "csv", data: encoded("Player,PTS\nLee,5") }));
+    const pending = handle({ action: "preview_refresh", id: source.id, revision: 1, data: encoded("Player,PTS\nLee,6") });
+    const newer = store.save("owner", { ...source, rows: [{ Player: "Lee", PTS: 7 }] }, source);
+    await reject(pending, 409);
+    assert.deepEqual(store.get("owner", source.id), newer);
+    assert.deepEqual(store.get("owner", source.id, 1), source);
 });
 
 test("links and film notes never trigger a network read, and updating notes retains the timestamp", async t => {

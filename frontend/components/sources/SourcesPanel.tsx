@@ -68,9 +68,9 @@ function TableName({ label, name }: { label: string; name: string }) {
   </div>;
 }
 
-function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook }: {
+function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook, reload }: {
   source: SourceSnapshot; latest: number; selectRevision: (revision: number) => void;
-  onSaved: (source: SourceSnapshot) => void; onNotebook: Props["onNotebook"];
+  onSaved: (source: SourceSnapshot) => void; onNotebook: Props["onNotebook"]; reload: () => void;
 }) {
   const [page, setPage] = useState(0);
   const current = source.revision === latest;
@@ -100,7 +100,7 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook }: {
         {!isNote(source) && !isDocument(source) && <Button size="sm" variant="quiet" onClick={downloadCsv}>
           <DownloadSimpleIcon size={16} aria-hidden="true" />Download CSV
         </Button>}
-        {current && <SourceForm projectId={source.project_id} current={source} onSaved={onSaved} />}
+        {current && <SourceForm projectId={source.project_id} current={source} onSaved={onSaved} onConflictCancel={reload} />}
         {notes && <ExportButton title={source.title} text={notes} />}
       </div>
     </header>
@@ -185,11 +185,17 @@ export function SourcesPanel({ projectId, sourceId, sourceRevision, onOpen, onNo
   }
 
   function saved(next: SourceSnapshot) {
+    focusVersion.current = true;
     setSnapshot(next);
     setSources(previous => [next, ...previous.filter(source => source.id !== next.id)]);
     if (selected !== next.id) open(next.id);
     else if (revision !== undefined) selectRevision();
     onChange?.();
+  }
+
+  function reload() {
+    focusVersion.current = true;
+    setAttempt(value => value + 1);
   }
 
   const latest = sources.find(source => source.id === selected && source.project_id === projectId)?.revision;
@@ -206,11 +212,11 @@ export function SourcesPanel({ projectId, sourceId, sourceRevision, onOpen, onNo
     {loading ? <p className="text-ui text-ink-3" role="status">Loading sources…</p> : error ? <>
       <DataState tone="error" label={error} />
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button>
+        <Button size="sm" onClick={reload}>Try again</Button>
         {latest && revision !== undefined && <Button size="sm" onClick={() => selectRevision()}>Open latest version</Button>}
       </div>
     </> : selected ? snapshot && snapshot.project_id === projectId && snapshot.id === selected && latest && (revision === undefined || snapshot.revision === revision) &&
-      <SourceDetail key={`${selected}:${snapshot.revision}`} source={snapshot} latest={latest} selectRevision={selectRevision} onSaved={saved} onNotebook={onNotebook} />
+      <SourceDetail key={`${selected}:${snapshot.revision}`} source={snapshot} latest={latest} selectRevision={selectRevision} onSaved={saved} onNotebook={onNotebook} reload={reload} />
       : !sources.length ? <div className="flex flex-col items-center border-t border-line py-12 text-center sm:py-12">
         <FilesIcon size={24} className="mb-4 text-ink-2" aria-hidden="true" />
         <h2 className="font-head text-body font-semibold">No sources in this project</h2>

@@ -7,6 +7,13 @@ export function integrationStorePath(env: NodeJS.ProcessEnv, backendRoot: string
     return env.DIME_INTEGRATION_STORE ?? join(backendRoot, "data", "sources.sqlite3");
 }
 
+export function serializeSourceRows(rows: SourceSnapshot["rows"]) {
+    const serialized = JSON.stringify(rows);
+    if (Buffer.byteLength(serialized) > 1_048_576)
+        throw new IntegrationError(413, "That table is too large. Select fewer rows or columns.");
+    return serialized;
+}
+
 export class IntegrationStore {
     constructor(readonly path: string) {}
 
@@ -54,9 +61,7 @@ export class IntegrationStore {
             ...meta, id: prior?.id ?? randomUUID().replaceAll("-", ""), revision: (prior?.revision ?? 0) + 1,
             created_at: prior?.created_at ?? now, updated_at: now, row_count: rows.length,
         };
-        const serialized = JSON.stringify(rows);
-        if (Buffer.byteLength(serialized) > 1_048_576)
-            throw new IntegrationError(413, "That table is too large. Select fewer rows or columns.");
+        const serialized = serializeSourceRows(rows);
         const db = this.connect();
         try {
             const insert = db.prepare(`INSERT INTO imported_sources VALUES (?,?,?,?,?,?,?)

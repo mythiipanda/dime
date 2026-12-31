@@ -29,6 +29,7 @@ export const integrationRequestSchema = Type.Union([
     Type.Object({ action: Type.Literal("list"), project_id: Type.Optional(project) }, closed),
     Type.Object({ action: Type.Literal("get"), id, revision: Type.Optional(revision) }, closed),
     Type.Object({ action: Type.Literal("import"), project_id: project, title: label(), source }, closed),
+    Type.Object({ action: Type.Literal("preview_refresh"), id, revision, data: localFile }, closed),
     Type.Object({ action: Type.Literal("refresh"), id, revision, title: Type.Optional(label()), data: Type.Optional(localFile), notes: Type.Optional(label(16000)) }, closed),
     Type.Object({ action: Type.Literal("preview"), destination, title: label(), text: label(32000) }, closed),
     Type.Object({ action: Type.Literal("confirm"), ticket: Type.String({ pattern: "^[a-f0-9]{64}$" }), confirmed: Type.Literal(true) }, closed),

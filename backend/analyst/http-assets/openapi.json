@@ -5992,7 +5992,7 @@
     "/api/integrations": {
       "post": {
         "summary": "Read selected sources or preview and confirm an export",
-        "description": "An import belongs to a project. Reads return the most recent revision unless a revision is supplied. Export requires the one-use preview ticket and an explicit confirmation from the same owner.",
+        "description": "An import belongs to a project. Reads return the most recent revision unless a revision is supplied. For an existing CSV, TSV or Excel source, preview_refresh parses a replacement using the saved format and selection. It reports the proposed columns and row count without saving or contacting a provider. Only refresh saves the new revision. Export requires the one-use preview ticket and an explicit confirmation from the same owner.",
         "operationId": "analyst_integrations",
         "parameters": [
           {
@@ -6268,6 +6268,37 @@
                     "required": [
                       "action",
                       "id",
+                      "revision",
+                      "data"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "preview_refresh"
+                      },
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{32}$"
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 9007199254740991
+                      },
+                      "data": {
+                        "type": "string",
+                        "minLength": 4,
+                        "maxLength": 699052,
+                        "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "id",
                       "revision"
                     ],
                     "properties": {
@@ -6485,6 +6516,18 @@
                     {
                       "type": "object",
                       "properties": {
+                        "preview": {
+                          "$ref": "#/components/schemas/FileRefreshPreview"
+                        }
+                      },
+                      "required": [
+                        "preview"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
                         "ticket": {
                           "type": "string"
                         },
@@ -6596,6 +6639,9 @@
           },
           "409": {
             "description": "Stale source revision or unavailable preview"
+          },
+          "413": {
+            "description": "File, table or normalized rows exceed the size limit"
           },
           "422": {
             "description": "Invalid selection, destination or request"
@@ -7499,6 +7545,43 @@
           "updated_at",
           "row_count",
           "columns"
+        ]
+      },
+      "FileRefreshPreview": {
+        "type": "object",
+        "description": "The revision being compared and the shape of the proposed replacement. No rows or credentials are returned.",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{32}$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "columns": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "row_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "columns",
+          "row_count"
         ]
       },
       "SqlSource": {

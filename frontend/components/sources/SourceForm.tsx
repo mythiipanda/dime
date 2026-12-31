@@ -1,12 +1,13 @@
 "use client";
 
-import { useId, useRef, useState, type ReactElement } from "react";
+import { useEffect, useId, useRef, useState, type ReactElement } from "react";
 import { ArrowsClockwiseIcon, PlusIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { encodeFile, fileKind, getSource, importSource, isLocalKind, refreshSource, sourceLabels, type RemoteKind, type SourceInput, type SourceSnapshot } from "@/lib/integrations";
+import { encodeFile, fileKind, importSource, isLocalKind, refreshSource, SourceChangedError, sourceLabels, type RemoteKind, type SourceInput, type SourceSnapshot } from "@/lib/integrations";
+import { FileReplacement, newerSource, useFileReplacement } from "./FileReplacement";
 import { areaClass, fieldClass, LinkFields, serviceOptions, SheetField } from "./SourceFields";
 
 type Choice = "file" | "note" | "film" | RemoteKind;
@@ -19,7 +20,7 @@ const choices: { value: Choice; label: string }[] = [
 
 type Props = {
   projectId: string; current?: SourceSnapshot; onSaved: (source: SourceSnapshot) => void;
-  initialKind?: "film" | "file"; initialVideo?: string; trigger?: ReactElement;
+  initialKind?: "film" | "file"; initialVideo?: string; trigger?: ReactElement; onConflictCancel?: () => void;
 };
 
 function FilmLink({ link, timecode, setLink, setTimecode }: {
@@ -45,26 +46,34 @@ function FilmLink({ link, timecode, setLink, setTimecode }: {
   </div>;
 }
 
-function SourceEditor({ projectId, current, initialKind = "file", initialVideo, onSaved, onBusy, inline }: Props & {
+function SourceEditor({ projectId, current, initialKind = "file", initialVideo, onSaved, onBusy, inline, conflict, onConflict }: Props & {
   onBusy?: (busy: boolean) => void; inline?: boolean;
+  conflict?: SourceSnapshot; onConflict?: (source: SourceSnapshot) => void;
 }) {
   const [kind, setKind] = useState<Choice>(current ? isLocalKind(current.kind) ? "file" : current.kind : initialKind);
-  const [title, setTitle] = useState(current?.title ?? "");
+  const [editedTitle, setTitle] = useState<string>();
   const [link, setLink] = useState(current?.url ?? initialVideo ?? "");
   const [timecode, setTimecode] = useState(current?.kind === "film" ? current.selection : "");
   const [notes, setNotes] = useState(current ? String(current.rows[0]?.notes ?? "") : "");
   const [file, setFile] = useState<File | null>(null);
   const [selection, setSelection] = useState(current?.selection ?? "");
   const [error, setError] = useState("");
-  const [conflict, setConflict] = useState<SourceSnapshot>();
+  const base = conflict ?? current;
+  const title = editedTitle ?? base?.title ?? "";
+  const replacement = useFileReplacement(file, base, onConflict);
   const [busy, setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const submit = useRef<HTMLButtonElement>(null);
+  const conflictNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (conflict) conflictNotice.current?.focus();
+  }, [conflict]);
   const isNote = kind === "film" || kind === "note";
   const loggingFilm = !current && initialKind === "film";
   const sourceNotice = loggingFilm ? "Dime can use these notes across projects and send them to your chosen model."
     : "Dime can use saved sources in any of your projects. Relevant data may reach your chosen model.";
   const remote = kind !== "file" && !isNote;
-  const ready = !!title.trim() && (kind !== "file" || !!file) && (!isNote || !!notes.trim()) &&
+  const ready = (!replacement.table || !!replacement.checked) && !!title.trim() && (kind !== "file" || !!file) && (!isNote || !!notes.trim()) &&
     (kind !== "film" || !!timecode.trim()) && (kind === "note" || kind === "file" || !!link.trim()) && (kind !== "sheets" || !!selection.trim());
 
   async function save() {
@@ -73,7 +82,6 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
     setBusy(true);
     onBusy?.(true);
     setError("");
-    const base = conflict ?? current;
     try {
       const url = link.trim();
       let source: SourceInput;
@@ -81,7 +89,7 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
         if (!file) throw new Error("Choose a file.");
         const format = fileKind(file.name);
         if (current && current.kind !== format) throw new Error("Choose the same file type as the saved source.");
-        source = { kind: format, data: await encodeFile(file), selection: selection.trim() || undefined, url: url || undefined };
+        source = { kind: format, data: replacement.checked?.data ?? await encodeFile(file), selection: selection.trim() || undefined, url: url || undefined };
       } else if (kind === "note") source = { kind, notes, url: url || undefined };
       else if (kind === "film") source = { kind, notes, url, timecode: timecode.trim() };
       else source = { kind, url, selection: selection.trim() || undefined };
@@ -90,12 +98,11 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
         : await importSource(projectId, title.trim(), source);
       onSaved(saved);
     } catch (cause) {
-      if (base?.kind === "film") {
-        const latest = await getSource(base.id).catch(() => null);
-        if (latest?.id === base.id && latest.project_id === projectId && latest.kind === "film" &&
-          latest.url === base.url && latest.selection === base.selection && latest.revision > base.revision) {
-          if (latest.title === title.trim() && latest.rows[0]?.notes === notes) onSaved(latest);
-          else setConflict(latest);
+      if (base && base.project_id === projectId && onConflict && (isNote || cause instanceof SourceChangedError)) {
+        const latest = await newerSource(base);
+        if (latest) {
+          if (isNote && latest.title === title.trim() && latest.rows[0]?.notes === notes) onSaved(latest);
+          else onConflict(latest);
           return;
         }
       }
@@ -109,14 +116,17 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
   return <form className="@container/editor grid min-w-0 gap-4" onSubmit={event => { event.preventDefault(); void save(); }}>
     {!inline && <div>
       <DialogTitle className="font-head text-section leading-7 font-semibold">{current ? isNote ? "Edit notes" : "Refresh source" : loggingFilm ? "Film note" : "Add source"}</DialogTitle>
-      <DialogDescription className="mt-1 text-ui text-ink-2">{current
-        ? "Save a new version and keep the previous one."
-        : sourceNotice}</DialogDescription>
+      <DialogDescription className="mt-1 text-ui text-ink-2">{!current ? sourceNotice : replacement.table
+        ? "Dime checks the file when you select it. Refresh saves a new version."
+        : "Save a new version and keep the previous one."}</DialogDescription>
     </div>}
     <fieldset disabled={busy} className="grid min-w-0 gap-4">
-      {current ? <div className="text-ui [overflow-wrap:anywhere]">
-        <strong>{sourceLabels[current.kind]}</strong>{link && <p className="mt-1 text-ink-2">{link}</p>}{selection && <p className="text-ink-2">{current.kind === "pdf" ? "PDF pages " : ""}{selection}</p>}
-      </div> : !loggingFilm && <div className={fieldClass}>Source type
+      {current && (!replacement.table || link || selection) && <div className="text-ui [overflow-wrap:anywhere]">
+        {!replacement.table && <strong>{sourceLabels[current.kind]}</strong>}
+        {link && <p className="text-ink-2">{link}</p>}
+        {selection && <p className="text-ink-2">{current.kind === "pdf" ? "PDF pages " : current.kind === "xlsx" ? "Using " : ""}{selection}</p>}
+      </div>}
+      {!current && !loggingFilm && <div className={fieldClass}>Source type
         <Select aria-label="Source type" value={kind} options={choices} onValueChange={value => {
           const choice = choices.find(item => item.value === value);
           if (!choice || choice.value === kind) return;
@@ -125,18 +135,20 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
         }} />
       </div>}
       {kind === "file" && <div className="grid gap-3">
-        <label className={fieldClass}>{current ? "Updated file" : "File"}
-          <input className="min-h-10 w-full min-w-0 rounded-control border border-line p-2 text-ui file:mr-3 file:font-medium file:text-accent-ink"
+        <label className={fieldClass}>{current ? replacement.table ? `Updated ${sourceLabels[current.kind]} file` : "Updated file" : "File"}
+          <input ref={fileInput} className="min-h-10 w-full min-w-0 rounded-control border border-line p-2 text-ui file:mr-3 file:font-medium file:text-accent-ink any-pointer-coarse:min-h-11!"
             type="file" accept={current ? current.kind === "md" ? ".md,.markdown" : `.${current.kind}` : ".csv,.tsv,.xlsx,.pdf,.md,.markdown,.txt"} required onChange={event => {
               const next = event.target.files?.[0] ?? null;
               if (!current && (!title || title === file?.name.slice(0, 160))) setTitle(next?.name.slice(0, 160) ?? "");
               setFile(next); setError("");
               if (!current) setSelection("");
             }} />
-          <span className="font-normal text-ink-3">Up to 512 KiB. {file
-            ? /\.(pdf|md|markdown|txt)$/i.test(file.name) ? "Up to 32,000 characters of readable text." : "Use a header row, up to 1,000 data rows and 50 columns."
+          <span className="font-normal text-ink-3">512 KiB max. {replacement.table
+            ? "Up to 1,000 rows, 50 columns and 20,000 cells."
+            : file ? /\.(pdf|md|markdown|txt)$/i.test(file.name) ? "Up to 32,000 characters of readable text." : "Use a header row, up to 1,000 data rows and 50 columns."
             : current ? `Choose another ${sourceLabels[current.kind]} file.` : "Choose a CSV, TSV, Excel (.xlsx), PDF, Markdown or plain text file."}</span>
         </label>
+        <FileReplacement {...replacement} retry={() => { fileInput.current?.focus(); replacement.retry(); }} />
         {!current && file?.name.match(/\.xlsx$/i) && <SheetField selection={selection} setSelection={setSelection} />}
         {!current && file?.name.match(/\.pdf$/i) && <label className={fieldClass}>PDF pages (optional)
           <TextField aria-label="PDF pages" value={selection} maxLength={9} onChange={event => setSelection(event.target.value)} />
@@ -152,7 +164,12 @@ function SourceEditor({ projectId, current, initialKind = "file", initialVideo, 
       {isNote && <label className={fieldClass}>Notes<textarea className={areaClass}
         rows={loggingFilm ? 3 : 5} required value={notes} maxLength={16000} onChange={event => setNotes(event.target.value)} /></label>}
     </fieldset>
-    {conflict && <div className="grid min-w-0 gap-2 text-ui" role="alert">
+    {conflict && !isNote && <div ref={conflictNotice} tabIndex={-1} className="grid min-w-0 gap-1 rounded-control text-ui [overflow-wrap:anywhere]" role="alert">
+      <p className="font-medium">A newer version was saved.</p>
+      <p>Version {conflict.revision} · {conflict.title}</p>
+      <p className="text-ink-2">Cancel to return to the source, or save your changes as another version.</p>
+    </div>}
+    {conflict && isNote && <div className="grid min-w-0 gap-2 text-ui" role="alert">
       <p>A newer version was saved. Compare it with your draft above before saving another version.</p>
       <div className="max-h-40 overflow-y-auto rounded-control bg-inset p-3 [overflow-wrap:anywhere]" role="region" aria-label="Latest saved note" tabIndex={0}>
         <p className="font-medium">Version {conflict.revision} · {conflict.title}</p>
@@ -174,10 +191,16 @@ export function FirstClipForm(props: Pick<Props, "projectId" | "onSaved">) {
   return <SourceEditor {...props} inline initialKind="film" />;
 }
 
-export function SourceForm({ projectId, current, initialKind, initialVideo, trigger, onSaved }: Props) {
+export function SourceForm({ projectId, current, initialKind, initialVideo, trigger, onSaved, onConflictCancel }: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  return <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
+  const [conflict, setConflict] = useState<SourceSnapshot>();
+  return <Dialog open={open} onOpenChange={value => {
+    if (busy) return;
+    if (!value && conflict) onConflictCancel?.();
+    setConflict(undefined);
+    setOpen(value);
+  }}>
     <DialogTrigger asChild>{trigger ?? <Button variant={current ? "secondary" : "accent"} size={current ? "sm" : "md"} disabled={!projectId}>
       {current ? current.kind === "note" || current.kind === "film" ? "Edit notes"
         : <><ArrowsClockwiseIcon size={20} aria-hidden="true" />Refresh</>
@@ -189,6 +212,7 @@ export function SourceForm({ projectId, current, initialKind, initialVideo, trig
       if (timecode) { event.preventDefault(); timecode.focus(); }
     }}>
       <SourceEditor projectId={projectId} current={current} initialKind={initialKind} initialVideo={initialVideo} onBusy={setBusy}
+        conflict={conflict} onConflict={setConflict}
         onSaved={source => { setOpen(false); onSaved(source); }} />
     </DialogContent>
   </Dialog>;

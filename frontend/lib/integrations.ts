@@ -35,6 +35,8 @@ export function sourceContext(source: SourceSummary): ViewContext {
 }
 
 export type SourceSnapshot = SourceSummary & { rows: Record<string, string | number | boolean | null>[] };
+export type FileRefreshPreview = Pick<SourceSummary, "id" | "revision" | "row_count" | "columns">;
+export class SourceChangedError extends Error {}
 export type ExportDestination = { kind: RemoteKind; url: string; selection?: string };
 export type ExportPreview = { destination: ExportDestination; title: string; text: string; ticket: string; expires_at: string };
 
@@ -50,6 +52,8 @@ async function send<T>(body: Record<string, unknown>, signal?: AbortSignal): Pro
     throw new Error(body.action === "confirm" ? "Delivery uncertain. Check the destination before trying again." : "Could not reach the Dime host.");
   }
   const result = await response.json().catch(() => null);
+  if (response.status === 409 && (body.action === "preview_refresh" || body.action === "refresh"))
+    throw new SourceChangedError("The source changed. Review the latest version.");
   if (!response.ok || !result) throw new Error(typeof result?.detail === "string" ? result.detail : "Dime could not complete this request.");
   return result;
 }
@@ -72,6 +76,17 @@ export async function importSource(projectId: string, title: string, source: Sou
 export async function refreshSource(current: SourceSummary, fields: { title?: string; data?: string; notes?: string } = {}) {
   const result = await send<{ source: SourceSnapshot }>({ action: "refresh", id: current.id, revision: current.revision, ...fields });
   return result.source;
+}
+
+export async function previewFileRefresh(current: SourceSummary, data: string, signal: AbortSignal) {
+  const { preview } = await send<{ preview: FileRefreshPreview }>({
+    action: "preview_refresh", id: current.id, revision: current.revision, data,
+  }, signal);
+  if (preview?.id !== current.id || preview.revision !== current.revision ||
+    !Number.isInteger(preview.row_count) || preview.row_count < 1 || !Array.isArray(preview.columns) ||
+    !preview.columns.length || !preview.columns.every(name => typeof name === "string" && name.trim()))
+    throw new Error("Couldn’t verify the replacement file against this version.");
+  return preview;
 }
 
 export function previewExport(destination: ExportDestination, title: string, text: string) {

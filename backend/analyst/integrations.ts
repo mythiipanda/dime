@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { Value } from "typebox/value";
 import { IntegrationError, integrationRequestSchema, type ImportSource, type SourceSnapshot } from "./integration-schema.js";
-import { IntegrationStore } from "./integration-store.js";
+import { IntegrationStore, serializeSourceRows } from "./integration-store.js";
 import { prepareExport, readSelection, sendExport } from "./integration-providers.js";
 
 export { IntegrationError } from "./integration-schema.js";
@@ -49,6 +49,7 @@ export class IntegrationService {
                 return { sources };
             }
             case "get":
+            case "preview_refresh":
             case "refresh": {
                 const saved = this.store.get(owner, input.id, input.action === "get" ? input.revision : undefined);
                 if (!saved) throw new IntegrationError(404, "Source unavailable.");
@@ -56,9 +57,17 @@ export class IntegrationService {
                 if (input.action === "get") return { source: saved };
                 if (saved.revision !== input.revision)
                     throw new IntegrationError(409, "The source changed. Reopen it before refreshing.");
-                const spec = repeatSource(saved, input.data, input.notes);
+                if (input.action === "preview_refresh" && !["csv", "tsv", "xlsx"].includes(saved.kind))
+                    throw new IntegrationError(422, "Preview a replacement CSV, TSV or Excel file.");
+                const spec = repeatSource(saved, input.data, input.action === "refresh" ? input.notes : undefined);
                 const data = await readSelection(spec, this.python, this.env, this.request);
                 requireAccess(saved.project_id);
+                if (input.action === "preview_refresh") {
+                    serializeSourceRows(data.rows);
+                    if (this.store.get(owner, saved.id)?.revision !== saved.revision)
+                        throw new IntegrationError(409, "The source changed. Review the latest version.");
+                    return { preview: { id: saved.id, revision: saved.revision, columns: data.columns, row_count: data.rows.length } };
+                }
                 return { source: this.store.save(owner, { project_id: saved.project_id, title: input.title?.trim() ?? saved.title,
                     kind: saved.kind, url: saved.url, ...data }, saved) };
             }
