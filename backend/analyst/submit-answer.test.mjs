@@ -871,7 +871,7 @@ test("createPiExecution reprompts once when a sourceless data ask ends in plain 
   const repromptContext = seenContexts.find((c) => c.includes("This is a data question and no data tool has been called"));
   assert.ok(repromptContext, "reprompt text reaches the model context");
   
-  assert.ok(repromptContext.includes("duckdb_tables"), "reprompt carries the concrete copy-pasteable probe call");
+  assert.match(repromptContext, /call sql_exec with .*SHOW TABLES/);
   assert.ok(repromptContext.includes("nothing has failed"), "reprompt corrects the false-failure belief");
   const zeIdx = events.findIndex((e) => e.type === "tool_call" && e.name === "zero_evidence_reprompt");
   const steerIdx = events.findIndex((e) => e.type === "tool_call" && e.name === "turn_end_steer");

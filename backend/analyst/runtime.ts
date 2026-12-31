@@ -274,9 +274,15 @@ function sessionCapabilities(
         "Questions about existing work do not authorize edits. Only save when requested. Use compile_notebook for a new notebook or dashboard and compile_report for a new report.",
         ...projectTools.map(([name, guidance]) => `- ${name} — ${guidance}`),
     ].join("\n") : "";
+    const calculationPrompt = !names.includes("run_python") && (names.includes("sql_exec") || names.includes("query_project_source")) ? [
+        "Generated Python is unavailable in this session. Ignore any Python execution instructions in the general routing guide.",
+        names.includes("query_project_source") ? "Use query_project_source for calculations on imported data." : "",
+        names.includes("sql_exec") ? "Use SQL and domain tools for warehouse calculations." : "",
+        "If a calculation needs an unavailable tool, name the limitation.",
+    ].filter(Boolean).join(" ") : "";
     return {
         names, sessionTools, skillDirs,
-        guidance: [skillsPrompt, projectPrompt].filter(Boolean),
+        guidance: [skillsPrompt, projectPrompt, calculationPrompt].filter(Boolean),
         codemode: projectTools.length ? "on" as const : "only" as const,
     };
 }

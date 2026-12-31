@@ -151,6 +151,31 @@ test("an imports-only session exposes file analysis and hides unavailable wareho
   }
 });
 
+test("required isolation without a sandbox leaves project math available and omits generated Python", async () => {
+  const previous = process.env.DIME_IMPORTS_ONLY;
+  const bridge = await connectPythonTools({
+    python: process.env.DIME_PI_PYTHON, cwd: root,
+    env: { ...process.env, DIME_PY_SANDBOX: "required", PATH: root },
+  });
+  try {
+    assert.equal(bridge.tools.some(tool => tool.name === "run_python"), false);
+    assert.ok(bridge.tools.some(tool => tool.name === "sql_exec"));
+    process.env.DIME_IMPORTS_ONLY = "1";
+    const local = [...projectToolNames, "submit_answer", "verify_answer_numbers"].map(name => tool(name, async () => textResult({ ok: true })));
+    const { session } = await fixture("imports-no-python", "return null;", [...bridge.tools, ...local], local);
+    try {
+      assert.match(session.systemPrompt, /query_project_source/);
+      assert.match(session.systemPrompt, /Generated Python is unavailable/);
+      assert.match(session.systemPrompt, /Use query_project_source for calculations/);
+      assert.ok(!session.getCallableToolNames().includes("run_python"));
+    } finally { session.dispose(); }
+  } finally {
+    await bridge.close();
+    if (previous === undefined) delete process.env.DIME_IMPORTS_ONLY;
+    else process.env.DIME_IMPORTS_ONLY = previous;
+  }
+});
+
 test("imports-only routing discloses that the NBA warehouse is unavailable", () => {
   const previous = process.env.DIME_IMPORTS_ONLY;
   try {

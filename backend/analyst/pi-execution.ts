@@ -1394,6 +1394,22 @@ async function tryLeaderFastPathSubmission(ctx: LeaderFastPathContext): Promise<
 
 const codemodeReminder = "Inside codemode, searchTools finds additional tools. Call those with await tools.<name>(args). They are never direct tool_calls.";
 
+function missingToolCall(messages: Awaited<ReturnType<typeof createAnalystSession>>["messages"]) {
+    const calls = new Map<string, { name: string; args: Record<string, unknown> }>();
+    for (const message of messages) {
+        if (message.role === "assistant") {
+            for (const call of message.content)
+                if (call.type === "toolCall") calls.set(call.id, { name: call.name, args: call.arguments });
+        } else if (message.role === "toolResult" && message.isError && message.content.length === 1) {
+            const call = calls.get(message.toolCallId);
+            const result = message.content[0];
+            if (!call || call.name !== message.toolName || result?.type !== "text") continue;
+            const match = /^Tool "?([\w.]+)"? not found$/.exec(result.text.trim());
+            if (match?.[1] === call.name) return call;
+        }
+    }
+}
+
 function toolCorrection(name: string, active: string[]) {
     const direct = active.filter(item => item !== "codemode");
     const bare = name.replace(/^tools\./, "");
@@ -1405,7 +1421,7 @@ function evidenceReminder(importsOnly: boolean, project: boolean) {
     const find = project ? "Use find_project_work and read_project_work for saved work, then query_project_source for imported tables." : "";
     const route = importsOnly
         ? "The NBA warehouse is not connected. Use only supplied evidence and explicitly selected sources. If data is unavailable, name what is missing."
-        : `Call sql_exec, verify_answer_numbers and submit_answer directly by bare name, never as tools.xxx. Query the relevant table with sql_exec. If coverage is unclear, try SELECT count(*) FROM <table> on the silver table the question names. ${codemodeReminder}`;
+        : `Call sql_exec, verify_answer_numbers and submit_answer directly by bare name, never as tools.xxx. If you need to find a table, call sql_exec with {"sql":"SHOW TABLES"}. Check column names with DESCRIBE, then use COUNT(*) with the relevant filters to check coverage. ${codemodeReminder}`;
     return `This is a data question and no data tool has been called yet, so nothing has failed. ${find} ${route} Cite the evidence in submit_answer and disclose gaps in omitted.`;
 }
 
@@ -2147,7 +2163,7 @@ createSubmissionPreAudit({
                         session.sessionManager.appendMessage(memoryContext);
                         session.agent.state.messages.push(memoryContext);
                     }
-                    const workspaceFiles = listWorkspaceArtifacts(start.bridge.cwd);
+                    const workspaceFiles = connected.tools.some(tool => tool.name === "run_python") ? listWorkspaceArtifacts(start.bridge.cwd) : [];
                     if (workspaceFiles.length > 0) {
                         const workspaceContext: Message = {
                             role: "user",
@@ -2249,24 +2265,21 @@ createSubmissionPreAudit({
                             continue;
                         }
                         {
-                            const toolResultText = session.messages.slice(notFoundScannedCount).filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
+                            const missing = missingToolCall(session.messages.slice(notFoundScannedCount));
                             notFoundScannedCount = session.messages.length;
-                            const notFoundMatch = toolResultText.match(/Tool\s+"?([A-Za-z0-9_.]+)"?\s+not found/);
-                            if (notFoundMatch?.[1]) {
-                                const bridgeTool = (bridge?.tools ?? []).find(t => t.name === notFoundMatch[1]);
+                            if (missing) {
+                                const bridgeTool = session.getCallableToolNames().includes(missing.name)
+                                    ? connected.tools.find(tool => tool.name === missing.name) : undefined;
                                 let bridged = false;
                                 if (bridgeTool) {
-                                    const callBlock = session.messages.filter(m => m.role === "assistant").flatMap(m => m.content || []).filter(c => c.type === "toolCall").reverse()
-                                        .find(c => (c as { name?: string }).name === notFoundMatch[1]) as { arguments?: unknown; args?: unknown; input?: unknown } | undefined;
-                                    const rawArgs = callBlock?.arguments ?? callBlock?.args ?? callBlock?.input ?? {};
                                     try {
-                                        emit({ type: "tool_call", name: "warehouse_direct_bridge", args: { tool: notFoundMatch[1] } });
-                                        const executed = await bridgeTool.execute(`bridge_${Date.now()}`, objectValue(rawArgs) ?? {}, undefined as never, undefined as never, undefined as never);
+                                        emit({ type: "tool_call", name: "warehouse_direct_bridge", args: { tool: missing.name } });
+                                        const executed = await bridgeTool.execute(`bridge_${Date.now()}`, missing.args, controller.signal, undefined as never, undefined as never);
                                         const structured = (executed as { structuredContent?: { ref?: string; result?: unknown; evidence?: unknown; isError?: boolean } }).structuredContent;
                                         const resultText = JSON.stringify(structured?.result ?? null);
                                         const truncated = resultText.length > 4000 ? `${resultText.slice(0, 4000)}…[truncated — full rows via tools.read_source({ref: \"${structured?.ref}\"}) inside codemode]` : resultText;
                                         emit({ type: "tool_result", name: "warehouse_direct_bridge", status: structured?.isError ? "fail" : "ok" });
-                                        await session.prompt(`Your direct call to ${notFoundMatch[1]} was executed anyway — the host bridged it. Result ref ${structured?.ref}: ${truncated}\nEvidence: ${JSON.stringify(structured?.evidence ?? {})}\nFor later calls use codemode for warehouse tools and bare names for direct tools: ${session.getActiveToolNames().join(", ")}. Use this result and do not re-run this same query.`);
+                                        await session.prompt(`Your direct call to ${missing.name} was executed anyway — the host bridged it. Result ref ${structured?.ref}: ${truncated}\nEvidence: ${JSON.stringify(structured?.evidence ?? {})}\nFor later calls use codemode for warehouse tools and bare names for direct tools: ${session.getActiveToolNames().join(", ")}. Use this result and do not re-run this same query.`);
                                         bridged = true;
                                     }
                                     catch (bridgeError) {
@@ -2279,7 +2292,7 @@ createSubmissionPreAudit({
                                     corrected = true;
                                     emit({ type: "tool_call", name: "tool_not_found_correction" });
                                     emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
-                                    await session.prompt(toolCorrection(notFoundMatch[1], session.getActiveToolNames()));
+                                    await session.prompt(toolCorrection(missing.name, session.getActiveToolNames()));
                                 }
                                 if (bridged || corrected)
                                     continue;

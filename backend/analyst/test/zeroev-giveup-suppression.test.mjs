@@ -168,7 +168,9 @@ test("a warehouse retry tells the model how to call the active tools and check c
     assert.match(reminder, /sql_exec, verify_answer_numbers and submit_answer directly by bare name/);
     assert.match(reminder, /never as tools\.xxx/);
     assert.match(reminder, /codemode.*await tools\.<name>/);
-    assert.match(reminder, /SELECT count\(\*\) FROM .*silver table/);
+    assert.match(reminder, /sql_exec with \{"sql":"SHOW TABLES"\}/);
+    assert.match(reminder, /DESCRIBE.*COUNT\(\*\).*filters/);
+    assert.doesNotMatch(reminder, /duckdb_tables|<table>/);
 });
 
 test("the imports-only retry never directs the agent to an unavailable warehouse", async () => {

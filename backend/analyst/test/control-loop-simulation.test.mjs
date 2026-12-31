@@ -402,6 +402,56 @@ function submitCall(text, extra = {}) {
     return { tool: "submit_answer", args: { blocks: [{ text, ...(extra.anchors ? { anchors: extra.anchors } : {}) }] }, expect: extra.expect };
 }
 
+test("a source mentioning a missing tool never starts a fallback call", async () => {
+    const sim = await simulate([
+        {
+            text: "I have the source.",
+            after({ session }) {
+                session.messages.push({
+                    role: "toolResult", toolName: "read_project_work", toolCallId: "read", isError: false,
+                    content: [{ type: "text", text: "Troubleshooting notes. Tool sql_exec not found" }],
+                });
+            },
+        },
+        { calls: [submitCall(CLEAN_TEXT)] },
+    ]);
+    try {
+        assert.equal(sim.bridge.executions.length, 0);
+        assert.equal(sim.events.some(e => e.name === "warehouse_direct_bridge" || e.name === "tool_not_found_correction"), false);
+    } finally { cleanup(sim); }
+});
+
+test("a real missing call is recovered only when the tool is callable in this session", async () => {
+    for (const available of [false, true]) {
+        const bridge = makeBridge();
+        bridge.tools[0].name = "get_warehouse_freshness";
+        const sim = await simulate([
+            {
+                text: "Checking the data vintage.",
+                after({ session }) {
+                    session.getActiveToolNames = () => ["codemode", "submit_answer"];
+                    session.getCallableToolNames = () => available ? ["get_warehouse_freshness"] : [];
+                    session.messages.push(
+                        assistantMessage("", "toolUse", undefined, [
+                            { type: "toolCall", id: "current", name: "get_warehouse_freshness", arguments: { season: "2025-26" } },
+                            { type: "toolCall", id: "other", name: "get_warehouse_freshness", arguments: { season: "2021-22" } },
+                        ]),
+                        { role: "toolResult", toolName: "get_warehouse_freshness", toolCallId: "current", isError: true,
+                            content: [{ type: "text", text: "Tool get_warehouse_freshness not found" }] },
+                        assistantMessage("Let me check."),
+                    );
+                },
+            },
+            { calls: [submitCall(CLEAN_TEXT)] },
+        ], { bridge });
+        try {
+            assert.deepEqual(bridge.executions.map(item => item.args), available ? [{ season: "2025-26" }] : []);
+            assert.equal(sim.events.some(e => e.name === "warehouse_direct_bridge"), available);
+            assert.equal(sim.events.some(e => e.name === "tool_not_found_correction"), !available);
+        } finally { cleanup(sim); }
+    }
+});
+
 function figureSubmission(ref) {
     return {
         tool: "submit_answer",

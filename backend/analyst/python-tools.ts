@@ -553,7 +553,7 @@ export async function connectPythonTools({ python, cwd, env }: PythonToolsOption
             !ANALYST_TOOL_NAMES.every(name => catalogue.some(tool => tool.name === name))) {
             throw new Error("Unexpected Python tool catalogue");
         }
-        const tools = catalogue.map(tool => {
+        const tools = catalogue.filter(tool => tool._meta?.["dime/available"] !== false).map(tool => {
             const name = tool.name as PythonToolName;
             if (!ANALYST_TOOL_NAMES.includes(name))
                 throw new Error("Unexpected Python tool");

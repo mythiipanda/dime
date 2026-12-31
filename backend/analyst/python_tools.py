@@ -150,11 +150,15 @@ async def main() -> None:
     if not warehouse.is_absolute() or not warehouse.is_file():
         raise ValueError("DIME_WAREHOUSE must be an explicit existing absolute file")
     from analyst.direct_data import internal_catalogue
+    from shared.tools.python_sandbox import sandbox_config
+
     tools = {**catalogue(), **internal_catalogue()}
+    python_available = sandbox_config()["ok"]
 
     async def list_tools(_ctx: Any, _params: Any) -> ListToolsResult:
         return ListToolsResult(tools=[
             Tool(name=item.name, description=item.description,
+                 meta={"dime/available": False} if item.name == "run_python" and not python_available else None,
                  inputSchema=slim_schema(item.args_schema.model_json_schema()))
             for item in tools.values()
         ])
