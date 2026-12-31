@@ -1,7 +1,7 @@
 import { BACKEND } from "./chat";
 import { projectItems, type Project } from "./analyst-projects";
 import { toolDraftScope } from "./tool-draft-scope";
-import { mintObject, updateObject, pinShare, listObjects, type ObjectMetadata } from "./objects-client";
+import { mintObject, updateObject, pinShare } from "./objects-client";
 import type { SharedTradeLeg } from "./shared";
 
 export type ComparisonEntityType = "player" | "lineup" | "trade";
@@ -139,11 +139,6 @@ export async function createComparisonBoard(title: string, payload: ComparisonBo
 
 export async function saveComparisonBoard(objectId: string, title: string, payload: ComparisonBoardPayload) {
   return updateObject(objectId, { title, payload });
-}
-
-export async function listComparisonBoards(): Promise<ObjectMetadata[]> {
-  const objects = await listObjects("comparison_board");
-  return objects.filter(object => !object.archived).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
 export async function pinComparisonBoardShare(objectId: string) {

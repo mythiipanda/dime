@@ -196,7 +196,7 @@ const researchLinkSchema = Type.Object({
         percentage: Type.Optional(Type.Union([Type.Literal("fraction"), Type.Literal("points")]))
     }, { additionalProperties: false })
 }, { additionalProperties: false });
-export const notebookAnalysisSchema = Type.Union([payrollLinkSchema, researchLinkSchema]);
+const notebookAnalysisSchema = Type.Union([payrollLinkSchema, researchLinkSchema]);
 
 const notebookCellSchema = Type.Object({
     analysis: Type.Optional(notebookAnalysisSchema),

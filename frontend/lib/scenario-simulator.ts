@@ -18,7 +18,7 @@ export type TradeLegalityRow = {
   issues?: string[];
 };
 
-export type TradeLegalityResult = {
+type TradeLegalityResult = {
   ok?: boolean;
   legal?: boolean | null;
   possible_issues?: string[];

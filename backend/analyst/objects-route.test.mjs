@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createAnalyst } from "./dist/analyst.js";
-import { notebookAnalysisSchema } from "./dist/object-payloads.js";
+import { notebookPayloadSchema } from "./dist/object-payloads.js";
 import { createProductServer } from "./dist/http.js";
 
 const scenario = {
@@ -227,7 +227,7 @@ test("objects route contract: create, ownership, update, share rotation, public 
 
     const spec = await (await fetch(url + "/openapi.json")).json();
     const { description, ...analysis } = spec.components.schemas.NotebookAnalysis;
-    assert.deepEqual(analysis, JSON.parse(JSON.stringify(notebookAnalysisSchema)));
+    assert.deepEqual(analysis, JSON.parse(JSON.stringify(notebookPayloadSchema.properties.cells.items.properties.analysis)));
     for (const path of ["/api/objects", "/api/objects/{object_id}", "/api/objects/{object_id}/versions", "/api/objects/{object_id}/versions/{seq}", "/api/objects/{object_id}/versions/{seq}/restore", "/api/objects/{object_id}/pin-share", "/api/objects/{object_id}/rotate-share", "/api/fork", "/s/{read_token}"])
       assert.ok(spec.paths[path], `openapi missing ${path}`);
 

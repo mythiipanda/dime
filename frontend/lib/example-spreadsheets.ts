@@ -2,7 +2,7 @@ import { bostonTax } from "./boston-tax";
 import { importSource, type SourceSnapshot } from "./integrations";
 
 export const bostonContractsTitle = `Boston contracts · ${bostonTax.date}`;
-export const finalsTitle = "2024 Finals · Game 5 starters";
+const finalsTitle = "2024 Finals · Game 5 starters";
 export const finalsReport = "https://statsdmz.nba.com/pdfs/20240617/20240617_DALBOS_book.pdf";
 
 export const finalsPlays = [
