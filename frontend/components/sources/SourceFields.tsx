@@ -6,12 +6,12 @@ export const fieldClass = "flex min-w-0 flex-col gap-2 text-meta font-medium tex
 export const areaClass = "w-full min-w-0 resize-y rounded-control border border-[color:var(--control-edge)] bg-surface px-3 py-2 text-body font-normal text-ink";
 export const serviceOptions = services.map(value => ({ value, label: sourceLabels[value] }));
 
-export function LinkFields({ kind, writing, link, setLink, selection, setSelection }: {
-  kind: RemoteKind; writing?: boolean; link: string; setLink: (value: string) => void;
+export function LinkFields({ kind, writing, spreadsheetsOnly, link, setLink, selection, setSelection }: {
+  kind: RemoteKind; writing?: boolean; spreadsheetsOnly?: boolean; link: string; setLink: (value: string) => void;
   selection: string; setSelection: (value: string) => void;
 }) {
   const labels = {
-    drive: writing ? "Drive folder link" : "Drive file or Google Doc link",
+    drive: writing ? "Drive folder link" : spreadsheetsOnly ? "Drive spreadsheet link" : "Drive file or Google Doc link",
     sheets: "Spreadsheet link",
     slack: writing ? "Slack channel link" : "Slack message link",
     notion: "Notion page link",

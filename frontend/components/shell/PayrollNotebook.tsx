@@ -132,7 +132,7 @@ function PayrollForm({ projectId, startWithExample, busy, setBusy, onAdded, clos
         <Checkbox className="min-h-11" checked={includeOptions} disabled={busy} onCheckedChange={setIncludeOptions}
           label={`Include all three team options (+${money(optionTotal)})`} />
       </div>}
-      <SourceForm projectId={projectId} initialKind="file" onSaved={saved} trigger={
+      <SourceForm projectId={projectId} spreadsheetsOnly onSaved={saved} trigger={
         <Button className="justify-self-start" variant="secondary" size="sm" disabled={busy}>{table ? "Add another spreadsheet" : "Use my own spreadsheet"}</Button>
       } />
     </div>}

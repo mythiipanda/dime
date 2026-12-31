@@ -62,7 +62,7 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision, analy
 
   const empty = sheet.tables?.length === 0 && !sheet.loading;
   const title = payroll ? "Payroll planner" : "Research";
-  const upload = <SourceForm projectId={projectId} initialKind="file" onSaved={added} trigger={
+  const upload = <SourceForm projectId={projectId} spreadsheetsOnly onSaved={added} trigger={
     <Button size="sm" variant={empty ? "primary" : "secondary"} disabled={sample === "adding"}
       aria-label="Add spreadsheet" title="Add spreadsheet">
       <FilePlusIcon size={16} aria-hidden="true" />
