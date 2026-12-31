@@ -43,10 +43,14 @@ function TeamCell({ value }: { value: unknown }) {
   );
 }
 
+const sourceNumber = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 17 });
+
 function RecordValue({ literal, nbaId, column, value, profile, playerCol, teamCols }: { literal: boolean; nbaId: unknown; column: string; value: unknown; profile: ReturnType<typeof measureColumnProfile>; playerCol: string | null; teamCols: Set<string> }) {
   if (value == null || typeof value === "object") return <span className="text-ink-3" aria-label="Not available">-</span>;
-  if (literal && (typeof value === "string" || (typeof value === "number" && !Number.isSafeInteger(value))))
-    return <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{String(value)}</span>;
+  if (literal && typeof value === "string")
+    return <span className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value}</span>;
+  if (literal && typeof value === "number" && !Number.isSafeInteger(value))
+    return <>{profile.numeric ? sourceNumber.format(value) : String(value)}</>;
   if (column === playerCol) return <PlayerCell nbaId={nbaId}>{String(value)}</PlayerCell>;
   if (teamCols.has(column)) return <TeamCell value={value} />;
   const formatted = formatMeasure(value, profile);
