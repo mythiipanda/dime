@@ -141,6 +141,8 @@ export function providerPolicy(env: NodeJS.ProcessEnv) {
             const entry = customs.find(item => !failures.has(item));
             if (entry)
                 return { provider: "custom" as const, model: entry.model, entry };
+            if (!customs.length && available("reflection"))
+                return { provider: "reflection" as const, model: defaultModel("reflection") };
             return { provider: "mistral" as const, model: defaultModel("mistral") };
         }
         if (raw.startsWith("custom:")) {

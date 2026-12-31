@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {test} from "node:test";
 import {writeFileSync,readFileSync} from "node:fs";
 import {join} from "node:path";
+import { parseEnv } from "node:util";
 import {providerPolicy} from "./dist/providers.js";
 import {analystRequestSchema,productPaths,backendRoot,dataEnvironment} from "./dist/analyst.js";
 import {Value} from "typebox/value";
@@ -53,4 +54,48 @@ test("the model picker and the agent select the same custom endpoint", () => {
     assert.equal(configured.resolve("custom:local").model, endpoints[0].model);
     assert.equal(configured.resolve(" custom:analysis-server ").model, endpoints[1].model);
     assert.throws(() => configured.resolve("custom:unknown"), /not approved/);
+});
+
+test("the example environment selects its advertised NVIDIA and Gemini models", () => {
+    const example = parseEnv(readFileSync(new URL("../.env.example", import.meta.url), "utf8"));
+    assert.equal(providerPolicy(example).catalog().models.some(row => row.available), false);
+    for (const [name, prefix] of [["nvidia", "NVIDIA_NIM"], ["gemini", "GEMINI"]]) {
+        const policy = providerPolicy({ ...example, [prefix + "_API_KEY"]: "fixture" });
+        const expected = name + ":" + example[prefix + "_MODEL"];
+        const { provider, model } = policy.resolve();
+        assert.equal(provider + ":" + model, expected);
+        assert.deepEqual(policy.catalog().models.filter(row => row.available && row.default).map(row => row.id), [expected]);
+    }
+});
+
+test("Auto selects Reflection only with both opt-in and a key, preserving explicit model choices", () => {
+    const reflection = { DIME_ENABLE_REFLECTION: "true", REFLECTION_API_KEY: "fixture" };
+    for (const env of [{ REFLECTION_API_KEY: "fixture" }, { DIME_ENABLE_REFLECTION: "true" }]) {
+        const disabled = providerPolicy(env);
+        assert.throws(() => disabled.resolve(), /unavailable/);
+        assert.equal(disabled.catalog().models.some(row => row.engine === "reflection"), false);
+    }
+    const only = providerPolicy(reflection);
+    assert.deepEqual(only.resolve(), only.resolve("reflection:beam-1"));
+    assert.deepEqual(only.catalog().models.filter(row => row.default).map(row => row.id), ["reflection:Beam-1.0-501B-A23B"]);
+    assert.throws(() => only.resolve("gemini:gemini-3.5-flash"), /unavailable/);
+    const both = { ...reflection, GEMINI_API_KEY: "fixture" };
+    assert.equal(providerPolicy(both).resolve().provider, "gemini");
+    const pinned = providerPolicy({ ...both, DIME_V2_MODEL: "reflection:beam-1" });
+    assert.equal(pinned.resolve().provider, "reflection");
+    assert.equal(pinned.resolve("gemini:gemini-3.5-flash").provider, "gemini");
+});
+
+test("Auto keeps a configured local endpoint ahead of Reflection even when the endpoint goes offline", async t => {
+    const policy = providerPolicy({
+        DIME_ENABLE_REFLECTION: "true", REFLECTION_API_KEY: "fixture",
+        DIME_CUSTOM_ENDPOINTS: JSON.stringify([{ label: "Local", base_url: "http://localhost:11434/v1", api_key: "", model: "local" }]),
+    });
+    assert.equal(policy.resolve().provider, "custom");
+    const probe = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+    await policy.checkEndpoints();
+    assert.deepEqual(probe.mock.calls.map(call => call.arguments[0]), ["http://localhost:11434/v1/models"]);
+    assert.throws(() => policy.resolve(), /unavailable/);
+    assert.throws(() => policy.resolve("custom:local"), /HTTP 503/);
+    assert.equal(policy.resolve("reflection:beam-1").provider, "reflection");
 });

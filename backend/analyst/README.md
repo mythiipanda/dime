@@ -2,22 +2,38 @@
 
 The application runs in Node and embeds Pi 1.4.0 directly. `createAnalyst().stream()` owns model selection, conversation reads/writes, source artifacts and session lifetime. HTTP and CLI call that iterable in the same process.
 
-Build from this directory with `npm ci --ignore-scripts` and `npm run build`. Use Node 22.19 or later and install `../requirements.txt` for the Python data engine. Set `DIME_PI_PYTHON` to an absolute Python executable when it is not available as `python`.
+## Start the host
 
-From `backend`, generate the startup manifest and start the server:
-
-```sh
-node analyst/dist/host.js manifest manifest/expected_asset_manifest.json
-DIME_EXPECTED_ASSET_MANIFEST=$PWD/manifest/expected_asset_manifest.json node analyst/dist/host.js
-```
-
-Supply provider settings in the process environment. To load an explicit env file, use Node's `--env-file=PATH` flag on each command. The CLI uses the same configuration and analyst:
+For the web app and host together, follow the [quickstart](../../README.md#quickstart). To run the host separately, start at the repository root with Node.js 22.19 or later, npm and uv. This setup uses imported files and needs no provider key or NBA warehouse.
 
 ```sh
-node analyst/dist/host.js chat "question" --model "reflection:beam-1"
+cd backend
+[ -x .venv/bin/python ] || uv venv --python 3.11 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+(cd analyst && npm ci --include=dev --ignore-scripts && npm run build)
+export DIME_IMPORTS_ONLY=1
+export DIME_EXPECTED_ASSET_MANIFEST="$PWD/manifest/expected_asset_manifest.json"
+node --env-file-if-exists=.env analyst/dist/host.js manifest "$DIME_EXPECTED_ASSET_MANIFEST"
+node --env-file-if-exists=.env analyst/dist/host.js
 ```
 
-Reflection requires explicit activation and a key. Unsupported selections fail without a provider fallback. The adapter uses known SDK token metadata and adds no request output ceiling. Nvidia's unsupported request options produce a configuration failure.
+Check [host health](http://127.0.0.1:8000/api/health) for `"imports_only": true`. The separate `/api/healthz` warehouse check returns 503 in this mode. The host uses `backend/.venv/bin/python` by default. To override it, set `DIME_PI_PYTHON` to an absolute executable path.
+
+For an [installed warehouse](../../README.md#run-against-the-warehouse), export `DIME_IMPORTS_ONLY=0` and set `DIME_WAREHOUSE` if the file is outside `backend/data/warehouse.duckdb`. Regenerate the manifest with the same environment before starting the server whenever the build or data changes.
+
+## Ask a question from the CLI
+
+The CLI sends a single question without the browser's project or chat context. Use the web app for questions about imported project sources. Model requests may incur charges.
+
+For the Reflection example, copy the [environment template](../.env.example) to `backend/.env` if that file doesn't exist. Set `REFLECTION_API_KEY` and `DIME_ENABLE_REFLECTION=true` in `backend/.env`. Stop the server with Ctrl+C and run this from `backend` in the same shell.
+
+```sh
+node --env-file=.env analyst/dist/host.js chat 'Two contracts pay $3 million and $5 million. What is their combined salary?' --model reflection:beam-1
+```
+
+An explicit `--model` takes precedence over `DIME_V2_MODEL`. Unsupported selections fail without a provider fallback. Auto selects Reflection only when enabled with a key, no other built-in provider is available and no custom endpoint is configured.
+
+The adapter uses known SDK token metadata and adds no request output ceiling. Nvidia's unsupported request options produce a configuration failure.
 
 Provider generation streams are guarded at the assistant-event boundary. A stream that closes without a terminal response or emits no event for `DIME_STREAM_IDLE_TIMEOUT_MS` (default 90000) becomes a retryable transport error; the session retry reissues only that generation from the projected context, so completed tool results are carried forward and partial tool calls are never executed. Caller cancellation remains terminal.
 
