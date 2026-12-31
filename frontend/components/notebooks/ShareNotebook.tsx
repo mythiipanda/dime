@@ -94,7 +94,7 @@ export function ShareNotebook({ editor: { status, notebook }, onClose, returnFoc
       </DialogDescription>
       {review && !confirm && <>
         <p className="mt-4 truncate text-ui font-medium" title={notebook?.title}>{notebook?.title}</p>
-        <p className="mt-1 text-balance text-ui text-ink-2">
+        <p className="mt-1 text-balance! text-ui text-ink-2">
           {shared && `${version} is shared. `}
           {!canPublish ? (status === "saved" ? "Reload the latest version before sharing changes." : "Save your changes before sharing a new version.") :
             !shared ? `Create a link to version ${review.revision}. Later edits stay private.` :
