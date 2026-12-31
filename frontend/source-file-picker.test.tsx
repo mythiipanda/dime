@@ -19,7 +19,7 @@ const title = () => dialog().querySelector<HTMLInputElement>('input[maxlength="1
 const submit = () => dialog().querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const error = () => dialog().querySelector('[role="alert"]')?.textContent ?? "";
 
-async function mount(t: TestContext, props: Partial<ComponentProps<typeof SourceForm>> = {}) {
+async function mount(t: TestContext, props: Partial<ComponentProps<typeof SourceForm>> = {}, reply?: () => Response) {
   const requests: Record<string, unknown>[] = [];
   const previous = globalThis.fetch;
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -30,6 +30,7 @@ async function mount(t: TestContext, props: Partial<ComponentProps<typeof Source
     assert.match(String(url), /\/api\/integrations$/);
     const request = JSON.parse(String(init?.body));
     requests.push(request);
+    if (reply) return reply();
     if (request.action === "preview_refresh") return Response.json({ preview: current });
     return Response.json({ source: current });
   };
@@ -78,6 +79,24 @@ test("the spreadsheet picker refuses text documents locally and offers only tabl
   await act(async () => dialog().querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!.click());
   assert.deepEqual([...document.querySelectorAll('[role="option"]')].map(node => node.textContent),
     ["Spreadsheet file", "Google Sheets", "Google Drive"]);
+});
+
+test("a spreadsheet-only import keeps the draft after a rejected table and retries with the corrected file", async t => {
+  let attempts = 0;
+  const requests = await mount(t, { spreadsheetsOnly: true }, () => ++attempts === 1
+    ? Response.json({ detail: "Choose at least two columns." }, { status: 422 })
+    : Response.json({ source: current }));
+  await choose(new File(["Player;PTS\nGuard;12"], "Wrong delimiter.csv"));
+  await edit(title(), "Road games");
+  await save();
+  assert.match(error(), /two columns/);
+  assert.match(dialog().textContent ?? "", /Wrong delimiter/);
+  await choose(csv);
+  assert.equal(error(), "");
+  assert.equal(title().value, "Road games");
+  await save();
+  assert.deepEqual(requests.map(request => request.require_spreadsheet), [true, true]);
+  assert.deepEqual(requests[1].source, { kind: "csv", data: btoa(await csv.text()) });
 });
 
 test("a drop and a native choice use the same file, preserve a manual title and reset sheet details", async t => {

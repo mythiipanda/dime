@@ -38,7 +38,13 @@ export const integrationRequestSchema = Type.Union([
     Type.Object({ action: Type.Literal("connections") }, closed),
     Type.Object({ action: Type.Literal("list"), project_id: Type.Optional(project) }, closed),
     Type.Object({ action: Type.Literal("get"), id, revision: Type.Optional(revision) }, closed),
-    Type.Object({ action: Type.Literal("import"), project_id: project, title: label(), source }, closed),
+    Type.Object({
+        action: Type.Literal("import"), project_id: project, title: label(),
+        require_spreadsheet: Type.Optional(Type.Boolean({
+            description: "Require CSV, TSV, Excel, Google Sheets or a Drive table with at least two parsed columns. An unsuitable selection returns 422 without saving a source.",
+        })),
+        source,
+    }, closed),
     Type.Object({ action: Type.Literal("preview_refresh"), id, revision, data: localFile }, closed),
     Type.Object({ action: Type.Literal("refresh"), id, revision, title: Type.Optional(label()), data: Type.Optional(localFile), notes: Type.Optional(label(16000)) }, closed),
     Type.Object({ action: Type.Literal("preview"), destination, title: label(), text: label(32000) }, closed),

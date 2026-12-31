@@ -18,6 +18,7 @@ const python = resolvePython(process.env);
 const project = "b".repeat(32);
 const encoded = text => Buffer.from(text).toString("base64");
 const input = (source, project_id = project) => ({ action: "import", project_id, title: "Rotation", source });
+const spreadsheet = source => ({ ...input(source), require_spreadsheet: true });
 const reject = (promise, status) => assert.rejects(promise, error => error instanceof IntegrationError && error.status === status);
 const env = Object.fromEntries(["SLACK", "GOOGLE", "NOTION"].flatMap(name => [
     [`DIME_${name}_TOKEN`, "fixture-read"], [`DIME_${name}_WRITE_TOKEN`, "fixture-write"],
@@ -183,6 +184,52 @@ test("Excel selects an explicit sheet and range, uses cached values and refuses 
     await reject(handle(input({ kind: "xlsx", data, selection: "Roster!B2:C4" })), 422);
     await reject(handle(input({ kind: "xlsx", data, selection: "Missing" })), 422);
     await reject(handle(input({ kind: "xlsx", data: encoded("invalid") })), 422);
+});
+
+test("a spreadsheet import checks the parsed range before writing and leaves general Sources unrestricted", async t => {
+    const { handle, calls, store } = setup(t);
+    const data = workbook();
+    const narrow = { kind: "csv", data: encoded("Player;PTS\nLee;12") };
+    for (const source of [narrow, { kind: "tsv", data: encoded("Name,PTS\nLee,12") },
+        { kind: "xlsx", data, selection: "Roster!B2:B3" }]) {
+        await assert.rejects(handle(spreadsheet(source)), error =>
+            error instanceof IntegrationError && error.status === 422 && /at least two columns/.test(error.message));
+    }
+    const document = { kind: "txt", data: encoded("Scouting memo") };
+    await reject(handle(spreadsheet(document)), 422);
+    await reject(handle(spreadsheet({ kind: "slack", url: slack })), 422);
+    await reject(handle({ ...input(narrow), require_spreadsheet: "true" }), 422);
+    await reject(handle({ action: "list", require_spreadsheet: true }), 422);
+    assert.deepEqual(new IntegrationStore(store.path).list("owner", project), []);
+    assert.equal(calls.length, 0);
+    const { source } = await handle(spreadsheet({ kind: "xlsx", data, selection: "Roster!B2:C3" }));
+    assert.deepEqual(source.columns, ["Player", "Assists"]);
+    assert.equal(source.selection, "Roster!B2:C3");
+    assert.deepEqual((await handle(input(narrow))).source.columns, ["Player;PTS"]);
+    assert.equal((await handle({ ...input(document), require_spreadsheet: false })).source.rows[0].text, "Scouting memo");
+    assert.equal(store.list("owner", project).length, 3);
+});
+
+test("spreadsheet imports reject Drive documents and narrow remote ranges without saving any snapshots", async t => {
+    const doc = { id: "drive0123456789", name: "Game prep", mimeType: "application/vnd.google-apps.document" };
+    const file = { id: "drive0123456789", name: "Game.csv", mimeType: "text/csv" };
+    const { handle, store, calls } = setup(t, [
+        doc, new Response("Rotation memo"),
+        file, new Response("Player\nLee"),
+        { values: [["Player"], ["Lee"]] },
+        file, new Response("Player,PTS\nLee,12"),
+        { values: [["Player", "PTS"], ["Lee", 0]] },
+    ]);
+    const selected = { kind: "drive", url: drive };
+    const range = { kind: "sheets", url: google, selection: "Roster!A1:A2" };
+    await assert.rejects(handle(spreadsheet(selected)), /Drive.*at least two columns/);
+    await reject(handle(spreadsheet(selected)), 422);
+    await reject(handle(spreadsheet(range)), 422);
+    assert.deepEqual(new IntegrationStore(store.path).list("owner", project), []);
+    assert.equal((await handle(spreadsheet(selected))).source.rows[0].PTS, 12);
+    assert.equal((await handle(spreadsheet({ ...range, selection: "Roster!A1:B2" }))).source.rows[0].PTS, 0);
+    assert.equal(store.list("owner", project).length, 2);
+    assert.equal(calls.length, 8);
 });
 
 test("replacement previews use the saved table format and Excel range without storing rows or a new revision", async t => {

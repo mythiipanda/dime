@@ -85,10 +85,20 @@ export class IntegrationService {
             }
             case "import": {
                 requireAccess(input.project_id);
+                const { kind } = input.source;
+                if (input.require_spreadsheet && !["csv", "tsv", "xlsx", "sheets", "drive"].includes(kind))
+                    throw new IntegrationError(422, "Choose a spreadsheet. Add documents and notes in Sources.");
                 const data = await readSelection(input.source, this.python, this.env, this.request);
                 requireAccess(input.project_id);
+                if (input.require_spreadsheet && data.columns.length < 2) {
+                    if (kind === "drive")
+                        throw new IntegrationError(422, "Choose a Drive CSV, TSV or Excel file with at least two columns. Add documents in Sources.");
+                    if (kind === "csv" || kind === "tsv")
+                        throw new IntegrationError(422, "Include at least two columns. Use commas in CSV files or tabs in TSV files.");
+                    throw new IntegrationError(422, "Choose a sheet or range with at least two columns.");
+                }
                 return { source: this.store.save(owner, { project_id: input.project_id, title: input.title.trim(),
-                    kind: input.source.kind, url: "url" in input.source ? input.source.url ?? null : null, ...data }) };
+                    kind, url: "url" in input.source ? input.source.url ?? null : null, ...data }) };
             }
             case "preview": {
                 const preview = prepareExport(input.destination, input.title.trim(), input.text, this.env);

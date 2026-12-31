@@ -116,7 +116,7 @@ function SourceEditor({ projectId, current, initialKind, spreadsheetsOnly, initi
       else source = { kind, url, selection: selection.trim() || undefined };
       const saved = base
         ? await refreshSource(base, { title: title.trim(), ...("data" in source ? { data: source.data } : {}) })
-        : await importSource(projectId, title.trim(), source);
+        : await importSource(projectId, title.trim(), source, spreadsheetsOnly);
       onSaved(saved);
     } catch (cause) {
       if (base && base.project_id === projectId && onConflict && (isNote || cause instanceof SourceChangedError)) {

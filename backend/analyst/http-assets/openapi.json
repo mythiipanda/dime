@@ -6104,6 +6104,10 @@
                         "maxLength": 160,
                         "pattern": "\\S"
                       },
+                      "require_spreadsheet": {
+                        "type": "boolean",
+                        "description": "Require CSV, TSV, Excel, Google Sheets or a Drive table with at least two parsed columns. An unsuitable selection returns 422 without saving a source."
+                      },
                       "source": {
                         "anyOf": [
                           {

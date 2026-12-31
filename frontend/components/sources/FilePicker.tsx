@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type RefObject } from "react";
 import { FilePlusIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
-import { fileKind, sourceLabels, type LocalKind } from "@/lib/integrations";
+import { fileKind, MAX_SOURCE_FILE_BYTES, sourceLabels, type LocalKind } from "@/lib/integrations";
 
 type Props = {
   input: RefObject<HTMLInputElement | null>;
@@ -66,7 +66,7 @@ export function FilePicker({ input, file, replace, spreadsheetsOnly, disabled, o
     if (!accept.split(",").some(suffix => next.name.toLowerCase().endsWith(suffix)))
       return clear(replace ? `Choose the same file type (${formats}).` : `Choose a ${formats} file.`);
     if (!next.size) return clear("This file is empty. Choose a file with data.");
-    if (next.size > 512 * 1024) return clear("This file exceeds 512 KiB. Choose a smaller file.");
+    if (next.size > MAX_SOURCE_FILE_BYTES) return clear("This file exceeds 512 KiB. Choose a smaller file.");
     // Keep the native control's accessible value in sync with the file used for preview and save.
     if (input.current.files !== files && files instanceof window.FileList) input.current.files = files;
     setError("");

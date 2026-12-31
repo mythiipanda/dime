@@ -83,8 +83,10 @@ export async function getSource(id: string, revision?: number, signal?: AbortSig
   return source;
 }
 
-export async function importSource(projectId: string, title: string, source: SourceInput) {
-  const result = await send<{ source: SourceSnapshot }>({ action: "import", project_id: projectId, title, source });
+export async function importSource(projectId: string, title: string, source: SourceInput, requireSpreadsheet?: boolean) {
+  const result = await send<{ source: SourceSnapshot }>({
+    action: "import", project_id: projectId, title, source, require_spreadsheet: requireSpreadsheet,
+  });
   return result.source;
 }
 
@@ -124,8 +126,10 @@ export function fileKind(name: string): LocalKind {
   return kind;
 }
 
+export const MAX_SOURCE_FILE_BYTES = 512 * 1024;
+
 export async function encodeFile(file: File) {
-  if (!file.size || file.size > 524288) throw new Error("Choose a nonempty file up to 512 KiB.");
+  if (!file.size || file.size > MAX_SOURCE_FILE_BYTES) throw new Error("Choose a nonempty file up to 512 KiB.");
   const bytes = new Uint8Array(await file.arrayBuffer());
   let text = "";
   for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
