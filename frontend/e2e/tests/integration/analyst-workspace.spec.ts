@@ -77,7 +77,9 @@ test("a project payroll dashboard survives refresh, offline export and notebook 
     await expect(offline.getByRole("cell", { name: "1.6", exact: true })).toBeVisible();
     await expect(offline.getByRole("row").filter({ hasText: "Lane, Sky" }).filter({ hasText: "2200000" })).toBeVisible();
     await expect(offline.locator("body")).toContainText(`${filename} · v1`);
-    await expect(offline.locator("body")).toContainText(pinnedTable);
+    await expect(offline.locator("body")).not.toContainText(pinnedTable);
+    await expect(offline.locator("body")).toContainText("Local table names are anonymized.");
+    await expect(offline.locator("body")).toContainText("FROM import_1_summer_contracts_csv_v1");
   } finally {
     await offline.close();
   }

@@ -5,7 +5,7 @@ import { CaretLeftIcon, CaretRightIcon, ClockCounterClockwiseIcon, XIcon } from 
 import { previewNotebookVersion, restoreNotebookVersion } from "@/lib/notebook-store";
 import { notebookMarkdown, type Notebook } from "@/lib/notebooks";
 import { listObjectVersions, ObjectRevisionConflict, type ObjectVersion } from "@/lib/objects-client";
-import { AnswerMarkdown } from "./ds/AnswerMarkdown";
+import { NotebookMarkdown } from "./notebooks/NotebookMarkdown";
 import { Button } from "./ds/Button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import type { NotebookEditor } from "./useNotebookEditor";
@@ -113,7 +113,7 @@ export function NotebookHistory({ editor, disabled }: { editor: NotebookEditor; 
           </div> :
           selected && preview ? <div className="min-w-0 space-y-3 px-4 py-4 [overflow-wrap:anywhere]">
             <p className="text-meta text-ink-3">Version {selected.seq} · {versionLabel(selected)}</p>
-            <AnswerMarkdown>{notebookMarkdown(preview)}</AnswerMarkdown>
+            <NotebookMarkdown>{notebookMarkdown(preview, "history")}</NotebookMarkdown>
           </div> :
           history?.versions.length ? <ol className="divide-y divide-line-soft">
             {history.versions.map(version => <li key={version.seq}>

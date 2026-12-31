@@ -135,6 +135,8 @@ const notebookCellValueSchema = Type.Union([
     Type.Null()
 ]);
 const notebookResultSchema = Type.Object({
+    tables: Type.Optional(Type.Array(Type.String({ pattern: "^[a-zA-Z_][a-zA-Z0-9_]*$", maxLength: 120 }),
+        { maxItems: 128, uniqueItems: true })),
     sources: Type.Optional(Type.Array(Type.Object({
         table: Type.String({ maxLength: 80 }), id: Type.String({ pattern: "^[a-f0-9]{32}$" }),
         title: Type.String({ maxLength: 160 }), project_id: Type.String({ maxLength: 80 }),

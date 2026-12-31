@@ -26,14 +26,19 @@ test("updates only identify tiles using an earlier revision of the same project 
 });
 
 test("refresh requires the same project and table even when the revision matches", () => {
-  assert.equal(sourceVersionsMatch(cell, [original]), true);
+  assert.equal(sourceVersionsMatch(cell, { sources: [original] }), true);
   assert.equal(sourceVersionsMatch(cell, undefined), false);
-  assert.equal(sourceVersionsMatch(cell, [{ ...original, table: latest }]), false);
-  assert.equal(sourceVersionsMatch(cell, [{ ...original, project_id: "c".repeat(32) }]), false);
-  assert.equal(sourceVersionsMatch(cell, [original, { ...original, table: latest }]), false);
+  assert.equal(sourceVersionsMatch(cell, { sources: [{ ...original, table: latest }] }), false);
+  assert.equal(sourceVersionsMatch(cell, { sources: [{ ...original, project_id: "c".repeat(32) }] }), false);
+  assert.equal(sourceVersionsMatch(cell, { sources: [original, { ...original, table: latest }] }), false);
   const [{ changes }] = affectedTiles([cell], [source]);
-  assert.equal(sourceVersionsMatch(cell, [{ ...source, table }], changes), false);
-  assert.equal(sourceVersionsMatch(cell, [{ ...source, table: latest + "_v3" }], changes), true);
+  assert.equal(sourceVersionsMatch(cell, { sources: [{ ...source, table }] }, changes), false);
+  const advanced = { sources: [{ ...source, table: latest + "_v3" }] };
+  assert.equal(sourceVersionsMatch(cell, advanced, changes), true);
+  const mixed = { ...cell, result: { ...cell.result, tables: [table, "silver_standings"] } };
+  assert.equal(sourceVersionsMatch(mixed, advanced, changes), false);
+  assert.equal(sourceVersionsMatch(mixed, { ...advanced, tables: [latest + "_v3", "other"] }, changes), false);
+  assert.equal(sourceVersionsMatch(mixed, { ...advanced, tables: ["silver_standings", latest + "_v3"] }, changes), true);
 });
 
 test("review replaces a table identifier without touching text, comments or an unrelated cell", async t => {
@@ -56,9 +61,24 @@ test("review replaces a table identifier without touching text, comments or an u
   assert.equal(applyUpdates(edited, preview), edited);
 });
 
-test("an update preview never turns a version comparison into a self join", async () => {
-  const compare = { ...cell, result: { sources: [original, { ...source, table: latest }] } };
-  await assert.rejects(previewUpdates(affectedTiles([compare], [source]), new AbortController().signal), /compares versions/);
+test("fixed version comparisons do not block reviews of other queries", () => {
+  const earlier = { ...original, revision: 1, table: latest + "_v1" };
+  const compare = { ...cell, id: "comparison", result: { sources: [earlier, original] } };
+  assert.deepEqual(affectedTiles([compare, cell], [source]).map(item => item.cell.id), [cell.id]);
+});
+
+test("a floating comparison can advance while its pinned baseline stays unchanged", async t => {
+  const floating = { ...original, table: latest };
+  const compare = { ...cell, source: `SELECT * FROM ${latest} JOIN ${table} USING (Player)`,
+    result: { sources: [original, floating], tables: [table, latest] } };
+  const [update] = affectedTiles([compare], [source]);
+  assert.deepEqual(update.changes, [{ from: floating, to: source }]);
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    rows: { columns: ["salary"], rows: [{ salary: 42 }], tables: [latest, table], sources: [original, { ...source, table: latest }] },
+  }));
+  const [preview] = await previewUpdates([update], new AbortController().signal);
+  assert.equal(preview.next.source, compare.source);
+  assert.deepEqual(preview.next.result?.sources?.map(item => item.revision), [2, 3]);
 });
 
 test("a latest-source query has to return the revision under review", async t => {

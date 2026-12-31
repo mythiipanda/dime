@@ -1,10 +1,12 @@
-import type { DimeArtifact, TableArtifactPayload, ChartSeriesPayload } from "./dime-stream";
+import type { DimeArtifact, DimeProvenance, TableArtifactPayload, ChartSeriesPayload } from "./dime-stream";
 import type { MemoArtifactPayload } from "./stream/types";
+import { portableNote, portableSql } from "./notebook-snapshot";
 
 export type NotebookCellKind = "sql" | "ask" | "markdown";
 type NotebookCellRow = (string | number | boolean | null)[];
 export type NotebookErrorKind = "read_only" | "validation" | "execution" | "cancelled" | "unavailable";
 export interface NotebookCellResult {
+  tables?: string[];
   sources?: import("./api").SqlSource[];
   columns?: string[];
   rows?: NotebookCellRow[];
@@ -57,6 +59,9 @@ const cellValue = (value: unknown) => value === null || typeof value === "string
 function validResult(value: unknown, kind: NotebookCellKind): value is NotebookCellResult {
   if (kind === "markdown") return false;
   if (!object(value)) return false;
+  if (value.tables !== undefined && (kind !== "sql" || !Array.isArray(value.tables) || value.tables.length > 128 ||
+    new Set(value.tables).size !== value.tables.length ||
+    !value.tables.every(table => text(table) && table.length <= 120 && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(table)))) return false;
   if (value.sources !== undefined && (kind !== "sql" || !Array.isArray(value.sources) || value.sources.length > 4 ||
     !value.sources.every(source => object(source) && text(source.table) && text(source.title) &&
       text(source.id) && /^[a-f0-9]{32}$/.test(source.id) && text(source.project_id) && date(source.updated_at)
@@ -200,6 +205,52 @@ export function cellLabel(index: number, kind: NotebookCellKind): string {
   return `Cell ${index + 1} · ${kind === "sql" ? "SQL" : kind === "markdown" ? "Note" : "Ask"}`;
 }
 
+function notebookSources(cells: NotebookCell[]) {
+  const labels = new Map<string, string>();
+  const warehouse = new Set<string>();
+  for (const cell of cells) {
+    if (cell.kind === "markdown") {
+      if (cell.source.trim()) labels.set("note", "Notebook note");
+      continue;
+    }
+    if (!cell.result) continue;
+    if (cell.kind === "ask") {
+      if (cell.result.answer) labels.set("answer", "Dime answer");
+      continue;
+    }
+    const { tables, sources = [] } = cell.result;
+    for (const source of sources) labels.set(`${source.id}:${source.revision}`, `${source.title} · v${source.revision}`);
+    if (!tables?.length && !sources.length) {
+      if (tables) labels.set("scalar", "SQL without source tables");
+      else labels.set("unknown", "Source not recorded");
+    }
+    for (const table of tables ?? []) {
+      if (sources.some(source => source.table === table)) continue;
+      if (/^src_[a-f0-9]{32}(?:_v\d+)?$/i.test(table)) labels.set(table, "Project source · version not recorded");
+      else warehouse.add(table);
+    }
+  }
+  // The public "mixed" origin is reserved for live feeds combined with warehouse data.
+  const origin: DimeProvenance["origin"] = warehouse.size ? labels.size ? "partly-undeclared" : "warehouse" : "undeclared";
+  if (warehouse.size) labels.set("warehouse", `Dime warehouse · ${[...warehouse].join(", ")}`);
+  return { labels: [...labels.values()], origin };
+}
+
+export function cellSources(cell: NotebookCell) {
+  return notebookSources([cell]).labels;
+}
+
+function attribution(cells: NotebookCell[], capability: string, date?: string, sql?: string) {
+  const { labels, origin } = notebookSources(cells);
+  const source = labels.join(" · ") || "Notebook";
+  const provenance: DimeProvenance = {
+    origin, capability, liveSources: [], asOf: date, as_of: date,
+    ...(sql ? { sql } : {}),
+    ...(cells.some(cell => cell.kind === "sql" && cell.result) ? { dataset: source } : {}),
+  };
+  return { source, provenance };
+}
+
 function sqlResultTable(result: NotebookCellResult, limit: number): NotebookCellRow[] {
   return (result.rows ?? []).slice(0, limit);
 }
@@ -217,6 +268,8 @@ export function notebookContext(notebook: Notebook, beforeCellId: string): strin
       const rows = result ? sqlResultTable(result, MAX_CONTEXT_ROWS) : [];
       const start = result?.offset ?? 0;
       const sources = result?.sources?.map(item => `${item.title} · v${item.revision} (${item.table})`) ?? [];
+      const tables = result?.tables?.filter(table => !result.sources?.some(source => source.table === table));
+      if (tables?.length) sources.push("Query tables: " + tables.join(", "));
       const sample = rows.length ? `rows ${start + 1}–${start + rows.length}` : "no rows on this page";
       blocks.push([
         label, "SQL:", cell.source, ...sources,
@@ -273,12 +326,14 @@ export function sqlCellChart(result: NotebookCellResult): { series: ChartSeriesP
 export function cellArtifact(notebook: Notebook, cell: NotebookCell, index: number): DimeArtifact | null {
   if (cell.error) return null;
   if (cell.kind === "sql" && cell.result?.columns) {
+    const evidence = attribution([cell], "sql_rerun", cell.ran_at, cell.source);
     const artifact: TableArtifactPayload = {
       kind: "table",
       title: `${notebook.title} · ${cellLabel(index, "sql")}`,
       columns: cell.result.columns.map(name => ({ key: name, label: name, numeric: cell.result?.rows?.some(row => typeof row[cell.result!.columns!.indexOf(name)] === "number") || undefined })),
       rows: (cell.result.rows ?? []).map(row => row.map(v => v === null ? "" : typeof v === "boolean" ? String(v) : v)),
-      provenance: { origin: "warehouse", capability: "sql_rerun", sql: cell.source, as_of: cell.ran_at, liveSources: [] },
+      ...evidence,
+      footnote: evidence.source,
     };
     return artifact;
   }
@@ -287,7 +342,7 @@ export function cellArtifact(notebook: Notebook, cell: NotebookCell, index: numb
       kind: "memo",
       title: `${notebook.title} · ${cellLabel(index, "ask")}`,
       text: `Q: ${cell.source}\n\n${cell.result.answer}`,
-      provenance: { origin: "warehouse", capability: "analyst", as_of: cell.ran_at, liveSources: [] },
+      ...attribution([cell], "analyst", cell.ran_at),
     };
     return artifact;
   }
@@ -298,36 +353,37 @@ export function notebookArtifact(notebook: Notebook): DimeArtifact {
     kind: "memo",
     title: `${notebook.title} (notebook)`,
     text: notebookMarkdown(notebook),
-    provenance: { origin: "warehouse", capability: "notebook", as_of: notebook.updated_at, liveSources: [] },
+    ...attribution(notebook.cells, "notebook", notebook.updated_at),
   };
   return artifact;
 }
 
 const day = (iso?: string) => iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "never";
-export function notebookMarkdown(notebook: Notebook): string {
+export function notebookMarkdown(notebook: Notebook, destination: "file" | "history" = "file"): string {
   const lines: string[] = [`# ${notebook.title}`, "", `Notebook · ${notebook.cells.length} ${notebook.cells.length === 1 ? "cell" : "cells"} · updated ${day(notebook.updated_at)}`, ""];
   notebook.cells.forEach((cell, index) => {
     lines.push(`## ${cellLabel(index, cell.kind)}`, "");
     if (cell.dashboard) lines.push(`On dashboard · ${cell.dashboard.title}`, "");
-    if (cell.error && cell.result) lines.push(`**Last run failed. Showing the previous result.** ${cell.error}`, "");
-    for (const origin of cell.result?.sources ?? [])
-      lines.push(`${origin.title} · version ${origin.revision} · ${origin.table}`, "");
+    const snapshot = destination === "file" && cell.kind === "sql" ? portableSql(cell.source, cell.result?.sources, cell.error) : undefined;
+    const error = snapshot?.error ?? cell.error;
+    if (error && cell.result) lines.push(`**Last run failed. Showing the previous result.** ${error}`, "");
     if (cell.kind === "sql") {
-      lines.push("```sql", cell.source, "```", "");
       const result = cell.result;
+      lines.push("```sql", snapshot?.query ?? cell.source, "```", "");
       if (result?.columns) {
         lines.push(`| ${result.columns.join(" | ")} |`, `| ${result.columns.map(() => "---").join(" | ")} |`);
         for (const row of sqlResultTable(result, 20)) lines.push(`| ${row.map(v => v === null ? "-" : String(v)).join(" | ")} |`);
         if ((result.rows ?? []).length > 20) lines.push("", `_${(result.rows ?? []).length - 20} more rows not shown._`);
-        lines.push("", `Source: sql_rerun · ran ${day(cell.ran_at)} · ${result.ms ?? "?"}ms${result.capped ? " · truncated" : ""}`);
+        lines.push("", `${cellSources(cell).join(" · ")} · ran ${day(cell.ran_at)}${result.ms == null ? "" : ` · ${result.ms}ms`}${result.capped || result.bytes_capped ? " · truncated" : ""}`);
       } else {
-        lines.push(`Not run${cell.error ? `: ${cell.error}` : "."}`);
+        lines.push(`Not run${error ? `: ${error}` : "."}`);
       }
     } else if (cell.kind === "markdown") {
-      lines.push(cell.source, "");
+      lines.push(destination === "file" ? portableNote(cell.source) : cell.source, "");
     } else {
       lines.push(`**Question:** ${cell.source}`, "");
-      lines.push(cell.result?.answer ?? `Not run${cell.error ? `: ${cell.error}` : "."}`, "", `Source: Dime answer · ran ${day(cell.ran_at)}`);
+      if (cell.result?.answer) lines.push(cell.result.answer, "", `Source: Dime answer · ran ${day(cell.ran_at)}`);
+      else lines.push(`Not run${error ? `: ${error}` : "."}`);
     }
     lines.push("");
   });

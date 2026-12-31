@@ -115,7 +115,7 @@ export class ProjectSession {
         if (object.kind === "notebook" && Value.Check(notebookPayloadSchema, payload)) {
             const cells = payload.cells.slice(offset, offset + 4).map(({ id, kind, source, dashboard, ran_at, result, error, error_kind }) => ({
                 id, kind, source, dashboard, ran_at, error, error_kind,
-                sources: result?.sources, offset: result?.offset, total_rows: result?.total_rows, columns: result?.columns,
+                tables: result?.tables, sources: result?.sources, offset: result?.offset, total_rows: result?.total_rows, columns: result?.columns,
                 rows: error ? undefined : result?.rows?.slice(0, 3), answer: error ? undefined : result?.answer?.slice(0, 2000)
             }));
             return { ...header, cells, total: payload.cells.length, offset };

@@ -48,6 +48,8 @@ export function validateObjectPayload(kind: string, payload: unknown): string | 
     if (kind === "notebook" && Value.Check(notebookPayloadSchema, payload)) {
         if (new Set(payload.cells.map(cell => cell.id)).size !== payload.cells.length)
             return "notebook cell IDs must be unique";
+        if (payload.cells.some(cell => cell.kind !== "sql" && cell.result?.tables !== undefined))
+            return "only SQL cells can record query tables";
     }
     const byteLimit = kind === "notebook" ? 262144 : 32768;
     if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > byteLimit)

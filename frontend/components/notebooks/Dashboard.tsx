@@ -110,7 +110,7 @@ export function Dashboard({ book, running, refreshing, refreshQueries, cancel, s
       {cells.map(cell => <DashboardTile key={cell.id} cell={cell} running={!!running[cell.id]}
         edit={edit && (() => edit(cell.id))}
         checking={busy || (checking && !!cell.result?.sources?.length)}
-        outdated={plan.some(item => item.cell === cell)}
+        outdated={plan.find(item => item.cell === cell)}
         refresh={() => {
           const update = plan.find(item => item.cell === cell);
           if (update) reviewUpdates([update]);

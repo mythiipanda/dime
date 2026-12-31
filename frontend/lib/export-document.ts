@@ -4,6 +4,7 @@ import { formatHistogramAdaptive, histogramEdgeDecimalPlaces } from "./histogram
 import { exactMoney } from "./money";
 import { isTradeExceptions, sharedTradeVerdict, tradePayrollAfter, tradePickLabel } from "./trade-terms";
 import type { TradeConstructionSeed } from "./workbench-navigation";
+import { portableSql } from "./notebook-snapshot";
 
 export interface ExportBlock {
   heading: string;
@@ -29,11 +30,12 @@ export const num = (value: unknown) => typeof value === "number" && Number.isFin
 
 export function provenanceLines(provenance: DimeProvenance | undefined): string[] {
   if (!provenance) return [];
-  const parts = [provenance.capability, provenance.dataset, provenance.season, provenance.as_of ?? provenance.asOf].filter((part): part is string => typeof part === "string" && part.length > 0);
+  const capability = provenance.capability === "sql_rerun" ? "SQL query" : provenance.capability;
+  const parts = [capability, provenance.dataset, provenance.season, provenance.as_of ?? provenance.asOf].filter((part): part is string => typeof part === "string" && part.length > 0);
   const lines: string[] = [];
   if (parts.length) lines.push(`Source: ${parts.join(" · ")}`);
   for (const source of provenance.liveSources ?? []) lines.push(`Source: ${source}`);
-  if (typeof provenance.sql === "string") lines.push(`SQL: ${provenance.sql}`);
+  if (typeof provenance.sql === "string") lines.push(`SQL: ${portableSql(provenance.sql).query}`);
   return lines;
 }
 

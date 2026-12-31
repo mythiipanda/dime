@@ -142,6 +142,8 @@ test("cellArtifact maps cells to pinnable artifacts with provenance", () => {
   assert.equal(table.provenance?.as_of, sqlCell.ran_at);
   const memo = cellArtifact(notebook, askCell, 1) as MemoArtifactPayload;
   assert.equal(memo.kind, "memo");
+  assert.equal(memo.provenance?.origin, "undeclared");
+  assert.equal(memo.source, "Dime answer");
   assert.match(memo.text, /Q: Who leads\?/);
   assert.equal(cellArtifact(notebook, notebook.cells[2], 2), null);
   assert.equal(notebookArtifact(notebook).kind, "memo");
@@ -152,9 +154,10 @@ test("markdown export carries sources, results and provenance per cell", () => {
   assert.match(md, /# FA study/);
   assert.match(md, /```sql\nSELECT PLAYER, PTS FROM t\n```/);
   assert.match(md, /\| Shai \| 31\.4 \|/);
-  assert.match(md, /Source: sql_rerun · ran/);
+  assert.match(md, /Source not recorded · ran/);
   assert.match(md, /\*\*Question:\*\* Who leads\?/);
   assert.match(md, /Source: Dime answer · ran/);
+  assert.doesNotMatch(notebookMarkdown({ ...nb(), cells: [{ ...askCell, result: undefined, ran_at: undefined }] }), /Dime answer/);
   assert.match(md, /Not run/);
 });
 

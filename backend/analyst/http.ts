@@ -740,6 +740,7 @@ export function createProductServer(options: {
         const context = imported ? { owner, allowedProjectIds: new Set(workspaces.list(owner).map(project => project.id)) } : { owner };
         const out = await runProjectSql(data, sourceStore, context, { ...input, sql });
         const rows = {
+            tables: out.tables,
             sources: out.sources,
             columns: out.columns,
             rows: out.rows,

@@ -3,17 +3,17 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ds/Button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { affectedTiles, applyUpdates, previewUpdates, sameResults, type Tile, type TilePreview, type UpdatePlan } from "@/lib/dashboard-updates";
+import { affectedTiles, applyUpdates, previewUpdates, sameResults, sourceChangeLabel, type TilePreview, type UpdatePlan } from "@/lib/dashboard-updates";
 import { dashboardData, metricText, shownRows } from "@/lib/dashboard";
 import { listSources, type SourceSummary } from "@/lib/integrations";
-import type { Notebook } from "@/lib/notebooks";
+import type { Notebook, NotebookCell } from "@/lib/notebooks";
 import { QueryResult } from "./DashboardTile";
 
-export function useSourceUpdates(bookId: string, cells: Tile[]) {
+export function useSourceUpdates(bookId: string, cells: NotebookCell[], includeCatalog = false) {
   const [sources, setSources] = useState<SourceSummary[]>();
   const [failed, setFailed] = useState(false);
   const [request, setRequest] = useState(0);
-  const connected = cells.some(cell => cell.result?.sources?.length);
+  const connected = includeCatalog || cells.some(cell => cell.result?.sources?.length);
   useEffect(() => {
     if (!connected) return;
     let last: AbortController | undefined;
@@ -38,7 +38,8 @@ export function useSourceUpdates(bookId: string, cells: Tile[]) {
   }, [bookId, connected, request]);
   const recheck = () => setRequest(n => n + 1);
   return {
-    plan: affectedTiles(cells, sources ?? []),
+    sources: failed ? null : sources,
+    plan: affectedTiles(cells, failed ? [] : sources ?? []),
     checking: connected && !sources && !failed,
     failed: connected && failed,
     recheck,
@@ -66,7 +67,7 @@ function PreviewTile({ preview }: { preview: TilePreview }) {
   const scale: readonly [number, number] = [Math.min(before.domain[0], after.domain[0]), Math.max(before.domain[1], after.domain[1])];
   const metric = before.display === "metric" && after.display === "metric" && before.value === after.value && before.valid && after.valid;
   return <section className="update-tile">
-    <h3 className="mb-2 font-medium">{cell.dashboard.title}</h3>
+    <h3 className="mb-2 font-medium">{cell.dashboard?.title || "Query result"}</h3>
     {sameResults(preview) ? <p className="text-ink-2">The displayed values are unchanged.</p> :
       metric ? <MetricChange {...preview} /> : <div className="update-pair">
         {[cell, next].map((item, i) => <div className="min-w-0" key={i}>
@@ -83,9 +84,10 @@ type Props = {
   save: (update: (current: Notebook) => Notebook, immediate?: boolean) => void;
   close: () => void;
   restoreFocus: () => void;
+  target?: "cell" | "tile";
 };
 
-export function SourceUpdates({ plan, book, save, close, restoreFocus }: Props) {
+export function SourceUpdates({ plan, book, save, close, restoreFocus, target = "tile" }: Props) {
   const [previews, setPreviews] = useState<TilePreview[]>();
   const [failure, setFailure] = useState("");
   const [waiting, setWaiting] = useState(0);
@@ -100,7 +102,9 @@ export function SourceUpdates({ plan, book, save, close, restoreFocus }: Props) 
     return () => controller.abort();
   }, [plan, attempt]);
   const changed = plan.some(item => !book.cells.includes(item.cell));
-  const versions = new Map(plan.flatMap(({ changes }) => changes.map(({ from, to }) => [from.table, `${to.title} · v${from.revision} → v${to.revision}`])));
+  const versions = new Map(plan.flatMap(({ changes }) => changes.map(change => [
+    `${change.from.id}:${change.from.revision}`, sourceChangeLabel(change),
+  ] as const)));
   const count = plan.length;
   return <Dialog open onOpenChange={show => { if (!show) close(); }}>
     <DialogContent className="update-dialog" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
@@ -109,7 +113,7 @@ export function SourceUpdates({ plan, book, save, close, restoreFocus }: Props) 
         <DialogDescription className="mt-1 text-ui text-ink-2">
           Save the updated queries and results as one notebook version. You can undo this in History.
         </DialogDescription>
-        <ul className="mt-3 text-meta font-medium">
+        <ul className="mt-3 text-meta font-medium [overflow-wrap:anywhere]">
           {[...versions].map(([key, value]) => <li key={key}>{value}</li>)}
         </ul>
       </header>
@@ -127,7 +131,7 @@ export function SourceUpdates({ plan, book, save, close, restoreFocus }: Props) 
             if (!previews) return;
             save(current => applyUpdates(current, previews), true);
             close();
-          }}>Update {count} {count === 1 ? "tile" : "tiles"}</Button>}
+          }}>Update {count} {target}{count === 1 ? "" : "s"}</Button>}
       </footer>
     </DialogContent>
   </Dialog>;

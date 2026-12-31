@@ -717,6 +717,7 @@ test("objects route contract: notebook payloads persist, share and fork", async 
         kind: "sql",
         source: "SELECT TEAM, WINS FROM silver_standings ORDER BY WINS DESC",
         result: {
+          tables: ["silver_standings"],
           columns: ["TEAM", "WINS"],
           rows: [["OKC", 68], ["BOS", 61]],
           ms: 14,
@@ -734,6 +735,8 @@ test("objects route contract: notebook payloads persist, share and fork", async 
     for (const bad of [
       { kind: "notebook", title: "bad", payload: {} },
       { kind: "notebook", title: "bad", payload: { cells: [{ id: "x", kind: "python", source: "" }] } },
+      { kind: "notebook", title: "bad", payload: { cells: [{ id: "x", kind: "sql", source: "SELECT 1", result: { tables: ["not a table"] } }] } },
+      { kind: "notebook", title: "bad", payload: { cells: [{ id: "x", kind: "ask", source: "Why?", result: { tables: ["silver_standings"] } }] } },
       { kind: "notebook", title: "bad", payload: { cells: [{ id: "x", kind: "sql", source: "SELECT 1", result: { rows: [[{ nested: true }]] } }] } },
       { kind: "notebook", title: "bad", payload: { ...notebook, extra: true } }
     ]) {
@@ -766,6 +769,7 @@ test("objects route contract: notebook payloads persist, share and fork", async 
     const shared = await sharedResponse.json();
     assert.equal(shared.kind, "notebook");
     assert.equal(shared.payload.cells.length, 2);
+    assert.deepEqual(shared.payload.cells[0].result.tables, ["silver_standings"]);
     assert.equal(shared.payload.cells[0].result.total_rows, 30);
 
     const forkedResponse = await post("/api/fork", { read_token: object.read_token }, { "x-dime-owner": "fork-owner" });

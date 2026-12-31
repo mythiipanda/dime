@@ -72,6 +72,7 @@ with duckdb.connect(os.environ["DIME_WAREHOUSE"]) as db:
     assert.equal(response.status, 200);
     assert.equal(response.body.ok, true, response.body.error);
     assert.deepEqual(response.body.rows.rows, [{ team: "BOS", change: 4, wins: 55 }]);
+    assert.deepEqual(response.body.rows.tables, ["silver_standings", table, table + "_v1"]);
     assert.deepEqual(response.body.rows.sources.map(ref => [ref.table, ref.revision]), [[table, 2], [table + "_v1", 1]]);
     assert.equal(response.body.rows.sources[0].rows, undefined);
     const crossProject = `SELECT s.grade, t.grade AS scouting FROM ${table} s JOIN src_${otherProject.id} t USING (team)`;

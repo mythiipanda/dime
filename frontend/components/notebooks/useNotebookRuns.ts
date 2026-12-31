@@ -61,6 +61,7 @@ export function useNotebookRuns(notebookId: string, projectId?: string) {
     try {
       const patch = cell.kind === "sql" ? await queryCell(cell, offset, controller.signal) : await ask(notebook, cell, controller.signal, projectId);
       if (controller.signal.aborted || active.current.get(id) !== controller) return;
+      if (cell.kind === "sql" && patch.result && !sourceVersionsMatch(cell, patch.result)) return "changed";
       mutate(current => current.cells.some(item => item.id === id && item.source === cell.source) ? updateCell(current, id, patch) : current, true);
     } finally {
       active.current.delete(id);
@@ -81,7 +82,7 @@ export function useNotebookRuns(notebookId: string, projectId?: string) {
       for (const cell of cells) {
         const patch = await queryCell(cell, cell.result?.offset ?? 0, controller.signal, onWait);
         if (controller.signal.aborted) return;
-        if (patch.result && !sourceVersionsMatch(cell, patch.result.sources)) return "changed";
+        if (patch.result && !sourceVersionsMatch(cell, patch.result)) return "changed";
         updates.set(cell.id, patch);
       }
       mutate(current => ({ ...current, cells: current.cells.map(cell => updates.has(cell.id) ? { ...cell, ...updates.get(cell.id) } : cell) }), true);

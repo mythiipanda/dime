@@ -46,7 +46,7 @@ export async function queryCell(cell: NotebookCell, offset: number, signal: Abor
     const columns = out.columns ?? [];
     const rows = (out.rows ?? []).map(row => columns.map(column => primitive(row[column])));
     return {
-      result: { columns, rows, sources: out.sources, ms: out.ms, capped: out.capped, bytes_capped: out.bytes_capped, total_rows: out.total_rows, offset: out.offset, limit: out.limit },
+      result: { columns, rows, tables: out.tables, sources: out.sources, ms: out.ms, capped: out.capped, bytes_capped: out.bytes_capped, total_rows: out.total_rows, offset: out.offset, limit: out.limit },
       error: undefined, error_kind: undefined, error_line: undefined, error_column: undefined,
       ran_at: new Date().toISOString(),
     };

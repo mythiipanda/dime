@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import { NotebookIcon, SquaresFourIcon, PrinterIcon, ArrowDownIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, CopyIcon, DownloadIcon, PushPinIcon, PlayIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, SquareIcon, TrashIcon } from "@phosphor-icons/react";
 import { desktopApp } from "@/lib/desktop";
 import { getWarehouseCatalog, type WarehouseCatalogTable } from "@/lib/api";
-import { listSources, type SourceSummary } from "@/lib/integrations";
+import type { UpdatePlan } from "@/lib/dashboard-updates";
 import { sourceTables, sqlCompletions, type Completion, type SqlTable } from "@/lib/sql-completions";
 import { addCell, cellArtifact, cellLabel, markdownCellDisplay, MAX_CELL_SOURCE, moveCell, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind } from "@/lib/notebooks";
 import { createStoredNotebook, deleteStoredNotebook, forkStoredNotebook, rotateStoredNotebookShare, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
@@ -24,8 +24,11 @@ import { useNotebookRuns } from "./notebooks/useNotebookRuns";
 import { AddCell } from "./notebooks/AddCell";
 import { useToolSelection } from "./shell/ToolAgent";
 import { NotebookPrint } from "./notebooks/NotebookPrint";
+import { NotebookMarkdown } from "./notebooks/NotebookMarkdown";
 import { PayrollNotebook } from "./shell/PayrollNotebook";
 import { CellPin, Dashboard } from "./notebooks/Dashboard";
+import { SourceUpdatePrompt } from "./notebooks/DashboardTile";
+import { SourceUpdates, useSourceUpdates } from "./notebooks/SourceUpdates";
 import { ExportButton } from "./sources/ExportButton";
 import { cellCsv, cellSources, downloadText, emptyResultMessage, isPartialResult, metricText, notebookDocument } from "@/lib/dashboard";
 import { exportDocumentMarkdown } from "@/lib/export-document";
@@ -271,7 +274,7 @@ function CellSourceEditor({ cell, execution, isRunning, schema, onPatch, onRun, 
     </div>
   );
   const label = cell.kind === "sql" ? "SQL" : "question";
-  const source = cellSources(cell).join(" · ");
+  const source = cell.kind === "sql" ? cellSources(cell).join(" · ") : "";
   return (
     <details className="notebook-source min-w-0 grow" open={!hasOutput || editingNote}>
       <summary hidden={!hasOutput}>
@@ -639,16 +642,16 @@ type CellsProps = Pick<NotebookPanelProps, "projectId" | "projects" | "importsOn
 function NotebookCells({ notebook, runs, onPinArtifact, canPin, projectId, projects, importsOnly, focusCellEditor }: CellsProps) {
   const { editor: { mutate }, running, execOrder, runCell, cancel } = runs;
   const [warehouse, setWarehouse] = useState<WarehouseCatalogTable[]>([]);
-  const [sources, setSources] = useState<SourceSummary[] | null>();
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setSources(undefined);
-    void listSources(undefined, controller.signal).then(items => {
-      if (!controller.signal.aborted) setSources(Array.isArray(items) ? items : null);
-    }).catch(() => { if (!controller.signal.aborted) setSources(null); });
-    return () => controller.abort();
-  }, [attempt]);
+  const { sources, plan, retry, recheck } = useSourceUpdates(notebook.id, notebook.cells, true);
+  const [review, setReview] = useState<UpdatePlan[]>();
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const [interrupted, setInterrupted] = useState<NotebookCell>();
+  async function run(cell: NotebookCell, offset?: number) {
+    if (await runCell(cell.id, offset) === "changed") {
+      setInterrupted(cell);
+      retry();
+    }
+  }
   useEffect(() => {
     if (importsOnly) return;
     const controller = new AbortController();
@@ -687,10 +690,14 @@ function NotebookCells({ notebook, runs, onPinArtifact, canPin, projectId, proje
   }, [notebook, addCellAndFocus, focusCellEditor]);
 
   return <>
+      {review && <SourceUpdates plan={review} book={notebook} save={mutate} target="cell"
+        close={() => { setReview(undefined); recheck(); }}
+        restoreFocus={() => (trigger.current?.isConnected ? trigger.current : document.getElementById(`nb-run-${review[0].cell.id}`))?.focus()} />}
       <div className="grid">
         {notebook.cells.map((cell, index) => {
           const artifact = onPinArtifact && cellArtifact(notebook, cell, index);
           const chart = cell.kind === "sql" && cell.result ? sqlCellChart(cell.result) : null;
+          const update = plan.find(item => item.cell === cell);
           const isRunning = !!running[cell.id];
           const title = cell.dashboard?.title || (cell.kind === "sql" ? "Query" : cell.kind === "markdown" ? "Note" : "Question");
           return (
@@ -701,7 +708,7 @@ function NotebookCells({ notebook, runs, onPinArtifact, canPin, projectId, proje
                   <Button id={`nb-run-${cell.id}`} variant="quiet" size="icon" disabled={cell.source.length > MAX_CELL_SOURCE}
                     aria-label={cell.kind === "sql" ? isRunning ? "Cancel query" : "Run SQL cell" : isRunning ? "Cancel question" : "Run ask cell"}
                     title={isRunning ? "Cancel" : "Run cell (Ctrl or ⌘ + Enter)"}
-                    onClick={() => { if (isRunning) cancel(cell.id); else void runCell(cell.id); }}>
+                    onClick={() => { if (isRunning) cancel(cell.id); else void run(cell); }}>
                     {isRunning ? <SquareIcon size={20} aria-hidden="true" /> : <PlayIcon size={20} aria-hidden="true" />}
                   </Button>
                 )}
@@ -730,12 +737,17 @@ function NotebookCells({ notebook, runs, onPinArtifact, canPin, projectId, proje
                   </div>
                 )}
 
-                <CellOutput cell={cell} isRunning={isRunning} onPage={offset => void runCell(cell.id, offset)}>
+                {interrupted === cell && <p role="status" className="text-meta text-ink-2">A source changed during the query. Your saved result is unchanged.</p>}
+                {update && <SourceUpdatePrompt update={update} title={`cell ${index + 1}`} disabled={isRunning} review={button => {
+                  trigger.current = button;
+                  setReview([update]);
+                }} />}
+                <CellOutput cell={cell} isRunning={isRunning} onPage={offset => void run(cell, offset)}>
                   <CellSourceEditor cell={cell} execution={execOrder[cell.id]} isRunning={isRunning} schema={schema}
-                    onPatch={patchCell} onRun={id => void runCell(id)} onRunAdvance={advanceAfterRun} />
+                    onPatch={patchCell} onRun={() => void run(cell)} onRunAdvance={advanceAfterRun} />
                 </CellOutput>
 
-                {cell.kind === "markdown" && cell.source.length <= MAX_CELL_SOURCE && cell.source.trim() && <div className="nb-md text-ink"><AnswerMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</AnswerMarkdown></div>}
+                {cell.kind === "markdown" && cell.source.length <= MAX_CELL_SOURCE && cell.source.trim() && <div className="nb-md text-ink"><NotebookMarkdown>{markdownCellDisplay(cell.source, notebook.title)}</NotebookMarkdown></div>}
                 {cell.kind === "ask" && cell.result?.answer && <div className="nb-md max-w-[72ch] text-ink"><ClampedOutput><AnswerMarkdown>{cell.result.answer}</AnswerMarkdown></ClampedOutput></div>}
                 {chart && <details className="notebook-source">
                   <summary><span className="notebook-source-closed">View chart</span><span className="notebook-source-open">Hide chart</span></summary>
@@ -749,6 +761,6 @@ function NotebookCells({ notebook, runs, onPinArtifact, canPin, projectId, proje
         })}
       </div>
 
-      <AddCell count={notebook.cells.length} projectId={projectId} sources={sources} retry={() => setAttempt(n => n + 1)} add={addCellAndFocus} />
+      <AddCell count={notebook.cells.length} projectId={projectId} sources={sources} retry={retry} add={addCellAndFocus} />
   </>;
 }

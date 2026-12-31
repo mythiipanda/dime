@@ -2,7 +2,7 @@
 
 import { useState, type ComponentProps, type FormEvent } from "react";
 import { ArrowClockwiseIcon, DownloadSimpleIcon, DotsThreeIcon, NotebookIcon } from "@phosphor-icons/react";
-import { AnswerMarkdown } from "@/components/ds/AnswerMarkdown";
+import { NotebookMarkdown } from "./NotebookMarkdown";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
 import { DataBar } from "@/components/ds/DataBar";
@@ -12,8 +12,8 @@ import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cellCsv, cellSources, dashboardData, downloadText, emptyResultMessage, isPartialResult, metricText, shownRows } from "@/lib/dashboard";
-import { markdownCellDisplay, type DashboardPin } from "@/lib/notebooks";
-import type { Tile } from "@/lib/dashboard-updates";
+import { markdownCellDisplay, type DashboardPin, type NotebookCell } from "@/lib/notebooks";
+import { sourceChangeLabel, type Tile, type UpdatePlan } from "@/lib/dashboard-updates";
 
 type Save = (pin?: DashboardPin) => void;
 
@@ -21,11 +21,24 @@ type Props = {
   cell: Tile;
   running: boolean;
   refresh: () => void;
-  outdated: boolean;
+  outdated?: UpdatePlan;
   checking: boolean;
   edit?: () => void;
   save: Save;
 };
+
+export function SourceUpdatePrompt({ update, title, disabled, review }: {
+  update: UpdatePlan;
+  title: string;
+  disabled: boolean;
+  review: (trigger: HTMLButtonElement) => void;
+}) {
+  return <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-2">
+    <span className="[overflow-wrap:anywhere]">{update.changes.map(sourceChangeLabel).join(" · ")}</span>
+    <Button variant="accentTint" size="xs" disabled={disabled} onClick={event => review(event.currentTarget)}
+      aria-label={`Review source update for ${title}`}>Review source update</Button>
+  </div>;
+}
 
 function TileSelect({ label, ...props }: ComponentProps<typeof Select> & { label: string }) {
   const current = props.options.find(item => item.value === props.value)?.label ?? "Select…";
@@ -96,12 +109,12 @@ function barValue(value: number | null) {
   return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
 }
 
-export function QueryResult({ cell, scale }: { cell: Tile; scale?: readonly [number, number] }) {
+export function QueryResult({ cell, scale }: { cell: NotebookCell; scale?: readonly [number, number] }) {
   const data = dashboardData(cell);
   const domain = scale ?? data.domain;
   if (!cell.result) return <p className="text-ui text-ink-2">Run the query to see its results.</p>;
   if (!data.rows.length) return <p className="text-ui text-ink-2">{emptyResultMessage(cell.result)}</p>;
-  const table = <RecordsTable showHeading={false} title={cell.dashboard.title} rows={data.rows.map(row =>
+  const table = <RecordsTable showHeading={false} title={cell.dashboard?.title || "Query result"} rows={data.rows.map(row =>
     Object.fromEntries(data.columns.map((name, i) => [name, row[i]])))} />;
   if (data.display === "table") return table;
   if (!data.valid) return <>
@@ -146,10 +159,10 @@ export function DashboardTile(props: Props) {
       <h2>{pin.title}</h2>
       <TileSettings {...props} />
     </header>
-    {outdated && <Button variant="accentTint" size="xs" className="self-start" disabled={running || checking} onClick={refresh} aria-label={`Review source update for ${pin.title}`}>Review source update</Button>}
+    {outdated && <SourceUpdatePrompt update={outdated} title={pin.title} disabled={running || checking} review={refresh} />}
     {cell.error && <p role="alert" className="mb-3 text-ui text-red">{cell.error}{cell.result && " Showing the last saved result."}</p>}
     {sql ? <QueryResult cell={cell} /> : <div className="nb-md text-ui">
-      <AnswerMarkdown>{note ? markdownCellDisplay(cell.source, pin.title) || cell.source : cell.result?.answer || "Run this question in the notebook to see the answer."}</AnswerMarkdown>
+      <NotebookMarkdown>{note ? markdownCellDisplay(cell.source, pin.title) || cell.source : cell.result?.answer || "Run this question in the notebook to see the answer."}</NotebookMarkdown>
     </div>}
     {!note && <footer>
       <p>{attribution}{ran && <time dateTime={cell.ran_at} title={ran.toLocaleString()}>

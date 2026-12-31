@@ -335,6 +335,83 @@ test("running SQL cells expose cancel and dim the editor shell", async () => {
   await mounted.cleanup();
 });
 
+test("notebook evidence links open the pinned source in place while external links still require confirmation", async () => {
+  const path = `/sources?source=${"a".repeat(32)}&sourceRevision=2&project=${"b".repeat(32)}`;
+  const mounted = await mount(true, [{
+    id: "film", kind: "markdown", source: `[Film note · version 2](${path}) · [Video](https://example.com/watch) · [Other](//example.com${path})`,
+    dashboard: { title: "Film note", display: "auto" },
+  }]);
+  try {
+    await import("streamdown");
+    await click(button(mounted.host, "Create notebook"));
+    for (const mode of ["Notebook", "Dashboard"]) {
+      if (mode === "Dashboard") await click(button(mounted.host, "Dashboard"));
+      const link = mounted.host.querySelector(".answer-markdown a");
+      assert.equal(link?.getAttribute("href"), path);
+      assert.equal(link?.hasAttribute("target"), false);
+      assert.deepEqual([...mounted.host.querySelectorAll(".answer-markdown a")].map(a => a.getAttribute("href")), [path]);
+      assert.ok(button(mounted.host, "Video"));
+    }
+    await click(button(mounted.host, "Video"));
+    assert.match(document.body.textContent!, /Open external link/);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("paging an unpinned query keeps its saved rows until the renamed source is reviewed", async () => {
+  const id = "f".repeat(32);
+  const table = "src_" + id;
+  const saved = { id, table, project_id: "home", title: "Boston offers", revision: 2, row_count: 7, updated_at: now() };
+  const mounted = await mount(true, [{
+    id: "offers", kind: "sql", source: "SELECT Player FROM " + table,
+    result: { columns: ["Player"], rows: [["Arlo"]], offset: 0, total_rows: 7, sources: [saved], tables: [table] },
+  }]);
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    assert.match(mounted.host.textContent!, /Boston offers · v2 → Boston contracts · v3/);
+    const serve = globalThis.fetch;
+    const offsets: number[] = [];
+    globalThis.fetch = async (input, init) => {
+      if (new URL(String(input)).pathname !== "/api/sql/rerun") return serve(input, init);
+      const { offset } = JSON.parse(String(init?.body));
+      offsets.push(offset);
+      return Response.json({ rows: {
+        columns: ["Player"], rows: [{ Player: offset ? "Cory" : "Jade" }], offset, total_rows: 8, tables: [table],
+        sources: [{ ...saved, title: "Boston contracts", revision: 3, row_count: 8 }],
+      } });
+    };
+    requests.length = 0;
+    await click(buttonByLabel(mounted.host, "Next result page"));
+    assert.match(mounted.host.textContent!, /saved result is unchanged/);
+    assert.match(mounted.host.textContent!, /Arlo/);
+    assert.doesNotMatch(mounted.host.textContent!, /Cory/);
+    const review = () => click(buttonByLabel(mounted.host, "Review source update for cell 1"));
+    const dialog = () => document.querySelector("[role='dialog']")!;
+    await review();
+    assert.match(dialog().textContent!, /Boston offers · v2 → Boston contracts · v3/);
+    assert.match(dialog().textContent!, /Arlo/);
+    assert.match(dialog().textContent!, /Jade/);
+    await click(button(dialog(), "Cancel"));
+    assert.equal(requests.filter(request => request.method === "PATCH").length, 0);
+    await review();
+    await click(button(dialog(), "Update 1 cell"));
+    assert.deepEqual(offsets, [1, 0, 0]);
+    const saves = requests.filter(request => request.method === "PATCH");
+    assert.equal(saves.length, 1);
+    const [updated] = (saves[0].body.payload as { cells: NotebookCell[] }).cells;
+    assert.equal(updated.dashboard, undefined);
+    assert.deepEqual(updated.result?.rows, [["Jade"]]);
+    assert.deepEqual(updated.result?.tables, [table]);
+    assert.equal(updated.result?.sources?.[0].revision, 3);
+    assert.doesNotMatch(mounted.host.textContent!, /saved result is unchanged|Boston offers/);
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    assert.equal(document.activeElement?.id, "nb-run-offers");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
 test("dashboard refresh keeps the saved batch when a floating source changes after the version check", async () => {
   const id = "f".repeat(32);
   const table = "src_" + id;

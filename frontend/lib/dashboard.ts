@@ -1,8 +1,9 @@
-import { type DashboardPin, type Notebook, type NotebookCell, type NotebookCellResult } from "./notebooks";
+import { cellSources, type DashboardPin, type Notebook, type NotebookCell, type NotebookCellResult } from "./notebooks";
+import { portableNote, portableSql } from "./notebook-snapshot";
 import { type ExportBlock, type ExportDocument } from "./export-document";
 import { rowsCsv } from "./csv";
 
-export { rowsCsv };
+export { cellSources, rowsCsv };
 export { downloadText } from "./download";
 
 export function pinDefaults(cell: NotebookCell, index: number): DashboardPin {
@@ -65,13 +66,6 @@ export function shownRows(cell: NotebookCell) {
   return `${count} ${count === 1 ? "row" : "rows"}`;
 }
 
-export function cellSources(cell: NotebookCell) {
-  const origins = cell.result?.sources;
-  if (origins?.length) return origins.map(source => `${source.title} · v${source.revision}`);
-  if (cell.kind === "sql" && cell.result) return ["Dime warehouse"];
-  return [];
-}
-
 export function metricText(name: string, value: number | null, precision: "compact" | "exact" = "compact") {
   if (value == null) return "—";
   if (name === "USD millions") {
@@ -83,11 +77,20 @@ export function metricText(name: string, value: number | null, precision: "compa
 }
 
 function exportBlock(cell: NotebookCell, index: number): ExportBlock {
-  const heading = cell.dashboard?.title ?? pinDefaults(cell, index).title;
+  const heading = portableNote(cell.dashboard?.title ?? pinDefaults(cell, index).title);
   const meta = [...cellSources(cell), shownRows(cell), cell.ran_at ? `Run ${cell.ran_at}` : ""].filter(Boolean);
+  if (cell.kind === "markdown") {
+    const note = portableNote(cell.source).trim();
+    const title = note.match(/^#+\s+(.+)(?:\r?\n|$)/);
+    const body = title?.[1].trim() === heading ? note.slice(title[0].length).trimStart() : note;
+    const stamp = body.match(/\n\n\*(.+ · Captured \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC)\*$/);
+    const origin = stamp?.[1].replace(/^\[Open video\]\(<(https?:\/\/[^<>\s]+)>\)/, (_, url: string) => "Video · " + url.replaceAll("&amp;", "&"));
+    return { heading, lines: [stamp ? body.slice(0, stamp.index) : body], meta: origin ? [origin] : undefined, wide: cell.dashboard?.wide };
+  }
+  const snapshot = cell.kind === "sql" ? portableSql(cell.source, cell.result?.sources, cell.error) : undefined;
+  const error = snapshot?.error ?? cell.error;
   const lines = [];
-  if (cell.error) lines.push(`Refresh failed. ${cell.error}`);
-  if (cell.kind === "markdown") return { heading, lines: [cell.source], wide: cell.dashboard?.wide };
+  if (error) lines.push(`Refresh failed. ${error}${cell.result ? " Showing the previous result." : ""}`);
   if (cell.kind === "ask") return { heading, meta, lines: [...lines, cell.source, cell.result?.answer || "No saved answer"] };
   const { columns, rows, display, value, series, domain, valid } = dashboardData(cell);
   const visual: Pick<ExportBlock, "metric" | "bars"> = {};
@@ -96,7 +99,7 @@ function exportBlock(cell: NotebookCell, index: number): ExportBlock {
     visual.bars = { column: columns.indexOf(value), domain, values: series.map(point => point.value) };
   if (!columns.length) lines.push("No saved result");
   else if (!rows.length) lines.push(emptyResultMessage(cell.result));
-  return { heading, meta, lines, query: cell.source, wide: cell.dashboard?.wide, ...visual, ...(columns.length ? { table: { columns, rows: rows.map(row => row.map(value => String(value ?? "—"))) } } : {}) };
+  return { heading, meta, lines, query: snapshot?.query, wide: cell.dashboard?.wide, ...visual, ...(columns.length ? { table: { columns, rows: rows.map(row => row.map(value => String(value ?? "—"))) } } : {}) };
 }
 
 export function notebookDocument(book: Notebook, dashboard: boolean, generated = new Date().toISOString()): ExportDocument {

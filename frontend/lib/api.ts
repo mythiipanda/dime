@@ -45,6 +45,7 @@ export interface SqlSource {
 }
 
 export interface SqlRerunRows {
+  tables?: string[];
   sources?: SqlSource[];
   columns: string[];
   rows: Record<string, unknown>[];

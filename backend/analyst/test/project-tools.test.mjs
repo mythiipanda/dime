@@ -58,7 +58,7 @@ test("the agent finds other projects and reads a selected revision as citable ev
 test("agent reads distinguish failed refreshes from current evidence", async t => {
     const { run, first, objects, workspaces } = fixture(t);
     const origin = { table: "src_" + "a".repeat(32), id: "a".repeat(32), title: "Bench", revision: 2, project_id: first.id, row_count: 40, updated_at: "2026-12-02" };
-    const result = { columns: ["salary"], rows: [[123]], offset: 25, total_rows: 40, sources: [origin] };
+    const result = { columns: ["salary"], rows: [[123]], offset: 25, total_rows: 40, tables: [origin.table], sources: [origin] };
     const cell = { id: "a", kind: "sql", source: "SELECT salary FROM " + origin.table, result };
     const cells = [cell, { ...cell, id: "b", error: "Source unavailable", error_kind: "unavailable" }];
     const doc = objects.create({ owner, title: "Payroll", kind: "notebook", payload: { cells } });
@@ -68,6 +68,7 @@ test("agent reads distinguish failed refreshes from current evidence", async t =
     assert.deepEqual(current.rows, [[123]]);
     assert.equal(current.offset, 25);
     assert.equal(current.total_rows, 40);
+    assert.deepEqual(current.tables, [origin.table]);
     assert.deepEqual(current.sources, [origin]);
     assert.equal(previous.error, "Source unavailable");
     assert.equal(previous.error_kind, "unavailable");

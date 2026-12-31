@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildBoardReport, captureBoardPin } from "./board-report";
+import { newBoard, pinArtifact } from "./boards";
+import { notebookDocument } from "./dashboard";
+import { exportDocumentHtml, exportDocumentMarkdown } from "./export-document";
+import { evidenceCells } from "./notebook-evidence";
+import { buildReportExport } from "./report-export";
+import { cellArtifact, cellSources, newNotebook, notebookArtifact, notebookContext, notebookMarkdown, validNotebook, type NotebookCell } from "./notebooks";
+
+const id = "a".repeat(32);
+const table = `src_${id}_v1`;
+const ran = "2026-11-19T01:00:00Z";
+const file = { id, table, title: "Wing grades", revision: 1, project_id: "b".repeat(32), row_count: 2, updated_at: ran };
+const cell: NotebookCell = {
+  id: "first", kind: "sql", source: `SELECT Player FROM ${table}`, ran_at: ran,
+  result: { tables: [table], sources: [file], columns: ["Player"], rows: [["Jade"]] },
+  dashboard: { title: "Rotation", display: "table" },
+};
+const book = { ...newNotebook("Wings"), id: "wings", cells: [cell] };
+
+test("a local revision survives notebook, dashboard, board and frozen report exports", () => {
+  const artifact = cellArtifact(book, cell, 0);
+  assert.ok(artifact?.kind === "table");
+  assert.equal(artifact.footnote, "Wing grades · v1");
+  assert.equal(artifact.provenance?.origin, "undeclared");
+  assert.equal(artifact.provenance?.dataset, artifact.footnote);
+  assert.equal(artifact.provenance?.sql, cell.source);
+  assert.ok(notebookMarkdown(book, "history").includes(table));
+  assert.match(notebookMarkdown(book), /import_1_wing_grades_v1/);
+  assert.equal(notebookArtifact(book).source, artifact.source);
+  const board = pinArtifact(newBoard(), artifact);
+  const section = captureBoardPin(board.pins![0]);
+  assert.ok(section?.captured);
+  const report = buildReportExport({
+    kind: "report", title: "Rotation", schema_version: 1, updated_at: ran, archived: false,
+    payload: { season: board.season, sections: [section] },
+  });
+  for (const doc of [notebookDocument(book, false), notebookDocument(book, true), buildBoardReport(board, []), report]) {
+    for (const text of [exportDocumentHtml(doc), exportDocumentMarkdown(doc)]) {
+      assert.match(text, /Wing grades · v1/);
+      assert.match(text, /Jade/);
+      assert.match(text, /Local table names are anonymized/);
+      assert.match(text, /import_1(_wing_grades)?_v1/);
+      assert.ok(!text.includes(id));
+      assert.doesNotMatch(text, /warehouse|sql_rerun/);
+    }
+  }
+});
+
+test("SQL attribution uses validated tables, including joins, without inferring unknown older results from SQL", () => {
+  const mixed = { ...cell, source: cell.source + " JOIN silver_standings USING (Team)",
+    result: { ...cell.result, tables: [table, "silver_standings"] } };
+  assert.deepEqual(cellSources(mixed), ["Wing grades · v1", "Dime warehouse · silver_standings"]);
+  assert.equal(cellArtifact(book, mixed, 0)?.provenance?.origin, "partly-undeclared");
+  const combined = { ...book, cells: [cell, { ...mixed, id: "join" }] };
+  assert.equal(notebookArtifact(combined).source, "Wing grades · v1 · Dime warehouse · silver_standings");
+  assert.match(notebookContext(combined, "later"), /Query tables: silver_standings/);
+  assert.match(notebookMarkdown(combined), /Wing grades · v1 · Dime warehouse · silver_standings/);
+  const old = { ...cell, source: "SELECT * FROM silver_standings", result: { columns: ["Player"], rows: [] } };
+  assert.deepEqual(cellSources(old), ["Source not recorded"]);
+  assert.deepEqual(cellSources({ ...old, result: { ...old.result, tables: [] } }), ["SQL without source tables"]);
+  assert.deepEqual(cellSources({ ...old, result: { ...old.result, tables: [table] } }), ["Project source · version not recorded"]);
+  const known = { ...old, result: { ...old.result, tables: ["silver_standings"] } };
+  assert.equal(cellArtifact(book, known, 0)?.provenance?.origin, "warehouse");
+  assert.equal(validNotebook(combined), true);
+  for (const tables of [[table, table], [""], ["a; b"], ["a".repeat(121)]])
+    assert.equal(validNotebook({ ...book, cells: [{ ...cell, result: { ...cell.result, tables } }] }), false);
+});
+
+test("a captured film note keeps its revision and timestamp in a file without exposing an unusable local link", () => {
+  const link = `/sources?source=${id}&sourceRevision=1&project=${file.project_id}`;
+  const cells = evidenceCells({
+    title: "Set the angle", body: "## Set the angle\n\nWatch the screen.",
+    origin: `Local video · Wing.mov · 00:32 · [Film note · version 1](${link})`,
+  }, true, new Date(ran));
+  const film = { ...book, cells };
+  const doc = notebookDocument(film, true);
+  assert.equal(notebookArtifact(film).provenance?.origin, "undeclared");
+  assert.ok(notebookMarkdown(film, "history").includes(link));
+  assert.equal(doc.blocks[0].heading, "Set the angle");
+  assert.deepEqual(doc.blocks[0].lines, ["Watch the screen."]);
+  for (const text of [notebookMarkdown(film), exportDocumentMarkdown(doc), exportDocumentHtml(doc)]) {
+    assert.match(text, /Local video · Wing.mov · 00:32 · Film note · version 1 · Captured 2026-11-19 01:00 UTC/);
+    assert.doesNotMatch(text, /sourceRevision=|warehouse/);
+  }
+  assert.ok(cells[0].source.includes(link));
+  const remote = { ...cells[0], source: cells[0].source.replace("Local video · Wing.mov", "[Open video](<https://example.com/play?t=32&amp;angle=1>)") };
+  const html = exportDocumentHtml(notebookDocument({ ...book, cells: [remote] }, false));
+  assert.ok(html.includes("Video · https://example.com/play?t=32&amp;angle=1 · 00:32 · Film note · version 1"));
+  assert.doesNotMatch(html, /sourceRevision=|\[Open video\]/);
+});
+
+test("a failed refresh retains earlier evidence without exposing private table names in diagnostics", () => {
+  const failed = { ...book, cells: [{ ...cell, error: `Table "${table}" unavailable` }] };
+  for (const text of [notebookMarkdown(failed), exportDocumentHtml(notebookDocument(failed, true))]) {
+    assert.match(text, /Showing the previous result/);
+    assert.match(text, /Wing grades · v1/);
+    assert.match(text, /Jade/);
+    assert.match(text, /import_1_wing_grades_v1/);
+    assert.ok(!text.includes(id));
+  }
+  assert.ok(notebookMarkdown(failed, "history").includes(failed.cells[0].error));
+});
