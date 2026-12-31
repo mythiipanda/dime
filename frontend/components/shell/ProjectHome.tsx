@@ -17,8 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ProjectMenu } from "./ProjectMenu";
 import { BostonExample } from "./BostonExample";
 import { desktopApp, openDesktopSettings } from "@/lib/desktop";
-import type { ObjectMetadata } from "@/lib/objects-client";
-import { listValidatedObjects } from "../object-listing";
+import { listValidatedObjects, type ObjectMetadata } from "@/lib/objects-client";
 import { useDraftNotebooks } from "../useNotebookEditor";
 import type { ShellTab } from "@/lib/shell-navigation";
 import type { ProjectIndex } from "./useProjects";

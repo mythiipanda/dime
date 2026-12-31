@@ -4,7 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useSta
 import { boardScope, listBoards, registerBrowserBoards } from "@/lib/boards";
 import { startBoardSync } from "@/lib/board-objects";
 import { boardMembership, comparisonBoardUrlSegment } from "@/lib/comparison-boards";
-import { listValidatedObjects } from "../object-listing";
+import { listValidatedObjects } from "@/lib/objects-client";
 import { desktopApp, openDesktopSettings } from "@/lib/desktop";
 import { listSources, sourceLabels, type SourceSummary } from "@/lib/integrations";
 import { openWorkLocation } from "@/lib/open-work";
@@ -354,9 +354,14 @@ export function DimeShell() {
   const [paletteNotebooks, setPaletteNotebooks] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
   useEffect(() => {
     if (!palette) return;
-    let cancelled = false;
-    import("../../lib/notebook-store").then(mod => mod.listStoredNotebooks().then(list => { if (!cancelled) setPaletteNotebooks(list.map(nb => ({ id: nb.object_id, title: nb.title ?? "Untitled notebook", updated_at: nb.updated_at }))); }).catch(() => { if (!cancelled) setPaletteNotebooks([]); }));
-    return () => { cancelled = true; };
+    const controller = new AbortController();
+    const { signal } = controller;
+    void import("../../lib/notebook-store")
+      .then(mod => mod.listStoredNotebooks({ limit: 3, signal }))
+      .then(list => {
+        if (!signal.aborted) setPaletteNotebooks(list.map(nb => ({ id: nb.object_id, title: nb.title, updated_at: nb.updated_at })));
+      }).catch(() => { if (!signal.aborted) setPaletteNotebooks([]); });
+    return () => controller.abort();
   }, [palette]);
   const openBoard = (id: string | null) => {
     navigate("boards"); setBoardId(id);

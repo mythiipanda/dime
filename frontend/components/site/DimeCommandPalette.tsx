@@ -5,7 +5,7 @@ import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList, CommandStatus } from "@ui-sdk/react/command";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { resolveEntities } from "../../lib/api";
-import { searchStoredNotebooks } from "../../lib/notebook-store";
+import { listStoredNotebooks } from "../../lib/notebook-store";
 
 export type PaletteEntry = {
   id: string;
@@ -140,22 +140,22 @@ export default function DimeCommandPalette({
       setNotebooksError(false);
       return;
     }
-    let cancelled = false;
+    const controller = new AbortController();
     setNotebooksLoading(true);
     setNotebooksError(false);
     const timer = setTimeout(() => {
-      void searchStoredNotebooks(query.trim(), 8).then((hits) => {
-        if (cancelled) return;
+      void listStoredNotebooks({ search: query.trim(), limit: 8, signal: controller.signal }).then((hits) => {
+        if (controller.signal.aborted) return;
         setNotebookHits(hits.map((hit) => ({ id: hit.object_id, title: hit.title ?? "Untitled notebook", updated_at: hit.updated_at })));
         setNotebooksLoading(false);
       }).catch(() => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         setNotebookHits([]);
         setNotebooksLoading(false);
         setNotebooksError(true);
       });
     }, 140);
-    return () => { cancelled = true; clearTimeout(timer); };
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [open, onOpenNotebook, query, notebookAttempt]);
 
   const results = useMemo<PaletteResult[]>(() => {

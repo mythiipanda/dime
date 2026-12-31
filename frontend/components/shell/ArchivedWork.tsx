@@ -6,9 +6,8 @@ import { toast } from "sonner";
 import { excerptWidthForViewports, listArchivedThreads, searchThreads, setThreadArchived, type ThreadInfo } from "@/lib/api";
 import { projectItems, type Project } from "@/lib/analyst-projects";
 import { setNotebookArchived } from "@/lib/notebook-store";
-import type { ObjectMetadata } from "@/lib/objects-client";
+import { listValidatedObjects, type ObjectMetadata } from "@/lib/objects-client";
 import { Button } from "../ds/Button";
-import { listValidatedObjects } from "../object-listing";
 import { cleanPreviewText } from "./library-items";
 
 type Results = { threads: ThreadInfo[] | null; books: ObjectMetadata[] | null };

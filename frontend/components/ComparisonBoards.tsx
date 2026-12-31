@@ -6,7 +6,7 @@ import { resolvePlayers, type PlayerHit } from "../lib/api";
 import { rowsCsv } from "../lib/csv";
 import { downloadText } from "../lib/download";
 import { desktopApp } from "../lib/desktop";
-import { fetchOwnedObject, shareLink, type ObjectMetadata } from "../lib/objects-client";
+import { listValidatedObjects, fetchOwnedObject, shareLink, type ObjectMetadata } from "../lib/objects-client";
 import { comparisonBoardUrlSegment, evaluateComparisonBoard, isComparisonBoardPayload, newEntityId, pinComparisonBoardShare, saveComparisonBoard, searchLineups, type ComparisonBoardPayload, type ComparisonEntity, type ComparisonEntityType, type ComparisonEvaluation, type LineupSearchRow } from "../lib/comparison-boards";
 import type { SharedTradeObject } from "../lib/shared";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
@@ -18,7 +18,6 @@ import { TextField } from "./ds/TextField";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { formatSignedNumber } from "../lib/numeric-semantics";
-import { listValidatedObjects } from "./object-listing";
 import { boardScope } from "../lib/boards";
 
 const seasonOptions = ["2025-26", "2024-25", "2023-24"];

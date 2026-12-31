@@ -23,8 +23,7 @@ import { listSources, type SourceSummary } from "../../lib/integrations";
 import { openRecent, openWorkLocation } from "../../lib/open-work";
 import { groups, libraryItems, type LibraryFilter, type LibraryItem } from "./library-items";
 import type { ProjectIndex } from "./useProjects";
-import { fetchOwnedObject, readTokenFor, type ObjectMetadata } from "../../lib/objects-client";
-import { listValidatedObjects } from "../object-listing";
+import { listValidatedObjects, fetchOwnedObject, readTokenFor, type ObjectMetadata } from "../../lib/objects-client";
 import { ArtifactBody, ProvenancePanel } from "../site/harness/ArtifactsView";
 import { asResolvedArtifacts } from "../../lib/stream/artifacts";
 import { undeclaredProvenance, type DimeArtifact } from "../../lib/dime-stream";
@@ -207,7 +206,7 @@ function useLibrary(index: LibraryIndex, attempt: number) {
     const request = async () => {
       const [threads, objects, sources] = await Promise.all([
         getThreads({ withStatus: true }),
-        current ? listValidatedObjects(undefined, "Saved work could not be loaded.").catch(() => null) : [],
+        current ? listValidatedObjects(undefined, "Saved work could not be loaded.", false, controller.signal).catch(() => null) : [],
         current ? listSources(current.id, controller.signal).catch(() => null) : [],
       ]);
       if (controller.signal.aborted) return;

@@ -3,16 +3,10 @@ import { MAX_CELLS, fitNotebookPayload, notebookFromPayload, type Notebook, type
 
 export type StoredNotebookRef = ObjectMetadata;
 
-export async function listStoredNotebooks(): Promise<StoredNotebookRef[]> {
-  const { objects, error } = await listObjectsDetailed("notebook");
+export async function listStoredNotebooks(options?: { search?: string; limit?: number; signal?: AbortSignal }): Promise<StoredNotebookRef[]> {
+  const { objects, error } = await listObjectsDetailed("notebook", options);
   if (error) throw new Error("Saved notebooks could not be loaded.");
-  return objects.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-}
-
-export async function searchStoredNotebooks(search: string, limit = 8): Promise<StoredNotebookRef[]> {
-  const { objects, error } = await listObjectsDetailed("notebook", { search, limit });
-  if (error) throw new Error("Saved notebooks could not be loaded.");
-  return objects.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  return objects.filter(book => !book.archived).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
 function checkStorageSize(payload: { cells: NotebookCell[] }) {

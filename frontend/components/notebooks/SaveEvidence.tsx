@@ -78,15 +78,15 @@ function SaveDialog({ draft, close, restoreFocus }: { draft: Capture; close: () 
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
     const belongs = projectItems(project, projects, "object");
-    void listStoredNotebooks().then(result => {
-      if (cancelled) return;
-      const available = result.filter(item => !item.archived && belongs(item.object_id));
+    void listStoredNotebooks({ signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return;
+      const available = result.filter(item => belongs(item.object_id));
       setBooks(available);
       setTarget(calculation ? "" : available[0]?.object_id ?? "");
-    }).catch(() => { if (!cancelled) setError("Couldn’t load notebooks."); });
-    return () => { cancelled = true; };
+    }).catch(() => { if (!controller.signal.aborted) setError("Couldn’t load notebooks."); });
+    return () => controller.abort();
   }, [project, projects, retry, calculation]);
 
   async function submit(event: FormEvent) {

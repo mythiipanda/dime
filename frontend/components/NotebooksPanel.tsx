@@ -7,9 +7,8 @@ import { getWarehouseCatalog, type WarehouseCatalogTable } from "@/lib/api";
 import type { UpdatePlan } from "@/lib/dashboard-updates";
 import { sourceTables, sqlCompletions, type Completion, type SqlTable } from "@/lib/sql-completions";
 import { addCell, cellArtifact, cellLabel, markdownCellDisplay, MAX_CELL_SOURCE, moveCell, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind } from "@/lib/notebooks";
-import { createStoredNotebook, forkStoredNotebook, rotateStoredNotebookShare, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
+import { createStoredNotebook, listStoredNotebooks, forkStoredNotebook, rotateStoredNotebookShare, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
 import type { DimeArtifact } from "@/lib/dime-stream";
-import { listValidatedObjects } from "./object-listing";
 import ArtifactTable from "./dime/ArtifactTable";
 import ArtifactChart from "./dime/ArtifactChart";
 import { AnswerMarkdown } from "./ds/AnswerMarkdown";
@@ -416,7 +415,7 @@ function NotebookList({ notebookId, projectId, projects, dashboard, onOpen, onSw
 
   const refreshList = useCallback(async () => {
     try {
-      setList((await listValidatedObjects("notebook", "Saved notebooks could not be loaded.")).filter(item => !item.archived).sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
+      setList(await listStoredNotebooks());
       setListError("");
     } catch (error) {
       setListError(error instanceof Error ? error.message : "Saved notebooks could not be loaded.");

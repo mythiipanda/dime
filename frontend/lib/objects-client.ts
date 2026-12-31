@@ -228,22 +228,56 @@ export interface ObjectMetadata {
   root_id?: string | null;
 }
 
-export async function listObjectsDetailed(kind?: string, options: { search?: string; limit?: number } = {}): Promise<{ objects: ObjectMetadata[]; error: string | null }> {
+function validObjectMetadata(value: unknown, kind?: string): value is ObjectMetadata {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const candidate = value as Partial<ObjectMetadata>;
+  return typeof candidate.object_id === "string"
+    && typeof candidate.kind === "string" && !!candidate.kind && (!kind || candidate.kind === kind)
+    && typeof candidate.title === "string"
+    && typeof candidate.created_at === "string"
+    && typeof candidate.updated_at === "string"
+    && typeof candidate.archived === "boolean";
+}
+
+type ListOptions = { search?: string; limit?: number; includeArchived?: boolean; signal?: AbortSignal };
+
+export async function listObjectsDetailed(kind?: string, options: ListOptions = {}): Promise<{ objects: ObjectMetadata[]; error: string | null }> {
   try {
     const params = new URLSearchParams();
     if (kind) params.set("kind", kind);
     if (options.search) params.set("search", options.search.slice(0, 256));
+    if (options.includeArchived) params.set("include_archived", "true");
     if (options.limit) params.set("limit", String(Math.max(1, Math.min(500, Math.floor(options.limit)))));
-    const suffix = params.size ? `?${params.toString()}` : "";
-    const response = await fetch(`${BACKEND}/api/objects${suffix}`, {
-      headers: { "x-dime-owner": getClientId() },
-    });
-    if (!response.ok) return { objects: [], error: `http_${response.status}` };
-    const body = await response.json().catch(() => null);
-    return { objects: Array.isArray(body?.objects) ? body.objects : [], error: null };
+    const owner = getClientId();
+    const all = new Map<string, ObjectMetadata>();
+    const pageSize = 200;
+    for (let offset = 0; ; offset += pageSize) {
+      if (offset) params.set("offset", String(offset));
+      const suffix = params.size ? "?" + params : "";
+      const response = await fetch(`${BACKEND}/api/objects${suffix}`, {
+        headers: { "x-dime-owner": owner }, cache: "no-store", signal: options.signal,
+      });
+      if (!response.ok) return { objects: [], error: `http_${response.status}` };
+      const body = await response.json().catch(() => null);
+      if (getClientId() !== owner || options.signal?.aborted) return { objects: [], error: "cancelled" };
+      if (!Array.isArray(body?.objects)) return { objects: [], error: "invalid" };
+      const before = all.size;
+      for (const row of body.objects) {
+        if (!validObjectMetadata(row, kind)) return { objects: [], error: "invalid" };
+        all.set(row.object_id, row);
+      }
+      if (options.limit || body.objects.length < pageSize) return { objects: [...all.values()], error: null };
+      if (before === all.size) return { objects: [], error: "repeated_page" };
+    }
   } catch {
     return { objects: [], error: "network" };
   }
+}
+
+export async function listValidatedObjects(kind: string | undefined, errorMessage: string, includeArchived = false, signal?: AbortSignal): Promise<ObjectMetadata[]> {
+  const { objects, error } = await listObjectsDetailed(kind, { includeArchived, signal });
+  if (error) throw new Error(errorMessage);
+  return objects;
 }
 
 export async function listObjects(kind?: string): Promise<ObjectMetadata[]> {

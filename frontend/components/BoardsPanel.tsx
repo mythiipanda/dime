@@ -7,7 +7,7 @@ import { resolveEntities, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
 import { boardShareToken, mintPinObject } from "../lib/board-objects";
 import type { Project } from "../lib/analyst-projects";
-import { shareLink as objectShareLink, rotateObjectShare, type ObjectMetadata } from "../lib/objects-client";
+import { listValidatedObjects, shareLink as objectShareLink, rotateObjectShare, type ObjectMetadata } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { ContinuationFade, useScrollContinuation } from "./dime/scroll-continuation";
 import { TeamDot } from "./dime/TeamDot";
@@ -30,7 +30,6 @@ import { SegmentedControl } from "./ds/SegmentedControl";
 import { TextField } from "./ds/TextField";
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription, DialogClose } from "./ui/dialog";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
-import { listValidatedObjects } from "./object-listing";
 
 function describeRequestFailure(error: unknown, fallback: string): string {
   if (error instanceof TypeError) return fallback;
