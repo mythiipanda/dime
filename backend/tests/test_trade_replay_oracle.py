@@ -80,6 +80,16 @@ def test_replay_covers_four_seasons():
     assert len(results) >= 150, "trade-group coverage regressed"
 
 
+def test_minimum_exception_explains_only_the_unmatched_salary():
+    cases = [(r["teams"][e["team"]], e) for r in _results() for e in r["explained"]
+             if "minimum-salary" in e["how"]]
+    assert cases
+    for team, explanation in cases:
+        assert team["players_in"] and not team["players_out"]
+        assert team["in_total"] == team["tpe_used"] == 0
+        assert explanation["shortfall"] == team["min_exception_in"] - team["allowed"] > 0
+
+
 def test_tpe_room_minimum_explanations_fire():
     results = _results()
     explained = sum(len(r["explained"]) for r in results)

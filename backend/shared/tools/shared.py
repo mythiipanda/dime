@@ -141,16 +141,22 @@ def _apply_process_rlimits():
         ("RLIMIT_NOFILE", "DIME_PY_RLIMIT_NOFILE", 256),
     )
     for resource_name, env_name, default in specs:
+        if resource_name == "RLIMIT_AS" and sys.platform == "darwin":
+            continue
         limit = getattr(resource, resource_name, None)
         if limit is None:
             continue
         value = _rlimit_int(env_name, default)
         if env_name in ("DIME_PY_RLIMIT_MEMORY_MB", "DIME_PY_RLIMIT_FSIZE_MB"):
             value = value * 1024 * 1024
+        _, hard = resource.getrlimit(limit)
+        if hard != resource.RLIM_INFINITY:
+            value = min(value, hard)
         resource.setrlimit(limit, (value, value))
 
 
 _apply_process_rlimits()
+os.environ.pop("__CF_USER_TEXT_ENCODING", None)
 _RUNTIME_STATE = {"db_path": os.environ.pop("DIME_WAREHOUSE", "")}
 
 import duckdb
@@ -795,6 +801,8 @@ def run_python(code: str) -> dict[str, Any]:
     sandbox = _sandbox_config()
     if not sandbox["ok"]:
         return _sandbox_unavailable_result(sandbox)
+    if _sys.platform == "darwin" and "DIME_PY_RLIMIT_MEMORY_MB" in _os.environ:
+        return {"tool": "run_python", "ok": False, "error": "macOS cannot enforce DIME_PY_RLIMIT_MEMORY_MB. Use Linux to set a memory limit."}
     workspace, ephemeral = _workspace_dir()
     fd, raw_result_path = _tempfile.mkstemp(prefix="dime-py-res-", suffix=".json", dir=str(workspace))
     _os.close(fd)

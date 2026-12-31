@@ -7,11 +7,17 @@ import { fileURLToPath } from "node:url";
 import { join, dirname } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
-import { createAnalystSession } from "./dist/runtime.js";
+import { createAnalystSession, systemPrompt } from "./dist/runtime.js";
 import { loadSkillTool, priorSourceTool } from "./dist/pi-context.js";
 import { connectPythonTools, sourceResult, ANALYST_TOOL_NAMES } from "./dist/python-tools.js";
 import { validateAnswerSubmission } from "./dist/submit-tool.js";
 import { analystEventFrom } from "./dist/pi-execution.js";
+import { WorkspaceStore } from "./dist/catalog-stores.js";
+import { ObjectStore } from "./dist/object-store.js";
+import { IntegrationStore } from "./dist/integration-store.js";
+import { ProjectSession } from "./dist/project-session.js";
+import { createProjectTools } from "./dist/project-tools.js";
+import { createCompileNotebookTool } from "./dist/compile-notebook-tool.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -43,7 +49,9 @@ if (!root) {
 }
 assert(root, "DIME_PI_TEST_ROOT must identify an isolated proof directory");
 
-async function fixture(name, code, tools) {
+const projectToolNames = ["find_project_work", "read_project_work", "query_project_source", "edit_notebook"];
+
+async function fixture(name, action, tools, expectedTools = tools) {
   const cwd = join(root, name);
   const agentDir = join(cwd, "agent");
   await mkdir(agentDir, { recursive: true });
@@ -67,7 +75,7 @@ async function fixture(name, code, tools) {
       const first = requests.length === 1;
       const message = {
         role: "assistant", api: model.api, provider: model.provider, model: model.id,
-        content: first ? [{ type: "toolCall", id: name, name: "codemode", arguments: { code } }]
+        content: first ? [{ type: "toolCall", id: name, ...(typeof action === "string" ? { name: "codemode", arguments: { code: action } } : action) }]
           : [{ type: "text", text: "Fixture completed" }],
         stopReason: first ? "toolUse" : "stop", timestamp: Date.now(),
         usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
@@ -81,9 +89,13 @@ async function fixture(name, code, tools) {
   });
   const session = await createAnalystSession({ cwd, agentDir, model: runtime.getModel("fixture", "fixture"), modelRuntime: runtime, tools,
     settings: { retry: { enabled: false }, compaction: { enabled: false } } });
-  assert.deepEqual(session.getActiveToolNames(), ["codemode", ...["submit_answer", "verify_answer_numbers", "run_status", "load_skill", "sql_exec", "run_python", "warehouse_schema", "compile_report", "compile_notebook"].filter(n => tools.some(t => t.name === n) || n === "load_skill")]);
-  assert.deepEqual(new Set(session.getCallableToolNames()), new Set([...tools.map(t => t.name), "load_skill"]));
+  assert.deepEqual(session.getActiveToolNames(), ["codemode", ...["submit_answer", "verify_answer_numbers", "run_status", "update_plan", "load_skill", "sql_exec", "run_python", "warehouse_schema", "compile_report", "compile_notebook", ...projectToolNames].filter(n => expectedTools.some(t => t.name === n) || n === "load_skill")]);
+  assert.deepEqual(new Set(session.getCallableToolNames()), new Set([...expectedTools.map(t => t.name), "load_skill"]));
   assert(!session.systemPrompt.includes("PROFILE_CONTEXT_MUST_NOT_LOAD"));
+  if (process.env.DIME_IMPORTS_ONLY === "1") {
+    assert(!session.systemPrompt.includes("silver_hist_player_seasons"));
+    return { session, requests };
+  }
   assert(session.systemPrompt.includes("that table is the authoritative source"));
   assert(session.systemPrompt.includes("never answer warehouse-held data"));
   assert(session.systemPrompt.includes("never derive a per-game ranking by dividing"));
@@ -111,6 +123,68 @@ test("compile_report and compile_notebook are active direct tools in analyst ses
     const active = session.getActiveToolNames();
     assert(active.includes("compile_report"));
     assert(active.includes("compile_notebook"));
+    for (const name of projectToolNames) assert(!session.systemPrompt.includes(name));
+  } finally { session.dispose(); }
+});
+
+test("an imports-only session exposes file analysis and hides unavailable warehouse routes", async () => {
+  const previous = process.env.DIME_IMPORTS_ONLY;
+  process.env.DIME_IMPORTS_ONLY = "1";
+  const make = name => tool(name, async () => textResult({ ok: true }));
+  const available = [...projectToolNames, "run_python", "submit_answer", "verify_answer_numbers", "compile_notebook"].map(make);
+  try {
+    const { session } = await fixture("imports-only", "return null;", [
+      ...available, ...["get_leaders", "sql_exec", "warehouse_schema", "get_cap_table", "web_fetch"].map(make),
+    ], available);
+    try {
+      assert.match(session.systemPrompt, /query_project_source/);
+      assert.doesNotMatch(session.systemPrompt, /warehouse-guide|silver_leaders|sql_exec/);
+    } finally { session.dispose(); }
+  } finally {
+    if (previous === undefined) delete process.env.DIME_IMPORTS_ONLY;
+    else process.env.DIME_IMPORTS_ONLY = previous;
+  }
+});
+
+test("imports-only routing discloses that the NBA warehouse is unavailable", () => {
+  const previous = process.env.DIME_IMPORTS_ONLY;
+  try {
+    process.env.DIME_IMPORTS_ONLY = "1";
+    assert.match(systemPrompt(), /imports-only mode.*NBA warehouse is unavailable.*Skip warehouse routes/);
+    delete process.env.DIME_IMPORTS_ONLY;
+    assert.doesNotMatch(systemPrompt(), /imports-only mode/);
+  } finally {
+    if (previous === undefined) delete process.env.DIME_IMPORTS_ONLY;
+    else process.env.DIME_IMPORTS_ONLY = previous;
+  }
+});
+
+test("Pi declares project tools alongside compile_notebook on the provider request and executes a direct lookup", async () => {
+  const dir = await mkdtemp(join(root, "project-"));
+  const owner = "anon:scout";
+  const workspaces = new WorkspaceStore(join(dir, "projects.sqlite"));
+  const objects = new ObjectStore(join(dir, "objects.sqlite"));
+  const sources = new IntegrationStore(join(dir, "sources.sqlite"));
+  const workspace = workspaces.create("Scouting", owner).workspace;
+  const project = new ProjectSession(owner, workspace.id, "scout-run", { workspaces, sources, objects });
+  const results = new Map();
+  const evidence = () => [...results.values()];
+  const question = "Find my scouting notes";
+  const tools = [
+    ...createProjectTools(project, question, results, evidence, () => {}, () => {}),
+    createCompileNotebookTool(() => ({ owner, thread: "scout" }), objects, evidence, question),
+  ];
+  const { session, requests } = await fixture("project-direct", { name: "find_project_work", arguments: {} }, tools);
+  try {
+    await session.prompt(question);
+    const declared = requests[0].messages.flatMap(message => message.toolsAdded ?? []).map(tool => tool.name);
+    for (const name of [...projectToolNames, "compile_notebook"]) {
+      assert(declared.includes(name), `Pi hid ${name} from the request`);
+      assert(session.systemPrompt.includes(name));
+    }
+    const result = session.messages.find(message => message.role === "toolResult");
+    assert.equal(result.toolName, "find_project_work");
+    assert.equal(JSON.parse(result.content[0].text).active, workspace.id);
   } finally { session.dispose(); }
 });
 

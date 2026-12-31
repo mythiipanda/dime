@@ -266,6 +266,8 @@ def test_clutch_table_path_matches_silver_clutch(con):
         "SELECT PLAYER_NAME, PTS, GP, W, L FROM silver_clutch "
         "WHERE _season = ? AND GROUP_SET = 'Players' ORDER BY PTS DESC LIMIT 5",
         [season]).fetchall()
+    assert result["meta"]["cached"], "the saved player rows must not fall back to a live season"
+    assert len(rows[:5]) == len(sql) > 0
     for row, (name, pts, gp, w, l) in zip(rows[:5], sql):
         assert row.get("PLAYER_NAME") == name, f"clutch leader mismatch: tool {row.get('PLAYER_NAME')} vs sql {name}"
         assert int(row.get("PTS")) == int(pts), f"{name}: PTS tool {row.get('PTS')} vs sql {pts}"

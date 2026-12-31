@@ -53,7 +53,7 @@ test("routing catalog v2 owns the complete prompt and routing document surfaces"
     assert.deepEqual(Object.keys(catalog.warehouseRows.rows), ["silver_cap_room", "silver_cap_players", "silver_salaries", "silver_contracts", "silver_free_agents", "silver_hist_salaries", "silver_hist_lineups", "silver_lineups", "silver_shots", "silver_zone_splits"]);
     assert.deepEqual(catalog.warehouseGuide.filter(entry => typeof entry.row === "string").map(entry => entry.row), Object.keys(catalog.warehouseRows.rows));
     assert.deepEqual([...catalog.warehouseRows.cap, ...catalog.warehouseRows.lineup, ...catalog.warehouseRows.shotZones], Object.keys(catalog.warehouseRows.rows));
-    assert.equal(catalog.systemPrompt.length, 63);
+    assert.equal(catalog.systemPrompt.length, 65);
     assert.equal(catalog.toolRoutingDetail.length, 10);
     assert.equal(catalog.warehouseGuide.length, 155);
     assert.match(runtimeSource, /renderSystemPrompt\(currentSeason\(\)\)/);
@@ -81,8 +81,8 @@ test("CI regenerates routing outputs and rejects any byte drift", () => {
 test("generated system prompt snapshot is stable", async () => {
     const module = await importGeneratedPrompt(generatedSource);
     const prompt = module.renderSystemPrompt("2026-27");
-    assert.equal(prompt.length, 30823);
-    assert.equal(sha256(prompt), "8ee9d822c664c031574b6b00771feb88a536a61c98e6a1d9a96a1c0333f1155d");
+    assert.equal(prompt.length, 31725);
+    assert.equal(sha256(prompt), "87528f8f37e1b26169bbb5305b714e19e968c7df5a1e0150f5c113d63294ad0c");
     const bullet = prompt.split("\n").find(line => line.startsWith("- Invocation forms:"));
     assert.ok(bullet);
     assert.equal(bullet.length, 6427);
@@ -120,13 +120,13 @@ test("catalog-resolved prompt entries match the generated module exactly", async
     assert.equal(module.renderSystemPrompt("2026-27"), expected);
 });
 
-test("generated detail and warehouse skills preserve pre-migration bytes exactly", () => {
+test("generated routing and warehouse skills match the reviewed snapshots", () => {
     assert.equal(detailSource.length, 17946);
     assert.equal(sha256(detailSource), "3e76a2ab385b427732a4531e95e492a87f0eacc0750fd57235a0330916536b83");
     const longestLine = Math.max(...detailSource.split("\n").map(line => line.length));
     assert.equal(longestLine, 7529);
-    assert.equal(warehouseSource.length, 30536);
-    assert.equal(sha256(warehouseSource), "835553b7dace59df9505d47eab5146402c7bb4ed27829dc7af245580fcce2ad6");
+    assert.equal(warehouseSource.length, 30473);
+    assert.equal(sha256(warehouseSource), "7c4bec58455d300b9f1c02b37c40593eeac5846ca82c6e6dc5eb084e96a9036e");
 });
 
 test("generated CBA constants match cap_rules exactly", () => {

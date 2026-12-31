@@ -5288,6 +5288,26 @@
             "description": "Maximum rows returned. Default: 0.",
             "title": "Limit",
             "type": "integer"
+          },
+          "inspect_sources": {
+            "default": false,
+            "description": "Validate the query and list referenced project tables without executing it. Default: False.",
+            "title": "Inspect Sources",
+            "type": "boolean"
+          },
+          "source_tables": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Authorized snapshots of the imported tables referenced by the query, keyed by table name. Default: None.",
+            "title": "Source Tables"
           }
         },
         "required": [

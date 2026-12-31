@@ -98,6 +98,8 @@
     "name": "Dataset or table name; warehouse_schema lists the catalog.",
     "ids": "Comma-separated nba_api player/team ids as integers.",
     "sql": "DuckDB SELECT query over the warehouse tables.",
+    "inspect_sources": "Validate the query and list referenced project tables without executing it. Default: {d}.",
+    "source_tables": "Authorized snapshots of the imported tables referenced by the query, keyed by table name.",
     "tables": "Comma-separated table names to describe; omit for all.",
     "zones": "Comma-separated zones: rim, short_mid, long_mid, corner_3, atb_3; blank = all.",
     "periods": "Comma-separated periods: 1-4, ot, 1h, 2h, 4th; blank = all.",

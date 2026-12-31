@@ -7,15 +7,18 @@ import { Type, type TSchema, type Static } from "typebox";
 import { Value } from "typebox/value";
 import { validationDetails, validationDetail } from "./http-validation.js";
 import { writeChatEventStream } from "./http-terminal.js";
-import { createAnalyst, analystRequestSchema, backendRoot, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
+import { createAnalyst, analystRequestSchema, backendRoot, productPaths, newRunId, encodeEvent, runTimeoutMs } from "./analyst.js";
 import { ProjectStore, WorkspaceStore } from "./catalog-stores.js";
-import { ObjectStore, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
+import { IntegrationService, IntegrationStore, IntegrationError, integrationStorePath } from "./integrations.js";
+import { ObjectStore, ObjectRevisionConflict, type StoredObject, validateObjectPayload, capScenarioMoveSchema, signingExceptionStateSchema, type ObjectKind } from "./object-store.js";
 import { capScenarioPayloadSchema, comparisonBoardPayloadSchema } from "./object-payloads.js";
 import { namespacedOwner } from "./product-store.js";
 import { providerPolicy, probeCustomEndpoints } from "./providers.js";
-import { objectValue, sourceResult } from "./python-tools.js";
+import { objectValue } from "./python-tools.js";
+import { resolveSharedArtifact, resolveThreadTranscript, validateBoardPins, validateReportPins } from "./http-shared-objects.js";
 import { RUN_ID_PATTERN } from "./run-journal.js";
 import type { DirectData } from "./direct-data.js";
+import { referencesSource, runProjectSql } from "./project-sql.js";
 import { simulateScenario } from "./scenario-simulator.js";
 export class HttpError extends Error {
     constructor(readonly status: number, readonly detail: unknown, readonly headers: Record<string, string> = {}) { super(typeof detail === "string" ? detail : "Request failed"); }
@@ -24,9 +27,14 @@ const text = (max = 2000) => Type.String({ minLength: 1, maxLength: max, pattern
 const isoDate = Type.String({ format: "date" });
 const seasonKey = Type.String({ pattern: "^\\d{4}-\\d{2}$" });
 const seasonAmounts = Type.Record(seasonKey, Type.Number());
-const workspaceCreate = Type.Object({ name: Type.String({ minLength: 1, maxLength: 256 }), owner: Type.String({ minLength: 1, maxLength: 256 }) }, { additionalProperties: false });
+const workspaceCreate = Type.Object({ name: text(256), owner: text(256), if_empty: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
 const members = Type.Optional(Type.Union([Type.Array(Type.String(), { maxItems: 1024 }), Type.Null()]));
-const workspaceUpdate = Type.Object({ name: Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: 256 }), Type.Null()])), add_thread_ids: members, remove_thread_ids: members, add_brief_ids: members, remove_brief_ids: members }, { additionalProperties: false });
+const workspaceUpdate = Type.Object({
+    name: Type.Optional(Type.Union([text(256), Type.Null()])),
+    add_thread_ids: members, remove_thread_ids: members,
+    add_brief_ids: members, remove_brief_ids: members,
+    add_object_ids: members, remove_object_ids: members
+}, { additionalProperties: false });
 const branchCreate = Type.Object({ thread: text(80), client: text(80), parent_sequence: Type.Integer({ minimum: 1 }), branch_id: Type.Optional(Type.Union([text(64), Type.Null()])) }, { additionalProperties: false });
 const threadRename = Type.Object({ client: text(80), title: Type.String({ minLength: 1, maxLength: 120, pattern: "\\S" }) }, { additionalProperties: false });
 const threadArchive = Type.Object({ client: text(80), archived: Type.Boolean() }, { additionalProperties: false });
@@ -140,6 +148,7 @@ export function createProductServer(options: {
     env: NodeJS.ProcessEnv;
     data: DirectData;
     analyst: ReturnType<typeof createAnalyst>;
+    python?: string;
     manifest: Record<string, unknown>;
     cardsDir?: string;
 }) {
@@ -147,7 +156,10 @@ export function createProductServer(options: {
     void probeCustomEndpoints(env);
     const projects = new ProjectStore(env.DIME_PROJECT_STORE ?? join(backendRoot, "data/v2-projects.sqlite3"));
     const workspaces = new WorkspaceStore(env.DIME_WORKSPACE_STORE ?? join(backendRoot, "data/workspaces.sqlite3"));
-    const objects = new ObjectStore(env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"));
+    const sourceStore = new IntegrationStore(integrationStorePath(env, backendRoot));
+    const integrations = new IntegrationService(sourceStore, env, options.python ?? env.DIME_PI_PYTHON ?? "python");
+    const resolveArtifactRef = (payload: unknown) => resolveSharedArtifact(analyst.store, payload);
+    const objects = new ObjectStore(env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"), resolveArtifactRef);
     const chatRate = new RateWindow(), sqlRate = new RateWindow();
     const requireProjects = () => {
         if (!enabled(env))
@@ -172,7 +184,7 @@ export function createProductServer(options: {
     route("GET", /^\/$/, async ({ res }) => json(res, { ok: true, docs: "/docs", runtime: "v2" }));
     route("GET", /^\/api\/revision$/, async ({ res }) => json(res, options.manifest));
     route("GET", /^\/api\/models$/, async ({ res }) => json(res, policy.catalog()));
-    route("GET", /^\/api\/health$/, async ({ res }) => json(res, { ok: true, providers: policy.catalog().available }));
+    route("GET", /^\/api\/health$/, async ({ res }) => json(res, { ok: true, imports_only: env.DIME_IMPORTS_ONLY === "1", providers: policy.catalog().available }));
     route("GET", /^\/api\/boards\/metrics$/, async ({ res }) => json(res, await data.call("product_board_metrics", {})));
     route("POST", /^\/api\/boards\/(fill|seed)$/, async ({ req, res, params }) => {
         const operation = params[0] === "fill" ? "product_board_fill" : "product_board_seed";
@@ -182,7 +194,11 @@ export function createProductServer(options: {
         json(res, result);
     });
     route("GET", /^\/api\/warehouse\/basis$/, async ({ res }) => {
-        const path = env.DIME_WAREHOUSE ?? join(backendRoot, "data", "warehouse.duckdb");
+        if (env.DIME_IMPORTS_ONLY === "1") {
+            json(res, { ok: false, error: "The NBA warehouse is unavailable in imports-only mode." }, 503);
+            return;
+        }
+        const path = productPaths(env).warehouse;
         const info = await stat(path).catch(() => null);
         if (!info) { json(res, { ok: false, error: "Warehouse unavailable", detail: [validationDetail("warehouse_unavailable", ["warehouse"], "warehouse file missing or unreadable", null)] }, 503); return; }
         json(res, { ok: true, warehouse_revision: info.mtime.toISOString() });
@@ -287,35 +303,70 @@ export function createProductServer(options: {
             throw new HttpError(404, "project not found");
         json(res, result);
     });
+    const projectFor = (owner: string, id?: string) => {
+        if (!id) return undefined;
+        const project = workspaces.get(id);
+        if (!project || project.owner !== owner)
+            throw new HttpError(404, "project not found");
+        return project;
+    };
+    route("GET", /^\/api\/workspaces$/, async ({ req, res }) => {
+        json(res, { workspaces: workspaces.list(objectOwner(req)) });
+    });
+    route("POST", /^\/api\/integrations$/, async ({ req, res }) => {
+        const owner = objectOwner(req);
+        if (req.headers.origin && !origins.includes(req.headers.origin))
+            throw new HttpError(403, "Set an explicit application origin to use integrations");
+        const input = await body(req);
+        const listed = objectValue(input)?.action === "list" ? new Set(workspaces.list(owner).map(project => project.id)) : undefined;
+        try {
+            json(res, await integrations.handle(owner, input, id => listed?.has(id) ?? workspaces.get(id)?.owner === owner));
+        }
+        catch (error) {
+            if (error instanceof IntegrationError)
+                throw new HttpError(error.status, error.message);
+            throw error;
+        }
+    });
     route("POST", /^\/api\/workspaces$/, async ({ req, res }) => {
         const input = parseBody(workspaceCreate, await body(req));
-        if (!input.name.trim())
-            throw new HttpError(422, "workspace name must be non-empty");
-        if (!input.owner.trim())
-            throw new HttpError(422, "workspace owner must be non-empty");
+        if (input.if_empty || req.headers["x-dime-owner"] !== undefined) {
+            const owner = objectOwner(req);
+            if (owner !== input.owner)
+                throw new HttpError(403, "owner does not match");
+            const existing = input.if_empty && workspaces.list(owner)[0];
+            if (existing) {
+                json(res, existing);
+                return;
+            }
+        }
         const result = workspaces.create(input.name, input.owner);
         json(res, { ...workspaces.public(result.workspace), owner_token: result.token }, 201);
     });
-    route("GET", /^\/api\/workspaces\/([^/]+)$/, async ({ res, params }) => {
-        const value = workspaces.get(params[0]);
-        if (!value)
-            throw new HttpError(404, "workspace not found");
-        json(res, workspaces.public(value));
-    });
-    const authorizedWorkspace = (req: IncomingMessage, id: string) => {
+    const authorizedWorkspace = (req: IncomingMessage, id: string, tokenRequired = false) => {
         const workspace = workspaces.get(id);
         if (!workspace)
             throw new HttpError(404, "workspace not found");
         const token = req.headers["x-owner-token"];
+        if (!tokenRequired && token === undefined && req.headers["x-dime-owner"] === workspace.owner)
+            return workspace;
         if (token === undefined)
             throw new HttpError(401, "owner token required");
         if (typeof token !== "string" || !workspaces.verify(workspace, token))
             throw new HttpError(403, "owner token rejected");
         return workspace;
     };
+    route("GET", /^\/api\/workspaces\/([^/]+)$/, async ({ req, res, params }) => {
+        json(res, workspaces.public(authorizedWorkspace(req, params[0])));
+    });
     route("PATCH", /^\/api\/workspaces\/([^/]+)$/, async ({ req, res, params }) => {
         const input = parseBody(workspaceUpdate, await body(req));
         const workspace = authorizedWorkspace(req, params[0]);
+        for (const id of input.add_object_ids ?? []) {
+            const object = objects.get(id);
+            if (!object || object.archived || object.owner !== namespacedOwner(workspace.owner))
+                throw new HttpError(404, "object not found");
+        }
         try {
             json(res, workspaces.public(workspaces.update(workspace, input)));
         }
@@ -323,9 +374,11 @@ export function createProductServer(options: {
             throw new HttpError(422, error instanceof Error ? error.message : "Invalid workspace");
         }
     });
-    route("DELETE", /^\/api\/workspaces\/([^/]+)$/, async ({ req, res, params }) => { authorizedWorkspace(req, params[0]); workspaces.delete(params[0]); json(res, { ok: true, id: params[0] }); });
-    const objectCreate = Type.Object({ kind: Type.String({ minLength: 1, maxLength: 40 }), title: Type.String({ minLength: 1, maxLength: 256 }), payload: Type.Unknown() }, { additionalProperties: false });
-    const objectPatch = Type.Object({ title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })), payload: Type.Optional(Type.Unknown()), archived: Type.Optional(Type.Boolean()), pinned: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
+    route("DELETE", /^\/api\/workspaces\/([^/]+)$/, async ({ req, res, params }) => { authorizedWorkspace(req, params[0], true); workspaces.delete(params[0]); json(res, { ok: true, id: params[0] }); });
+    const objectCreate = Type.Object({ kind: Type.String({ minLength: 1, maxLength: 40 }), title: Type.String({ minLength: 1, maxLength: 256 }), payload: Type.Unknown(), project_id: Type.Optional(text(80)) }, { additionalProperties: false });
+    const revision = Type.Integer({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER });
+    const objectRestore = Type.Object({ expected_revision: revision }, { additionalProperties: false });
+    const objectPatch = Type.Object({ expected_revision: Type.Optional(revision), title: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })), payload: Type.Optional(Type.Unknown()), archived: Type.Optional(Type.Boolean()), pinned: Type.Optional(Type.Boolean()) }, { additionalProperties: false });
     const objectIdShape = /^obj-[a-f0-9]{32}$/;
     const readTokenShape = /^[A-Za-z0-9_-]{32,64}$/;
     const objectOwner = (req: IncomingMessage) => {
@@ -347,8 +400,10 @@ export function createProductServer(options: {
             throw new HttpError(429, "Too Many Requests", { "Retry-After": String(wait) });
     };
     const publicObject = (value: { kind: string; title: string; payload: unknown; schema_version: number; updated_at: string; archived: boolean }) => ({ kind: value.kind, title: value.title, payload: value.payload, schema_version: value.schema_version, updated_at: value.updated_at, archived: value.archived });
-    const ownedObject = (value: { object_id: string; kind: string; title: string; payload: unknown; schema_version: number; created_at: string; updated_at: string; archived: boolean; read_token: string }) => ({ object_id: value.object_id, kind: value.kind, title: value.title, payload: value.payload, schema_version: value.schema_version, created_at: value.created_at, updated_at: value.updated_at, archived: value.archived, read_token: value.read_token });
-    const authorizedObject = (req: IncomingMessage, id: string) => {
+    const ownedObject = ({ object_id, kind, title, payload, revision, schema_version, created_at, updated_at, archived, read_token }: StoredObject) => ({
+        object_id, kind, title, payload, revision, schema_version, created_at, updated_at, archived, read_token
+    });
+    const authorizedObject = (req: IncomingMessage, id = "") => {
         if (!objectIdShape.test(id))
             throw new HttpError(422, [validationDetail("object_id_format", ["params", "object_id"], "Invalid object id", id)]);
         const token = ownerToken(req);
@@ -388,50 +443,11 @@ export function createProductServer(options: {
             throw new HttpError(422, [validationDetail("artifact_index_out_of_range", ["body", "payload", "artifact_index"], "artifact index out of range for the run submission", null)]);
         return { run_id: runId, artifact_index: index, thread, owner };
     };
-    const validateReportPins = (store: ObjectStore, owner: string, payload: unknown): string | null => {
-        owner = namespacedOwner(owner);
-        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
-        if (!Array.isArray(shape.sections))
-            return null;
-        for (const section of shape.sections) {
-            const s = section && typeof section === "object" ? section as Record<string, unknown> : {};
-            if (s.kind !== "pin")
-                continue;
-            const target = typeof s.object_id === "string" ? store.get(s.object_id) : undefined;
-            if (!target) {
-                if (s.captured && typeof s.captured === "object")
-                    continue;
-                return `pin section target does not exist`;
-            }
-            if (target.owner !== owner && !(s.captured && typeof s.captured === "object"))
-                return `pin section target is owned by someone else — cross-owner composition requires a self-contained frozen capture`;
-            if (target.archived)
-                return `pin section target is archived`;
-        }
-        return null;
-    };
-    const validateBoardPins = (store: ObjectStore, owner: string, payload: unknown): string | null => {
-        owner = namespacedOwner(owner);
-        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
-        if (!Array.isArray(shape.pins))
-            return null;
-        for (const pin of shape.pins) {
-            const p = pin && typeof pin === "object" ? pin as Record<string, unknown> : {};
-            const target = typeof p.object_id === "string" ? store.get(p.object_id) : undefined;
-            if (!target)
-                return `pin target does not exist`;
-            if (target.owner !== owner)
-                return `pin target is owned by someone else — cross-owner pinning is not supported`;
-            if (target.kind !== p.kind)
-                return `pin kind does not match the referenced object`;
-        }
-        return null;
-    };
-
     route("POST", /^\/api\/objects$/, async ({ req, res }) => {
         objectWriteRate(req);
         const owner = objectOwner(req);
         const input = parseBody(objectCreate, await body(req));
+        const project = projectFor(owner, input.project_id);
         const payload = input.kind === "thread_grant" ? await stampThreadGrant(owner, input.payload) : input.kind === "artifact_ref" ? stampArtifactRef(owner, input.payload) : input.payload;
         const invalid = validateObjectPayload(input.kind, payload);
         if (invalid)
@@ -440,6 +456,8 @@ export function createProductServer(options: {
         if (pinInvalid)
             throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], pinInvalid, null)]);
         const created = objects.create({ kind: input.kind as ObjectKind, owner, title: input.title, payload });
+        if (project && input.kind !== "thread_grant")
+            workspaces.update(project, { add_object_ids: [created.object_id] });
         const value = objects.get(created.object_id);
         if (!value)
             throw new Error("object create lost");
@@ -488,25 +506,60 @@ export function createProductServer(options: {
             throw new HttpError(403, "object owner mismatch");
         json(res, { object_id: id, owner_token: objects.rotateOwner(value) });
     });
+    const validateObjectEdit = (value: StoredObject, payload: unknown) => {
+        if (value.kind === "thread_grant" || value.kind === "artifact_ref")
+            throw new HttpError(422, [validationDetail("payload_immutable", ["body", "payload"], "grant and artifact ref payloads are immutable — archive and re-create instead", null)]);
+        const invalid = validateObjectPayload(value.kind, payload);
+        if (invalid)
+            throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], invalid, null)]);
+        const pinInvalid = value.kind === "board" ? validateBoardPins(objects, value.owner, payload) : value.kind === "report" ? validateReportPins(objects, value.owner, payload) : null;
+        if (pinInvalid)
+            throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], pinInvalid, null)]);
+    };
+    const saveEdit = (res: ServerResponse, save: () => StoredObject) => {
+        try {
+            json(res, ownedObject(save()));
+        }
+        catch (error) {
+            if (!(error instanceof ObjectRevisionConflict))
+                throw error;
+            json(res, { detail: error.message, revision: error.revision }, 409);
+        }
+    };
+    const objectVersion = (objectId: string, seq = "") => {
+        if (!/^[1-9]\d*$/.test(seq) || !Number.isSafeInteger(Number(seq)))
+            throw new HttpError(422, "Invalid version number");
+        const version = objects.versionAt(objectId, Number(seq));
+        if (!version)
+            throw new HttpError(404, "version not found");
+        return version;
+    };
     route("PATCH", /^\/api\/objects\/([^/]+)$/, async ({ req, res, params }) => {
         objectWriteRate(req);
+        const data = await body(req);
         const value = authorizedObject(req, params[0]);
-        const input = parseBody(objectPatch, await body(req));
-        if (input.payload !== undefined) {
-            if (value.kind === "thread_grant" || value.kind === "artifact_ref")
-                throw new HttpError(422, [validationDetail("payload_immutable", ["body", "payload"], "grant and artifact ref payloads are immutable — archive and re-create instead", null)]);
-            const invalid = validateObjectPayload(value.kind, input.payload);
-            if (invalid)
-                throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], invalid, null)]);
-            const pinInvalid = value.kind === "board" ? validateBoardPins(objects, value.owner, input.payload) : value.kind === "report" ? validateReportPins(objects, value.owner, input.payload) : null;
-            if (pinInvalid)
-                throw new HttpError(422, [validationDetail("payload_invalid", ["body", "payload"], pinInvalid, null)]);
-        }
-        objects.update(value, input);
-        const updated = objects.get(value.object_id);
-        if (!updated)
-            throw new Error("object update lost");
-        json(res, ownedObject(updated));
+        const input = parseBody(objectPatch, data);
+        if (input.payload !== undefined)
+            validateObjectEdit(value, input.payload);
+        saveEdit(res, () => objects.update(value, input));
+    });
+    route("GET", /^\/api\/objects\/([^/]+)\/versions$/, async ({ req, res, params }) => {
+        const value = authorizedObject(req, params[0]);
+        const versions = objects.versions(value.object_id);
+        json(res, { revision: versions.find(v => v.revision !== null)?.revision ?? value.revision, versions });
+    });
+    route("GET", /^\/api\/objects\/([^/]+)\/versions\/([^/]+)$/, async ({ req, res, params }) => {
+        const value = authorizedObject(req, params[0]);
+        json(res, objectVersion(value.object_id, params[1]));
+    });
+    route("POST", /^\/api\/objects\/([^/]+)\/versions\/([^/]+)\/restore$/, async ({ req, res, params }) => {
+        objectWriteRate(req);
+        const data = await body(req);
+        const value = authorizedObject(req, params[0]);
+        const input = parseBody(objectRestore, data);
+        const version = objectVersion(value.object_id, params[1]);
+        validateObjectEdit(value, version.payload);
+        saveEdit(res, () => objects.restore(value, version.seq, input.expected_revision));
     });
     route("POST", /^\/api\/objects\/([^/]+)\/pin-share$/, async ({ req, res, params }) => {
         objectWriteRate(req);
@@ -533,6 +586,7 @@ export function createProductServer(options: {
     route("POST", /^\/api\/fork$/, async ({ req, res }) => {
         objectWriteRate(req);
         const input = parseBody(Type.Object({
+            project_id: Type.Optional(text(80)),
             read_token: Type.Optional(Type.String({ maxLength: 120 })),
             object_id: Type.Optional(Type.String({ maxLength: 60 }))
         }, { additionalProperties: false }), await body(req));
@@ -552,7 +606,11 @@ export function createProductServer(options: {
             throw new HttpError(410, "object archived");
         if (source.kind !== "cap_scenario" && source.kind !== "trade_scenario" && source.kind !== "report" && source.kind !== "ranked_board" && source.kind !== "artifact_ref" && source.kind !== "notebook" && source.kind !== "comparison_board" && source.kind !== "matchup_dossier" && source.kind !== "workflow_template" && source.kind !== "custom_workflow")
             throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects. Fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards, notebooks, comparison boards, matchup dossiers, workflow templates and custom workflows`, source.kind)]);
-        const created = objects.fork(source, objectOwner(req));
+        const owner = objectOwner(req);
+        const project = projectFor(owner, input.project_id);
+        const created = objects.fork(source, owner);
+        if (project)
+            workspaces.update(project, { add_object_ids: [created.object_id] });
         const copy = objects.get(created.object_id);
         if (!copy)
             throw new Error("object fork lost");
@@ -578,96 +636,6 @@ export function createProductServer(options: {
         }
         json(res, { object_id: created.object_id, owner_token: created.owner_token, read_token: copy.read_token, forked_from: source.object_id }, 201);
     });
-    const resolveThreadTranscript = async (payload: unknown) => {
-        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
-        const thread = typeof shape.thread === "string" ? shape.thread : "";
-        const owner = typeof shape.owner === "string" ? shape.owner : "";
-        const grantedBefore = typeof shape.granted_before === "string" ? shape.granted_before : "";
-        if (!thread || !owner || !grantedBefore)
-            return [];
-        const result = await data.call("product_runs", { thread, owner }).catch(() => null);
-        const runs = result && Array.isArray(result.runs) ? result.runs : [];
-        return runs
-            .filter((run: unknown) => {
-                const row = objectValue(run);
-                return row && typeof row.created_at === "string" && row.created_at <= grantedBefore;
-            })
-            .slice(0, 50)
-            .map((run: unknown) => {
-                const row = objectValue(run);
-                return {
-                    question: typeof row?.question === "string" ? row.question : "",
-                    answer: typeof row?.answer === "string" ? row.answer : "",
-                    tables: Array.isArray(row?.tables) ? row.tables : [],
-                    created_at: typeof row?.created_at === "string" ? row.created_at : ""
-                };
-            });
-    };
-    const resolveArtifactRef = (payload: unknown): { artifact: unknown; evidence: unknown[]; unavailable: boolean } => {
-        const shape = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
-        const runId = typeof shape.run_id === "string" ? shape.run_id : "";
-        const thread = typeof shape.thread === "string" ? shape.thread : "";
-        const owner = typeof shape.owner === "string" ? shape.owner : "";
-        const index = typeof shape.artifact_index === "number" ? shape.artifact_index : -1;
-        try {
-            const resolved = analyst.store.readSources({ owner, thread }, runId);
-            const artifacts = resolved.submission && Array.isArray((resolved.submission as Record<string, unknown>).artifacts) ? (resolved.submission as Record<string, unknown>).artifacts as unknown[] : [];
-            const artifact = index >= 0 && index < artifacts.length ? artifacts[index] : null;
-            if (!artifact)
-                throw new Error("artifact missing");
-            const artifactShape = artifact && typeof artifact === "object" ? artifact as Record<string, unknown> : {};
-            let selectors = Array.isArray(artifactShape.sources) ? artifactShape.sources as { ref?: string; rows?: number[]; columns?: string[] }[] : [];
-            if (selectors.length === 0 && typeof artifactShape.sourceRef === "string") {
-                const mergedSelectors: { ref?: string; rows?: number[]; columns?: string[] }[] = [];
-                const addSelector = (ref: unknown, row: unknown, columns: unknown) => {
-                    if (typeof ref !== "string" || typeof row !== "number" || !Number.isInteger(row) || row < 0)
-                        return;
-                    const cols = Array.isArray(columns) ? columns.filter((column): column is string => typeof column === "string") : [];
-                    const existing = mergedSelectors.find(selector => selector.ref === ref);
-                    if (!existing) {
-                        mergedSelectors.push({ ref, rows: [row], columns: cols });
-                        return;
-                    }
-                    existing.rows = [...new Set([...(existing.rows ?? []), row])];
-                    existing.columns = [...new Set([...(existing.columns ?? []), ...cols])];
-                };
-                const metricColumns = (value: unknown) => [
-                    ...((value as Record<string, unknown>)?.nameColumn ? [(value as Record<string, unknown>).nameColumn] : []),
-                    ...((value as Record<string, unknown>)?.teamColumn ? [(value as Record<string, unknown>).teamColumn] : []),
-                    ...(Array.isArray((value as Record<string, unknown>)?.metrics) ? ((value as Record<string, unknown>).metrics as Record<string, unknown>[]).map(metric => metric.column) : []),
-                    ...(Array.isArray((value as Record<string, unknown>)?.fields) ? ((value as Record<string, unknown>).fields as Record<string, unknown>[]).map(field => field.column) : []),
-                ];
-                addSelector(artifactShape.sourceRef, artifactShape.sourceRow, metricColumns(artifactShape));
-                if (Array.isArray(artifactShape.sections)) {
-                    for (const section of artifactShape.sections as Record<string, unknown>[])
-                        addSelector(section?.sourceRef, section?.sourceRow, metricColumns(section));
-                }
-                selectors = mergedSelectors;
-            }
-            const records = new Map((resolved.sources ?? []).map(record => [record.ref, record]));
-            const evidence = selectors.map(selector => {
-                const record = selector.ref ? records.get(selector.ref) : undefined;
-                if (!record)
-                    return { ref: selector.ref ?? "", missing: true };
-                const result = sourceResult(record);
-                const data = objectValue(result.structuredContent.result) ?? {};
-                const rows = Array.isArray(data.rows) ? data.rows as Record<string, unknown>[] : [];
-                const picked = Array.isArray(selector.rows) ? selector.rows.map(i => rows[i]).filter((row): row is Record<string, unknown> => !!row) : rows;
-                const meta = objectValue(data.meta);
-                return {
-                    ref: record.ref,
-                    tool: record.tool,
-                    ...(meta ? { meta } : {}),
-                    rows: picked.slice(0, 200)
-                };
-            });
-            return { artifact, evidence, unavailable: false };
-        }
-        catch {
-            return { artifact: null, evidence: [], unavailable: true };
-        }
-    };
-
     route("GET", /^\/s\/([^/]+)$/, async ({ res, params }) => {
         if (!readTokenShape.test(params[0]))
             throw new HttpError(422, [validationDetail("read_token_format", ["params", "read_token"], "Invalid share token", params[0])]);
@@ -689,16 +657,20 @@ export function createProductServer(options: {
             newerExists = latest !== undefined && latest.seq > pinSeq;
         }
         const shared = { ...publicObject(value), ...(pinnedCapturedAt ? { pinned: true, pinned_at: pinnedCapturedAt, newer_exists: newerExists } : {}) };
-        if (value.kind === "board" && !value.archived) {
+        if (value.archived) {
+            json(res, { ...shared, title: "Archived", payload: {} });
+            return;
+        }
+        if (value.kind === "board") {
             const shape = value.payload && typeof value.payload === "object" ? value.payload as Record<string, unknown> : {};
             const pins = Array.isArray(shape.pins) ? shape.pins as { kind?: string; object_id?: string; note?: string }[] : [];
             const resolvedPins = pins.map(pin => {
                 const target = typeof pin.object_id === "string" ? objects.get(pin.object_id) : undefined;
-                if (!target)
+                if (!target || target.kind !== pin.kind)
                     return { kind: pin.kind, object_id: pin.object_id, ...(pin.note ? { note: pin.note } : {}), status: "missing" };
                 if (target.archived)
                     return { kind: pin.kind, object_id: pin.object_id, ...(pin.note ? { note: pin.note } : {}), status: "archived" };
-                const base = { kind: pin.kind, object_id: pin.object_id, ...(pin.note ? { note: pin.note } : {}), status: "ok", title: target.title, payload: target.payload };
+                const base = { kind: pin.kind, object_id: pin.object_id, ...(pin.note ? { note: pin.note } : {}), status: "ok", title: target.title };
                 if (pin.kind === "artifact_ref") {
                     const snapshot = objects.readArtifactSnapshot(target.object_id);
                     if (snapshot)
@@ -706,26 +678,21 @@ export function createProductServer(options: {
                     const resolvedRef = resolveArtifactRef(target.payload);
                     return { ...base, artifact: resolvedRef.artifact, artifact_unavailable: resolvedRef.unavailable };
                 }
-                return base;
+                return { ...base, payload: target.payload };
             });
             json(res, { ...shared, pins: resolvedPins });
             return;
         }
-        if (value.kind === "report" && !value.archived) {
-            if (!pinnedCapturedAt) {
-                const resolved = objects.resolveReportLive(value);
-                json(res, { ...shared, payload: resolved });
-                return;
-            }
-            json(res, shared);
+        if (value.kind === "report") {
+            json(res, { ...shared, payload: objects.resolveReportLive(value) });
             return;
         }
-        if (value.kind === "thread_grant" && !value.archived) {
-            const transcript = await resolveThreadTranscript(value.payload);
+        if (value.kind === "thread_grant") {
+            const transcript = await resolveThreadTranscript(data, value.payload);
             json(res, { ...shared, payload: { thread: true }, transcript });
             return;
         }
-        if (value.kind === "artifact_ref" && !value.archived) {
+        if (value.kind === "artifact_ref") {
             const shape = value.payload && typeof value.payload === "object" ? value.payload as Record<string, unknown> : {};
             const index = typeof shape.artifact_index === "number" ? shape.artifact_index : -1;
             const snapshot = objects.readArtifactSnapshot(value.object_id);
@@ -757,6 +724,7 @@ export function createProductServer(options: {
     });
     route("POST", /^\/api\/sql\/rerun$/, async ({ req, res }) => {
         const input = parseBody(Type.Object({ sql: Type.Optional(Type.String()), offset: Type.Optional(Type.Integer({ minimum: 0, maximum: 1000000 })), limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })) }, { additionalProperties: false }), await body(req));
+        res.setHeader("access-control-expose-headers", "Retry-After");
         const wait = sqlRate.take(req.socket.remoteAddress ?? "unknown", positive(env.DIME_SQL_RERUN_RATE_LIMIT, 30), positive(env.DIME_SQL_RERUN_RATE_WINDOW_S, 60));
         if (wait)
             throw new HttpError(429, "Too Many Requests", { "Retry-After": String(wait) });
@@ -765,9 +733,14 @@ export function createProductServer(options: {
             json(res, { ok: false, error: sql ? "sql too long" : "sql required", detail: sql ? "sql too long" : "sql required", error_kind: "validation", rows: {} }, 422);
             return;
         }
-        const paginated = input.offset !== undefined || input.limit !== undefined;
-        const out = await data.call("product_rerun", paginated ? { sql, offset: input.offset ?? 0, limit: input.limit ?? 50 } : { sql });
+        const imported = referencesSource(sql);
+        if (imported && req.headers.origin && !origins.includes(req.headers.origin))
+            throw new HttpError(403, "Set an explicit application origin to query sources");
+        const owner = imported ? objectOwner(req) : "";
+        const context = imported ? { owner, allowedProjectIds: new Set(workspaces.list(owner).map(project => project.id)) } : { owner };
+        const out = await runProjectSql(data, sourceStore, context, { ...input, sql });
         const rows = {
+            sources: out.sources,
             columns: out.columns,
             rows: out.rows,
             ms: out.ms ?? 0,
@@ -932,6 +905,17 @@ export function createProductServer(options: {
             return;
         }
         requireProjects();
+        if (input.project_id) {
+            if (!input.client || !input.thread)
+                throw new HttpError(422, "a project requires a client and thread");
+            const project = projectFor(input.client, input.project_id);
+            const thread = input.thread;
+            if (project && !project.member_thread_ids.includes(thread)) {
+                if (workspaces.list(input.client).some(item => item.member_thread_ids.includes(thread)))
+                    throw new HttpError(409, "Open this conversation in its original project.");
+                workspaces.update(project, { add_thread_ids: [thread] });
+            }
+        }
         const run = newRunId(), controller = new AbortController();
         const abort = () => controller.abort();
         let detached = false;

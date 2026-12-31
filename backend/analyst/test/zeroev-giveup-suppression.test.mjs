@@ -96,7 +96,9 @@ async function runScenario(behavior, options = {}) {
             abortGraceMs: options.abortGraceMs ?? 30
         });
         const events = [];
-        for await (const event of execution.stream(validContext(root), options.signal))
+        const context = validContext(root);
+        if (options.importsOnly) context.bridge.env.DIME_IMPORTS_ONLY = "1";
+        for await (const event of execution.stream(context, options.signal))
             events.push(event);
         return events;
     }
@@ -152,4 +154,32 @@ test("zero-evidence reprompt is single-use even when the model keeps ending turn
     });
     const reprompts = events.filter(event => event.type === "tool_call" && event.name === "zero_evidence_reprompt");
     assert.equal(reprompts.length, 1, "reprompt is single-use — a second one would loop the run");
+});
+
+test("a warehouse retry tells the model how to call the active tools and check coverage", async () => {
+    const prompts = [];
+    await runScenario({
+        async prompt({ session, text }) {
+            prompts.push(text);
+            session.messages.push(assistantMessage(LONG_PROSE));
+        }
+    });
+    const reminder = prompts.find(text => text.includes("no data tool has been called"));
+    assert.match(reminder, /sql_exec, verify_answer_numbers and submit_answer directly by bare name/);
+    assert.match(reminder, /never as tools\.xxx/);
+    assert.match(reminder, /codemode.*await tools\.<name>/);
+    assert.match(reminder, /SELECT count\(\*\) FROM .*silver table/);
+});
+
+test("the imports-only retry never directs the agent to an unavailable warehouse", async () => {
+    const prompts = [];
+    await runScenario({
+        async prompt({ session, text }) {
+            prompts.push(text);
+            session.messages.push(assistantMessage(LONG_PROSE));
+        }
+    }, { importsOnly: true });
+    const reminder = prompts.find(text => text.includes("no data tool has been called"));
+    assert.match(reminder, /NBA warehouse is not connected/);
+    assert.doesNotMatch(reminder, /sql_exec|duckdb_tables|silver_|warehouse is up/);
 });

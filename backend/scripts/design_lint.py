@@ -21,7 +21,7 @@ RULE_FIXES = {
     "raw-hex-color": "use semantic color tokens from globals.css instead of a raw hex color",
     "purple-family-color": "use semantic tokens or a real data palette; purple, violet, indigo and fuchsia are not product colors",
     "forbidden-font": "use Plus Jakarta Sans, Inter, or JetBrains Mono through the font tokens",
-    "sparkles-icon": "use a non-Sparkles Lucide icon",
+    "sparkles-icon": "use the Phosphor icon set",
     "base-ui": "use shadcn/ui's Radix variant or components/ds, not Base UI",
     "bespoke-shadow": "use shadow-overlay for floating panels or no shadow; do not add one-off elevation",
 }
@@ -33,7 +33,7 @@ RULES = (
     ("forbidden-font", re.compile(r"\b(?:Geist|Instrument Serif)\b")),
     ("sparkles-icon", re.compile(r"\bSparkles\b")),
     ("base-ui", re.compile(r"@base-ui-components|\bBase UI\b")),
-    ("bespoke-shadow", re.compile(r"shadow-\[(?!var\()[^]]+\]|box-shadow\s*:\s*(?!var\(|none\b)[^;]+")),
+    ("bespoke-shadow", re.compile(r"shadow-\[(?!var\()[^]]+\]|box-shadow\s*:(?!\s*(?:var\(|none\b))\s*[^;]+")),
 )
 SELF_TEST_CASES = (
     ("arbitrary-text-size", '<p className="text-[13px]">x</p>'),
@@ -115,6 +115,10 @@ def self_test():
         matches = [name for name, pattern in RULES if pattern.search(text)]
         if rule not in matches:
             failures.append(rule)
+    shadow = dict(RULES)["bespoke-shadow"]
+    for token in ("box-shadow: var(--shadow-btn);", "box-shadow:   none;"):
+        if shadow.search(token):
+            failures.append(token)
     if failures:
         print("FAIL design_lint self-test missed: " + ", ".join(failures))
         return 1

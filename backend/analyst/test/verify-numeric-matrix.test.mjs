@@ -169,3 +169,13 @@ test("small-integer counts in cohort phrasing do not verify off shifted scale", 
     );
     assert.ok(rawList(shifted).includes("5"), "5 games must not verify off a 5,000,000 salary");
 });
+test("a total salary is pay, even when its SQL alias starts with the TO abbreviation", () => {
+    const rows = [{ total_options_salary: 7818189 }];
+    assert.equal(auditText("The combined contract salary is $7,818,189.", rows).unsupported.length, 0);
+    assert.ok(auditText("The club had 7,818,189 turnovers.", rows).unsupported.length > 0);
+    assert.ok(auditText("The club had 17 turnovers.", [{ total_points: 17 }]).unsupported.length > 0);
+    for (const key of ["to", "TO_pct", "tov", "turnovers", "total_turnovers"]) {
+        assert.equal(auditText("The club had 17 turnovers.", [{ [key]: 17 }]).unsupported.length, 0);
+        assert.ok(auditText("The club scored 17 points.", [{ [key]: 17 }]).unsupported.length > 0);
+    }
+});

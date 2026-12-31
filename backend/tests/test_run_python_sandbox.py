@@ -146,9 +146,30 @@ def test_bwrap_command_is_exactly_ordered_and_isolated(tmp_path, monkeypatch):
     ]
 
 
+def memory_limits(megabytes):
+    if sys.platform == "darwin":
+        import resource
+        return list(resource.getrlimit(resource.RLIMIT_AS))
+    return [megabytes * 1024 * 1024] * 2
+
+
+def process_limits():
+    import resource
+    soft, hard = resource.getrlimit(resource.RLIMIT_NPROC)
+    ceiling = soft if sys.platform == "darwin" else hard
+    return [4096 if ceiling == resource.RLIM_INFINITY else min(4096, ceiling)] * 2
+
+
 def test_rlimits_are_applied_with_exact_configured_values(sandboxed_workspace, monkeypatch):
     monkeypatch.setenv("DIME_PY_RLIMIT_CPU_S", "17")
-    monkeypatch.setenv("DIME_PY_RLIMIT_MEMORY_MB", "3072")
+    if sys.platform == "darwin":
+        monkeypatch.setenv("DIME_PY_RLIMIT_MEMORY_MB", "3072")
+        refusal = run_python.invoke({"code": "out = 'ran'"})
+        assert not refusal["ok"]
+        assert "cannot enforce DIME_PY_RLIMIT_MEMORY_MB" in refusal["error"]
+        monkeypatch.delenv("DIME_PY_RLIMIT_MEMORY_MB")
+    else:
+        monkeypatch.setenv("DIME_PY_RLIMIT_MEMORY_MB", "3072")
     monkeypatch.setenv("DIME_PY_RLIMIT_FSIZE_MB", "8")
     monkeypatch.setenv("DIME_PY_RLIMIT_NPROC", "4096")
     monkeypatch.setenv("DIME_PY_RLIMIT_NOFILE", "512")
@@ -166,15 +187,16 @@ out = {
     assert res["ok"] is True
     assert res["rows"]["out"] == {
         "cpu": [17, 17],
-        "memory": [3072 * 1024 * 1024, 3072 * 1024 * 1024],
+        "memory": memory_limits(3072),
         "fsize": [8 * 1024 * 1024, 8 * 1024 * 1024],
-        "nproc": [4096, 4096],
+        "nproc": process_limits(),
         "nofile": [512, 512],
     }
 
 
 def test_invalid_rlimit_values_fall_back_to_exact_defaults(sandboxed_workspace, monkeypatch):
-    monkeypatch.setenv("DIME_PY_RLIMIT_MEMORY_MB", "invalid")
+    if sys.platform != "darwin":
+        monkeypatch.setenv("DIME_PY_RLIMIT_MEMORY_MB", "invalid")
     monkeypatch.setenv("DIME_PY_RLIMIT_FSIZE_MB", "invalid")
     code = """
 import resource
@@ -190,9 +212,9 @@ out = {
     assert res["ok"] is True
     assert res["rows"]["out"] == {
         "cpu": [300, 300],
-        "memory": [4096 * 1024 * 1024, 4096 * 1024 * 1024],
+        "memory": memory_limits(4096),
         "fsize": [256 * 1024 * 1024, 256 * 1024 * 1024],
-        "nproc": [4096, 4096],
+        "nproc": process_limits(),
         "nofile": [256, 256],
     }
 

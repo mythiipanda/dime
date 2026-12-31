@@ -2,7 +2,17 @@ import { randomUUID, randomBytes, createHash, timingSafeEqual } from "node:crypt
 import { openProductDatabase } from "./product-store.js";
 import { Type, type Static } from "typebox";
 import { Value } from "typebox/value";
-const workspaceSchema = Type.Object({ id: Type.String(), name: Type.String(), owner: Type.String(), member_thread_ids: Type.Array(Type.String()), member_brief_ids: Type.Array(Type.String()), owner_token_hash: Type.String(), created_at: Type.String(), updated_at: Type.String() }, { additionalProperties: false });
+const workspaceSchema = Type.Object({
+    id: Type.String(),
+    name: Type.String(),
+    owner: Type.String(),
+    member_thread_ids: Type.Array(Type.String()),
+    member_brief_ids: Type.Array(Type.String()),
+    member_object_ids: Type.Optional(Type.Array(Type.String())),
+    owner_token_hash: Type.String(),
+    created_at: Type.String(),
+    updated_at: Type.String()
+}, { additionalProperties: false });
 const projectSchema = Type.Object({ id: Type.String(), goal: Type.String(), status: Type.Union([Type.Literal("pending"), Type.Literal("running"), Type.Literal("complete"), Type.Literal("failed")]), run_id: Type.String(), created_at: Type.String(), updated_at: Type.String(), result: Type.Union([Type.String(), Type.Null()]), error: Type.Union([Type.String(), Type.Null()]) }, { additionalProperties: false });
 type Workspace = Static<typeof workspaceSchema>;
 export type WorkspaceUpdate = {
@@ -11,7 +21,17 @@ export type WorkspaceUpdate = {
     remove_thread_ids?: string[] | null;
     add_brief_ids?: string[] | null;
     remove_brief_ids?: string[] | null;
+    add_object_ids?: string[] | null;
+    remove_object_ids?: string[] | null;
 };
+function decodeWorkspace(row: { data?: unknown }): Workspace {
+    if (typeof row.data !== "string")
+        throw new Error("Invalid workspace");
+    const value: unknown = JSON.parse(row.data);
+    if (!Value.Check(workspaceSchema, value))
+        throw new Error("Invalid workspace");
+    return value;
+}
 const tokenHash = (id: string, token: string) => createHash("sha256").update(id + ":" + token).digest("hex");
 export class WorkspaceStore {
     constructor(readonly path: string) { }
@@ -20,14 +40,17 @@ export class WorkspaceStore {
         const db = this.connect();
         try {
             const row = db.prepare("SELECT data FROM workspaces WHERE id=?").get(id);
-            if (!row)
-                return undefined;
-            if (typeof row.data !== "string")
-                throw new Error("Invalid workspace");
-            const value: unknown = JSON.parse(row.data);
-            if (!Value.Check(workspaceSchema, value))
-                throw new Error("Invalid workspace");
-            return value;
+            return row && decodeWorkspace(row);
+        }
+        finally {
+            db.close();
+        }
+    }
+    list(owner: string) {
+        const db = this.connect();
+        try {
+            return db.prepare("SELECT data FROM workspaces WHERE json_extract(data, '$.owner') = ? ORDER BY json_extract(data, '$.created_at'), id")
+                .all(owner).map(row => this.public(decodeWorkspace(row)));
         }
         finally {
             db.close();
@@ -39,7 +62,7 @@ export class WorkspaceStore {
         if (!owner.trim())
             throw new Error("workspace owner must be non-empty");
         const id = randomUUID().replaceAll("-", ""), token = randomBytes(32).toString("hex"), now = new Date().toISOString();
-        const workspace: Workspace = { id, name: name.trim(), owner: owner.trim(), member_thread_ids: [], member_brief_ids: [], owner_token_hash: tokenHash(id, token), created_at: now, updated_at: now };
+        const workspace: Workspace = { id, name: name.trim(), owner: owner.trim(), member_thread_ids: [], member_brief_ids: [], member_object_ids: [], owner_token_hash: tokenHash(id, token), created_at: now, updated_at: now };
         const db = this.connect();
         try {
             db.prepare("INSERT INTO workspaces VALUES(?,?)").run(id, JSON.stringify(workspace));
@@ -58,15 +81,28 @@ export class WorkspaceStore {
                 throw new Error("workspace members must be non-empty strings");
             return [...new Set([...existing.filter(id => !remove?.includes(id)), ...(add ?? [])])];
         };
-        const updated = { ...workspace, name: input.name?.trim() ?? workspace.name, member_thread_ids: members(workspace.member_thread_ids, input.add_thread_ids, input.remove_thread_ids), member_brief_ids: members(workspace.member_brief_ids, input.add_brief_ids, input.remove_brief_ids), updated_at: new Date(Math.max(Date.now(), Date.parse(workspace.updated_at))).toISOString() };
         const db = this.connect();
         try {
+            db.exec("BEGIN IMMEDIATE");
+            const row = db.prepare("SELECT data FROM workspaces WHERE id=?").get(workspace.id);
+            if (!row)
+                throw new Error("workspace no longer exists");
+            const current = decodeWorkspace(row);
+            const updated = {
+                ...current,
+                name: input.name?.trim() ?? current.name,
+                member_thread_ids: members(current.member_thread_ids, input.add_thread_ids, input.remove_thread_ids),
+                member_brief_ids: members(current.member_brief_ids, input.add_brief_ids, input.remove_brief_ids),
+                member_object_ids: members(current.member_object_ids ?? [], input.add_object_ids, input.remove_object_ids),
+                updated_at: new Date(Math.max(Date.now(), Date.parse(current.updated_at))).toISOString()
+            };
             db.prepare("UPDATE workspaces SET data=? WHERE id=?").run(JSON.stringify(updated), workspace.id);
+            db.exec("COMMIT");
+            return updated;
         }
         finally {
             db.close();
         }
-        return updated;
     }
     delete(id: string) {
         const db = this.connect();
@@ -77,7 +113,10 @@ export class WorkspaceStore {
             db.close();
         }
     }
-    public(workspace: Workspace) { const { owner_token_hash, ...publicValue } = workspace; return publicValue; }
+    public(workspace: Workspace) {
+        const { owner_token_hash, ...publicValue } = workspace;
+        return { ...publicValue, member_object_ids: workspace.member_object_ids ?? [] };
+    }
 }
 export class ProjectStore {
     constructor(readonly path: string) { }

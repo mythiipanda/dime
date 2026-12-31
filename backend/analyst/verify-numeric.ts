@@ -63,14 +63,14 @@ const METRIC_FAMILIES: MetricFamily[] = [
     { family: "assists", keyRe: /^(?:ast|assists?|apg)/i, textRe: /\b(?:assists?|apg|ast)\b/i },
     { family: "steals", keyRe: /^(?:stl|steals?|spg)/i, textRe: /\b(?:steals?|spg)\b/i },
     { family: "blocks", keyRe: /^(?:blk|blocks?|bpg)/i, textRe: /\b(?:blocks?|bpg)\b/i },
-    { family: "turnovers", keyRe: /^(?:tov|turnovers?|to)/i, textRe: /\b(?:turnovers?|tov)\b/i },
+    { family: "turnovers", keyRe: /^(?:tov|turnovers?|to(?:_|$))/i, textRe: /\b(?:turnovers?|tov)\b/i },
     { family: "minutes", keyRe: /^(?:min|minutes|mpg|mins)/i, textRe: /\b(?:minutes|mpg)\b/i },
     { family: "games", keyRe: /^(?:gp|games|g)$|^(?:games_played)/i, textRe: /\b(?:games played|games)\b/i },
     { family: "true_shooting", keyRe: /^(?:ts|ts_pct|true_shooting)/i, textRe: /\b(?:true shooting|ts%)\b/i },
     { family: "field_goal_pct", keyRe: /^(?:fg_pct|fgp|field_goal)/i, textRe: /\b(?:field goal (?:percentage|pct)|fg%)\b/i },
     { family: "three_pt", keyRe: /^(?:fg3|3p|three|tp)/i, textRe: /\b(?:three[- ]point|3p%?|threes)\b/i },
     { family: "free_throw", keyRe: /^(?:ft|fta|ftm|ft_pct|free_throw)/i, textRe: /\b(?:free throws?|ft%|fta|ftm)\b/i },
-    { family: "salary", keyRe: /^(?:salary|cap_hit|contract|payroll|cap)/i, textRe: /\b(?:salary|salaries|cap hit|contract|payroll)\b/i },
+    { family: "salary", keyRe: /^(?:salary|cap_hit|contract|payroll|cap)|_salary$/i, textRe: /\b(?:salary|salaries|cap hit|contract|payroll)\b/i },
     { family: "usage", keyRe: /^(?:usg|usage)/i, textRe: /\b(?:usage|usg%)\b/i },
     { family: "net_rating", keyRe: /^(?:net_rating|netrtg|net_rtg)/i, textRe: /\bnet (?:rating|rtg)\b/i },
     { family: "off_rating", keyRe: /^(?:off_rating|ortg|off_rtg)/i, textRe: /\boffensive (?:rating|rtg)\b/i },
@@ -82,7 +82,7 @@ const METRIC_FAMILIES: MetricFamily[] = [
 ];
 
 function metricFamilyOfColumnKey(key: string): string | null {
-    const normalized = key.toLowerCase().replace(/[\s-]+/g, "_");
+    const normalized = key.toLowerCase().replace(/[\s-]+/g, "_").replace(/^total_/, "");
     for (const metric of METRIC_FAMILIES)
         if (metric.keyRe.test(normalized))
             return metric.family;

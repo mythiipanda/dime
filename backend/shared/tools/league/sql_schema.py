@@ -821,8 +821,6 @@ def _page_window_sql(sql: str, offset: int, limit: int) -> str:
 
 
 async def rerun_sql_page(sql: str, offset: int = 0, limit: int = 50) -> dict[str, Any]:
-    from ...query import _duplicate_output_error, _duplicate_output_name
-
     if not isinstance(offset, int) or offset < 0 or not isinstance(limit, int) or limit < 1 or limit > RERUN_ROW_CAP:
         return {"tool": "rerun_sql", "ok": False, "error": "invalid pagination bounds", "error_kind": "validation", "error_type": "ValueError"}
     pkg = _pkg()
@@ -835,6 +833,7 @@ async def rerun_sql_page(sql: str, offset: int = 0, limit: int = 50) -> dict[str
         if not present:
             return {"tool": "rerun_sql", "ok": False, "error": "warehouse empty", "error_kind": "unavailable", "error_type": "WarehouseError"}
         sql, validated_tables = pkg._validate_readonly_sql(sql, present)
+        return _rerun_validated_page(con, sql, validated_tables, offset, limit)
     except ValueError as vexc:
         return {"tool": "rerun_sql", "ok": False, **_sql_validation_fields(vexc)}
     except Exception as exc:
@@ -842,7 +841,13 @@ async def rerun_sql_page(sql: str, offset: int = 0, limit: int = 50) -> dict[str
     finally:
         con.close()
 
-    con = pkg.store.connect(read_only=True)
+
+def _rerun_validated_page(con, sql: str, validated_tables: list[str],
+                          offset: int, limit: int) -> dict[str, Any]:
+    from ...query import _duplicate_output_error, _duplicate_output_name
+
+    pkg = _pkg()
+    deadline = _time.monotonic() + RERUN_TIMEOUT_S
     t0 = _time.time()
     try:
         _count_names, count_rows = pkg._execute_with_timeout(con, _page_count_sql(sql), RERUN_TIMEOUT_S)
@@ -850,11 +855,12 @@ async def rerun_sql_page(sql: str, offset: int = 0, limit: int = 50) -> dict[str
     except Exception as exc:
         return {"tool": "rerun_sql", "ok": False, "sql": sql, **_remapped_execution_fields(exc, "SELECT COUNT(*) AS total_rows FROM (")}
     try:
-        names, rows = pkg._execute_with_timeout(con, _page_window_sql(sql, offset, limit), RERUN_TIMEOUT_S)
+        remaining = deadline - _time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"query exceeded {RERUN_TIMEOUT_S:g}s")
+        names, rows = pkg._execute_with_timeout(con, _page_window_sql(sql, offset, limit), remaining)
     except Exception as exc:
         return {"tool": "rerun_sql", "ok": False, "sql": sql, **_remapped_execution_fields(exc, "SELECT * FROM (")}
-    finally:
-        con.close()
     duplicate = _duplicate_output_name(names)
     if duplicate is not None:
         return {"tool": "rerun_sql", "ok": False,

@@ -855,7 +855,7 @@ export function resolveSalvagedArtifacts(
 
 export function createSubmitAnswerTool(
     getContextSources: () => SourceRecord[],
-    onAccept: (submission: AnswerSubmission) => void,
+    onAccept: (submission: AnswerSubmission, warnings: readonly string[]) => void,
     onPreAudit?: (submission: AnswerSubmission) => string | null
 ) {
     let substantiveAccepted = false;
@@ -885,7 +885,7 @@ export function createSubmitAnswerTool(
                         details: undefined
                     };
             }
-            onAccept(accepted);
+            onAccept(accepted, warnings);
             substantiveAccepted = true;
             const omittedNote = accepted.omitted && accepted.omitted.length > 0
                 ? ` ${accepted.omitted.length} omitted part(s) recorded.`

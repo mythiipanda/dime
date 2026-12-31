@@ -1449,6 +1449,7 @@ def _evaluate_team(team: str, side: dict[str, Any],
                         for item in team_tpes],
         "allowed_incoming": allow, "match_rule": rule,
         "matching_ok": matching_ok,
+        **({"possible_issues": possible_issues} if possible_issues else {}),
         "aggregates": aggregates,
         "hard_cap": hard_cap["hard_cap"],
         "hard_cap_trigger_state": ("unknown_partial_payroll"

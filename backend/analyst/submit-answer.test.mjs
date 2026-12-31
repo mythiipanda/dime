@@ -597,7 +597,7 @@ test("createPiExecution canonical text overrides trailing prose, retains sources
     connectTools: async () => mockBridge,
   });
 
-  // Test 1: Canonical text overrides trailing prose
+  // An accepted submission ends the turn without a closing generation.
   const events = [];
   for await (const event of pi.stream({
     q: "Who led scoring?",
@@ -612,7 +612,7 @@ test("createPiExecution canonical text overrides trailing prose, retains sources
 
   const answerEvent = events.find((e) => e.type === "answer");
   assert.ok(answerEvent);
-  // Canonical text from blocks joined by double newline
+  assert.equal(execRequests, 1, "the host should finish when the submission is accepted");
   const expectedCanonical = "Luka led scoring with 33.9 PPG.\n\nConclusion block without anchors.";
   assert.equal(answerEvent.text, expectedCanonical);
   assert.notEqual(answerEvent.text, "Trailing model text that MUST be overridden by canonical text.");
@@ -754,7 +754,7 @@ test("createPiExecution steers a substantial unsubmitted answer through submit_a
   };
 
   let events = await run();
-  assert.equal(execRequests, 3);
+  assert.equal(execRequests, 2, "one steer to submit, then stop after acceptance");
   const steerCall = events.find((e) => e.type === "tool_call" && e.name === "turn_end_steer");
   assert.ok(steerCall, "turn_end_steer record should be emitted");
   const answer = events.find((e) => e.type === "answer");
@@ -2531,7 +2531,11 @@ test("createPiExecution corrects a tool-not-found error with bare registered nam
   assert.ok(correctionContext.includes("tools.submit_answer"), "correction names the malformed invocation");
   assert.ok(correctionContext.includes("no tools.xxx invocation form"), "correction blocks the tools. prefixed form");
   assert.ok(correctionContext.includes("sql_exec"), "correction names the bare registered tools");
-  assert.ok(correctionContext.includes("submit_answer"), "correction lists bare registered direct tool names");
+  const direct = correctionContext.match(/direct tool_call by bare name for ([^.]+)/)?.[1].split(", ");
+  assert.ok(direct?.includes("submit_answer") && direct.includes("sql_exec"));
+  assert.ok(!direct.includes("codemode"));
+  assert.match(correctionContext, /never JavaScript inside codemode/);
+  assert.match(correctionContext, /await tools\.<name>.*never direct tool_calls/);
   assert.ok(!correctionContext.includes("Available right now: tools."), "correction lists only bare names");
   assert.equal(execRequests >= 4, true, "model recovers to bare sql_exec and submit_answer calls after the correction");
 

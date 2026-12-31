@@ -9,7 +9,8 @@ const turnSchema = Type.Object({
 });
 
 export const analystContextSchema = Type.Object({
-    q: Type.String({ minLength: 1 }), history: Type.Array(turnSchema, { maxItems: 24 }), model: Type.Unknown(), runTimeoutMs: Type.Optional(Type.Number({ minimum: 1 })),
+    q: Type.String({ minLength: 1 }), prompt: Type.Optional(Type.String({ minLength: 1 })),
+    history: Type.Array(turnSchema, { maxItems: 24 }), model: Type.Unknown(), runTimeoutMs: Type.Optional(Type.Number({ minimum: 1 })),
     sources: Type.Optional(Type.Array(sourceRecordSchema)),
     submissions: Type.Optional(Type.Array(Type.Object({ run_id: Type.String(), submission: storedAnswerSubmissionSchema }, { additionalProperties: false }), { maxItems: 8 })),
     memoryDigest: Type.Optional(Type.String({ maxLength: 4000 })),

@@ -219,10 +219,13 @@ test("objects route contract: create, ownership, update, share rotation, public 
     const archived = await patch("/api/objects/" + id, { archived: true }, { "x-owner-token": object.owner_token });
     assert.equal(archived.status, 200);
     const archivedShare = await fetch(url + "/s/" + rotation.read_token);
-    assert.equal((await archivedShare.json()).archived, true);
+    const unavailable = await archivedShare.json();
+    assert.equal(unavailable.archived, true);
+    assert.deepEqual(unavailable.payload, {});
+    assert.equal(unavailable.title, "Archived");
 
     const spec = await (await fetch(url + "/openapi.json")).json();
-    for (const path of ["/api/objects", "/api/objects/{object_id}", "/api/objects/{object_id}/pin-share", "/api/objects/{object_id}/rotate-share", "/api/fork", "/s/{read_token}"])
+    for (const path of ["/api/objects", "/api/objects/{object_id}", "/api/objects/{object_id}/versions", "/api/objects/{object_id}/versions/{seq}", "/api/objects/{object_id}/versions/{seq}/restore", "/api/objects/{object_id}/pin-share", "/api/objects/{object_id}/rotate-share", "/api/fork", "/s/{read_token}"])
       assert.ok(spec.paths[path], `openapi missing ${path}`);
 
     console.log("Objects route contract: create validation, owner-token auth, metadata listing, patch, share rotation, archived flag and public read passed");
@@ -259,6 +262,8 @@ test("objects route contract: thread_grant stamping, ownership, immutability, tr
 
     const immutable = await patch(`/api/objects/${object.object_id}`, { payload: { thread: "thread-owned", owner, granted_before: object.payload.granted_before } }, { "x-owner-token": object.owner_token });
     assert.equal(immutable.status, 422);
+    const restore = await post(`/api/objects/${object.object_id}/versions/1/restore`, { expected_revision: 1 }, { "x-owner-token": object.owner_token });
+    assert.equal(restore.status, 422);
 
     const share = await fetch(`${url}/s/${object.read_token}`);
     assert.equal(share.status, 200);
@@ -536,6 +541,19 @@ test("artifact_ref mint captures a snapshot that survives run-store loss", async
     assert.equal(first.artifact.title, "Snap Player card");
     assert.equal(first.evidence.length, 1);
     assert.equal(first.evidence[0].rows[0].player, "Snap Player");
+    const board = await fetch(url + "/api/objects", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-dime-owner": owner },
+      body: JSON.stringify({ kind: "board", title: "Scouting", payload: {
+        season: "2026-27", rows: [{ player_id: 1628369 }], columns: [{ metric_id: "ppg" }],
+        pins: [{ kind: "artifact_ref", object_id: object.object_id }],
+      } }),
+    });
+    assert.equal(board.status, 201);
+    const boardView = await (await fetch(url + "/s/" + (await board.json()).read_token)).json();
+    assert.equal(boardView.pins[0].artifact.title, "Snap Player card");
+    assert.equal(boardView.pins[0].payload, undefined);
+    assert.ok(!JSON.stringify(boardView).includes(thread));
     unlinkSync(join(env.DIME_PI_SOURCES_DIR, runId + ".json"));
     const second = await (await fetch(`${url}/s/${object.read_token}`)).json();
     assert.equal(second.unavailable, undefined);
@@ -722,6 +740,15 @@ test("objects route contract: notebook payloads persist, share and fork", async 
       const response = await post("/api/objects", bad, { "x-dime-owner": owner });
       assert.equal(response.status, 422, JSON.stringify(bad));
     }
+    const note = "Full note. ".repeat(2909);
+    const withNote = text => ({ kind: "notebook", title: "Film notes", payload: {
+      cells: [{ id: "film", kind: "sql", source: "SELECT notes FROM film", result: { columns: ["notes"], rows: [[text]] } }]
+    } });
+    const savedNote = await post("/api/objects", withNote(note), { "x-dime-owner": owner });
+    assert.equal(savedNote.status, 201);
+    const notes = await (await fetch(url + "/s/" + (await savedNote.json()).read_token)).json();
+    assert.equal(notes.payload.cells[0].result.rows[0][0], note);
+    assert.equal((await post("/api/objects", withNote("x".repeat(32001)), { "x-dime-owner": owner })).status, 422);
     const created = await post("/api/objects", { kind: "notebook", title: "Playoff notebook", payload: notebook }, { "x-dime-owner": owner });
     assert.equal(created.status, 201);
     const object = await created.json();

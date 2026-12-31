@@ -122,7 +122,11 @@ def product_freshness() -> dict:
     return _stamp_ok(datasets_freshness())
 
 @tool(description='Run the existing read-only SQL rerun operation.')
-async def product_rerun(sql: str, offset: int = -1, limit: int = 0) -> dict:
+async def product_rerun(sql: str, offset: int = -1, limit: int = 0,
+                        inspect_sources: bool = False, source_tables: dict | None = None) -> dict:
+    if inspect_sources or source_tables is not None:
+        from analyst.project_sql import query_sources
+        return query_sources(sql, offset, limit, None if inspect_sources else source_tables)
     from shared.tools.league import rerun_sql, rerun_sql_page
     if offset >= 0 and limit:
         return _stamp_ok(await rerun_sql_page(sql, offset, limit))
@@ -227,7 +231,12 @@ def product_trade_legs(legs: str, season: str = '2026-27', tpes: str = '', evalu
     try:
         args = {'legs': _json.dumps(parsed), 'season': season, 'evaluation_date': evaluation_date}
         if tpes:
-            args['tpe'] = tpes if isinstance(tpes, str) else _json.dumps(tpes)
+            exceptions = _json.loads(tpes) if isinstance(tpes, str) else tpes
+            if isinstance(exceptions, list):
+                for row in exceptions:
+                    if isinstance(row, dict):
+                        row.pop("exactness", None)
+            args['tpe'] = _json.dumps(exceptions)
         return get_trade_legality.invoke(args)
     except ValueError as error:
         return {'ok': False, 'error': str(error)}

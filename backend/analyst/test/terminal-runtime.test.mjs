@@ -204,8 +204,9 @@ test("client abort is a single explicit terminal outcome and the bridge closes",
     }
 });
 
-test("never-settling bridge close is bounded and its child pid is SIGKILLed", async () => {
-    const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
+test("never-settling bridge close is bounded and its child pid is SIGKILLed", async t => {
+    const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)", "python_tools.py"], { stdio: "ignore" });
+    t.after(() => { if (!child.signalCode && child.exitCode === null) child.kill(); });
     await new Promise(resolve => child.once("spawn", resolve));
     const bridge = makeBridge({ pid: child.pid, close: () => new Promise(() => {}) });
     const events = await runScenario({

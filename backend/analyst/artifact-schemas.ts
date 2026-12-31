@@ -7,6 +7,7 @@ const exactValueLabel = Type.String({ minLength: 1, maxLength: 32 });
 const optionalLabel = Type.Optional(Type.String({ minLength: 1 }));
 const numberValue = Type.Number();
 const nullableNumber = Type.Union([Type.Number(), Type.Null()]);
+const nullableBoolean = Type.Union([Type.Boolean(), Type.Null()]);
 
 const tableColumnSchema = Type.Object({
     key: label,
@@ -273,8 +274,9 @@ const outputTradeVerdictCapLinesSchema = Type.Object({
 const outputTradeVerdictHardCapLineSchema = Type.Object({
     apron: label,
     amount: numberValue,
-    room: numberValue,
-    violated: Type.Boolean(),
+    room: nullableNumber,
+    room_upper_bound: Type.Optional(numberValue),
+    violated: nullableBoolean,
     causes: Type.Optional(Type.Array(label, { minItems: 1 }))
 }, { additionalProperties: false, tsName: "TradeVerdictHardCapLinePayload" });
 
@@ -313,19 +315,25 @@ const outputTradeVerdictTeamSchema = Type.Object({
     outgoingMatching: Type.Optional(numberValue),
     incoming: Type.Optional(numberValue),
     payrollBefore: Type.Optional(numberValue),
-    payrollAfter: Type.Optional(numberValue),
+    payrollAfter: Type.Optional(nullableNumber),
+    payrollAfterKnown: Type.Optional(nullableNumber),
+    payrollAfterUpperBound: Type.Optional(nullableNumber),
     allowedIncoming: Type.Optional(numberValue),
-    matchingMargin: Type.Optional(numberValue),
-    capRoomAfter: Type.Optional(numberValue),
-    taxRoomAfter: Type.Optional(numberValue),
-    apron1Room: Type.Optional(numberValue),
-    apron2Room: Type.Optional(numberValue),
+    matchingMargin: Type.Optional(nullableNumber),
+    capRoomAfter: Type.Optional(nullableNumber),
+    capRoomAfterUpperBound: Type.Optional(nullableNumber),
+    taxRoomAfter: Type.Optional(nullableNumber),
+    taxRoomAfterUpperBound: Type.Optional(nullableNumber),
+    apron1Room: Type.Optional(nullableNumber),
+    apron1RoomUpperBound: Type.Optional(nullableNumber),
+    apron2Room: Type.Optional(nullableNumber),
+    apron2RoomUpperBound: Type.Optional(nullableNumber),
     hardCapLines: Type.Optional(Type.Array(outputTradeVerdictHardCapLineSchema, { minItems: 1 })),
     matchRule: Type.Optional(label),
     hardCap: Type.Optional(label),
     overApron1: Type.Optional(Type.Boolean()),
     overApron2: Type.Optional(Type.Boolean()),
-    matchingFailed: Type.Optional(Type.Boolean()),
+    matchingFailed: Type.Optional(nullableBoolean),
     aggregates: Type.Optional(Type.Boolean()),
     tpeCreation: Type.Optional(Type.Object({
         amount: numberValue,
@@ -487,7 +495,7 @@ const artifactPayloadSchemas = {
         title: label,
         source: streamSource,
         provenance: Type.Optional(streamProvenance()),
-        legal: Type.Boolean(),
+        legal: nullableBoolean,
         issues: Type.Optional(Type.Array(Type.String())),
         teams: Type.Array(outputTradeVerdictTeamSchema, { minItems: 1 }),
         capLines: Type.Optional(outputTradeVerdictCapLinesSchema),

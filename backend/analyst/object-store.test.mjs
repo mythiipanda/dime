@@ -91,7 +91,7 @@ test("version sequences are monotonic per object and captures are immutable snap
   }
 });
 
-test("edit patches capture the prior state; no-op patches capture nothing", () => {
+test("each content change records a version and no-op patches capture nothing", () => {
   const { root, path } = fixture();
   try {
     const store = new ObjectStore(path);
@@ -103,8 +103,10 @@ test("edit patches capture the prior state; no-op patches capture nothing", () =
     assert.equal(store.versionAt(created.object_id, 1).payload.moves[0].amount, 1, "the pre-edit state is preserved");
     const before = store.versions(created.object_id).length;
     store.update(store.get(created.object_id), { archived: false });
+    store.update(store.get(created.object_id), { title: "t" });
+    assert.equal(store.versions(created.object_id).length, before);
     store.update(store.get(created.object_id), { title: "retitled" });
-    assert.equal(store.versions(created.object_id).length, before, "metadata-only patches capture nothing");
+    assert.equal(store.versions(created.object_id).length, before + 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -198,7 +200,7 @@ test("owner strings normalize into the anon: scheme and legacy rows migrate", ()
 function cap(team, amount) {
   return { team, season: "2026-27", moves: [{ kind: "signing", amount }] };
 }
-test("adversarial: rapid edit sequences capture every prior state exactly", () => {
+test("adversarial: rapid edit sequences capture every saved state exactly", () => {
   const { root, path } = fixture();
   try {
     const store = new ObjectStore(path);
@@ -210,7 +212,7 @@ test("adversarial: rapid edit sequences capture every prior state exactly", () =
     assert.equal(versions.length, 21, `expected 21 versions, got ${versions.length}`);
     for (let seq = 1; seq <= 21; seq++) {
       const v = store.versionAt(obj.object_id, seq);
-      const expected = seq === 1 ? 0 : seq - 2;
+      const expected = seq - 1;
       assert.equal(v.payload.moves[0].amount, expected, `seq ${seq} should hold amount ${expected}`);
     }
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -403,6 +405,37 @@ test("workflow templates round-trip durable workflow state and reject malformed 
     assert.ok(validateObjectPayload("workflow_template", { workflow_id: "opponent-scouting", values: { team: 34 } }), "workflow values must be strings");
     assert.ok(validateObjectPayload("workflow_template", { workflow_id: "opponent-scouting", values: {}, unexpected: true }), "unknown payload keys reject");
     assert.equal(store.list("owner", "workflow_template").length, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("pre-edit history upgrades once, retaining published snapshots and the live unsnapshotted draft", () => {
+  const { root, path } = fixture();
+  try {
+    const id = "obj-legacy";
+    const notebook = source => ({ cells: [{ id: "cell", kind: "markdown", source }] });
+    const db = new DatabaseSync(path);
+    db.exec("CREATE TABLE objects (object_id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, owner_token_hash TEXT NOT NULL, read_token TEXT NOT NULL UNIQUE, title TEXT NOT NULL, payload TEXT NOT NULL, schema_version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0, shared_version_seq INTEGER)");
+    db.exec("CREATE TABLE object_versions (version_id TEXT PRIMARY KEY, object_id TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL, title TEXT NOT NULL, trigger TEXT NOT NULL, captured_at TEXT NOT NULL, UNIQUE(object_id, seq))");
+    const stamp = "2026-01-01T00:00:00.000Z";
+    db.prepare("INSERT INTO objects VALUES(?,?,?,?,?,?,?,?,?,?,0,2)").run(id, "notebook", "owner", "hash", "token", "Live", JSON.stringify(notebook("Draft")), 1, stamp, stamp);
+    const insert = db.prepare("INSERT INTO object_versions VALUES(?,?,?,?,?,?,?)");
+    for (const [i, trigger] of ["create", "share", "edit"].entries())
+      insert.run("snapshot-" + i, id, i + 1, JSON.stringify(notebook("Initial")), "Shared", trigger, stamp);
+    db.close();
+    const store = new ObjectStore(path);
+    const current = store.getByReadToken("token");
+    assert.equal(current.revision, 1);
+    assert.equal(current.shared_version_seq, 2);
+    assert.equal(store.versionAt(id, 2).version_id, "snapshot-1");
+    assert.deepEqual(store.versionAt(id, 4).payload, notebook("Draft"));
+    assert.equal(store.versionAt(id, 4).actor, "system");
+    const reopened = new ObjectStore(path);
+    assert.equal(reopened.versions(id).length, 4);
+    assert.equal(reopened.restore(current, 2, 1).title, "Shared");
+    assert.equal(reopened.restore(current, 4, 2).title, "Live");
+    assert.deepEqual(reopened.versionAt(id, 2).payload, notebook("Initial"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -144,17 +144,17 @@ test("pinShare freezes a version; fork of a pinned share uses the pinned payload
     }
 });
 
-test("payload-changing edits capture versions monotonically; title-only edits do not", () => {
+test("title and payload edits capture versions monotonically", () => {
     const { store, root } = fixture();
     try {
         const { object_id } = store.create({ kind: "cap_scenario", owner: "a", title: "x", payload: capPayload() });
         const before = store.versions(object_id).length;
         const obj = store.get(object_id);
         store.update(obj, { title: "new title only" });
-        assert.equal(store.versions(object_id).length, before, "title-only edits capture no payload version");
+        assert.equal(store.versions(object_id)[0].title, "new title only");
         store.update(store.get(object_id), { payload: { ...capPayload(), team: "MIA" } });
         const afterEdit = store.versions(object_id);
-        assert.equal(afterEdit.length, before + 1);
+        assert.equal(afterEdit.length, before + 2);
         const seqs = afterEdit.map(v => v.seq).sort((a, b) => a - b);
         for (let i = 1; i < seqs.length; i++)
             assert.equal(seqs[i], seqs[i - 1] + 1, "version seqs must be contiguous and monotonic");
@@ -193,6 +193,7 @@ test("concurrent interleaved writes from two store instances both land and stay 
         b.update(objB, { payload: { ...capPayload(), team: "DEN" } });
         const final = a.get(object_id);
         assert.equal(final.payload.team, "DEN");
+        assert.equal(final.title, "from-a");
         assert.ok(final.object_id === object_id);
         const versions = a.versions(object_id);
         const seqs = versions.map(v => v.seq);
@@ -220,6 +221,57 @@ test("oversized payloads reject at the byte limit for the kind", () => {
     try {
         const big = { team: "BOS", season: "2025-26", moves: [{ kind: "sign", player: "A".repeat(40000), amount: 1 }] };
         assert.throws(() => store.create({ kind: "cap_scenario", owner: "a", title: "x", payload: big }), /byte/);
+    } finally {
+        cleanup(root);
+    }
+});
+
+test("two handles preserve concurrent edits and reject stale revisions", () => {
+    const { store, root } = fixture();
+    try {
+        const other = new ObjectStore(store.path);
+        const { object_id } = store.create({ kind: "cap_scenario", owner: "a", title: "Draft", payload: capPayload() });
+        const stale = other.get(object_id);
+        const payload = { ...capPayload(), team: "DEN" };
+        store.update(store.get(object_id), { payload, pinned: true, expected_revision: 1 }, { actor: "agent", run_id: "run-42" });
+        other.update(stale, { title: "Renamed" });
+        assert.deepEqual(store.get(object_id).payload, payload);
+        assert.equal(store.get(object_id).pinned, 1);
+        assert.equal(store.get(object_id).revision, 3);
+        assert.throws(() => other.update(stale, { expected_revision: 1, payload: stale.payload }),
+            error => error.name === "ObjectRevisionConflict" && error.revision === 3);
+        assert.deepEqual(store.versions(object_id).map(v => [v.seq, v.trigger, v.actor, v.run_id, v.revision]), [
+            [3, "edit", "user", null, 3], [2, "edit", "agent", "run-42", 2], [1, "create", "user", null, 1]
+        ]);
+        assert.deepEqual(store.versionAt(object_id, 2).payload, payload);
+        const seq = other.pinShare(stale);
+        assert.deepEqual(store.versionAt(object_id, seq).payload, payload);
+        assert.throws(() => store.restore(stale, 1, 2), { name: "ObjectRevisionConflict" });
+        const restored = store.restore(stale, 1, 3);
+        assert.deepEqual(restored.payload, capPayload());
+        assert.equal(restored.revision, 4);
+        assert.equal(restored.pinned, 1);
+        assert.equal(restored.shared_version_seq, seq);
+        assert.equal(restored.read_token, stale.read_token);
+        assert.equal(store.versions(object_id)[0].restored_from_seq, 1);
+        assert.deepEqual(other.get(other.fork(stale, "b").object_id).payload, payload);
+    } finally {
+        cleanup(root);
+    }
+});
+
+test("failed edits roll back both current content and history", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const { store, root } = fixture();
+    try {
+        const { object_id } = store.create({ kind: "cap_scenario", owner: "a", title: "Draft", payload: capPayload() });
+        const before = store.get(object_id);
+        const db = new DatabaseSync(store.path);
+        db.exec("CREATE TRIGGER fail_write BEFORE UPDATE ON objects BEGIN SELECT RAISE(ABORT, 'write failed'); END");
+        db.close();
+        assert.throws(() => store.update(before, { payload: { ...capPayload(), team: "DEN" } }), /write failed/);
+        assert.deepEqual(store.get(object_id), before);
+        assert.equal(store.versions(object_id).length, 1);
     } finally {
         cleanup(root);
     }

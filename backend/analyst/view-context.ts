@@ -11,11 +11,15 @@ export const viewContextSchema = Type.Object({
 }, { additionalProperties: false });
 export type ViewContext = Static<typeof viewContextSchema>;
 
+export function withoutAccessTokens<T>(input: T): T {
+    return JSON.parse(JSON.stringify(input, (key, value) => /^(owner|read|access|refresh)_?token$/i.test(key) ? undefined : value));
+}
+
 export function serializeViewContext(context: ViewContext, question: string): string {
     const payload = JSON.stringify({
         summary: context.summary,
-        entities: context.entities,
-        ...(context.refs ? { refs: context.refs } : {}),
+        entities: withoutAccessTokens(context.entities),
+        ...(context.refs?.object_id ? { refs: { object_id: context.refs.object_id } } : {}),
     });
     return `<dime-context kind="${context.kind}">\n${payload}\n</dime-context>\n\n${question}`;
 }

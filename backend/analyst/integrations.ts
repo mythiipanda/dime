@@ -1,0 +1,92 @@
+import { randomBytes } from "node:crypto";
+import { Value } from "typebox/value";
+import { IntegrationError, integrationRequestSchema, type ImportSource, type SourceSnapshot } from "./integration-schema.js";
+import { IntegrationStore } from "./integration-store.js";
+import { prepareExport, readSelection, sendExport } from "./integration-providers.js";
+
+export { IntegrationError } from "./integration-schema.js";
+export { IntegrationStore, integrationStorePath } from "./integration-store.js";
+
+function repeatSource(prior: SourceSnapshot, data?: string, notes?: string): ImportSource {
+    const { kind, selection, url } = prior;
+    if (kind === "csv" || kind === "tsv" || kind === "xlsx" || kind === "pdf" || kind === "md" || kind === "txt") {
+        if (!data || notes) throw new IntegrationError(422, "Select the updated file.");
+        return { kind, data, selection, ...(url ? { url } : {}) };
+    }
+    if (data) throw new IntegrationError(422, "This source does not accept files.");
+    if (kind === "note" || kind === "film") {
+        if (!notes) throw new IntegrationError(422, "Provide the revised notes.");
+        if (kind === "note") return { kind, notes, ...(url ? { url } : {}) };
+        if (url) return { kind, notes, url, timecode: selection };
+    }
+    if (!url || notes || kind === "film") throw new IntegrationError(422, "Refresh the original link.");
+    return { kind, url, selection };
+}
+
+type Pending = { owner: string; expires: number; preview: ReturnType<typeof prepareExport> };
+
+export class IntegrationService {
+    private readonly pending = new Map<string, Pending>();
+
+    constructor(
+        private readonly store: IntegrationStore,
+        private readonly env: NodeJS.ProcessEnv,
+        private readonly python: string,
+        private readonly request: typeof fetch = fetch,
+    ) {}
+
+    async handle(owner: string, input: unknown, canUseProject: (projectId: string) => boolean) {
+        if (!owner.trim() || owner.length > 80) throw new IntegrationError(401, "Owner identity required.");
+        if (!Value.Check(integrationRequestSchema, input))
+            throw new IntegrationError(422, "Check the source, selection and required fields.");
+        const requireAccess = (id: string) => {
+            if (!canUseProject(id)) throw new IntegrationError(404, "Project unavailable.");
+        };
+        switch (input.action) {
+            case "list": {
+                if (input.project_id) requireAccess(input.project_id);
+                const sources = this.store.list(owner, input.project_id).filter(item => canUseProject(item.project_id));
+                return { sources };
+            }
+            case "get":
+            case "refresh": {
+                const saved = this.store.get(owner, input.id, input.action === "get" ? input.revision : undefined);
+                if (!saved) throw new IntegrationError(404, "Source unavailable.");
+                requireAccess(saved.project_id);
+                if (input.action === "get") return { source: saved };
+                if (saved.revision !== input.revision)
+                    throw new IntegrationError(409, "The source changed. Reopen it before refreshing.");
+                const spec = repeatSource(saved, input.data, input.notes);
+                const data = await readSelection(spec, this.python, this.env, this.request);
+                requireAccess(saved.project_id);
+                return { source: this.store.save(owner, { project_id: saved.project_id, title: input.title?.trim() ?? saved.title,
+                    kind: saved.kind, url: saved.url, ...data }, saved) };
+            }
+            case "import": {
+                requireAccess(input.project_id);
+                const data = await readSelection(input.source, this.python, this.env, this.request);
+                requireAccess(input.project_id);
+                return { source: this.store.save(owner, { project_id: input.project_id, title: input.title.trim(),
+                    kind: input.source.kind, url: input.source.url ?? null, ...data }) };
+            }
+            case "preview": {
+                const preview = prepareExport(input.destination, input.title.trim(), input.text, this.env);
+                const now = Date.now();
+                for (const [key, entry] of this.pending) if (entry.expires <= now) this.pending.delete(key);
+                if (this.pending.size >= 100) throw new IntegrationError(429, "Too many open previews. Try again in five minutes.");
+                const ticket = randomBytes(32).toString("hex");
+                const expires = now + 300_000;
+                this.pending.set(ticket, { owner, preview: structuredClone(preview), expires });
+                return { ticket, expires_at: new Date(expires).toISOString(), ...preview };
+            }
+            case "confirm": {
+                const pending = this.pending.get(input.ticket);
+                if (!pending || pending.owner !== owner || pending.expires <= Date.now())
+                    throw new IntegrationError(409, "Preview unavailable or already used. Review the export again.");
+                this.pending.delete(input.ticket);
+                await sendExport(pending.preview, this.env, this.request);
+                return { sent: true };
+            }
+        }
+    }
+}

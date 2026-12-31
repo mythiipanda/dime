@@ -53,6 +53,8 @@ test("closeBridgeProcess does not kill a process whose cmdline is not the python
     await new Promise(resolve => child.once("spawn", resolve));
     await closeBridgeProcess({ close: () => undefined, pid: child.pid, timeoutMs: 120 });
     assert.equal(await stillAliveAfter(child, 500), true);
+    await closeBridgeProcess({ close: () => new Promise(() => {}), pid: child.pid, timeoutMs: 60 });
+    assert.equal(await stillAliveAfter(child, 120), true);
     child.kill("SIGKILL");
 });
 

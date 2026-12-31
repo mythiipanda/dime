@@ -120,11 +120,17 @@ def _digest_sidecar_write(path: Path, freshness: tuple, digest: str) -> None:
         _LOG.debug("warehouse digest sidecar write failed for %s: %r", path, exc)
 
 
+def _warehouse_id(path: Path) -> str:
+    if os.environ.get("DIME_IMPORTS_ONLY") == "1":
+        return "imports-only"
+    return "frozen-eval" if path == _pkg().CANONICAL_DB_PATH else "configured-runtime"
+
+
 def _warehouse_identity_uncached(path: Path) -> dict[str, str]:
     pkg = _pkg()
     digest, _ = pkg._stable_full_file_hexdigest(path)
     return {
-        "warehouse_id": "frozen-eval" if path == pkg.CANONICAL_DB_PATH else "configured-runtime",
+        "warehouse_id": _warehouse_id(path),
         "warehouse_sha256": digest,
     }
 
@@ -155,7 +161,7 @@ def warehouse_identity() -> dict[str, str]:
     digest = pkg._digest_sidecar_read(path, freshness)
     if digest is not None:
         identity = {
-            "warehouse_id": "frozen-eval" if path == pkg.CANONICAL_DB_PATH else "configured-runtime",
+            "warehouse_id": _warehouse_id(path),
             "warehouse_sha256": digest,
         }
     else:

@@ -350,6 +350,8 @@ export type LimitationChallenge = {
 let inventoryCache: WarehouseInventory | null | undefined;
 
 export function loadWarehouseInventory(): WarehouseInventory | null {
+    if (process.env.DIME_IMPORTS_ONLY === "1")
+        return null;
     if (inventoryCache !== undefined)
         return inventoryCache;
     inventoryCache = null;

@@ -140,15 +140,21 @@ test("view context serializes into the model-visible turn and the persisted huma
   const dir=await mkdtemp(join(tmpdir(),"dime-viewctx-"));
   try {
     const seenQ=[];
+    const audited=[];
     const saved=[];
     const exec={
       async *stream(ctx){
-        seenQ.push(ctx.q);
+        audited.push(ctx.q);
+        seenQ.push(ctx.prompt ?? ctx.q);
         yield {type:"answer",text:"done",reasoning:"r"};
         yield {type:"closed"};
       }
     };
-    const {analyst}=continuityHarness(dir,exec,{saveChat:async(thread,role,content)=>{saved.push({role,content});}});
+    const questions=[];
+    const {analyst}=continuityHarness(dir,exec,{
+      saveChat:async(thread,role,content)=>{saved.push({role,content});},
+      saveRun:async(thread,question)=>{questions.push(question);}
+    });
     const context={kind:"matchup",summary:"BOS @ NYK, 2025-26 season matchup",entities:{teams:["BOS","NYK"],season:"2025-26",date:"2026-11-27"}};
     await drainEvents(analyst.stream({q:"Who has the edge?",thread:"t-ctx",client:"owner-a",context}));
     assert(seenQ[0].startsWith('<dime-context kind="matchup">'),seenQ[0].slice(0,120));
@@ -158,11 +164,12 @@ test("view context serializes into the model-visible turn and the persisted huma
     const human=saved.find(row=>row.role === "human");
     assert(human,"persisted human turn recorded");
     assert(human.content.startsWith('<dime-context kind="matchup">'),"persisted human content carries the machine block");
-    const bare=[];
     await drainEvents(analyst.stream({q:"plain question",thread:"t-ctx",client:"owner-a",context:null}));
     assert.equal(seenQ.at(-1),"plain question");
     await drainEvents(analyst.stream({q:"large but realistic",thread:"t-ctx",client:"owner-a",context:{kind:"matchup",summary:"s",entities:{pad:"x".repeat(5000)}}}));
     assert(seenQ.at(-1).includes("<dime-context"),"large construction within budget degrades gracefully, never rejects");
+    assert.deepEqual(audited, ["Who has the edge?", "plain question", "large but realistic"]);
+    assert.deepEqual(questions, ["Who has the edge?", "plain question", "large but realistic"], "shared runs keep the visible questions without private tool context");
     await drainEvents(analyst.stream({q:"beyond budget",thread:"t-ctx",client:"owner-a",context:{kind:"matchup",summary:"s",entities:{pad:"x".repeat(9000)}}})).then(()=>assert.fail("beyond-budget context must reject")).catch(err=>assert.equal(err.message,"Invalid analyst request"));
   } finally {await rm(dir,{recursive:true,force:true});}
 });

@@ -297,3 +297,43 @@ test("debate-card file: traversal and malformed names rejected, never 500", asyn
         rmSync(root, { recursive: true, force: true });
     }
 });
+
+test("notebook revisions are owner-only, immutable and restorable without losing later work", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const payload = { cells: [{ id: "a", kind: "markdown", source: "Opening notes" }] };
+        const created = await call(base, "POST", "/api/objects", { kind: "notebook", title: "Draft", payload });
+        const path = "/api/objects/" + created.json.object_id;
+        const auth = { ...OWNER, "x-owner-token": created.json.owner_token };
+        const request = (method, suffix, data) => call(base, method, path + suffix, data, auth);
+        assert.equal((await request("GET", "")).json.revision, 1);
+        assert.equal((await request("PATCH", "", { title: "Decision", expected_revision: 1 })).json.revision, 2);
+        assert.equal((await request("PATCH", "", { pinned: true })).json.revision, 2);
+        assert.equal((await request("PATCH", "", { title: "Stale", expected_revision: 1 })).status, 409);
+        assert.equal((await request("PATCH", "", { title: "Forged", actor: "agent" })).status, 422);
+        assert.equal((await call(base, "GET", path + "/versions")).status, 401);
+        assert.equal((await call(base, "GET", path + "/versions/1", undefined, { ...OWNER, "x-owner-token": "wrong" })).status, 403);
+        const history = (await request("GET", "/versions")).json;
+        assert.equal(history.revision, 2);
+        assert.deepEqual(history.versions.map(v => [v.title, v.actor]), [["Decision", "user"], ["Draft", "user"]]);
+        assert.ok(!JSON.stringify(history).match(/payload|token|Opening notes/));
+        assert.equal((await request("GET", "/versions/2")).json.title, "Decision");
+        assert.equal((await request("GET", "/versions/3")).status, 404);
+        assert.equal((await request("GET", "/versions/1.5")).status, 422);
+        assert.equal((await request("POST", "/versions/1/restore", {})).status, 422);
+        const conflict = await request("POST", "/versions/1/restore", { expected_revision: 1 });
+        assert.equal(conflict.status, 409);
+        assert.equal(conflict.json.revision, 2);
+        const restored = await request("POST", "/versions/1/restore", { expected_revision: 2 });
+        assert.equal(restored.status, 200);
+        assert.equal(restored.json.revision, 3);
+        assert.equal(restored.json.title, "Draft");
+        assert.deepEqual(restored.json.payload, payload);
+        assert.equal((await request("GET", "/versions/2")).json.title, "Decision");
+        assert.equal((await request("GET", "/versions/3")).json.trigger, "restore");
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});

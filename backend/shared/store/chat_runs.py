@@ -50,10 +50,10 @@ def chat_history(thread: str, limit: int = 6) -> list[dict[str, str]]:
 def strip_view_context(text: str) -> str:
     if not text.startswith("<dime-context "):
         return text
-    close = text.find("</dime-context>")
-    if close == -1:
-        return text
-    return text[close + len("</dime-context>"):].lstrip()
+    _, separator, question = text.partition("\n</dime-context>\n")
+    if not separator:
+        return "" if text.startswith('<dime-context kind="') else text
+    return question.lstrip()
 
 
 def plain_text(text: str) -> str:
@@ -469,7 +469,7 @@ def list_runs(thread: str, owner: str = "") -> list[dict]:
             except Exception:
                 sug = []
             row = {
-                "question": r[0],
+                "question": strip_view_context(r[0] or ""),
                 "answer": r[1],
                 "tables": tbl,
                 "suggestions": sug,

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
 export type TerminalOutcome = "answer" | "failure" | "client_abort";
@@ -135,15 +136,12 @@ export async function closeBridgeProcess(input: {
         });
     if (!aliveNow())
         return;
-    if (!expired)
-        try {
-            const cmdline = readFileSync(`/proc/${input.pid}/cmdline`, "utf8");
-            if (!cmdline.includes("python_tools"))
-                return;
-        }
-        catch {
-        }
     try {
+        const cmdline = process.platform === "darwin"
+            ? execFileSync("/bin/ps", ["-ww", "-p", String(input.pid), "-o", "command="], { encoding: "utf8", timeout: 500 })
+            : readFileSync(`/proc/${input.pid}/cmdline`, "utf8");
+        if (!/(?:^|[\/\s\0])python_tools\.py(?:[\s\0]|$)/.test(cmdline))
+            return;
         process.kill(input.pid, "SIGKILL");
     }
     catch {

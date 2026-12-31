@@ -36,5 +36,6 @@ RUN cp data/warehouse.duckdb data/_build.duckdb && \
 RUN node analyst/dist/host.js manifest /srv/manifest/expected_asset_manifest.json
 ENV DIME_EXPECTED_ASSET_MANIFEST=/srv/manifest/expected_asset_manifest.json
 ENV PORT=8000
+ENV DIME_HOST=0.0.0.0
 EXPOSE 8000
 CMD ["node", "analyst/dist/host.js"]

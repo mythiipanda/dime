@@ -85,7 +85,9 @@ test("resolveCapSummary caps steps at 12 and restrictions at 6", () => {
 
 function compileFixture({ artifacts = {}, pinnable = [], sources = [] } = {}) {
     const created = [];
+    const snapshots = new Map();
     const objects = {
+        writeArtifactSnapshot: (objectId, snapshot) => snapshots.set(objectId, snapshot),
         create: (input) => {
             const object_id = `obj-${created.length + 1}`;
             created.push({ object_id, ...input });
@@ -101,7 +103,7 @@ function compileFixture({ artifacts = {}, pinnable = [], sources = [] } = {}) {
         undefined,
         pinnable.length ? () => pinnable : undefined
     );
-    return { tool, created };
+    return { tool, created, snapshots };
 }
 
 const textSection = { kind: "text", body: "the analysis narrative" };
@@ -128,7 +130,7 @@ test("compile_report rejects artifact-less compile when pinnable artifacts exist
 
 test("compile_report happy path mints pins and the report", async () => {
     const artifact = { title: "cap table", kind: "table" };
-    const { tool, created } = compileFixture({ artifacts: { "run-1": [artifact] } });
+    const { tool, created, snapshots } = compileFixture({ artifacts: { "run-1": [artifact] } });
     const out = await tool.execute("c", {
         title: "My Report",
         sections: [textSection, { kind: "artifact", run_id: "run-1", artifact_index: 0, note: "the evidence" }]
@@ -139,6 +141,7 @@ test("compile_report happy path mints pins and the report", async () => {
     const pin = created.find(c => c.kind === "artifact_ref");
     assert.ok(pin, "artifact ref minted");
     assert.equal(pin.payload.run_id, "run-1");
+    assert.deepEqual(snapshots.get(pin.object_id).artifact, artifact);
     const pinSection = report.payload.sections.find(s => s.kind === "pin");
     assert.equal(pinSection.note, "the evidence");
 });

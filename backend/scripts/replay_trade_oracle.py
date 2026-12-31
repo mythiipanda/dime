@@ -264,12 +264,13 @@ def replay(seasons=None, json_out=False):
         record = {"group": group, "date": date, "season": season_label(start_year),
                   "teams": {}, "unparsed_details": unparsed,
                   "data_gaps": [], "violations": [], "explained": []}
-        traded_out_before = defaultdict(dict)
+        minimums = {salary for years in range(11) if (salary := minimum_salary(years, record["season"]))}
+        vet_min = max(minimums, default=0)
         for team, flow in sorted(flows.items()):
             in_total = 0
             out_total = 0
             gaps = []
-            in_players = []
+            incoming_salaries = []
             min_exception_in = 0
             for item in flow["in"]:
                 salary, issue = player_season_salary(contracts, start_year, item["pid"], item["from"], item.get("slug"),
@@ -277,8 +278,7 @@ def replay(seasons=None, json_out=False):
                 if salary is None:
                     gaps.append(f"in:{item['slug'] or item['pid']}:{issue}")
                     continue
-                in_players.append({**item, "salary": salary})
-                vet_min = minimum_salary(10, season_label(start_year)) or 0
+                incoming_salaries.append(salary)
                 if salary <= vet_min:
                     min_exception_in += salary
                 else:
@@ -290,7 +290,6 @@ def replay(seasons=None, json_out=False):
                     gaps.append(f"out:{item['slug'] or item['pid']}:{issue}")
                 else:
                     out_total += salary
-                    traded_out_before[team][item["pid"]] = date
             payroll = payroll_as_of(roster, team, date, defaultdict(dict))
             post_payroll = payroll - out_total + in_total
             apron1 = lines["apron1"]
@@ -302,29 +301,29 @@ def replay(seasons=None, json_out=False):
                 season=season_label(start_year), lines=None,
                 apron_match_percent=pct)
             tpe_used = 0
-            remaining_in = sorted((p for p in in_players if p["salary"] > (minimum_salary(10, season_label(start_year)) or 0)),
-                                  key=lambda p: p["salary"])
+            remaining_in = sorted(salary for salary in incoming_salaries if salary > vet_min)
             shortfall = in_total - allowed
             explanation = None
             if shortfall > 0:
                 pool = tpe_pools.get(team) or []
                 pool = [t for t in pool if t["expiry"] >= date]
                 absorbable = 0
-                for p in remaining_in:
+                for salary in remaining_in:
                     for t in pool:
-                        if p["salary"] <= t["amount"] + 100_000 and not t.get("used"):
-                            absorbable += p["salary"]
+                        if salary <= t["amount"] + 100_000 and not t.get("used"):
+                            absorbable += salary
                             t["used"] = True
-                            tpe_used += p["salary"]
+                            tpe_used += salary
                             break
                 if absorbable >= shortfall:
                     explanation = f"tpe absorption covers {absorbable:,} of {shortfall:,} shortfall"
                 elif out_total == 0 and in_total <= cap_room + 250_000:
                     explanation = "cap room absorption"
-                elif not flow["out"] and all(
-                        (p["salary"] <= (minimum_salary(10, season_label(start_year)) or 0))
-                        for p in in_players):
-                    explanation = "minimum-salary exception absorption"
+            elif (not flow["out"] and not gaps and not remaining_in
+                  and min_exception_in > allowed
+                  and minimums.issuperset(incoming_salaries)):
+                shortfall = min_exception_in - allowed
+                explanation = "possible minimum-salary exception absorption"
             violation = None
             if shortfall > 0 and not explanation and (flow["in"] or flow["out"]):
                 violation = {
@@ -337,7 +336,6 @@ def replay(seasons=None, json_out=False):
                 record["explained"].append({"team": team, "how": explanation,
                                             "shortfall": shortfall})
             if out_total > 0:
-                vet_min = minimum_salary(10, season_label(start_year)) or 0
                 if not flow["in"]:
                     for item in flow["out"]:
                         salary, _issue = player_season_salary(contracts, start_year, item["pid"], team, item.get("slug"),

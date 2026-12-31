@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolveTradeVerdict } from "./dist/trade-verdict.js";
 import { resolveCapSummary } from "./dist/cap-summary.js";
-import { tradeConstructionFromArgs, capConstructionFromArgs } from "./dist/construction.js";
+import { tradeConstructionFromArgs, capConstructionFromArgs, constructionSeasonEcho } from "./dist/construction.js";
 import { attachVerdict } from "./test-helpers/verdict-oracle.mjs";
+import { comparisonBoardPayloadSchema } from "./dist/object-payloads.js";
+import { Value } from "typebox/value";
 
 function record(tool, args, result) {
   return { ref: "r1", callId: "c1", tool, args, response: { content: [], structuredContent: result, isError: false } };
@@ -39,6 +41,33 @@ test("trade construction falls back to the result season echo when args omit it"
   const out = tradeConstructionFromArgs(args, "2026-27");
   assert.equal(out?.season, "2026-27");
   assert.equal(tradeConstructionFromArgs(args), undefined, "no season anywhere means no construction");
+});
+
+test("a two-team trade check opens with the evaluated season and outgoing packages", () => {
+  const args = { team_a: "DAL", players_a: "Alpha, Beta", team_b: "NYK", players_b: "Gamma" };
+  const season = constructionSeasonEcho({ meta: { season: "2025-26" } });
+  assert.deepEqual(tradeConstructionFromArgs(args, season), {
+    season: "2025-26", legs: [
+      { from: "DAL", to: "NYK", players: ["Alpha", "Beta"] },
+      { from: "NYK", to: "DAL", players: ["Gamma"] },
+    ],
+  });
+  assert.equal(tradeConstructionFromArgs({ ...args, players_a: "", players_b: "" }, season), undefined);
+});
+
+test("trade_verdict retains all leg and exception terms or declines an unsupported construction", () => {
+  const tpes = [{ team: "DAL", amount: 2_500_000, kind: "ordinary", origin_year: 2025 }];
+  const legs = JSON.parse(tradeArgs.legs);
+  legs[0].picks[0].protection = "top-4 protected";
+  const args = { season: "2025-26", legs: JSON.stringify(legs), tpe: JSON.stringify(tpes) };
+  const out = resolveTradeVerdict({ kind: "trade_verdict", title: "t", ref: "r1" }, () => record("get_trade_legality", args, tradeResult));
+  assert.deepEqual(out.construction, { legs, season: args.season, tpes });
+  const payload = { entity_type: "trade", season: args.season, entities: [{ id: "one", kind: "trade", ...out.construction }] };
+  assert.equal(Value.Check(comparisonBoardPayloadSchema, payload), true);
+  payload.entities[0].tpes = [{ team: "DAL", amount: -1 }];
+  assert.equal(Value.Check(comparisonBoardPayloadSchema, payload), false);
+  assert.equal(tradeConstructionFromArgs({ ...args, tpe: "not json" }), undefined);
+  assert.equal(tradeConstructionFromArgs({ ...args, tpe: '[{"team":"DAL","amount":0}]' }), undefined);
 });
 
 test("cap_summary embeds normalized moves: named signings, bare amounts, waive stretch", () => {

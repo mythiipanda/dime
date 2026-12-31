@@ -26,7 +26,7 @@ function makeToolLiterals<const T extends readonly string[]>(names: T): ToolLite
 
 export const sourceRecordSchema = Type.Object({
     ref: Type.String(), callId: Type.String(),
-    tool: Type.Union(makeToolLiterals(ANALYST_TOOL_NAMES)),
+    tool: Type.Union([...makeToolLiterals(ANALYST_TOOL_NAMES), Type.Literal("read_project_work"), Type.Literal("query_project_source")]),
     args: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
     response: Type.Object({
         content: Type.Array(Type.Unknown()),

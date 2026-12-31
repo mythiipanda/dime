@@ -47,6 +47,8 @@ def _connect_once(read_only: bool) -> duckdb.DuckDBPyConnection:
     db_path = Path(pkg.DB_PATH)
     if read_only:
         return pkg.duckdb.connect(str(db_path), read_only=True)
+    if os.environ.get("DIME_IMPORTS_ONLY") == "1":
+        raise PermissionError("The warehouse is read-only in imports-only mode.")
     if db_path.resolve() == pkg.CANONICAL_DB_PATH:
         raise PermissionError("canonical benchmark warehouse is immutable")
     con = pkg.duckdb.connect(str(db_path))
@@ -174,6 +176,8 @@ def read_connect() -> duckdb.DuckDBPyConnection:
 def connect_to(path: Path | str, read_only: bool = True) -> duckdb.DuckDBPyConnection:
     pkg = _pkg()
     target = Path(path)
+    if not read_only and os.environ.get("DIME_IMPORTS_ONLY") == "1" and target.resolve() == Path(pkg.DB_PATH).resolve():
+        raise PermissionError("The warehouse is read-only in imports-only mode.")
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         return pkg.duckdb.connect(str(target), read_only=read_only)
@@ -207,7 +211,7 @@ def connect(read_only: bool | None = None) -> duckdb.DuckDBPyConnection:
     db_path = Path(pkg.DB_PATH)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     if read_only is None:
-        read_only = db_path.resolve() == pkg.CANONICAL_DB_PATH
+        read_only = os.environ.get("DIME_IMPORTS_ONLY") == "1" or db_path.resolve() == pkg.CANONICAL_DB_PATH
     if not read_only:
         last_write: Exception | None = None
         for attempt in range(_connect_retries()):

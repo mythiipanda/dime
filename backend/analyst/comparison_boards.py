@@ -197,7 +197,18 @@ def player_names(leg: dict) -> list[str]:
     return []
 
 
+def trade_pick_label(pick: dict) -> str:
+    label = f"{pick.get('year', '?')} R{pick.get('round', 1)}"
+    if pick.get("swap"):
+        label += " swap"
+    if pick.get("protection"):
+        label += f" ({pick['protection']})"
+    return label
+
+
 def trade_entity(entity: dict, default_season: str) -> dict:
+    from analyst.direct_data import product_trade_legs
+
     season = entity.get("season") or default_season
     legs = entity.get("legs") if isinstance(entity.get("legs"), list) else []
     label = entity.get("label") or "Trade construction"
@@ -210,32 +221,38 @@ def trade_entity(entity: dict, default_season: str) -> dict:
             continue
         names = player_names(leg)
         players += len(names)
-        picks += len(leg.get("picks") or []) if isinstance(leg.get("picks"), list) else 0
-        asset_bits = names + ([f"{len(leg.get('picks'))} pick{'s' if len(leg.get('picks')) != 1 else ''}"] if isinstance(leg.get("picks"), list) and leg.get("picks") else [])
+        leg_picks = leg.get("picks") if isinstance(leg.get("picks"), list) else []
+        picks += len(leg_picks)
+        asset_bits = names + [trade_pick_label(pick) for pick in leg_picks if isinstance(pick, dict)]
         construction.append(f"{leg.get('to', '?')} receives {', '.join(asset_bits) if asset_bits else 'no named assets'} from {leg.get('from', '?')}")
-    evaluation = None
+    tpes = entity.get("tpes") or []
+    for tpe in tpes:
+        if isinstance(tpe, dict) and isinstance(tpe.get("amount"), int):
+            construction.append(f"{tpe.get('team', '?')} uses a ${tpe['amount']:,} trade exception")
     try:
-        from shared.tools import get_trade_legality
-        evaluation = get_trade_legality.invoke({"legs": json.dumps(legs), "season": season})
+        evaluation = product_trade_legs.invoke({"legs": json.dumps(legs), "season": season, "tpes": json.dumps(tpes)})
     except Exception as error:
         evaluation = {"ok": False, "error": str(error)}
     rows = evaluation.get("rows") if isinstance(evaluation, dict) and isinstance(evaluation.get("rows"), list) else []
-    legal = all(row.get("matching_ok") is True for row in rows) if rows else None
+    legal = evaluation.get("legal") if rows and evaluation.get("ok") is True else None
     incoming = [finite(row.get("incoming")) for row in rows]
     outgoing = [finite(row.get("outgoing")) for row in rows]
     hard_caps = len([row for row in rows if row.get("hard_cap")])
-    issues = [str(issue) for row in rows for issue in row.get("issues") or []]
+    issues = [str(issue) for key in ("issues", "possible_issues") for issue in evaluation.get(key) or []]
+    if not rows and evaluation.get("error"):
+        issues.append(str(evaluation["error"]))
     if isinstance(evaluation, dict) and isinstance(evaluation.get("meta"), dict):
         meta = evaluation["meta"]
         provenance = {**provenance, **{key: meta[key] for key in ("source", "rules", "salary_date", "evaluation_date", "salary_basis") if key in meta}}
     cells = {
-        "legal": text_cell("Legal" if legal is True else "Not legal" if legal is False or issues else None, provenance, None if rows else "trade_evaluation_unavailable"),
+        "legal": text_cell("Legal" if legal is True else "Not legal" if legal is False else None, provenance,
+                           None if isinstance(legal, bool) else "trade_legality_unresolved" if rows else "trade_evaluation_unavailable"),
         "teams": cell(len({leg.get("from") for leg in legs if isinstance(leg, dict)} | {leg.get("to") for leg in legs if isinstance(leg, dict)}), provenance),
         "players": cell(players, provenance),
         "picks": cell(picks, provenance),
         "incoming_max": cell(max((value for value in incoming if value is not None), default=None), provenance, None if rows else "trade_evaluation_unavailable"),
         "outgoing_max": cell(max((value for value in outgoing if value is not None), default=None), provenance, None if rows else "trade_evaluation_unavailable"),
-        "hard_caps": cell(hard_caps, provenance, None if rows else "trade_evaluation_unavailable"),
+        "hard_caps": cell(hard_caps if rows else None, provenance, None if rows else "trade_evaluation_unavailable"),
         "summary": text_cell("; ".join(construction) or None, provenance),
     }
     if issues:

@@ -18,9 +18,11 @@ export function warehouseInventoryScriptPath(): string | null {
     return null;
 }
 export function warehouseInventoryWarehousePath(env: NodeJS.ProcessEnv): string {
-    return env.DIME_WAREHOUSE ?? join(backendRoot, "data", "warehouse.duckdb");
+    return productPaths(env).warehouse;
 }
 export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv): void {
+    if (env.DIME_IMPORTS_ONLY === "1")
+        return;
     const warehouse = warehouseInventoryWarehousePath(env);
     if (!existsSync(warehouse))
         return;
@@ -33,7 +35,7 @@ export function ensureWarehouseInventory(python: string, env: NodeJS.ProcessEnv)
         return;
     }
     try {
-        execFileSync(python, [script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...env, DIME_WAREHOUSE: warehouse }, timeout: 120000 });
+        execFileSync(python, [script], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { PATH: process.env.PATH, ...env, DIME_WAREHOUSE: warehouse }, timeout: 120000 });
     }
     catch (error) {
         process.stderr.write("warehouse inventory build failed — limitation challenges inactive: " + String(error instanceof Error ? error.message : error) + "\n");
@@ -66,8 +68,20 @@ export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: Resolve
     ensureWarehouseInventory(python, env);
     const paths = productPaths(env);
     await mkdir(paths.private, { recursive: true });
-    const warehouse = dataEnvironment(env, paths.private).DIME_WAREHOUSE;
-    if (!existsSync(warehouse))
+    const warehouse = paths.warehouse;
+    if (env.DIME_IMPORTS_ONLY === "1") {
+        if (env.DIME_WAREHOUSE && resolve(env.DIME_WAREHOUSE) === warehouse)
+            throw new Error("The configured warehouse conflicts with the reserved imports-only path.");
+        try {
+            execFileSync(python, ["-I", "-B", join(backendRoot, "analyst", "imports_only.py"), warehouse], {
+                env: dataEnvironment(env, paths.private), timeout: 15000, stdio: "pipe",
+            });
+        }
+        catch (cause) {
+            throw new Error(`Could not prepare an empty imports-only database at ${warehouse}. Use a writable private directory with no existing warehouse or links there.`, { cause });
+        }
+    }
+    else if (!existsSync(warehouse))
         process.stderr.write(`warehouse missing at ${warehouse} — analyst data operations will fail until the warehouse artifact is downloaded
 `);
     let data: Awaited<ReturnType<typeof connectDirectData>>;
@@ -78,8 +92,8 @@ export async function openProduct(env: NodeJS.ProcessEnv, resolveModel?: Resolve
         const detail = error instanceof Error ? error.message : String(error);
         throw new Error(`Python bridge failed to start (interpreter: ${python}, warehouse: ${warehouse}) — check that the warehouse file exists and the interpreter has the backend requirements installed: ${detail}`);
     }
-    const analyst = createAnalyst({ env, python, resolveModel, saveChat: async (thread, role, content, owner) => { await data.call("product_save_chat", { thread, role, content, owner }); }, saveRun: async (thread, question, answer, owner, run_id, durationMs, reasoning) => { await data.call("product_save_run", { thread, question, answer, owner, run_id, duration_ms: durationMs ?? 0, ...(reasoning ? { reasoning } : {}) }); } });
-    return { data, analyst };
+    const analyst = createAnalyst({ env, python, data, resolveModel, saveChat: async (thread, role, content, owner) => { await data.call("product_save_chat", { thread, role, content, owner }); }, saveRun: async (thread, question, answer, owner, run_id, durationMs, reasoning) => { await data.call("product_save_run", { thread, question, answer, owner, run_id, duration_ms: durationMs ?? 0, ...(reasoning ? { reasoning } : {}) }); } });
+    return { data, analyst, python };
 }
 export async function main(args: string[], env = process.env, resolveModel?: ResolveModel) {
     process.on("unhandledRejection", (reason) => {
@@ -136,7 +150,7 @@ export async function main(args: string[], env = process.env, resolveModel?: Res
         }
         preflight(manifest, env.DIME_EXPECTED_ASSET_MANIFEST);
         server = createProductServer({ ...product, env, manifest });
-        await new Promise<void>(resolve => server?.listen(Number(env.PORT ?? 8000), "0.0.0.0", resolve));
+        await new Promise<void>(resolve => server?.listen(Number(env.PORT ?? 8000), env.DIME_HOST || "127.0.0.1", resolve));
         process.stdout.write(JSON.stringify({ ts: new Date().toISOString(), event: "listening", port: Number(env.PORT ?? 8000) }) + "\n");
         await new Promise<void>(resolve => { const stop = () => { server?.close(() => resolve()); server?.closeAllConnections(); }; process.once("SIGTERM", stop); process.once("SIGINT", stop); });
     }

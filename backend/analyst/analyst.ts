@@ -3,7 +3,11 @@ import { resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash, randomUUID } from "node:crypto";
 import { Type, type Static } from "typebox";
-import { viewContextSchema, withViewContext, type ViewContext } from "./view-context.js";
+import { ProjectSession } from "./project-session.js";
+import { WorkspaceStore } from "./catalog-stores.js";
+import { IntegrationStore, integrationStorePath } from "./integration-store.js";
+import type { DirectData } from "./direct-data.js";
+import { viewContextSchema, withViewContext, withoutAccessTokens } from "./view-context.js";
 import { Value } from "typebox/value";
 import { createPiExecution, type AnalystEvent } from "./pi-execution.js";
 import { ObjectStore } from "./object-store.js";
@@ -46,6 +50,7 @@ const CONTROL_PLANE_TOOLS = new Set([
 
 const optionalText = (max: number) => Type.Optional(Type.Union([Type.String({ minLength: 1, maxLength: max, pattern: "\\S" }), Type.Null()]));
 export const analystRequestSchema = Type.Object({
+    project_id: Type.Optional(Type.String({ minLength: 1, maxLength: 80, pattern: "^[a-zA-Z0-9_-]+$" })),
     q: Type.String({ minLength: 1, maxLength: MAX_TURN_CHARS, pattern: "\\S" }), model: optionalText(256),
     thread: optionalText(80), client: optionalText(80), diagnostics: Type.Optional(Type.Boolean()), context: Type.Optional(Type.Union([viewContextSchema, Type.Null()])),
     history: Type.Optional(Type.Array(Type.Object({ role: Type.Union([Type.Literal("user"), Type.Literal("assistant")]), content: Type.String({ minLength: 1, maxLength: MAX_TURN_CHARS, pattern: "\\S" }) }, { additionalProperties: false }), { maxItems: MAX_HISTORY_ITEMS }))
@@ -160,11 +165,20 @@ export function runTimeoutMs(env: NodeJS.ProcessEnv) {
 }
 export function productPaths(env: NodeJS.ProcessEnv) {
     const data = join(backendRoot, "data");
-    return { conversations: resolve(env.DIME_CONVERSATION_STORE ?? join(data, "v2-conversations.sqlite3")), evidenceCache: resolve(env.DIME_EVIDENCE_CACHE_STORE ?? join(data, "evidence-cache.sqlite3")), sources: resolve(env.DIME_PI_SOURCES_DIR ?? join(data, "pi-sources")), private: resolve(env.DIME_PI_PRIVATE_DIR ?? join(data, "pi-private")), warehouse: resolve(env.DIME_WAREHOUSE || join(data, "warehouse.duckdb")) };
+    const privateDir = resolve(env.DIME_PI_PRIVATE_DIR ?? join(data, "pi-private"));
+    const warehouse = env.DIME_IMPORTS_ONLY === "1"
+        ? join(privateDir, "imports-only", "warehouse.duckdb")
+        : resolve(env.DIME_WAREHOUSE || join(data, "warehouse.duckdb"));
+    return {
+        conversations: resolve(env.DIME_CONVERSATION_STORE ?? join(data, "v2-conversations.sqlite3")),
+        evidenceCache: resolve(env.DIME_EVIDENCE_CACHE_STORE ?? join(data, "evidence-cache.sqlite3")),
+        sources: resolve(env.DIME_PI_SOURCES_DIR ?? join(data, "pi-sources")),
+        private: privateDir, warehouse
+    };
 }
 
 export function dataEnvironment(env: NodeJS.ProcessEnv, cwd: string, workspaceDir?: string) {
-    const allowed = ["SystemRoot", "WINDIR", "PATH", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "PYTHONPATH", "DIME_STATE_DB", "DIME_PY_PERSIST_NS", "DIME_PY_NS_CAP_MB", "DIME_PY_SANDBOX", "DIME_PY_RLIMIT_CPU_S", "DIME_PY_RLIMIT_MEMORY_MB", "DIME_PY_RLIMIT_FSIZE_MB", "DIME_PY_RLIMIT_NPROC", "DIME_PY_RLIMIT_NOFILE", "DIME_GDR_PILOT"];
+    const allowed = ["SystemRoot", "WINDIR", "PATH", "LANG", "SSL_CERT_FILE", "SSL_CERT_DIR", "PYTHONPATH", "DIME_STATE_DB", "DIME_IMPORTS_ONLY", "DIME_PY_PERSIST_NS", "DIME_PY_NS_CAP_MB", "DIME_PY_SANDBOX", "DIME_PY_RLIMIT_CPU_S", "DIME_PY_RLIMIT_MEMORY_MB", "DIME_PY_RLIMIT_FSIZE_MB", "DIME_PY_RLIMIT_NPROC", "DIME_PY_RLIMIT_NOFILE", "DIME_GDR_PILOT"];
     const clean: Record<string, string> = {};
     for (const name of allowed)
         if (env[name])
@@ -343,6 +357,7 @@ export function declaredActivityArguments(rawArgs: unknown): { name: string; val
 }
 
 type AnalystOptions = {
+    data?: DirectData;
     env: NodeJS.ProcessEnv;
     python?: string;
     resolveModel?: ReturnType<typeof providerPolicy>["resolve"];
@@ -357,6 +372,7 @@ async function persistCompletedRun(
     options: AnalystOptions,
     store: ProductStore,
     identity: Identity | undefined,
+    turnText: string,
     question: string,
     run: string,
     state: RunState
@@ -366,7 +382,7 @@ async function persistCompletedRun(
     if (!state.failed && state.answer && identity) {
         await options.saveChat(identity.thread, "ai", state.answer, identity.owner.slice(0, 80));
         await options.saveRun(identity.thread, question.slice(0, MAX_TURN_CHARS), state.answer, identity.owner.slice(0, 80), run, Date.now() - state.startedAt, state.reasoning);
-        store.append(identity, question, state.answer, run, state.reasoning);
+        store.append(identity, turnText, state.answer, run, state.reasoning);
         try {
             const memoryRows = extractEvidenceMemory({
                 question,
@@ -443,6 +459,8 @@ function runTraceContext(turnText: string, history: { content: string }[], sourc
 export function createAnalyst(options: AnalystOptions) {
     const paths = productPaths(options.env), store = options.store ?? new ProductStore(paths.conversations, paths.sources);
     const objects = new ObjectStore(options.env.DIME_OBJECT_STORE ?? join(backendRoot, "data/v2-objects.sqlite3"));
+    const workspaces = new WorkspaceStore(options.env.DIME_WORKSPACE_STORE ?? join(backendRoot, "data/workspaces.sqlite3"));
+    const sources = new IntegrationStore(integrationStorePath(options.env, backendRoot));
     const policy = providerPolicy(options.env), execution = options.execution ?? createPiExecution();
     const journal = options.journal ?? new RunJournal(options.env.DIME_RUN_JOURNAL_DIR ?? join(backendRoot, "data/run-journal"));
     return {
@@ -453,12 +471,13 @@ export function createAnalyst(options: AnalystOptions) {
                 throw new Error("Invalid analyst request");
             if (input.context && JSON.stringify(input.context.entities).length > 8192)
                 throw new Error("Invalid analyst request");
-            const turnText = withViewContext(input as { q: string; context?: ViewContext | null });
+            const context = input.context ? withoutAccessTokens(input.context) : null;
+            const turnText = withViewContext({ q: input.q, context });
             const model = resolveAnalystModel(options.resolveModel ?? policy.resolve, input.model ?? undefined);
             if (!model) {
                 const history = input.history ?? [];
                 const recorder = new RunTraceRecorder(journal, run, runTraceContext(turnText, history, 0, 0, undefined, streamOptions.runTimeoutMs));
-                recorder.start({ q: turnText, model: input.model ?? null, history, context: input.context ?? null }, { configuration: "unavailable", requested_model: input.model ?? null });
+                recorder.start({ q: turnText, model: input.model ?? null, history, context }, { configuration: "unavailable", requested_model: input.model ?? null });
                 recorder.finish("failed", { kind: "configuration" });
                 await journal.flush(run);
                 yield { type: "failure", data: { kind: "configuration", message: "Dime model configuration is unavailable." } };
@@ -466,6 +485,9 @@ export function createAnalyst(options: AnalystOptions) {
                 return;
             }
             const identity = input.thread && input.client ? { owner: input.client, thread: input.thread } : undefined;
+            const project = identity && input.project_id
+                ? new ProjectSession(identity.owner, input.project_id, run, { workspaces, sources, objects, store, ...(options.data ? { data: options.data } : {}) })
+                : undefined;
             let directory: string | undefined;
             let recorder: RunTraceRecorder | undefined;
             const state: RunState = { failed: false, streamed: false, records: identity ? store.priorSources(identity) : [], fresh: [], startedAt: Date.now() };
@@ -485,13 +507,13 @@ export function createAnalyst(options: AnalystOptions) {
                 const memoryDigest = structuredMemory ?? (identity && history.length === 0 ? formatCrossThreadDigest(store.crossThreadDigest(identity)) : undefined);
                 const submissions = identity ? store.priorSubmissions(identity).slice(-8) : undefined;
                 recorder = new RunTraceRecorder(journal, run, runTraceContext(turnText, history, state.records.length, submissions?.length ?? 0, memoryDigest, streamOptions.runTimeoutMs), state.records.map(record => record.ref));
-                recorder.start({ q: turnText, model: input.model ?? null, history, context: input.context ?? null }, { model: traceModelPayload(model), ...(identity ? { identity } : {}) });
+                recorder.start({ q: turnText, model: input.model ?? null, history, context }, { model: traceModelPayload(model), ...(identity ? { identity } : {}) });
                 const workspace = await prepareRunWorkspace(paths, identity);
                 directory = workspace.directory;
                 if (identity)
                     await options.saveChat(identity.thread, "human", turnText.slice(0, MAX_TURN_CHARS), identity.owner.slice(0, 80));
                 const bridgeEnv = dataEnvironment(options.env, directory, workspace.workspaceDir);
-                for await (const event of withModelWaitHeartbeat(execution.stream({ q: turnText, traceSink: (traceEvent: AnalystEvent) => recorder?.observe(traceEvent), history, model, memoryDigest, submissions, evidenceCache: paths.evidenceCache, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
+                for await (const event of withModelWaitHeartbeat(execution.stream({ q: input.q, ...(context ? { prompt: turnText } : {}), traceSink: (traceEvent: AnalystEvent) => recorder?.observe(traceEvent), history, model, memoryDigest, submissions, evidenceCache: paths.evidenceCache, ...(streamOptions.runTimeoutMs === undefined ? {} : { runTimeoutMs: streamOptions.runTimeoutMs }), sources: state.records, cwd: directory, agentDir: workspace.agentDir, bridge: { python: options.python, cwd: workspace.workspaceDir, env: bridgeEnv }, ...(identity ? { compile: { identity, objects, project, run, readRunArtifacts: (compileIdentity: { owner: string; thread: string }, runId: string) => {
 
                         try {
                             const resolved = store.readSources(compileIdentity, runId);
@@ -525,17 +547,17 @@ export function createAnalyst(options: AnalystOptions) {
                 if (signal?.aborted && state.terminalOutcome !== "answer" && state.terminalOutcome !== "failure") {
                     recorder.finish("aborted", outcomePayload());
                     if (state.records.length || state.answer || state.submission)
-                        await persistCompletedRun(options, store, identity, turnText, run, state).catch(() => undefined);
+                        await persistCompletedRun(options, store, identity, turnText, input.q, run, state).catch(() => undefined);
                     return;
                 }
-                await persistCompletedRun(options, store, identity, turnText, run, state);
+                await persistCompletedRun(options, store, identity, turnText, input.q, run, state);
                 recorder.finish(state.failed ? "failed" : "completed", outcomePayload());
             }
             catch {
                 if (signal?.aborted) {
                     recorder?.finish("aborted", outcomePayload());
                     if (state.records.length || state.answer || state.submission)
-                        await persistCompletedRun(options, store, identity, turnText, run, state).catch(() => undefined);
+                        await persistCompletedRun(options, store, identity, turnText, input.q, run, state).catch(() => undefined);
                     return;
                 }
                 state.failed = true;

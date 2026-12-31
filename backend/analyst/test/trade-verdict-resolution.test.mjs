@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Value } from "typebox/value";
+import { loadArtifactSchemaModule } from "../gen-artifact-types.mjs";
 import { resolveTradeVerdict } from "../dist/trade-verdict.js";
 import { attachVerdict } from "../test-helpers/verdict-oracle.mjs";
 import { corpus } from "../test-helpers/contract-corpus-checker.mjs";
@@ -163,9 +165,13 @@ test("unknown payroll remains tri-state with lower sums and room ceilings", () =
     hard_cap_violations: null,
     hard_cap_violation_state: "unknown_partial_payroll",
   };
-  const result = attachVerdict({ legal: null, rows, issues: [], meta: META }, "get_trade_legality");
+  const result = attachVerdict({ legal: null, rows, issues: [], possible_issues: ["Payroll is incomplete"], meta: META }, "get_trade_legality");
   const out = resolveWith(result, "get_trade_legality");
   assert.equal(out.legal, null);
+  assert.deepEqual(out.issues, ["Payroll is incomplete"]);
+  const schema = loadArtifactSchemaModule().artifactPayloadSchemas.trade_verdict;
+  assert.equal(Value.Check(schema, out), true);
+  assert.equal(Value.Check(schema, { ...out, legal: "maybe" }), false);
   const team = out.teams[0];
   assert.equal(team.matchingFailed, null);
   assert.equal(team.matchingMargin, null);

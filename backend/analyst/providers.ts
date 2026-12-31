@@ -137,16 +137,22 @@ export function providerPolicy(env: NodeJS.ProcessEnv) {
         return value && (models.includes(value) || name === "mistral" || name === "inception") ? value : models[0];
     };
     function selection(id?: string) {
-        const raw = (id || env.DIME_V2_MODEL || "").trim();
-        const defaultProvider = order.find(available) ?? "mistral";
-        if (!raw)
-            return { provider: defaultProvider, model: defaultModel(defaultProvider) };
+        const raw = id?.trim() || env.DIME_V2_MODEL?.trim() || "";
+        if (!raw) {
+            const provider = order.find(available);
+            if (provider)
+                return { provider, model: defaultModel(provider) };
+            const entry = customs.find(item => customProbes.get(customSlug(item.label))?.ok !== false);
+            if (entry)
+                return { provider: "custom" as const, model: entry.model, entry };
+            return { provider: "mistral" as const, model: defaultModel("mistral") };
+        }
         if (raw.startsWith("custom:")) {
             const slug = raw.slice("custom:".length);
             const entry = customs.find(item => customSlug(item.label) === slug);
             if (!entry)
                 throw new Error("Selected model is not approved");
-            return { provider: "custom" as unknown as Provider, model: entry.model };
+            return { provider: "custom" as const, model: entry.model, entry };
         }
         const prefix = raw.slice(0, raw.indexOf(":"));
         let provider: Provider;
@@ -170,23 +176,21 @@ export function providerPolicy(env: NodeJS.ProcessEnv) {
     }
     return {
         catalog() {
-            const defaultProvider = order.find(available) ?? "mistral";
+            const selected = selection();
             const availability = Object.fromEntries(Object.keys(policies).filter(isProvider).filter(name => !gated.has(name) || available(name)).map(name => [name, available(name)]));
             const customModels = customs.map(entry => {
                 const slug = customSlug(entry.label);
                 const probe = customProbes.get(slug);
-                return { id: "custom:" + slug, engine: "custom", label: entry.label, custom: true, default: false, available: probe ? probe.ok : true, ...(probe && !probe.ok && probe.error ? { probe_error: probe.error } : {}) };
+                return { id: "custom:" + slug, engine: "custom", label: entry.label, custom: true, default: selected.provider === "custom" && selected.entry === entry, available: probe ? probe.ok : true, ...(probe && !probe.ok && probe.error ? { probe_error: probe.error } : {}) };
             });
-            const builtIn = ["amd", "nvidia", "agnes", "gemini", "openrouter", "mistral", "groq", "zai", "reflection", "inception", "numes", "coarena", "packet", "kilo", "seek100m", "meta", "uvarc"].filter(isProvider).filter(name => !gated.has(name) || available(name)).flatMap(name => (name === "openrouter" ? [...policies[name].models.filter(m => m !== "openrouter/free").sort(), "openrouter/free"] : name === "groq" ? [defaultModel(name)] : ["mistral", "reflection", "inception"].includes(name) ? [defaultModel(name)] : policies[name].models).map(model => ({ id: name + ":" + model, engine: name, default: name === defaultProvider && model === defaultModel(defaultProvider), available: availability[name] })));
+            const builtIn = ["amd", "nvidia", "agnes", "gemini", "openrouter", "mistral", "groq", "zai", "reflection", "inception", "numes", "coarena", "packet", "kilo", "seek100m", "meta", "uvarc"].filter(isProvider).filter(name => !gated.has(name) || available(name)).flatMap(name => (name === "openrouter" ? [...policies[name].models.filter(m => m !== "openrouter/free").sort(), "openrouter/free"] : name === "groq" ? [defaultModel(name)] : ["mistral", "reflection", "inception"].includes(name) ? [defaultModel(name)] : policies[name].models).map(model => ({ id: name + ":" + model, engine: name, default: name === selected.provider && model === selected.model, available: availability[name] })));
             return { models: [...builtIn, ...customModels], available: availability };
         },
         resolve(id?: string) {
-            const { provider, model } = selection(id);
-            if ((provider as unknown as string) === "custom") {
-                const slug = (id ?? "").startsWith("custom:") ? (id ?? "").slice("custom:".length) : customSlug(customs[0]?.label ?? "");
-                const entry = customs.find(item => customSlug(item.label) === slug) ?? customs[0];
-                if (!entry)
-                    throw new Error("Selected provider is unavailable");
+            const selected = selection(id);
+            const { provider, model } = selected;
+            if (provider === "custom") {
+                const { entry } = selected;
                 const probe = customProbes.get(customSlug(entry.label));
                 if (probe && !probe.ok)
                     throw new Error("Custom endpoint unavailable: " + (probe.error ?? "probe failed"));

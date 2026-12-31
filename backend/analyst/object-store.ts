@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from "node:crypto";
 import { namespacedOwner } from "./product-store.js";
-import { constants, copyFileSync, mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { artifactSnapshot, projectReportPayload } from "./artifact-snapshot.js";
 import { dirname, join } from "node:path";
 import { Type, type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
@@ -44,6 +45,10 @@ export function validateObjectPayload(kind: string, payload: unknown): string | 
         if (dossier.team_a === dossier.team_b)
             return "invalid payload for kind";
     }
+    if (kind === "notebook" && Value.Check(notebookPayloadSchema, payload)) {
+        if (new Set(payload.cells.map(cell => cell.id)).size !== payload.cells.length)
+            return "notebook cell IDs must be unique";
+    }
     const byteLimit = kind === "notebook" ? 262144 : 32768;
     if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > byteLimit)
         return `payload exceeds ${byteLimit} bytes`;
@@ -59,6 +64,7 @@ const rowSchema = Type.Object({
     title: Type.String(),
     payload: Type.String(),
     schema_version: Type.Integer(),
+    revision: Type.Integer(),
     created_at: Type.String(),
     updated_at: Type.String(),
     archived: Type.Integer(),
@@ -76,14 +82,46 @@ const versionRowSchema = Type.Object({
     payload: Type.String(),
     title: Type.String(),
     trigger: Type.String(),
-    captured_at: Type.String()
+    captured_at: Type.String(),
+    actor: Type.Union([Type.Literal("user"), Type.Literal("agent"), Type.Literal("system")]),
+    run_id: Type.Union([Type.String(), Type.Null()]),
+    revision: Type.Union([Type.Integer(), Type.Null()]),
+    restored_from_seq: Type.Union([Type.Integer(), Type.Null()])
 });
 
-export type VersionTrigger = "create" | "edit" | "share" | "checkpoint" | "fork" | "migration";
+export type VersionTrigger = "create" | "edit" | "share" | "checkpoint" | "fork" | "migration" | "restore";
 
 export type ObjectVersion = Omit<Static<typeof versionRowSchema>, "payload"> & { payload: unknown };
 
 type Row = Static<typeof rowSchema>;
+type Database = ReturnType<typeof openProductDatabase>;
+type RevisionAuthor = { actor: ObjectVersion["actor"]; run_id?: string };
+
+export function agentRevision(run?: string): RevisionAuthor {
+    return run ? { actor: "agent", run_id: run } : { actor: "agent" };
+}
+type CreateObject = { kind: ObjectKind; owner: string; title: string; payload: unknown; lineage?: { parent_id: string; root_id: string; forked_from_version: number } };
+type UpdateObject = { title?: string; payload?: unknown; archived?: boolean; pinned?: boolean; expected_revision?: number };
+
+export class ObjectRevisionConflict extends Error {
+    constructor(readonly revision: number) {
+        super("The saved object changed. Load the latest version before editing again.");
+        this.name = "ObjectRevisionConflict";
+    }
+}
+
+function transaction<T>(db: Database, work: (db: Database) => T): T {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+        const result = work(db);
+        db.exec("COMMIT");
+        return result;
+    }
+    catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+    }
+}
 
 export type StoredObject = Omit<Row, "payload" | "archived"> & { payload: unknown; archived: boolean };
 
@@ -91,13 +129,37 @@ const tokenHash = (objectId: string, token: string) => createHash("sha256").upda
 const readToken = () => randomBytes(24).toString("base64url");
 
 function materialize(row: Row): StoredObject {
-    return { ...row, payload: JSON.parse(row.payload), archived: row.archived !== 0 };
+    const payload = JSON.parse(row.payload);
+    return { ...row, payload: row.kind === "report" ? projectReportPayload(payload) : payload, archived: row.archived !== 0 };
 }
 
 export class ObjectStore {
-    constructor(readonly path: string) { }
+    constructor(readonly path: string, private readonly resolveReportArtifact?: (payload: unknown) => { artifact: unknown; evidence: unknown[] }) { }
+    private initialized = false;
     private connect() {
         const db = openProductDatabase(this.path);
+        if (!this.initialized) {
+            try {
+                transaction(db, () => this.initialize(db));
+                this.initialized = true;
+            }
+            catch (error) {
+                db.close();
+                throw error;
+            }
+        }
+        return db;
+    }
+    private write<T>(work: (db: Database) => T): T {
+        const db = this.connect();
+        try {
+            return transaction(db, work);
+        }
+        finally {
+            db.close();
+        }
+    }
+    private initialize(db: Database) {
         db.exec(`CREATE TABLE IF NOT EXISTS objects (object_id TEXT PRIMARY KEY, kind TEXT NOT NULL, owner TEXT NOT NULL, owner_token_hash TEXT NOT NULL, read_token TEXT NOT NULL UNIQUE, title TEXT NOT NULL, payload TEXT NOT NULL, schema_version INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0)`);
         const columns = new Set((db.prepare("PRAGMA table_info(objects)").all() as { name: string }[]).map(column => column.name));
         for (const [column, ddl] of [
@@ -105,60 +167,77 @@ export class ObjectStore {
             ["root_id", "ALTER TABLE objects ADD COLUMN root_id TEXT"],
             ["forked_from_version", "ALTER TABLE objects ADD COLUMN forked_from_version INTEGER"],
             ["shared_version_seq", "ALTER TABLE objects ADD COLUMN shared_version_seq INTEGER"],
-            ["pinned", "ALTER TABLE objects ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"]
+            ["pinned", "ALTER TABLE objects ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"],
+            ["revision", "ALTER TABLE objects ADD COLUMN revision INTEGER NOT NULL DEFAULT 1"]
         ] as const) {
             if (!columns.has(column))
                 db.exec(ddl);
         }
         db.exec(`CREATE TABLE IF NOT EXISTS object_versions (version_id TEXT PRIMARY KEY, object_id TEXT NOT NULL, seq INTEGER NOT NULL, payload TEXT NOT NULL, title TEXT NOT NULL, trigger TEXT NOT NULL, captured_at TEXT NOT NULL, UNIQUE(object_id, seq))`);
+        if (columns.has("revision"))
+            return;
+        db.exec("ALTER TABLE object_versions ADD COLUMN actor TEXT NOT NULL DEFAULT 'system'");
+        db.exec("ALTER TABLE object_versions ADD COLUMN run_id TEXT");
+        db.exec("ALTER TABLE object_versions ADD COLUMN revision INTEGER");
+        db.exec("ALTER TABLE object_versions ADD COLUMN restored_from_seq INTEGER");
         db.exec("UPDATE objects SET owner='anon:'||owner WHERE instr(owner,':')=0");
-        const unmigrated = db.prepare("SELECT o.object_id, o.payload, o.title FROM objects o WHERE NOT EXISTS (SELECT 1 FROM object_versions v WHERE v.object_id = o.object_id)").all() as { object_id: string; payload: string; title: string }[];
-        for (const row of unmigrated)
-            this.captureVersion(db, row.object_id, row.payload, row.title, "migration");
-        return db;
+        const legacy = db.prepare("SELECT object_id, title, payload FROM objects").all() as { object_id: string; title: string; payload: string }[];
+        for (const row of legacy) {
+            const last = db.prepare("SELECT * FROM object_versions WHERE object_id=? AND trigger IN ('create','edit','migration') ORDER BY seq DESC LIMIT 1").get(row.object_id);
+            if (last?.payload === row.payload && last.title === row.title)
+                db.prepare("UPDATE object_versions SET revision=1 WHERE version_id=?").run(String(last.version_id));
+            else
+                this.captureVersion(db, row.object_id, row.payload, row.title, "migration", { actor: "system" }, 1);
+        }
     }
-    private captureVersion(db: ReturnType<typeof openProductDatabase>, objectId: string, payload: string, title: string, trigger: VersionTrigger): number {
+    private current(db: Database, objectId: string): StoredObject {
+        const row = db.prepare("SELECT * FROM objects WHERE object_id=?").get(objectId);
+        if (!row)
+            throw new Error("object no longer exists");
+        return materialize(this.row(db, row));
+    }
+    private captureVersion(db: Database, objectId: string, payload: string, title: string, trigger: VersionTrigger, author: RevisionAuthor = { actor: "user" }, revision?: number, restoredFrom?: number): number {
         const prior = db.prepare("SELECT MAX(seq) AS max_seq FROM object_versions WHERE object_id=?").get(objectId) as { max_seq: number | null };
         const seq = (prior.max_seq ?? 0) + 1;
-        db.prepare("INSERT INTO object_versions VALUES(?,?,?,?,?,?,?)").run(
-            "ver-" + randomUUID().replaceAll("-", ""), objectId, seq, payload, title, trigger, new Date().toISOString());
+        db.prepare("INSERT INTO object_versions (version_id, object_id, seq, payload, title, trigger, captured_at, actor, run_id, revision, restored_from_seq) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run(
+            "ver-" + randomUUID().replaceAll("-", ""), objectId, seq, payload, title, trigger, new Date().toISOString(), author.actor, author.run_id ?? null, revision ?? null, restoredFrom ?? null);
         return seq;
     }
     captureVersionOf(object: StoredObject, trigger: VersionTrigger, payloadOverride?: unknown): number {
-        const db = this.connect();
-        try {
-            const payload = payloadOverride !== undefined ? JSON.stringify(payloadOverride) : JSON.stringify(object.payload);
-            return this.captureVersion(db, object.object_id, payload, object.title, trigger);
-        }
-        finally {
-            db.close();
-        }
+        return this.write(db => {
+            const fresh = this.current(db, object.object_id);
+            const payload = payloadOverride !== undefined ? payloadOverride : fresh.payload;
+            return this.captureVersion(db, fresh.object_id, JSON.stringify(payload), fresh.title, trigger);
+        });
     }
     versions(objectId: string): Omit<ObjectVersion, "payload">[] {
         const db = this.connect();
         try {
-            const rows = db.prepare("SELECT version_id, object_id, seq, title, trigger, captured_at FROM object_versions WHERE object_id=? ORDER BY seq DESC").all(objectId) as Record<string, unknown>[];
+            const rows = db.prepare("SELECT version_id, object_id, seq, title, trigger, captured_at, actor, run_id, revision, restored_from_seq FROM object_versions WHERE object_id=? ORDER BY seq DESC").all(objectId) as Record<string, unknown>[];
             return rows.map(row => {
                 const value = { ...row, payload: "[]" };
                 if (!Value.Check(versionRowSchema, value))
                     throw new Error("Invalid stored version");
-                const { version_id, object_id, seq, title, trigger, captured_at } = value;
-                return { version_id, object_id, seq, title, trigger, captured_at };
+                const { payload: _, ...metadata } = value;
+                return metadata;
             });
         }
         finally {
             db.close();
         }
     }
+    private version(db: Database, objectId: string, seq: number): ObjectVersion | undefined {
+        const row = db.prepare("SELECT * FROM object_versions WHERE object_id=? AND seq=?").get(objectId, seq);
+        if (!row)
+            return undefined;
+        if (!Value.Check(versionRowSchema, row))
+            throw new Error("Invalid stored version");
+        return { ...row, payload: projectReportPayload(JSON.parse(row.payload)) };
+    }
     versionAt(objectId: string, seq: number): ObjectVersion | undefined {
         const db = this.connect();
         try {
-            const row = db.prepare("SELECT * FROM object_versions WHERE object_id=? AND seq=?").get(objectId, seq);
-            if (!row)
-                return undefined;
-            if (!Value.Check(versionRowSchema, row))
-                throw new Error("Invalid stored version");
-            return { ...(row as Static<typeof versionRowSchema>), payload: JSON.parse((row as { payload: string }).payload) };
+            return this.version(db, objectId, seq);
         }
         finally {
             db.close();
@@ -169,7 +248,10 @@ export class ObjectStore {
             throw new Error("Invalid stored object");
         return value;
     }
-    create(input: { kind: ObjectKind; owner: string; title: string; payload: unknown; lineage?: { parent_id: string; root_id: string; forked_from_version: number } }) {
+    create(input: CreateObject, author: RevisionAuthor = { actor: "user" }) {
+        return this.write(db => this.insert(db, input, author));
+    }
+    private insert(db: Database, input: CreateObject, author: RevisionAuthor) {
         const invalid = validateObjectPayload(input.kind, input.payload);
         if (invalid)
             throw new Error(`object payload rejected at the store boundary: ${invalid}`);
@@ -177,47 +259,30 @@ export class ObjectStore {
         const objectId = "obj-" + randomUUID().replaceAll("-", "");
         const ownerToken = randomBytes(32).toString("hex");
         const now = new Date().toISOString();
-        const db = this.connect();
-        try {
-            const serialized = JSON.stringify(input.payload);
-            const title = input.title.trim().slice(0, 256);
-            db.prepare("INSERT INTO objects (object_id, kind, owner, owner_token_hash, read_token, title, payload, schema_version, created_at, updated_at, archived, parent_id, root_id, forked_from_version) VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?,?)").run(
-                objectId, input.kind, input.owner.slice(0, 80), tokenHash(objectId, ownerToken), readToken(),
-                title, serialized, 1, now, now,
-                input.lineage?.parent_id ?? null, input.lineage?.root_id ?? null, input.lineage?.forked_from_version ?? null);
-            this.captureVersion(db, objectId, serialized, title, "create");
-        }
-        finally {
-            db.close();
-        }
+        const serialized = JSON.stringify(input.payload);
+        const title = input.title.trim().slice(0, 256);
+        db.prepare("INSERT INTO objects (object_id, kind, owner, owner_token_hash, read_token, title, payload, schema_version, created_at, updated_at, archived, parent_id, root_id, forked_from_version) VALUES(?,?,?,?,?,?,?,?,?,?,0,?,?,?)").run(
+            objectId, input.kind, input.owner.slice(0, 80), tokenHash(objectId, ownerToken), readToken(),
+            title, serialized, 1, now, now,
+            input.lineage?.parent_id ?? null, input.lineage?.root_id ?? null, input.lineage?.forked_from_version ?? null);
+        this.captureVersion(db, objectId, serialized, title, "create", author, 1);
         return { object_id: objectId, owner_token: ownerToken };
     }
     fork(source: StoredObject, owner: string) {
-        const pinSeq = typeof source.shared_version_seq === "number" ? source.shared_version_seq : null;
-        const forked = pinSeq !== null ? this.versionAt(source.object_id, pinSeq) : null;
-        const payload = forked ? forked.payload : source.payload;
-        const title = forked ? forked.title : source.title;
-        const latest = this.versions(source.object_id)[0];
-        const fromVersion = pinSeq ?? latest?.seq ?? 1;
-        const created = this.create({
-            kind: source.kind as ObjectKind,
-            owner,
-            title,
-            payload,
-            lineage: {
-                parent_id: source.object_id,
-                root_id: (typeof source.root_id === "string" && source.root_id) ? source.root_id : source.object_id,
-                forked_from_version: fromVersion
-            }
+        return this.write(db => {
+            const fresh = this.current(db, source.object_id);
+            const live = db.prepare("SELECT seq FROM object_versions WHERE object_id=? AND revision=?").get(fresh.object_id, fresh.revision);
+            const fromVersion = fresh.shared_version_seq ?? Number(live?.seq);
+            const snapshot = this.version(db, fresh.object_id, fromVersion);
+            if (!snapshot)
+                throw new Error("fork version missing");
+            const created = this.insert(db, {
+                kind: fresh.kind as ObjectKind, owner, title: snapshot.title, payload: snapshot.payload,
+                lineage: { parent_id: fresh.object_id, root_id: fresh.root_id || fresh.object_id, forked_from_version: fromVersion }
+            }, { actor: "user" });
+            this.captureVersion(db, fresh.object_id, JSON.stringify(fresh.payload), fresh.title, "fork");
+            return created;
         });
-        const db = this.connect();
-        try {
-            this.captureVersion(db, source.object_id, JSON.stringify(source.payload), source.title, "fork");
-        }
-        finally {
-            db.close();
-        }
-        return created;
     }
     get(objectId: string): StoredObject | undefined {
         const db = this.connect();
@@ -251,38 +316,50 @@ export class ObjectStore {
             const rows = db.prepare(`SELECT * FROM objects WHERE ${conditions.join(" AND ")} ORDER BY COALESCE(pinned,0) DESC, ${sortColumn}${collate} ${direction}, object_id ASC LIMIT ? OFFSET ?`).all(...bindings, limit, offset);
             return rows.map(row => {
                 const value = materialize(this.row(db, row));
-                const { payload: _payload, owner_token_hash: _hash, read_token: _read, ...metadata } = value;
-                return metadata;
+                const { payload, owner_token_hash: _hash, read_token: _read, ...metadata } = value;
+                if (value.kind !== "notebook" || !Value.Check(notebookPayloadSchema, payload)) return metadata;
+                return { ...metadata, dashboard_cells: payload.cells.filter(cell => cell.dashboard).length };
             });
         }
         finally {
             db.close();
         }
     }
-    update(object: StoredObject, input: { title?: string; payload?: unknown; archived?: boolean; pinned?: boolean }) {
+    update(object: StoredObject, input: UpdateObject, author: RevisionAuthor = { actor: "user" }) {
+        return this.write(db => this.applyUpdate(db, object.object_id, input, author));
+    }
+    restore(object: StoredObject, seq: number, expectedRevision: number, author: RevisionAuthor = { actor: "user" }) {
+        return this.write(db => {
+            const version = this.version(db, object.object_id, seq);
+            if (!version)
+                throw new Error("version not found");
+            return this.applyUpdate(db, object.object_id, { title: version.title, payload: version.payload, expected_revision: expectedRevision }, author, seq);
+        });
+    }
+    private applyUpdate(db: Database, objectId: string, input: UpdateObject, author: RevisionAuthor, restoredFrom?: number) {
+        const current = this.current(db, objectId);
+        if (input.expected_revision !== undefined && input.expected_revision !== current.revision)
+            throw new ObjectRevisionConflict(current.revision);
         if (input.payload !== undefined) {
-            const invalid = validateObjectPayload(object.kind, input.payload);
+            if (current.kind === "thread_grant" || current.kind === "artifact_ref")
+                throw new Error("grant and artifact ref payloads are immutable");
+            const invalid = validateObjectPayload(current.kind, input.payload);
             if (invalid)
                 throw new Error(`object payload rejected at the store boundary: ${invalid}`);
         }
-        const updated = {
-            title: input.title !== undefined ? input.title.trim().slice(0, 256) : object.title,
-            payload: input.payload !== undefined ? JSON.stringify(input.payload) : JSON.stringify(object.payload),
-            archived: input.archived !== undefined ? (input.archived ? 1 : 0) : (object.archived ? 1 : 0),
-            pinned: input.pinned !== undefined ? (input.pinned ? 1 : 0) : ((object as { pinned?: number }).pinned ? 1 : 0),
-            updated_at: new Date(Math.max(Date.now(), Date.parse(object.updated_at) + 1)).toISOString()
-        };
-        const db = this.connect();
-        try {
-            const payloadChanged = input.payload !== undefined && updated.payload !== JSON.stringify(object.payload);
-            if (payloadChanged)
-                this.captureVersion(db, object.object_id, JSON.stringify(object.payload), object.title, "edit");
-            db.prepare("UPDATE objects SET title=?, payload=?, archived=?, pinned=?, updated_at=? WHERE object_id=?").run(updated.title, updated.payload, updated.archived, updated.pinned, updated.updated_at, object.object_id);
-        }
-        finally {
-            db.close();
-        }
-        return updated;
+        const title = input.title === undefined ? current.title : input.title.trim().slice(0, 256);
+        const previous = JSON.stringify(current.payload);
+        const payload = input.payload === undefined ? previous : JSON.stringify(input.payload);
+        const archived = Number(input.archived ?? current.archived);
+        const pinned = Number(input.pinned ?? current.pinned ?? 0);
+        const changed = restoredFrom !== undefined || title !== current.title || payload !== previous;
+        const revision = current.revision + Number(changed);
+        if (changed)
+            this.captureVersion(db, objectId, payload, title, restoredFrom === undefined ? "edit" : "restore", author, revision, restoredFrom);
+        const updatedAt = new Date(Math.max(Date.now(), Date.parse(current.updated_at) + 1)).toISOString();
+        db.prepare("UPDATE objects SET title=?, payload=?, archived=?, pinned=?, updated_at=?, revision=? WHERE object_id=?")
+            .run(title, payload, archived, pinned, updatedAt, revision, objectId);
+        return this.current(db, objectId);
     }
     private shareCapturePayload(db: ReturnType<ObjectStore["connect"]>, object: StoredObject): unknown {
         if (object.kind !== "report")
@@ -293,20 +370,41 @@ export class ObjectStore {
         return resolved;
     }
     pinShare(object: StoredObject): number {
-        const db = this.connect();
-        try {
-            const row = db.prepare("SELECT * FROM objects WHERE object_id=?").get(object.object_id);
-            if (!row)
-                throw new Error("object no longer exists");
-            const fresh = materialize(this.row(db, row));
-            const payload = this.shareCapturePayload(db, fresh);
-            const seq = this.captureVersion(db, fresh.object_id, JSON.stringify(payload), fresh.title, "share");
-            db.prepare("UPDATE objects SET shared_version_seq=? WHERE object_id=?").run(seq, fresh.object_id);
-            return seq;
+        return this.write(db => this.captureShare(db, object.object_id));
+    }
+    private captureShare(db: Database, objectId: string, token?: string): number {
+        const current = this.current(db, objectId);
+        const payload = this.shareCapturePayload(db, current);
+        const seq = this.captureVersion(db, objectId, JSON.stringify(payload), current.title, "share");
+        db.prepare("UPDATE objects SET shared_version_seq=?, read_token=? WHERE object_id=?").run(seq, token ?? current.read_token, objectId);
+        return seq;
+    }
+    private reportPinPayload(target: Record<string, unknown>): unknown {
+        const payload = JSON.parse(String(target.payload));
+        if (target.kind !== "artifact_ref")
+            return target.kind === "report" ? projectReportPayload(payload) : payload;
+        const snapshot = this.readArtifactSnapshot(String(target.object_id)) ?? this.resolveReportArtifact?.(payload);
+        if (!snapshot?.artifact)
+            throw new Error("artifact unavailable");
+        return artifactSnapshot(snapshot.artifact, snapshot.evidence);
+    }
+    private frozenReportPin(db: Database, owner: string, section: Record<string, unknown>) {
+        const captured = section.captured as Record<string, unknown>;
+        if (captured.kind !== "artifact_ref")
+            return section;
+        const data = captured.payload as Record<string, unknown> | null;
+        if (data?.artifact)
+            return { ...section, captured: { ...captured, payload: artifactSnapshot(data.artifact, data.evidence) } };
+        if (data?.run_id && section.object_id === captured.object_id) {
+            const target = db.prepare("SELECT * FROM objects WHERE object_id=? AND owner=? AND kind='artifact_ref'").get(String(section.object_id), owner);
+            if (target) {
+                try {
+                    return { ...section, captured: { ...captured, payload: this.reportPinPayload(target) } };
+                }
+                catch {}
+            }
         }
-        finally {
-            db.close();
-        }
+        return { ...section, captured: { ...captured, payload: { artifact: null, evidence: [], unavailable: true } } };
     }
     resolveReportLive(object: StoredObject): Record<string, unknown> {
         const payload = object.payload && typeof object.payload === "object" ? object.payload as Record<string, unknown> : {};
@@ -318,7 +416,7 @@ export class ObjectStore {
                 if (shape.kind !== "pin" || typeof shape.object_id !== "string")
                     return section;
                 if (shape.captured && typeof shape.captured === "object")
-                    return section;
+                    return this.frozenReportPin(db, object.owner, shape);
                 const target = db.prepare("SELECT * FROM objects WHERE object_id=?").get(shape.object_id) as Record<string, unknown> | undefined;
                 if (!target)
                     return { ...shape, status: "missing" };
@@ -326,7 +424,7 @@ export class ObjectStore {
                     return { ...shape, status: "archived" };
                 let targetPayload: unknown = null;
                 try {
-                    targetPayload = JSON.parse(String(target.payload));
+                    targetPayload = this.reportPinPayload(target);
                 }
                 catch {
                     return { ...shape, status: "missing" };
@@ -350,7 +448,7 @@ export class ObjectStore {
                 continue;
             }
             if (shape.captured && typeof shape.captured === "object") {
-                out.push(section);
+                out.push(this.frozenReportPin(db, object.owner, shape));
                 continue;
             }
             const target = db.prepare("SELECT * FROM objects WHERE object_id=?").get(shape.object_id);
@@ -359,9 +457,11 @@ export class ObjectStore {
             const targetRow = target as Record<string, unknown>;
             let targetPayload: unknown = null;
             try {
-                targetPayload = JSON.parse(String(targetRow.payload));
+                targetPayload = this.reportPinPayload(targetRow);
             }
             catch {
+                if (targetRow.kind === "artifact_ref")
+                    return `report capture failed: pinned artifact ${shape.object_id} is unavailable — remove or replace the section before sharing`;
                 return `report capture failed: pinned object ${shape.object_id} payload unreadable`;
             }
             out.push({
@@ -383,14 +483,7 @@ export class ObjectStore {
     }
     rotateShare(object: StoredObject) {
         const token = readToken();
-        const db = this.connect();
-        try {
-            const seq = this.captureVersion(db, object.object_id, JSON.stringify(this.shareCapturePayload(db, object)), object.title, "share");
-            db.prepare("UPDATE objects SET read_token=?, shared_version_seq=? WHERE object_id=?").run(token, seq, object.object_id);
-        }
-        finally {
-            db.close();
-        }
+        this.write(db => this.captureShare(db, object.object_id, token));
         return token;
     }
     rotateOwner(object: StoredObject) {
@@ -417,10 +510,10 @@ export class ObjectStore {
     private snapshotDir() {
         return join(dirname(this.path), "artifact-snapshots");
     }
-    writeArtifactSnapshot(objectId: string, snapshot: unknown) {
+    writeArtifactSnapshot(objectId: string, snapshot: { artifact: unknown; evidence: unknown[]; captured_at: string }) {
         if (!/^obj-[a-f0-9]{32}$/.test(objectId))
             throw new Error("invalid object id for artifact snapshot");
-        const serialized = JSON.stringify(snapshot);
+        const serialized = JSON.stringify({ ...artifactSnapshot(snapshot.artifact, snapshot.evidence), captured_at: snapshot.captured_at });
         if (serialized.length > 4 * 1024 * 1024)
             throw new Error("artifact snapshot too large");
         mkdirSync(this.snapshotDir(), { recursive: true });
@@ -429,11 +522,10 @@ export class ObjectStore {
     copyArtifactSnapshot(sourceObjectId: string, targetObjectId: string) {
         if (!/^obj-[a-f0-9]{32}$/.test(sourceObjectId) || !/^obj-[a-f0-9]{32}$/.test(targetObjectId))
             throw new Error("invalid object id for artifact snapshot");
-        const source = join(this.snapshotDir(), sourceObjectId + ".json");
-        if (!existsSync(source))
+        const source = this.readArtifactSnapshot(sourceObjectId);
+        if (!source)
             return false;
-        mkdirSync(this.snapshotDir(), { recursive: true });
-        copyFileSync(source, join(this.snapshotDir(), targetObjectId + ".json"), constants.COPYFILE_EXCL);
+        this.writeArtifactSnapshot(targetObjectId, source);
         return true;
     }
     readArtifactSnapshot(objectId: string): { artifact: unknown; evidence: unknown[]; captured_at: string } | undefined {
@@ -446,7 +538,7 @@ export class ObjectStore {
             const data = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
             if (!data || typeof data !== "object" || !Array.isArray(data.evidence))
                 return undefined;
-            return { artifact: data.artifact ?? null, evidence: data.evidence, captured_at: typeof data.captured_at === "string" ? data.captured_at : "" };
+            return { ...artifactSnapshot(data.artifact ?? null, data.evidence), captured_at: typeof data.captured_at === "string" ? data.captured_at : "" };
         }
         catch {
             return undefined;

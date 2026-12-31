@@ -49,3 +49,11 @@ test("serialize omits refs when absent", () => {
   const out = serializeViewContext({ kind: "cap_scenario", summary: "s", entities: {} }, "q");
   assert.ok(!out.includes("refs"));
 });
+test("agent selections retain object identity without granting access", () => {
+  const context = { kind: "board", summary: "Players", refs: { object_id: "board-1", read_token: "private" },
+    entities: { entries: [{ title: "A", ownerToken: "private", read_token: "private" }] } };
+  const out = withViewContext({ q: "compare", context });
+  assert.doesNotMatch(out, /private/);
+  assert.match(out, /board-1/);
+  assert.match(out, /"title":"A"/);
+});

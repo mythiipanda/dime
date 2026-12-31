@@ -98,7 +98,7 @@ test("property: randomized operation sequences preserve all substrate invariants
           const stored = store.get(id);
           const payload = randPayload(rnd);
           store.update(stored, { payload });
-          m.versions.push(m.current);
+          m.versions.push(payload);
           m.current = payload;
         } else if (pick < 0.65) {
           const id = ids[Math.floor(rnd() * ids.length)];

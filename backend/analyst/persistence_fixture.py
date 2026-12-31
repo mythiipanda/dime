@@ -86,6 +86,8 @@ else:
     assert _get_project(expected['project']['id'])['goal'] == 'Old Python project'
     workspace = workspaces.get(expected['workspace']['id'])
     assert workspace.member_thread_ids == ['new-thread'] and workspace.member_brief_ids == ['old-brief']
+    assert workspace.member_object_ids == ['obj-note']
+    assert workspaces.update_members(workspace.id, name='Renamed').member_object_ids == ['obj-note']
     assert workspaces.verify_owner(workspace.id, expected['token'])
     created = json.loads((root / 'cross-node-created.json').read_text())
     assert _get_project(created['project'])['goal'] == 'Node project'

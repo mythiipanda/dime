@@ -340,7 +340,7 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
             sideA = objectValue(rowsDict.team_a) ?? null;
             sideB = objectValue(rowsDict.team_b) ?? null;
             legal = rowsDict.legal === true ? true : rowsDict.legal === false ? false : rowsDict.legal === null ? null : undefined;
-            issues = stringList(rowsDict.issues);
+            issues = [...stringList(rowsDict.issues), ...stringList(rowsDict.possible_issues)];
             checksRaw = rowsDict.checks;
         } else if (Array.isArray(data.rows)) {
             const entries = data.rows.map(row => objectValue(row)).filter((entry): entry is Record<string, unknown> => entry !== null);
@@ -353,8 +353,8 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
             legal = data.legal === true ? true : data.legal === false ? false : data.legal === null ? null : undefined;
             if (legal === undefined && sideA)
                 legal = sideA.legal === true ? true : sideA.legal === false ? false : sideA.legal === null ? null : undefined;
-            issues = stringList(data.issues);
-            if (!issues.length && sideA) issues = stringList(sideA.issues);
+            issues = [...stringList(data.issues), ...stringList(data.possible_issues)];
+            if (!issues.length && sideA) issues = [...stringList(sideA.issues), ...stringList(sideA.possible_issues)];
             checksRaw = data.checks;
         }
         if (!sideA || !sideB || legal === undefined)
@@ -365,7 +365,7 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
         const rowsList = Array.isArray(data.rows) ? data.rows : [];
         if (legal === undefined || rowsList.length === 0)
             throw new Error("trade_verdict source is missing the verdict structure — rerun the evaluation instead of substituting.");
-        issues = stringList(data.issues);
+        issues = [...stringList(data.issues), ...stringList(data.possible_issues)];
         teams = rowsList.map(row => {
             const entry = objectValue(row);
             if (!entry) throw new Error("trade_verdict source has a malformed team row.");
@@ -380,7 +380,14 @@ export function resolveTradeVerdict(artifact: Record<string, unknown>, getSource
     const resolved = resolveVerdictTeams(data);
     for (const team of teams) applyResolution(team, resolutionFor(team, resolved.teams));
 
-    const construction = tradeConstructionFromArgs(record.args, constructionSeasonEcho(data));
+    const [teamA, teamB] = teams;
+    const constructionArgs = record.tool === "get_trade_check" && teamA && teamB ? {
+        ...record.args,
+        team_a: teamA.team, team_b: teamB.team,
+        players_a: stringList(teamA.playersOut).length ? teamA.playersOut : record.args?.players_a,
+        players_b: stringList(teamB.playersOut).length ? teamB.playersOut : record.args?.players_b,
+    } : record.args;
+    const construction = tradeConstructionFromArgs(constructionArgs, constructionSeasonEcho(data));
     const margin = resolveDecisiveMargin(resolved.decisiveMargin);
 
     return {

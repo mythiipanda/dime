@@ -1,8 +1,9 @@
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import type { SourceRecord } from "./python-tools.js";
+import { artifactEvidence } from "./artifact-snapshot.js";
 import { auditAnswerNumbers } from "./verify-answer.js";
-import type { ObjectStore } from "./object-store.js";
+import { agentRevision, type ObjectStore } from "./object-store.js";
 import { namespacedOwner } from "./product-store.js";
 
 const compileReportSchema = Type.Object({
@@ -35,7 +36,8 @@ export function createCompileReportTool(
     getContextSources: () => SourceRecord[],
     question: string | undefined,
     onCompiled?: (compiled: { object_id: string; title: string; owner_token: string }) => void,
-    getPinnableRefs?: () => { run_id: string; artifact_index: number; title: string }[]
+    getPinnableRefs?: () => { run_id: string; artifact_index: number; title: string }[],
+    run?: string
 ) {
     return defineTool({
         name: "compile_report",
@@ -59,7 +61,7 @@ export function createCompileReportTool(
                 if (section.kind !== "artifact")
                     continue;
                 const artifacts = resolvedArtifacts(section.run_id);
-                if (!artifacts || section.artifact_index >= artifacts.length)
+                if (!artifacts?.[section.artifact_index] || typeof artifacts[section.artifact_index] !== "object")
                     badRefs.push(`${section.run_id}#${section.artifact_index}`);
             }
             if (badRefs.length > 0)
@@ -73,9 +75,10 @@ export function createCompileReportTool(
                 }
             }
             const textSections = input.sections.filter((section): section is { kind: "text"; heading?: string; body: string } => section.kind === "text");
+            const sources = getContextSources();
             const audit = auditAnswerNumbers(
                 { blocks: textSections.map(section => ({ text: section.body, anchors: [] as [] })), artifacts: [] },
-                getContextSources(),
+                sources,
                 question
             );
             if (audit.unsupported_claims.length > 0)
@@ -91,6 +94,11 @@ export function createCompileReportTool(
                     owner,
                     title: artifactTitle,
                     payload: { run_id: section.run_id, artifact_index: section.artifact_index, thread: identity.thread, owner }
+                }, agentRevision(run));
+                objects.writeArtifactSnapshot(minted.object_id, {
+                    artifact,
+                    evidence: artifactEvidence(artifact, sources),
+                    captured_at: new Date().toISOString()
                 });
                 return { kind: "pin", object_id: minted.object_id, ...(section.note ? { note: section.note } : {}) };
             });
@@ -103,7 +111,7 @@ export function createCompileReportTool(
                     ...(input.intro ? { intro: input.intro } : {}),
                     sections: reportSections
                 }
-            });
+            }, agentRevision(run));
             onCompiled?.({ object_id: report.object_id, title, owner_token: report.owner_token });
             return { content: [{ type: "text", text: `Report draft compiled: "${input.title}" with ${reportSections.length} section(s), object ${report.object_id}. The user edits it in the composer at /compose?id=${report.object_id}. Tell them it exists — then submit your answer as usual.` }], details: { object_id: report.object_id } };
         }

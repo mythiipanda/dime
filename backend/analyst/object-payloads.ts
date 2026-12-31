@@ -129,12 +129,18 @@ export const customWorkflowPayloadSchema = Type.Object({
 }, { additionalProperties: false });
 
 const notebookCellValueSchema = Type.Union([
-    Type.String({ maxLength: 1000 }),
+    Type.String({ maxLength: 32000 }),
     Type.Number(),
     Type.Boolean(),
     Type.Null()
 ]);
 const notebookResultSchema = Type.Object({
+    sources: Type.Optional(Type.Array(Type.Object({
+        table: Type.String({ maxLength: 80 }), id: Type.String({ pattern: "^[a-f0-9]{32}$" }),
+        title: Type.String({ maxLength: 160 }), project_id: Type.String({ maxLength: 80 }),
+        row_count: Type.Integer({ minimum: 0 }), revision: Type.Integer({ minimum: 1 }),
+        updated_at: Type.String({ maxLength: 40 })
+    }, { additionalProperties: false }), { maxItems: 4 })),
     columns: Type.Optional(Type.Array(Type.String({ maxLength: 120 }), { maxItems: 60 })),
     rows: Type.Optional(Type.Array(Type.Array(notebookCellValueSchema, { maxItems: 60 }), { maxItems: 25 })),
     ms: Type.Optional(Type.Number()),
@@ -145,7 +151,15 @@ const notebookResultSchema = Type.Object({
     limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 200 })),
     answer: Type.Optional(Type.String({ maxLength: 12000 }))
 }, { additionalProperties: false });
+export const dashboardPinSchema = Type.Object({
+    title: Type.String({ minLength: 1, maxLength: 120, pattern: "\\S" }),
+    display: Type.Union([Type.Literal("auto"), Type.Literal("table"), Type.Literal("bar"), Type.Literal("metric")]),
+    label_column: Type.Optional(Type.String({ maxLength: 120 })),
+    value_column: Type.Optional(Type.String({ maxLength: 120 })),
+    wide: Type.Optional(Type.Boolean())
+}, { additionalProperties: false });
 const notebookCellSchema = Type.Object({
+    dashboard: Type.Optional(dashboardPinSchema),
     id: Type.String({ minLength: 1, maxLength: 80 }),
     kind: Type.Union([Type.Literal("sql"), Type.Literal("ask"), Type.Literal("markdown")]),
     source: Type.String({ maxLength: 8000 }),
@@ -215,12 +229,8 @@ const comparisonLineupEntitySchema = Type.Object({
 const comparisonTradeEntitySchema = Type.Object({
     ...comparisonEntityBase,
     kind: Type.Literal("trade"),
-    legs: Type.Array(Type.Object({
-        from: Type.String({ minLength: 2, maxLength: 4 }),
-        to: Type.String({ minLength: 2, maxLength: 4 }),
-        players: Type.Optional(Type.Union([Type.String({ maxLength: 600 }), Type.Array(Type.String({ minLength: 1, maxLength: 120 }), { maxItems: 12 })])),
-        picks: Type.Optional(Type.Array(Type.Record(Type.String(), Type.Unknown()), { maxItems: 12 }))
-    }, { additionalProperties: false }), { minItems: 1, maxItems: 8 })
+    legs: tradeScenarioPayloadSchema.properties.legs,
+    tpes: tradeScenarioPayloadSchema.properties.tpes,
 }, { additionalProperties: false });
 export const comparisonBoardPayloadSchema = Type.Object({
     entity_type: Type.Union([Type.Literal("player"), Type.Literal("lineup"), Type.Literal("trade")]),

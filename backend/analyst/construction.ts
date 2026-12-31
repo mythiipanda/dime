@@ -33,11 +33,22 @@ function splitNames(value: unknown): string[] {
 
 export function tradeConstructionFromArgs(args: Record<string, unknown> | undefined, resultSeason?: string): Record<string, unknown> | undefined {
     if (!args) return undefined;
-    const legs = parseJsonText(args.legs);
-    if (!Array.isArray(legs) || legs.length === 0) return undefined;
     const season = textOrNull(args.season) ?? resultSeason;
     if (!season) return undefined;
-    const payload = { legs, season, ...(args.tpe && typeof args.tpe === "string" && args.tpe.trim() ? {} : {}) };
+    let legs = typeof args.legs === "string" ? parseJsonText(args.legs) : args.legs;
+    if (args.legs === undefined) {
+        const a = textOrNull(args.team_a)?.trim();
+        const b = textOrNull(args.team_b)?.trim();
+        const playersA = Array.isArray(args.players_a) ? args.players_a : splitNames(args.players_a);
+        const playersB = Array.isArray(args.players_b) ? args.players_b : splitNames(args.players_b);
+        if (!a || !b || a === b || !(playersA.length || playersB.length)) return undefined;
+        legs = [{ from: a, to: b, players: playersA }, { from: b, to: a, players: playersB }];
+    }
+    const raw = args.tpe ?? args.tpes;
+    const parsed = typeof raw === "string" ? parseJsonText(raw) : raw;
+    if (raw != null && raw !== "" && parsed === undefined) return undefined;
+    const tpes = parsed === undefined ? undefined : Array.isArray(parsed) ? parsed : [parsed];
+    const payload = { legs, season, ...(tpes?.length ? { tpes } : {}) };
     if (!Value.Check(tradeScenarioPayloadSchema, payload)) return undefined;
     return payload;
 }
@@ -79,7 +90,7 @@ export function capConstructionFromArgs(args: Record<string, unknown> | undefine
 export function constructionSeasonEcho(data: unknown): string | undefined {
     const root = objectValue(data);
     const summary = objectValue(root?.summary);
-    return textOrNull(summary?.season) ?? textOrNull(root?.season) ?? undefined;
+    return textOrNull(summary?.season) ?? textOrNull(root?.season) ?? textOrNull(objectValue(root?.meta)?.season) ?? undefined;
 }
 
 export function textOrNull(value: unknown): string | null {

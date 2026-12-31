@@ -77,6 +77,60 @@ test("compile mints a report with authored text sections and artifact pins", asy
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("compiled report pins retain only the artifact and its selected evidence after the run is gone", async () => {
+  const { root, path } = fixture();
+  try {
+    const store = new ObjectStore(path);
+    const artifact = {
+      kind: "table", title: "Fictional leaders", columns: [{ key: "pts", label: "Points" }],
+      rows: [[24.6]], sources: [{ ref: "leaders", rows: [1] }],
+    };
+    const sources = [makeSourceRecord("leaders", { rows: [{ pts: 0 }, { player: "Alex Example", pts: 24.6 }] })];
+    const tool = createCompileReportTool(() => identity, store, () => [artifact], () => sources);
+    const result = await tool.execute("case", {
+      title: "Scoring brief",
+      sections: [{ kind: "artifact", run_id: "private-run", artifact_index: 0, note: "Selected evidence" }],
+    });
+    const report = store.get(result.details.object_id);
+    const expected = { artifact, evidence: [{ ref: "leaders", tool: "sql_exec", rows: [{ player: "Alex Example", pts: 24.6 }] }] };
+    assert.deepEqual(store.resolveReportLive(report).sections[0].captured.payload, expected);
+    const reopened = new ObjectStore(path);
+    const captured = reopened.versionAt(report.object_id, reopened.pinShare(report)).payload.sections[0];
+    assert.equal(captured.note, "Selected evidence");
+    assert.deepEqual(captured.captured.payload, expected);
+    assert.doesNotMatch(JSON.stringify(captured), /private-run|thread-1|anon:user/);
+    const fork = reopened.fork(report, "reader");
+    const copy = reopened.get(fork.object_id);
+    assert.deepEqual(reopened.resolveReportLive(copy).sections[0].captured.payload, expected);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("legacy artifact pins use the immutable target only and reject shares when the source is lost", () => {
+  const { root, path } = fixture();
+  try {
+    const owner = identity.owner;
+    const artifact = { kind: "memo", title: "Original memo", text: "A fictional result." };
+    const payload = { run_id: "private-run", thread: identity.thread, owner, artifact_index: 0 };
+    const store = new ObjectStore(path, ref => {
+      assert.deepEqual(ref, payload);
+      return { artifact, evidence: [] };
+    });
+    const { object_id } = store.create({ kind: "artifact_ref", title: artifact.title, owner, payload });
+    const pin = { kind: "pin", object_id };
+    const live = store.get(store.create({ kind: "report", owner, title: "Brief", payload: { sections: [pin] } }).object_id);
+    assert.deepEqual(store.resolveReportLive(live).sections[0].captured.payload.artifact, artifact);
+    const lost = new ObjectStore(path);
+    assert.equal(lost.resolveReportLive(live).sections[0].status, "missing");
+    assert.throws(() => lost.pinShare(live), /artifact .*unavailable/);
+    const legacy = { ...pin, captured: { kind: "artifact_ref", object_id, title: artifact.title, captured_at: live.created_at, payload } };
+    const old = { ...live, payload: { sections: [legacy] } };
+    assert.deepEqual(store.resolveReportLive(old).sections[0].captured.payload, { artifact, evidence: [] });
+    const forged = store.resolveReportLive({ ...old, owner: "anon:someone-else" });
+    assert.deepEqual(forged.sections[0].captured.payload, { artifact: null, evidence: [], unavailable: true });
+    assert.doesNotMatch(JSON.stringify(forged), /private-run|thread-1|anon:user/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("compile rejects artifact references that do not resolve in the thread", async () => {
   const { root, path } = fixture();
   try {

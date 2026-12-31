@@ -38,3 +38,19 @@ test("Startup manifest pins executable/SDK/data assets, freezes nested state, re
  altered.warehouse=warehouse;altered.revision="different-label";writeFileSync(path,JSON.stringify(altered));preflight(manifest,path);
  assert.throws(()=>preflight(manifest,undefined),/required/);
 });
+test("the model picker and the agent select the same custom endpoint", () => {
+    const endpoints = [
+        { label: "Local", base_url: "http://localhost:11434/v1", api_key: "", model: "local-8b" },
+        { label: "Analysis server", base_url: "http://localhost:2020/v1", api_key: "", model: "large-model" },
+    ];
+    const env = { DIME_CUSTOM_ENDPOINTS: JSON.stringify(endpoints) };
+    const local = providerPolicy(env);
+    assert.deepEqual(local.catalog().models.filter(row => row.default).map(row => row.id), ["custom:local"]);
+    assert.equal(local.resolve().baseUrl, endpoints[0].base_url);
+    const configured = providerPolicy({ ...env, DIME_V2_MODEL: "custom:analysis-server", GEMINI_API_KEY: "test" });
+    assert.deepEqual(configured.catalog().models.filter(row => row.default).map(row => row.id), ["custom:analysis-server"]);
+    assert.equal(configured.resolve().baseUrl, endpoints[1].base_url);
+    assert.equal(configured.resolve("custom:local").model, endpoints[0].model);
+    assert.equal(configured.resolve(" custom:analysis-server ").model, endpoints[1].model);
+    assert.throws(() => configured.resolve("custom:unknown"), /not approved/);
+});

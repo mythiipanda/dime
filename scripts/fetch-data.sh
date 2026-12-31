@@ -9,16 +9,22 @@ mkdir -p backend/data
 base="https://huggingface.co/datasets/${DATASET}/resolve/${REVISION}"
 hf_curl() {
   if [ -n "${HF_TOKEN:-}" ]; then
-    curl -fL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "$@" || {
-      echo "fetch-data: download failed (401/403). Beta access is invite-only — use the Hugging Face read token issued with your invite. If yours is missing or expired, request a new one from the project maintainer." >&2
-      exit 1
-    }
-  else
-    curl -fL --retry 3 "$@" || {
-      echo "fetch-data: download failed. ${DATASET} is private and beta access is invite-only — export HF_TOKEN with the read token issued with your invite (see README Quickstart)." >&2
-      exit 1
-    }
+    set -- -H @- "$@"
   fi
+  code="$(printf 'Authorization: Bearer %s\n' "${HF_TOKEN:-}" | curl -fsSL --retry 3 -w '%{http_code}' "$@")" || {
+    case "$code" in
+      401|403) echo "fetch-data: access denied for ${DATASET}. Set HF_TOKEN to a read token with access to the dataset. To work with your own files, run ./scripts/start.sh." >&2 ;;
+      *) echo "fetch-data: could not download ${DATASET} at ${REVISION} (HTTP ${code:-unknown}). Check your connection, dataset and revision." >&2 ;;
+    esac
+    exit 1
+  }
+}
+checksum() {
+  if command -v sha256sum >/dev/null; then
+    sha256sum "$1"
+  else
+    shasum -a 256 "$1"
+  fi | awk '{print $1}'
 }
 hf_curl -o "$TMP/warehouse.duckdb.sha256" "${base}/warehouse.duckdb.sha256"
 expected="$(awk '{print $1}' "$TMP/warehouse.duckdb.sha256")"
@@ -31,11 +37,11 @@ if [ "${#expected}" -ne 64 ]; then
 fi
 actual=""
 if [ -f backend/data/warehouse.duckdb ]; then
-  actual="$(sha256sum backend/data/warehouse.duckdb | awk '{print $1}')"
+  actual="$(checksum backend/data/warehouse.duckdb)"
 fi
 if [ "$actual" != "$expected" ]; then
   hf_curl -o "$TMP/warehouse.duckdb" "${base}/warehouse.duckdb"
-  actual="$(sha256sum "$TMP/warehouse.duckdb" | awk '{print $1}')"
+  actual="$(checksum "$TMP/warehouse.duckdb")"
   if [ "$actual" != "$expected" ]; then
     echo "fetch-data: checksum mismatch for warehouse.duckdb (got $actual)" >&2
     exit 1
@@ -45,7 +51,7 @@ fi
 runtime="backend/data/warehouse-runtime.duckdb"
 runtime_actual=""
 if [ -f "$runtime" ]; then
-  runtime_actual="$(sha256sum "$runtime" | awk '{print $1}')"
+  runtime_actual="$(checksum "$runtime")"
 fi
 if [ "$runtime_actual" != "$expected" ]; then
   cp backend/data/warehouse.duckdb "$TMP/warehouse-runtime.duckdb"

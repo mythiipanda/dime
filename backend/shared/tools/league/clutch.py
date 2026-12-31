@@ -715,8 +715,9 @@ def get_clutch(scope: str = "player", season: str | None = None,
         }
     entity = f"{scope}-clutch"
     rows, meta = pkg._warehouse_or_live(
-        "silver_clutch", "_season = ? AND _entity = ?",
-        [season, entity], lambda: pkg.nba_stats.clutch(scope, season), season,
+        "silver_clutch", "_season = ? AND GROUP_SET = ?",
+        [season, "Players" if scope == "player" else "Teams"],
+        lambda: pkg.nba_stats.clutch(scope, season), season,
         entity=entity, limit=600,
     )
     if scope == "team" and not rows:

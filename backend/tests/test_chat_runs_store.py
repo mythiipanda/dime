@@ -6,6 +6,16 @@ def test_strip_view_context_removes_machine_envelope():
     assert strip_view_context("<dime-context broken") == "<dime-context broken"
 
 
+def test_published_runs_exclude_private_context_even_if_truncated(monkeypatch, tmp_path):
+    from shared import store
+    monkeypatch.setattr(store, "STATE_PATH", tmp_path / "state.duckdb")
+    ctx = '<dime-context kind="cap">\n{"note":"private </dime-context> data"}\n</dime-context>\n\n'
+    store.save_run("one", ctx + "How much room?", "A", [], [], owner="analyst")
+    store.save_run("one", ctx.replace("private", "secret" * 500) + "Question", "B", [], [], owner="analyst")
+    questions = {run["answer"]: run["question"] for run in store.list_runs("one", owner="analyst")}
+    assert questions == {"A": "How much room?", "B": ""}
+
+
 def test_preview_text_strips_markdown_and_truncates():
     from shared.store.chat_runs import preview_text
     assert preview_text("**Luka** leads at [35.8](http://x) PPG") == "Luka leads at 35.8 PPG"

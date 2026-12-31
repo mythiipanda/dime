@@ -1,3 +1,4 @@
+import type { SourceData } from "./integration-schema.js";
 import { McpClient, StdioTransport } from "@earendil-works/pi-mcp";
 import { fileURLToPath } from "node:url";
 import { closeBridgeProcess } from "./pi-terminal.js";
@@ -68,6 +69,8 @@ export type DirectOperations = {
     product_freshness: Record<string, never>;
     product_rerun: {
         sql: string;
+        inspect_sources?: boolean;
+        source_tables?: Record<string, Pick<SourceData, "columns" | "rows">>;
         offset?: number;
         limit?: number;
     };

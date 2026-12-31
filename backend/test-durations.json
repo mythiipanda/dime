@@ -508,7 +508,6 @@
     "backend/tests/test_wpamodel.py": 2245,
     "backend/tests/test_zero_coverage_envelope_props.py": 13238,
     "backend/tests/test_zeroev_giveup_suppression.py": 1,
-    "backend/tests/test_zeroev_intercept_text.py": 6,
     "backend/tests/test_zone_deltas.py": 842,
     "backend/tests/test_zone_formatting_properties.py": 5673,
     "backend/tests/test_zone_tool_scope_notes.py": 6

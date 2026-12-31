@@ -9,6 +9,9 @@ import { validateSuccessfulTranscriptSubmission } from "./submit-transcript.js";
 import { artifactRejectionReason, createSubmitAnswerTool, extractNarratedSubmissionPayload, resolveSalvagedArtifacts, stripMachineryNarration, stripMachineryNarrationText, submitAnswerSchema, type AnswerSubmission, stripToolCallMarkup, unwrapJsonEncodedBlockText, validateAnswerSubmission, substantiveSubmissionBlocks } from "./submit-tool.js";
 import { createCompileReportTool, type CompileIdentity } from "./compile-tool.js";
 import { namespacedOwner } from "./product-store.js";
+import { createProjectTools } from "./project-tools.js";
+import { agentRevision } from "./object-store.js";
+import type { ProjectSession } from "./project-session.js";
 import { createCompileNotebookTool } from "./compile-notebook-tool.js";
 import { artifactKindSkeletons, askClauses, auditAnswerNumbers, auditLimitationClaims, auditSqlSeasonScope, createVerifyAnswerNumbersTool, isCapAsk, autoMirrorArtifacts, collectVerbatimRowNumbers, isDataAsk, limitationChallengeAdvisory, loadWarehouseInventory, missingRequiredTables, WAREHOUSE_TABLE_RE, ZERO_EVIDENCE_DATA_ASK_FLAG } from "./verify-answer.js";
 import { auditSalvageSubmission } from "./pi-salvage-gate.js";
@@ -1388,6 +1391,38 @@ async function tryLeaderFastPathSubmission(ctx: LeaderFastPathContext): Promise<
 }
 
 
+const codemodeReminder = "Inside codemode, searchTools finds additional tools. Call those with await tools.<name>(args). They are never direct tool_calls.";
+
+function toolCorrection(name: string, active: string[]) {
+    const direct = active.filter(item => item !== "codemode");
+    const bare = name.replace(/^tools\./, "");
+    const issue = direct.includes(bare) ? "The invocation form was wrong, nothing is missing." : "Check the tool name before retrying.";
+    return `Correction for ${name}. ${issue} Use a direct tool_call by bare name for ${direct.join(", ")}. These are never JavaScript inside codemode. There is no tools.xxx invocation form for direct tools. ${codemodeReminder}`;
+}
+
+function evidenceReminder(importsOnly: boolean, project: boolean) {
+    const find = project ? "Use find_project_work and read_project_work for saved work, then query_project_source for imported tables." : "";
+    const route = importsOnly
+        ? "The NBA warehouse is not connected. Use only supplied evidence and explicitly selected sources. If data is unavailable, name what is missing."
+        : `Call sql_exec, verify_answer_numbers and submit_answer directly by bare name, never as tools.xxx. Query the relevant table with sql_exec. If coverage is unclear, try SELECT count(*) FROM <table> on the silver table the question names. ${codemodeReminder}`;
+    return `This is a data question and no data tool has been called yet, so nothing has failed. ${find} ${route} Cite the evidence in submit_answer and disclose gaps in omitted.`;
+}
+
+function chunkProse(prose: string, cap: number, maxChunks: number): string[] {
+    const chunks: string[] = [];
+    let rest = prose;
+    while (rest.length > cap && chunks.length < maxChunks) {
+        let cut = rest.lastIndexOf("\n\n", cap);
+        if (cut < Math.floor(cap / 2))
+            cut = cap;
+        chunks.push(rest.slice(0, cut).trim());
+        rest = rest.slice(cut).trimStart();
+    }
+    if (rest.trim())
+        chunks.push(rest.trim());
+    return chunks.filter(chunk => chunk.length > 0);
+}
+
 export function createPiExecution(deps: AnalystDeps = {}) {
     const resolveRuntime = deps.resolveRuntime ?? resolvedRuntime;
     const connectTools = deps.connectTools ?? connectPythonTools;
@@ -1452,7 +1487,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
             let answerEmitted = false;
             let compiledReportLink: { object_id: string; title: string; owner_token: string } | undefined;
             let compiledNotebookDelivered = false;
-            let compiledNotebookLink: { object_id: string; title: string; owner_token: string } | undefined;
+            let compiledNotebookLink: { object_id: string; title: string; owner_token?: string } | undefined;
             let autoCompileHook: ((submission: AnswerSubmission) => void) | undefined;
             let auditTerminalSubmission: ((submission: AnswerSubmission) => string[]) | undefined;
             const deliverableCoveredByCompile = (clause: string): boolean => {
@@ -1667,7 +1702,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     hostLog("run_start", { question_chars: typeof start?.q === "string" ? start.q.length : 0 });
                     const compileInput = (input as { compile?: { identity?: CompileIdentity; objects?: unknown; readRunArtifacts?: unknown } }).compile;
                     const compileContext = compileInput && compileInput.identity && compileInput.objects && typeof compileInput.readRunArtifacts === "function"
-                        ? compileInput as { identity: CompileIdentity; objects: import("./object-store.js").ObjectStore; readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null }
+                        ? compileInput as { identity: CompileIdentity; project?: ProjectSession; run?: string; objects: import("./object-store.js").ObjectStore; readRunArtifacts: (identity: CompileIdentity, runId: string) => unknown[] | null }
                         : undefined;
                     hostLog("compile_context", { present: Boolean(compileContext) });
                     bridgeCwd = start.bridge.cwd;
@@ -1681,12 +1716,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     controller.signal.throwIfAborted();
                     const connected = bridge;
                     const tracker = createRunTracker(startedAt, start.runTimeoutMs, () => (start.sources?.length ?? 0) + connected.results.size);
-                    if (await tryLeaderFastPathSubmission({ question: start.q, connected, emit, tracker, deterministicFastPath, adoptSalvageSubmission, emitAcceptedAnswer }))
+                    if (!start.prompt && await tryLeaderFastPathSubmission({ question: start.q, connected, emit, tracker, deterministicFastPath, adoptSalvageSubmission, emitAcceptedAnswer }))
                         return;
                     autoCompileHook = (submission: AnswerSubmission) => {
                         if (!compileContext)
                             return;
-                        const question = typeof start.q === "string" ? start.q : "";
+                        const question = start.q;
                         if (!question.trim())
                             return;
                         const compileSources = [...(start.sources ?? []), ...connected.results.values()];
@@ -1702,20 +1737,6 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                             return;
                         }
                         const owner = namespacedOwner(compileContext.identity.owner);
-                        const chunkProse = (cap: number, maxChunks: number): string[] => {
-                            const chunks: string[] = [];
-                            let rest = prose;
-                            while (rest.length > cap && chunks.length < maxChunks) {
-                                let cut = rest.lastIndexOf("\n\n", cap);
-                                if (cut < Math.floor(cap / 2))
-                                    cut = cap;
-                                chunks.push(rest.slice(0, cut).trim());
-                                rest = rest.slice(cut).trimStart();
-                            }
-                            if (rest.trim())
-                                chunks.push(rest.trim());
-                            return chunks.filter(chunk => chunk.length > 0);
-                        };
                         try {
                             if (!compiledNotebookDelivered && /\bnotebook\b|\brerun\b|\breproducib/i.test(question)) {
                                 const seenSql = new Set<string>();
@@ -1732,7 +1753,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                     if (sqlCells.length >= 8)
                                         break;
                                 }
-                                const chunks = chunkProse(7800, 30);
+                                const chunks = chunkProse(prose, 7800, 30);
                                 const cells: { kind: "markdown" | "sql"; source: string }[] = [];
                                 if (chunks.length > 0)
                                     cells.push({ kind: "markdown", source: chunks[0] });
@@ -1752,14 +1773,15 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                                 source: cell.source
                                             }))
                                         }
-                                    });
+                                    }, agentRevision(compileContext.run));
+                                    compileContext.project?.capture(notebook.object_id);
                                     compiledNotebookDelivered = true;
                                     compiledNotebookLink = { object_id: notebook.object_id, title, owner_token: notebook.owner_token };
                                     hostLog("auto_compile", { kind: "notebook", object_id: notebook.object_id, cells: cells.length });
                                 }
                             }
                             if (!compiledReportLink && /\breport\b|\bbriefing\b|\bwrite.?up\b/i.test(question)) {
-                                const chunks = chunkProse(3800, 40);
+                                const chunks = chunkProse(prose, 3800, 40);
                                 if (chunks.length > 0) {
                                     const title = question.trim().slice(0, 200);
                                     const report = compileContext.objects.create({
@@ -1767,7 +1789,8 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                         owner,
                                         title,
                                         payload: { sections: chunks.map(body => ({ kind: "text", body, authored: "agent" })) }
-                                    });
+                                    }, agentRevision(compileContext.run));
+                                    compileContext.project?.capture(report.object_id);
                                     compiledReportLink = { object_id: report.object_id, title, owner_token: report.owner_token };
                                     hostLog("auto_compile", { kind: "report", object_id: report.object_id, sections: chunks.length });
                                 }
@@ -1781,9 +1804,10 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     const consultedTables = new Set<string>();
                     const toolArgsText: string[] = [];
                     let dataToolCalls = 0;
+                    let finalSubmissionCall: number | undefined;
                     const submitTool = createSubmitAnswerTool(
                         () => [...(start.sources ?? []), ...connected.results.values()],
-                        (submission) => {
+                        (submission, warnings) => {
                             compositionGate.recordSubmitAttempt();
                             tracker.submitted = true;
                             if (!auditState.hardBreakerFired && (isRejectedAuditContent(submission) || (auditLeniencyAcceptance && rejectedAuditContentKeys.size > 0))) {
@@ -1792,6 +1816,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                                 return;
                             }
                             acceptedSubmission = submission;
+                            finalSubmissionCall = warnings.length ? undefined : tracker.toolCalls;
                             acceptedAnswerPath = "submit";
                             if (submission.artifacts && submission.artifacts.length > 0)
                                 emit({ type: "custom_data", artifacts: submission.artifacts });
@@ -1831,6 +1856,7 @@ createSubmissionPreAudit({
                         skillTelemetry = undefined;
                     }
                     session = await createSession({
+                        submissionComplete: () => finalSubmissionCall === tracker.toolCalls,
                         cwd: start.cwd, agentDir: start.agentDir, model, modelRuntime: runtime,
                         tools: [
                             ...wrapBridgeTools(bridge.tools, connected.results, (event: Parameters<typeof emit>[0]) => {
@@ -1859,6 +1885,14 @@ createSubmissionPreAudit({
                             countToolCall(createPlanLedgerTool(planLedger, snapshot => {
                                 emit({ type: "trace", trace: "plan_ledger_update", input: { revision: snapshot.revision }, output: snapshot, context: traceContext() });
                             }), tracker),
+                            ...(compileContext?.project ? createProjectTools(
+                                compileContext.project, start.q, connected.results,
+                                () => [...(start.sources ?? []), ...connected.results.values()], emit,
+                                saved => {
+                                    compiledNotebookDelivered = true;
+                                    compiledNotebookLink = saved;
+                                }
+                            ).map(tool => countToolCall(tool, tracker)) : []),
                             ...(compileContext ? [tracedCompile(countToolCall(createCompileReportTool(
                                 () => compileContext.identity,
                                 compileContext.objects,
@@ -1866,6 +1900,7 @@ createSubmissionPreAudit({
                                 () => [...(start.sources ?? []), ...connected.results.values()],
                                 start.q,
                                 (compiled) => {
+                                    compileContext.project?.capture(compiled.object_id);
                                     compiledReportLink = compiled;
                                     emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
                                 },
@@ -1875,7 +1910,8 @@ createSubmissionPreAudit({
                                         artifact_index: index,
                                         title: typeof objectValue(artifact)?.title === "string" ? String(objectValue(artifact)?.title).slice(0, 80) : "analysis artifact"
                                     }))
-                                )
+                                ),
+                                compileContext.run
                             ), tracker), emit)] : []),
                             ...(compileContext ? [tracedCompile(countToolCall(createCompileNotebookTool(
                                 () => compileContext.identity,
@@ -1884,9 +1920,11 @@ createSubmissionPreAudit({
                                 start.q,
                                 (compiled) => {
                                     compiledNotebookDelivered = true;
+                                    compileContext.project?.capture(compiled.object_id);
                                     compiledNotebookLink = compiled;
                                     emit({ type: "custom_data", artifacts: [{ kind: "object_grant", title: compiled.title, object_id: compiled.object_id, owner_token: compiled.owner_token }] });
-                                }
+                                },
+                                compileContext.run
                             ), tracker), emit)] : []),
                         ],
                         compaction: {
@@ -2056,18 +2094,18 @@ createSubmissionPreAudit({
                             const messages = session?.messages ?? [];
                             for (let i = scannedToolResults; i < messages.length; i++) {
                                 const message = messages[i];
-                                if (message.role !== "toolResult")
+                                if (message?.role !== "toolResult")
                                     continue;
                                 const text = (message.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
                                 const notFound = text.match(/Tool\s+"?([A-Za-z0-9_.]+)"?\s+not found/);
-                                if (notFound && !correctedNotFoundNames.has(notFound[1])) {
+                                if (notFound?.[1] && !correctedNotFoundNames.has(notFound[1])) {
                                     correctedNotFoundNames.add(notFound[1]);
                                     notFoundCorrections++;
                                     emit({ type: "tool_call", name: "tool_not_found_correction", args: { malformed: notFound[1] } });
                                     emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok", result: `corrected malformed tool name: ${notFound[1]}` });
                                     session?.agent.steer({
                                         role: "user",
-                                        content: `Correction: nothing is missing — the error you saw means only the invocation form was wrong, not that any tool is unavailable. submit_answer is a direct tool you invoke as a tool_call in your response — never JavaScript, never inside codemode — and there is no tools.xxx invocation form for it. The failing call used a malformed name (${notFound[1]}). The same holds for sql_exec, verify_answer_numbers, compile_notebook and compile_report: invoke them as direct tool_calls by bare name, never inside a codemode script and never as tools.compile_notebook — inside codemode those names do not exist. The warehouse tools are different — they are never direct tool_calls: they run only inside a codemode script, called as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing right now.`,
+                                        content: toolCorrection(notFound[1], session.getActiveToolNames()),
                                         timestamp: Date.now()
                                     });
                                     break;
@@ -2183,7 +2221,7 @@ createSubmissionPreAudit({
                     }
                     kind = "model";
                     const turnStartMessageCount = session.messages.length;
-                    await session.prompt(start.q);
+                    await session.prompt(start.prompt ?? start.q);
                     let nondeliverySteersUsed = 0;
                     let submitSteerUsed = false;
                     let giveUpSteerUsed = false;
@@ -2212,7 +2250,7 @@ createSubmissionPreAudit({
                             const toolResultText = session.messages.slice(notFoundScannedCount).filter(m => m.role === "toolResult").flatMap(m => m.content || []).map(c => c.type === "text" ? c.text : "").join("\n");
                             notFoundScannedCount = session.messages.length;
                             const notFoundMatch = toolResultText.match(/Tool\s+"?([A-Za-z0-9_.]+)"?\s+not found/);
-                            if (notFoundMatch) {
+                            if (notFoundMatch?.[1]) {
                                 const bridgeTool = (bridge?.tools ?? []).find(t => t.name === notFoundMatch[1]);
                                 let bridged = false;
                                 if (bridgeTool) {
@@ -2226,7 +2264,7 @@ createSubmissionPreAudit({
                                         const resultText = JSON.stringify(structured?.result ?? null);
                                         const truncated = resultText.length > 4000 ? `${resultText.slice(0, 4000)}…[truncated — full rows via tools.read_source({ref: \"${structured?.ref}\"}) inside codemode]` : resultText;
                                         emit({ type: "tool_result", name: "warehouse_direct_bridge", status: structured?.isError ? "fail" : "ok" });
-                                        await session.prompt(`Your direct call to ${notFoundMatch[1]} was executed anyway — the host bridged it. Result ref ${structured?.ref}: ${truncated}\nEvidence: ${JSON.stringify(structured?.evidence ?? {})}\nFor later calls: warehouse tools run inside a codemode script as await tools.<name>({...}); the direct tools are sql_exec, run_python, submit_answer, verify_answer_numbers, warehouse_schema, load_skill, run_status. Continue with the data above — do not re-run this same query.`);
+                                        await session.prompt(`Your direct call to ${notFoundMatch[1]} was executed anyway — the host bridged it. Result ref ${structured?.ref}: ${truncated}\nEvidence: ${JSON.stringify(structured?.evidence ?? {})}\nFor later calls use codemode for warehouse tools and bare names for direct tools: ${session.getActiveToolNames().join(", ")}. Use this result and do not re-run this same query.`);
                                         bridged = true;
                                     }
                                     catch (bridgeError) {
@@ -2237,10 +2275,9 @@ createSubmissionPreAudit({
                                 if (!bridged && !notFoundSteerUsed) {
                                     notFoundSteerUsed = true;
                                     corrected = true;
-                                    const available = [...new Set([...(bridge?.tools ?? []).map(t => t.name), "submit_answer", "verify_answer_numbers", "load_skill", "run_status"])].sort().join(", ");
                                     emit({ type: "tool_call", name: "tool_not_found_correction" });
                                     emit({ type: "tool_result", name: "tool_not_found_correction", status: "ok" });
-                                    await session.prompt(`Correction: the tools ARE available and working in this session — the error you saw means only the invocation form was wrong, not that any tool is missing. The failing call used a malformed name (${notFoundMatch[1]}). The direct tools — available right now: ${available} — are called as bare tool_calls with no prefix of any kind, never inside codemode. Warehouse tools are the opposite: never direct tool_calls, they run only inside a codemode script as await tools.<name>({...}), and inside codemode await searchTools("capability words") returns the exact registered names. Retry what you were doing now.`);
+                                    await session.prompt(toolCorrection(notFoundMatch[1], session.getActiveToolNames()));
                                 }
                                 if (bridged || corrected)
                                     continue;
@@ -2280,7 +2317,7 @@ createSubmissionPreAudit({
                                 zeroEvidenceRepromptUsed = true;
                                 emit({ type: "tool_call", name: "zero_evidence_reprompt" });
                                 emit({ type: "tool_result", name: "zero_evidence_reprompt", status: "ok" });
-                                await session.prompt("This is a data question and no data tool has been called yet — nothing has failed: submit_answer, sql_exec and verify_answer_numbers are available and working right now, the warehouse is up and reachable, and there is no tools.xxx invocation form for the direct tools — these are direct tools you call by bare name — while the warehouse tools run inside a codemode script as await tools.<name>({...}) with await searchTools(\"capability words\") returning exact registered names — so do not answer from memory and do not conclude any tool is missing. First action: run sql_exec with a count probe on the silver table the ask names — {sql: \"SELECT count(*) FROM <the silver table the ask names>\"} — or, if unsure which table, sql_exec with {sql: \"SELECT table_name, estimated_size FROM duckdb_tables() WHERE table_name LIKE 'silver%' ORDER BY table_name\"} to list the real populated tables. Then query the tables your figures rely on and call submit_answer directly with the verified text, its artifacts and source anchors, and anything left out in omitted.");
+                                await session.prompt(evidenceReminder(start.bridge.env.DIME_IMPORTS_ONLY === "1", Boolean(compileContext?.project)));
                                 continue;
                             }
                         }
