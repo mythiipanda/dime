@@ -56,6 +56,56 @@ test("regrant rotates owner token for the matching owner namespace only", async 
     }
 });
 
+test("the owner duplicates the current notebook while link readers copy its published version", async () => {
+    const { server, root } = fixture();
+    try {
+        const base = await listen(server);
+        const note = { id: "cell-1", kind: "markdown", source: "Signed contracts" };
+        const published = { title: "Payroll", payload: { cells: [note] } };
+        const created = await call(base, "POST", "/api/objects", { kind: "notebook", ...published });
+        assert.equal(created.status, 201);
+        const { object_id, owner_token, read_token } = created.json;
+        const auth = { ...OWNER, "x-owner-token": owner_token };
+        const path = `/api/objects/${object_id}`;
+        const share = await call(base, "POST", path + "/pin-share", {}, auth);
+        assert.equal(share.status, 200);
+        const current = { title: "Updated payroll", payload: { cells: [
+            { ...note, source: "Signed contracts and options", dashboard: { title: "Notes", display: "auto" } }
+        ] } };
+        const edit = await call(base, "PATCH", path, { ...current, expected_revision: created.json.revision }, auth);
+        assert.equal(edit.status, 200);
+
+        async function copy(input, headers, expected) {
+            const fork = await call(base, "POST", "/api/fork", input, headers);
+            assert.equal(fork.status, 201);
+            const saved = await call(base, "GET", `/api/objects/${fork.json.object_id}`, undefined,
+                { ...headers, "x-owner-token": fork.json.owner_token });
+            assert.equal(saved.status, 200);
+            assert.equal(saved.json.title, expected.title);
+            assert.deepEqual(saved.json.payload, expected.payload);
+            return saved.json.object_id;
+        }
+        const duplicate = await copy({ object_id }, auth, current);
+        const linked = await copy({ read_token }, OWNER, published);
+        await copy({ read_token, object_id }, OWNER, published);
+        await copy({ object_id }, { ...auth, "x-dime-owner": "recipient" }, published);
+        assert.equal((await call(base, "POST", "/api/fork", { object_id })).status, 401);
+        const visible = await call(base, "GET", `/s/${read_token}`);
+        assert.equal(visible.json.title, published.title);
+        assert.deepEqual(visible.json.payload, published.payload);
+        const versions = await call(base, "GET", path + "/versions", undefined, auth);
+        assert.equal(versions.json.revision, edit.json.revision);
+        const latest = versions.json.versions.find(version => version.revision === edit.json.revision);
+        const list = await call(base, "GET", "/api/objects?kind=notebook");
+        const from = id => list.json.objects.find(item => item.object_id === id).forked_from_version;
+        assert.equal(from(duplicate), latest.seq);
+        assert.equal(from(linked), share.json.shared_version_seq);
+    } finally {
+        server.close();
+        rmSync(root, { recursive: true, force: true });
+    }
+});
+
 test("object lifecycle: create, rename, share, fork, archive end-to-end", async () => {
     const { server, root } = fixture();
     try {

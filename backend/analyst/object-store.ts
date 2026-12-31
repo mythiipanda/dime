@@ -283,11 +283,12 @@ export class ObjectStore {
         this.captureVersion(db, objectId, serialized, title, "create", author, 1);
         return { object_id: objectId, owner_token: ownerToken };
     }
-    fork(source: StoredObject, owner: string) {
+    fork(source: StoredObject, owner: string, access: "share" | "owner" = "share") {
         return this.write(db => {
             const fresh = this.current(db, source.object_id);
             const live = db.prepare("SELECT seq FROM object_versions WHERE object_id=? AND revision=?").get(fresh.object_id, fresh.revision);
-            const fromVersion = fresh.shared_version_seq ?? Number(live?.seq);
+            const duplicate = access === "owner" && fresh.kind === "notebook" && fresh.owner === namespacedOwner(owner);
+            const fromVersion = (duplicate ? null : fresh.shared_version_seq) ?? Number(live?.seq);
             const snapshot = this.version(db, fresh.object_id, fromVersion);
             if (!snapshot)
                 throw new Error("fork version missing");

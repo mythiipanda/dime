@@ -601,7 +601,7 @@ export function createProductServer(options: {
             throw new HttpError(422, [validationDetail("kind_not_forkable", ["body"], `fork is not supported for ${source.kind} objects. Fork covers analytical artifacts, cap scenarios, trade constructions, reports, ranked boards, notebooks, comparison boards, matchup dossiers, workflow templates and custom workflows`, source.kind)]);
         const owner = objectOwner(req);
         const project = projectFor(owner, input.project_id);
-        const created = objects.fork(source, owner);
+        const created = objects.fork(source, owner, input.read_token ? "share" : "owner");
         if (project)
             workspaces.update(project, { add_object_ids: [created.object_id] });
         const copy = objects.get(created.object_id);
