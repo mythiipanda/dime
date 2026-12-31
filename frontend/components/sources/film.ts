@@ -52,6 +52,14 @@ export function matchesFile(file: Pick<File, "name" | "size" | "lastModified">, 
   return Math.floor(file.lastModified / step) === Math.floor(saved.file_modified / step);
 }
 
+export function reviewClips(visible: Clip[], file: File, duration: number) {
+  return visible.filter(clip => {
+    if (!clip.file || !matchesFile(file, clip.file)) return false;
+    const start = seconds(clip.source.selection);
+    return start >= 0 && start < duration;
+  }).sort(byTimecode);
+}
+
 export function playheadTime(current: number, duration: number) {
   const total = Math.max(0, Math.min(Math.floor(current), Math.ceil(duration) - 1));
   const hours = Math.floor(total / 3600);
@@ -63,6 +71,10 @@ function normalized(text: string) {
   return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC");
 }
 
+export function byTimecode(a: Clip, b: Clip) {
+  return seconds(a.source.selection) - seconds(b.source.selection);
+}
+
 export function filterClips(clips: Clip[], query: string, order: "Recent" | "Timecode") {
   const terms = normalized(query).split(/\s+/).filter(Boolean);
   const matched = clips.filter(({ source, notes, file }) => {
@@ -70,7 +82,7 @@ export function filterClips(clips: Clip[], query: string, order: "Recent" | "Tim
     const text = normalized([source.title, source.selection, notes, file?.file_name].join("\n"));
     return terms.every(term => text.includes(term));
   });
-  if (order === "Timecode") matched.sort((a, b) => seconds(a.source.selection) - seconds(b.source.selection));
+  if (order === "Timecode") matched.sort(byTimecode);
   return matched;
 }
 

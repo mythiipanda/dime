@@ -168,12 +168,10 @@ test("a local clip remains readable and editable after reload with no video atta
   assert.match(document.body.textContent ?? "", /Tag earlier/);
 });
 
-test("a local play sends only file metadata and notes, and closing the player releases its object URL", async t => {
-  const requests = serve(t, request => request.action === "list" ? { sources: [] } : { source: local });
-  await mount(t, <FilmRoom projectId={projectId} />);
+async function attachVideo() {
   const picker = document.querySelector<HTMLInputElement>('input[type="file"]')!;
   const selected = new File([new Uint8Array(file.file_size)], file.file_name, { type: "video/mp4", lastModified: file.file_modified });
-  Object.defineProperty(picker, "files", { value: [selected] });
+  Object.defineProperty(picker, "files", { configurable: true, value: [selected] });
   await act(async () => picker.dispatchEvent(new Event("change", { bubbles: true })));
   const media = document.querySelector("video")!;
   const url = media.src;
@@ -183,6 +181,13 @@ test("a local play sends only file metadata and notes, and closing the player re
     pause: { value() {} }, load: { value() {} },
   });
   await act(async () => media.dispatchEvent(new Event("loadedmetadata")));
+  return { media, url };
+}
+
+test("a local play sends only file metadata and notes, and closing the player releases its object URL", async t => {
+  const requests = serve(t, request => request.action === "list" ? { sources: [] } : { source: local });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  const { media, url } = await attachVideo();
   media.currentTime = 64.3;
   await act(async () => media.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
   assert.equal(media.currentTime, 65);
@@ -194,9 +199,134 @@ test("a local play sends only file metadata and notes, and closing the player re
   await click("Save clip");
   assert.deepEqual(requests[1], { action: "import", project_id: projectId, title: local.title,
     source: { kind: "film", timecode: "01:05", notes: "Late tag.", ...file } });
+  assert.equal(media.currentTime, 65);
+  assert.match(document.querySelector('[aria-label="Clip review"]')?.textContent ?? "", /García on the wing/);
   await click("Close video");
   assert.equal(document.querySelector("video"), null);
   assert.equal(resolveObjectURL(url), undefined);
+});
+
+function localMark(id: string, timecode: string, title: string): SourceSnapshot {
+  return { ...local, id: id.repeat(32), title, selection: timecode, rows: [{ ...file, timecode, notes: "Watch the help defender." }] };
+}
+
+test("one local file reviews only matching, playable notes in timecode order and keeps Ask on the same version", async t => {
+  const earlier = localMark("c", "0:48", "Wing screen");
+  const later = localMark("d", "1:11", "Wing cut");
+  const other = localMark("e", "0:59", "Wing roll");
+  other.rows[0].file_size = file.file_size + 1;
+  const sources = [local, later, other, earlier, localMark("f", "0:55", "Switch"), localMark("1", "1:30", "Wing out of bounds"),
+    { ...next, id: "2".repeat(32) }];
+  const requests = serve(t, request => request.action === "list" ? { sources } : { source: sources.find(item => item.id === request.id) });
+  const context: (ViewContext | undefined)[] = [];
+  await mount(t, <SelectionContext.Provider value={selection => context.push(selection)}>
+    <FilmRoom projectId={projectId} />
+  </SelectionContext.Provider>);
+  const search = 'input[type="search"]';
+  await enter(search, "wing");
+  await click("Locate video");
+  const { media, url } = await attachVideo();
+  const press = async (key: string, ctrlKey = false) => act(async () => {
+    media.dispatchEvent(new window.KeyboardEvent("keydown", { key, ctrlKey, bubbles: true }));
+  });
+  const control = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+  assert.equal(media.currentTime, 65);
+  assert.equal(media.controls, true);
+  await press("[", true);
+  assert.equal(media.currentTime, 65);
+  await press("[");
+  assert.equal(media.currentTime, 48);
+  assert.equal(context.at(-1)?.entities.table, `src_${earlier.id}_v2`);
+  assert.equal(control("Previous clip").disabled, true);
+  await act(async () => control("Next clip").click());
+  await press("]");
+  assert.equal(media.currentTime, 71);
+  assert.equal(control("Next clip").disabled, true);
+  assert.equal(context.at(-1)?.entities.table, `src_${later.id}_v2`);
+  assert.equal(document.getElementById(`clip-${later.id}`)?.getAttribute("aria-expanded"), "true");
+  await enter(search, "wing screen");
+  assert.equal(media.currentTime, 71);
+  assert.doesNotMatch(document.querySelector('[aria-label="Local video"]')!.textContent!, /Wing cut/);
+  await click("Review 1 clip");
+  assert.equal(media.currentTime, 48);
+  assert.equal(document.querySelector("video")?.src, url);
+  assert.equal(requests.length, sources.length + 1);
+});
+
+test("review selections survive a search change and include only chosen source versions", async t => {
+  const earlier = localMark("c", "0:48", "Corner screen");
+  const sources = [local, earlier, localMark("d", "0:59", "Switch")];
+  const requests = serve(t, (request, url) => {
+    if (url.endsWith("/api/objects")) return { object_id: "fixture-book", owner_token: "owner", read_token: "reader" };
+    return request.action === "list" ? { sources } : { source: sources.find(item => item.id === request.id) };
+  });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  await click("Locate video");
+  const { media } = await attachVideo();
+  const include = async () => act(async () => {
+    document.querySelector<HTMLInputElement>('[aria-label="Clip review"] input[type="checkbox"]')!.click();
+  });
+  await include();
+  await click("Clear selection");
+  await include();
+  for (let i = 0; i < 2; i++) {
+    await act(async () => media.dispatchEvent(new window.KeyboardEvent("keydown", { key: "[", bubbles: true })));
+    await include();
+    if (!i) await include();
+  }
+  await enter('input[type="search"]', "corner");
+  assert.match(document.body.textContent ?? "", /1 outside this search/);
+  await click("Close video");
+  await click("Create notebook");
+  assert.equal(document.querySelectorAll('[role="dialog"] input[type="checkbox"]:checked').length, 2);
+  await click("Create notebook");
+  const { cells } = requests.at(-1)?.payload as { cells: { source: string }[] };
+  assert.equal(cells.length, 2);
+  assert.ok(cells[0].source.includes(sourcePath(earlier)));
+  assert.ok(cells[1].source.includes(sourcePath(local)));
+  assert.equal(window.location.pathname, "/notebooks");
+});
+
+test("marks at the same second stay distinct, and switching projects releases the file and selection", async t => {
+  const second = localMark("c", "01:05", "Second angle");
+  const sources = [local, second];
+  serve(t, request => request.action === "list"
+    ? { sources: request.project_id === projectId ? sources : [] }
+    : { source: sources.find(item => item.id === request.id) });
+  const root = await mount(t, <FilmRoom projectId={projectId} />);
+  await click("Locate video");
+  const { media, url } = await attachVideo();
+  const checkbox = document.querySelector<HTMLInputElement>('[aria-label="Clip review"] input[type="checkbox"]')!;
+  await act(async () => { checkbox.focus(); checkbox.click(); });
+  await act(async () => checkbox.dispatchEvent(new window.KeyboardEvent("keydown", { key: "]", bubbles: true })));
+  assert.equal(document.activeElement, checkbox);
+  assert.equal(checkbox.checked, false);
+  assert.equal(media.currentTime, 65);
+  assert.equal(document.querySelector('[aria-label="Clip review"] h2')?.textContent, "Second angle");
+  await act(async () => root.render(<FilmRoom projectId={"3".repeat(32)} />));
+  assert.equal(resolveObjectURL(url), undefined);
+  await act(async () => root.render(<FilmRoom projectId={projectId} />));
+  assert.equal(document.querySelector("video"), null);
+  assert.doesNotMatch(document.body.textContent ?? "", /selected for notebook/);
+});
+
+test("a retry that loses a selected note cannot silently include unrelated clips in the notebook", async t => {
+  let retry = false;
+  serve(t, request => {
+    if (request.action === "list") return { sources: [local, next] };
+    return { source: request.id === local.id && !retry ? local : request.id === next.id && retry ? next : null };
+  });
+  await mount(t, <FilmRoom projectId={projectId} />);
+  await click("Locate video");
+  await attachVideo();
+  await act(async () => document.querySelector<HTMLInputElement>('[aria-label="Clip review"] input[type="checkbox"]')!.click());
+  retry = true;
+  await click("Try again");
+  const create = [...document.querySelectorAll("button")].find(button => button.textContent === "Create notebook")!;
+  assert.ok(create.disabled);
+  assert.match(document.body.textContent ?? "", /selection is incomplete/);
+  await click("Clear selection");
+  assert.equal(create.disabled, false);
 });
 
 test("a file URL pasted in the link form is rejected before sending the path", async t => {

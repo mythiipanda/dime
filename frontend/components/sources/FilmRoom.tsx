@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowUpRightIcon, CaretDownIcon, CaretUpIcon, FilmStripIcon, FolderOpenIcon, LinkIcon, MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { SegmentedControl } from "@/components/ds/SegmentedControl";
@@ -8,7 +8,8 @@ import { TextField } from "@/components/ds/TextField";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { sourceContext, type SourceSnapshot } from "@/lib/integrations";
 import { notifyProjectItemsChanged } from "@/lib/project-selection";
-import { filmClip, filterClips, loadFilm, matchesFile, noteExcerpt, sourcePath, type Clip } from "./film";
+import { byTimecode, filmClip, filterClips, loadFilm, matchesFile, sourcePath, type Clip } from "./film";
+import { FilmNote } from "./FilmNote";
 import { FilmNotebook } from "./FilmNotebook";
 import { FilmPlayer, type VideoSelection } from "./FilmPlayer";
 import { FirstClipForm, SourceForm } from "./SourceForm";
@@ -21,19 +22,9 @@ function ClipRow({ clip, query, expanded, toggle, onSaved, video, openVideo }: {
   video?: VideoSelection; openVideo: (clip: Clip) => void;
 }) {
   const id = useId();
-  const { source, notes, url, file } = clip;
+  const { source, url, file } = clip;
   const Caret = expanded ? CaretUpIcon : CaretDownIcon;
   const date = new Date(source.updated_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  const long = notes.length > 500 || notes.split("\n", 9).length > 8;
-  const body = useRef<HTMLDivElement>(null);
-  const { before, hit, rest } = noteExcerpt(notes, query, expanded);
-  const text = <>{before}{hit && <mark className="bg-accent-tint font-medium text-accent-ink">{hit}</mark>}{rest}</>;
-  useLayoutEffect(() => {
-    const area = body.current;
-    if (!area || !long) return;
-    const match = area.querySelector("mark");
-    area.scrollTop = match ? Math.max(0, match.offsetTop - area.clientHeight / 3) : 0;
-  }, [long, expanded, query, notes]);
   return <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 px-3 @md:grid-cols-[7rem_minmax(0,1fr)]">
     <button id={`clip-${source.id}`} className="group col-span-full grid min-h-11 grid-cols-subgrid items-start gap-y-1 rounded-control py-4 text-left"
       type="button" aria-expanded={expanded} aria-controls={id} onClick={toggle}>
@@ -44,14 +35,11 @@ function ClipRow({ clip, query, expanded, toggle, onSaved, video, openVideo }: {
         <span className="line-clamp-2 [overflow-wrap:anywhere] group-hover:text-accent-ink group-aria-expanded:line-clamp-none">{source.title}</span>
         <Caret size={16} className="mt-1 shrink-0 text-ink-2" aria-hidden="true" />
       </span>
-      {!expanded && <span className="col-span-full line-clamp-2 text-ui text-ink-2 [overflow-wrap:anywhere] @md:col-start-2">{text}</span>}
+      {!expanded && <FilmNote clip={clip} query={query} mode="excerpt" />}
     </button>
     <div id={id} hidden={!expanded} className="col-span-full min-w-0 pb-4 @md:col-start-2">
       {expanded && <>
-        <div ref={body} className={`relative -mt-3 max-w-prose whitespace-pre-wrap text-body [overflow-wrap:anywhere] ${long ? "max-h-64 overflow-y-auto" : ""}`}
-          {...(long && { role: "region", "aria-label": "Full notes", tabIndex: 0 })}>
-          {text}
-        </div>
+        <FilmNote clip={clip} query={query} mode="full" />
         <p className="mt-2 text-meta text-ink-2 [overflow-wrap:anywhere]">
           {file ? <>Local video · <bdi>{file.file_name}</bdi></> : new URL(url).hostname} · {date}
         </p>
@@ -83,8 +71,9 @@ function FilmLog({ projectId }: RoomProps) {
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<"Recent" | "Timecode">("Recent");
   const [expanded, setExpanded] = useState<string | null>();
-  const [saved, setSaved] = useState<SourceSnapshot>();
+  const [saved, setSaved] = useState<{ source: SourceSnapshot; fromPlayer: boolean }>();
   const [video, setVideo] = useState<VideoSelection>();
+  const [selected, setSelected] = useState(() => new Set<string>());
   const [fileError, setFileError] = useState("");
   const picker = useRef<HTMLInputElement>(null);
   const requested = useRef<Clip | undefined>(undefined);
@@ -92,7 +81,13 @@ function FilmLog({ projectId }: RoomProps) {
   const fileAlert = useRef<HTMLParagraphElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const visible = useMemo(() => filterClips(clips, query, order), [clips, query, order]);
-  const active = expanded === undefined ? visible[0] : visible.find(clip => clip.source.id === expanded);
+  const chosen = useMemo(() => clips.filter(clip => selected.has(clip.source.id)).sort(byTimecode), [clips, selected]);
+  const incomplete = selected.size !== chosen.length;
+  const hiddenCount = chosen.length - visible.filter(clip => selected.has(clip.source.id)).length;
+  const selectionTitle = selected.size ? "Selected clips" : query.trim() || (visible.length === 1 ? visible[0].source.title : "Film notes");
+  const focusedId = expanded === undefined ? video?.cue?.id : expanded;
+  const focused = focusedId ? visible.find(clip => clip.source.id === focusedId) : undefined;
+  const active = focused ?? (expanded === undefined ? visible[0] : undefined);
   useToolSelection(active && sourceContext(active.source));
 
   useEffect(() => {
@@ -110,7 +105,7 @@ function FilmLog({ projectId }: RoomProps) {
   }, [projectId, attempt]);
 
   useEffect(() => {
-    if (saved) document.getElementById(`clip-${saved.id}`)?.focus();
+    if (saved && !saved.fromPlayer) document.getElementById(`clip-${saved.source.id}`)?.focus();
   }, [saved]);
 
   useEffect(() => {
@@ -120,7 +115,8 @@ function FilmLog({ projectId }: RoomProps) {
   function openVideo(clip?: Clip) {
     setFileError("");
     if (clip?.file && video && matchesFile(video.file, clip.file)) {
-      setVideo({ file: video.file, timecode: clip.source.selection });
+      setVideo({ file: video.file, cue: clip.source });
+      setExpanded(clip.source.id);
       return;
     }
     requested.current = clip;
@@ -135,7 +131,8 @@ function FilmLog({ projectId }: RoomProps) {
     } else if (!file.size || file.name.length > 255 || /[/\\:\x00-\x1f\x7f]/.test(file.name)) {
       setFileError("Choose a nonempty video with a valid filename.");
     } else {
-      setVideo({ file, timecode: clip?.source.selection });
+      setVideo({ file, cue: clip?.source });
+      if (clip) setExpanded(clip.source.id);
     }
   }
 
@@ -145,12 +142,13 @@ function FilmLog({ projectId }: RoomProps) {
     requestAnimationFrame(() => chooseButton.current?.focus());
   }
 
-  function onSaved(source: SourceSnapshot) {
+  function onSaved(source: SourceSnapshot, fromPlayer = false) {
     const clip = filmClip(source);
     setClips(previous => [clip, ...previous.filter(item => item.source.id !== source.id)]);
     if (!filterClips([clip], query, order).length) setQuery("");
     setExpanded(source.id);
-    setSaved(source);
+    if (fromPlayer && video) setVideo({ file: video.file, cue: source, keepPosition: true });
+    setSaved({ source, fromPlayer });
     notifyProjectItemsChanged();
   }
 
@@ -159,7 +157,22 @@ function FilmLog({ projectId }: RoomProps) {
     setExpanded(undefined);
   }
 
+  function toggleSelected(id: string) {
+    setExpanded(id);
+    setSelected(previous => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   const firstClip = !clips.length && !video && !loading && !error;
+  const searchField = <div className="relative min-w-0 grow basis-full @2xl:basis-64">
+    <MagnifyingGlassIcon size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-2 @max-xs:left-2" />
+    <TextField ref={search} type="search" className="pl-12 @max-xs:pl-8" aria-label="Search film notes" placeholder="Search titles, times or notes"
+      value={query} onChange={event => filter(event.target.value)} />
+  </div>;
   const choose = <Button variant={video ? "secondary" : "accent"} ref={chooseButton} onClick={() => openVideo()} className="@max-xs:px-3">
     <FolderOpenIcon size={20} aria-hidden="true" />{video ? "Change video" : "Open local video"}
   </Button>;
@@ -182,8 +195,10 @@ function FilmLog({ projectId }: RoomProps) {
       </div>}
     </header>
     {fileError && <p ref={fileAlert} tabIndex={-1} role="alert" className="mb-4 text-ui text-red [overflow-wrap:anywhere]">{fileError}</p>}
-    {video && <FilmPlayer projectId={projectId} video={video} onClose={closeVideo} onSaved={onSaved} />}
-    <p className="sr-only" role="status">{saved && `Saved ${saved.title}, version ${saved.revision}.`}</p>
+    {video && !!clips.length && searchField}
+    {video && <FilmPlayer projectId={projectId} video={video} onClose={closeVideo} onSaved={source => onSaved(source, true)}
+      visible={visible} query={query} onReview={openVideo} selected={selected} onSelect={toggleSelected} />}
+    <p className="sr-only" role="status">{saved && `Saved ${saved.source.title}, version ${saved.source.revision}.`}</p>
     {loading && <p role="status" className="mb-4 text-ui text-ink-2">Loading film notes…</p>}
     {error && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-ui text-ink-2">
       {error}<Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button>
@@ -199,16 +214,17 @@ function FilmLog({ projectId }: RoomProps) {
     </div>}
     {!!clips.length && <>
       <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-2 @md:gap-3">
-        <div className="relative min-w-0 grow basis-full @2xl:basis-64">
-          <MagnifyingGlassIcon size={16} aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-2" />
-          <TextField ref={search} type="search" className="pl-10" aria-label="Search film notes" placeholder="Search titles, times or notes"
-            value={query} onChange={event => filter(event.target.value)} />
-        </div>
+        {!video && searchField}
         {clips.length > 1 && <SegmentedControl label="Sort clips by" options={["Recent", "Timecode"]} value={order} onChange={setOrder}
           className="@max-sm:[&>.ds-segment]:px-2" />}
-        <FilmNotebook projectId={projectId} clips={visible} loading={loading}
-          title={`Scouting · ${query.trim() || (visible.length === 1 ? visible[0].source.title : "Film notes")}`.slice(0, 160)} />
+        <FilmNotebook projectId={projectId} clips={selected.size ? chosen : visible} loading={loading || incomplete}
+          title={`Scouting · ${selectionTitle}`.slice(0, 160)} />
       </div>
+      {selected.size > 0 && !loading && <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-ui">
+        <span role="status">{incomplete ? "Your selection is incomplete. Retry loading or clear it."
+          : <>{chosen.length} selected for notebook{hiddenCount > 0 && ` · ${hiddenCount} outside this search`}</>}</span>
+        <Button variant="quiet" size="sm" onClick={() => { setSelected(new Set()); search.current?.focus(); }}>Clear selection</Button>
+      </div>}
       <ul className="divide-y divide-line border-y border-line" aria-label="Film notes">{visible.map(clip =>
         <ClipRow key={clip.source.id} clip={clip} query={query} expanded={clip === active} onSaved={onSaved} video={video} openVideo={openVideo}
           toggle={() => setExpanded(clip === active ? null : clip.source.id)} />
