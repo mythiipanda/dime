@@ -182,6 +182,29 @@ export function addCell(notebook: Notebook, kind: NotebookCellKind, source = "")
 export function updateCell(notebook: Notebook, cellId: string, patch: Partial<Omit<NotebookCell, "id" | "kind">>): Notebook {
   return { ...notebook, cells: notebook.cells.map(cell => cell.id === cellId ? { ...cell, ...patch } : cell) };
 }
+export function splitNote(notebook: Notebook, index: number): string[] | null {
+  const cell = notebook.cells[index];
+  if (cell?.kind !== "markdown" || cell.source.length <= MAX_CELL_SOURCE) return null;
+  const parts: string[] = [];
+  let start = 0;
+  while (cell.source.length - start > MAX_CELL_SOURCE) {
+    if (notebook.cells.length + parts.length >= MAX_CELLS) return null;
+    let end = start + MAX_CELL_SOURCE;
+    for (const separator of ["\n\n", "\n", " "]) {
+      const boundary = cell.source.lastIndexOf(separator, end - separator.length);
+      if (boundary >= start + MAX_CELL_SOURCE / 2) {
+        end = boundary + separator.length;
+        break;
+      }
+    }
+    if (/[\uD800-\uDBFF]/.test(cell.source[end - 1])) end--;
+    parts.push(cell.source.slice(start, end));
+    start = end;
+  }
+  parts.push(cell.source.slice(start));
+  return parts;
+}
+
 export function removeCell(notebook: Notebook, cellId: string): Notebook {
   return { ...notebook, cells: notebook.cells.filter(cell => cell.id !== cellId) };
 }

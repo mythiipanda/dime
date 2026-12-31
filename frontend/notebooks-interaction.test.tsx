@@ -353,6 +353,23 @@ test("an oversized note survives a restart outside the editor and saves only aft
   }
 });
 
+test("a long film note can be kept in full without an extra edit or a duplicated paragraph", async () => {
+  const mounted = await mount();
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    await click(button(mounted.host, "Note cell"));
+    const first = "Review the screen.\n\n".repeat(385);
+    const second = "Cover the corner. ".repeat(28);
+    await type(mounted.host.querySelector("[aria-label='Note cell source']")!, first + second);
+    await click(button(mounted.host, "Split into 2 notes"));
+    await act(async () => { await Promise.all(prepareClose()); });
+    const saved = mounted.records.get("obj-1")?.payload as { cells: { id: string; source: string }[] };
+    assert.deepEqual(saved.cells.map(cell => cell.source), [first, second]);
+    assert.notEqual(saved.cells[0].id, saved.cells[1].id);
+    assert.equal(notebookDrafts().size, 0);
+  } finally { await mounted.cleanup(); }
+});
+
 test("a recovered notebook draft never overwrites a newer version on open", async () => {
   const mounted = await mount();
   try {

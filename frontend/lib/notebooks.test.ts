@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addCell, askCellContext, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, sqlCellChart, updateCell, validNotebook, validNotebookDraft, type Notebook, type NotebookCell } from "./notebooks";
+import { addCell, askCellContext, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, splitNote, MAX_CELLS, sqlCellChart, updateCell, validNotebook, validNotebookDraft, type Notebook, type NotebookCell } from "./notebooks";
 import type { TableArtifactPayload, MemoArtifactPayload } from "./stream/types";
 
 const sqlCell: NotebookCell = { id: "cell-1", kind: "sql", source: "SELECT PLAYER, PTS FROM t", result: { columns: ["PLAYER", "PTS"], rows: [["Shai", 31.4], ["Jokic", 29.0]], ms: 42, capped: false, total_rows: 2, offset: 0, limit: 25 }, ran_at: "2026-11-19T01:00:00Z" };
@@ -169,4 +169,14 @@ test("markdownCellDisplay elides a leading H1 matching the notebook title, rende
   assert.equal(markdownCellDisplay("# FA study", "FA study"), "");
   assert.equal(markdownCellDisplay("## Not h1\nBody", "Not h1"), "## Not h1\nBody");
   assert.equal(markdownCellDisplay("# FA study\nBody", ""), "# FA study\nBody");
+});
+test("long notes split without breaking a Unicode pair, changing a query or crossing the notebook cell limit", () => {
+  const source = "a".repeat(7999) + "📎" + "b".repeat(8001);
+  const book = addCell(nb(), "markdown", source).notebook;
+  const parts = splitNote(book, 3)!;
+  assert.equal(parts.join(""), source);
+  assert.ok(parts[1].startsWith("📎"));
+  assert.ok(parts.every(part => part.length <= 8000));
+  assert.equal(splitNote({ ...book, cells: Array.from({ length: MAX_CELLS }, () => book.cells[3]) }, 0), null);
+  assert.equal(splitNote({ ...book, cells: [{ ...sqlCell, source }] }, 0), null);
 });
