@@ -2,6 +2,27 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { expect, installTheme, test } from "../../support/harness";
 
+test("short screens scroll command results without pushing search off screen", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 350 });
+  await page.goto("/project");
+  await expect(page.getByRole("button", { name: "Try Boston payroll" })).toBeVisible();
+  await page.keyboard.press("Control+k");
+  const menu = page.getByRole("dialog");
+  const search = menu.getByRole("combobox");
+  const results = menu.getByRole("listbox", { name: "Search results" });
+  await expect(search).toBeFocused();
+  const options = results.getByRole("option");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  await expect(options.last()).not.toBeInViewport();
+  await search.press("ArrowUp");
+  await expect(options.last()).toHaveAttribute("aria-selected", "true");
+  await expect(options.last()).toBeInViewport({ ratio: 0.98 });
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect(search).toBeFocused();
+  await search.press("Escape");
+  await expect(menu).toBeHidden();
+});
+
 test("the recorded answer opens the matching evidence without running a model", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const calls: string[] = [];
@@ -90,13 +111,19 @@ test("a project payroll dashboard survives refresh, offline export and notebook 
   const originalSize = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 568 });
   await expect.poll(() => notebook.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-  await page.setViewportSize(originalSize);
+  await page.setViewportSize({ width: 640, height: 360 });
 
   await button("Export").click();
   const exportDialog = page.getByRole("dialog", { name: "Export dashboard" });
   await expect(exportDialog).toContainText("4 pinned tiles · Version 2");
+  const downloadSnapshot = button("Download snapshot");
+  await expect(exportDialog).toBeInViewport({ ratio: 0.99 });
+  await expect.poll(() => exportDialog.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+  await downloadSnapshot.scrollIntoViewIfNeeded();
+  await expect(downloadSnapshot).toBeInViewport({ ratio: 1 });
   const downloading = page.waitForEvent("download");
-  await button("Download snapshot").click();
+  await downloadSnapshot.click();
+  await page.setViewportSize(originalSize);
   const path = testInfo.outputPath("payroll.html");
   await (await downloading).saveAs(path);
   const offline = await browser.newPage({ offline: true, javaScriptEnabled: false });

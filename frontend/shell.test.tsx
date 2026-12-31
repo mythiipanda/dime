@@ -373,7 +373,8 @@ test("Pi citations retain exact rows, columns, units and prefixed expandable sou
   assert.match(html, /citation-chip/); assert.match(html, /id="turn-1-source-replay-player-row-0"/); assert.match(html, /points\/game/);
   assert.equal(renderToStaticMarkup(<PiAnswer text="" carry={null} prefix="" />), "");
   const missing = renderToStaticMarkup(<PiAnswer text="Fallback" carry={{ ...carry, sources: [] }} prefix="" />);
-  assert.match(missing, /Source replay-player unavailable/);
+  assert.match(missing, /Source 1 unavailable/);
+  assert.doesNotMatch(missing, /replay-player|citation-chip/);
   const failure = renderToStaticMarkup(<AssistantTurn message={{ role: "assistant", text: "", artifacts: [], carry: null, failure: { kind: "connection", message: "Connection interrupted" }, suggestions: [] }} prefix="" onFollowUp={() => {}} />);
   assert.match(failure, /role="alert"/); assert.match(failure, /connection to Dime did not complete/);
 });

@@ -49,17 +49,6 @@ test("pending asChild actions block the child's own handler", async () => {
   } finally { await act(async () => root.unmount()); dom.window.close(); }
 });
 
-test("dialogs keep their bounded scroll area inside the Radix scroll-lock shard", () => {
-  const system = readFileSync(new URL("./app/system.css", import.meta.url), "utf8");
-  const content = system.match(/\.ds-dialog\s*\{([^}]+)\}/)![1];
-  assert.match(content, /max-height:\s*100%/);
-  assert.match(content, /overflow-y:\s*auto/);
-  assert.match(content, /overscroll-behavior:\s*contain/);
-  const palette = readFileSync(new URL("./components/site/DimeCommandPalette.tsx", import.meta.url), "utf8");
-  assert.match(palette, /className="overflow-x-hidden"/);
-  assert.doesNotMatch(palette, /className="overflow-hidden"/);
-});
-
 test("row actions reveal on intent for fine pointers and stay visible on coarse", () => {
   const system = readFileSync(new URL("./app/system.css", import.meta.url), "utf8");
   const resting = system.match(/\.ds-row-action\s*\{([^}]+)\}/)![1];
