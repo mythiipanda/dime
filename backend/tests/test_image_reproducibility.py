@@ -105,6 +105,17 @@ def test_fetch_warehouse_action_exports_checksum_output():
     action = yaml.safe_load((ROOT / ".github" / "actions" / "fetch-warehouse" / "action.yml").read_text(encoding="utf-8"))
     outputs = action["outputs"]
     assert outputs["sha256"]["value"] == "${{ steps.checksum.outputs.sha256 }}"
+    assert not any(step.get("uses", "").startswith("actions/cache") for step in action["runs"]["steps"])
+
+
+def test_private_image_needs_an_explicit_publish_and_only_that_job_can_push():
+    config = workflow()
+    build = config["jobs"]["build"]
+    assert config["permissions"].get("packages") != "write"
+    assert build["permissions"]["packages"] == "write"
+    assert "github.event_name == 'workflow_dispatch'" in build["if"]
+    assert "inputs.publish_private_image" in build["if"]
+    assert "github.event_name == 'push'" not in build["if"]
 
 
 def test_container_filter_covers_requirements_lock():

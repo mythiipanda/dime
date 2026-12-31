@@ -4,6 +4,11 @@ on:
     - cron: "17 4 * * *"
   workflow_dispatch:
     inputs:
+      publish_private_image:
+        description: Publish a backend image containing the private warehouse to GHCR
+        required: false
+        type: boolean
+        default: false
       image_tag:
         description: Image tag to publish
         required: false
@@ -23,7 +28,8 @@ on:
       - '.github/workflows/build-backend.yml'
       - '.github/actions/fetch-warehouse/**'
 permissions:
-  packages: write
+  contents: read
+  pull-requests: read
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -73,7 +79,10 @@ jobs:
               - 'backend/bin/espn-pp-cli'
               - '.github/actions/fetch-warehouse/**'
   test:
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.backend == 'true'
+    if: >-
+      github.event.repository.fork == false &&
+      (github.event_name == 'workflow_dispatch' || needs.changes.outputs.backend == 'true') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -438,8 +447,17 @@ jobs:
             exit 1
           fi
   build:
-    if: ${{ always() && needs.changes.result == 'success' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && needs.changes.outputs.container == 'true')) && (needs.test.result == 'success' || needs.test.result == 'skipped') && (needs.analyst.result == 'success' || needs.analyst.result == 'skipped') && (needs.container-smoke.result == 'success' || needs.container-smoke.result == 'skipped') && (needs.browser-replay.result == 'success' || needs.browser-replay.result == 'skipped') && (needs.browser-integration.result == 'success' || needs.browser-integration.result == 'skipped') && (needs.browser-regression.result == 'success' || needs.browser-regression.result == 'skipped') }}
-    needs: [changes, test, analyst, container-smoke, browser-replay, browser-integration, browser-regression]
+    if: >-
+      always() && github.event_name == 'workflow_dispatch' && inputs.publish_private_image &&
+      github.repository == 'mythiipanda/dime' && needs.changes.result == 'success' &&
+      needs.test.result == 'success' && needs.analyst.result == 'success' &&
+      needs.frontend.result == 'success' && needs.container-smoke.result == 'success' &&
+      needs.browser-replay.result == 'success' && needs.browser-integration.result == 'success' &&
+      needs.browser-regression.result == 'skipped'
+    needs: [changes, test, analyst, frontend, container-smoke, browser-replay, browser-integration, browser-regression]
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
