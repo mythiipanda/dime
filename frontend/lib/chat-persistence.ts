@@ -9,6 +9,24 @@ import { answerContentEmpty, cleanseAnswerText } from "./stream/sanitize";
 type PersistedRun = RunInfo & { snapshot?: StreamSnapshot };
 type SupersededTurn = { question: string; occurrence: number };
 
+const modelKey = (thread: string) => `dime_chat_model_${getClientId()}_${thread}`;
+
+export function chatModel(thread: string) {
+  try {
+    return window.localStorage.getItem(modelKey(thread)) || null;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberChatModel(thread: string, model: string) {
+  try {
+    window.localStorage.setItem(modelKey(thread), model);
+  } catch {
+    // The current session can still use the selection when storage is full.
+  }
+}
+
 const SUPERSEDED_KEY = (thread: string) => `dime_superseded_${getClientId()}_${thread}`;
 
 function loadSupersededTurns(thread: string): SupersededTurn[] {

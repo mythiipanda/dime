@@ -125,6 +125,31 @@ test("history loading re-engages when the first-run allowance clears", async () 
   }
 });
 
+test("reopening a chat with an offline selection does not silently switch to another provider", async () => {
+  const thread = "chat-local-provider";
+  const session = await boot(thread, { runs: [{ question: "Saved question", answer: "Past result" }] });
+  try {
+    const { chatModel, rememberChatModel } = await import("./lib/chat-persistence");
+    rememberChatModel(thread, "custom:local");
+    assert.equal(chatModel("other-thread"), null);
+    await act(async () => session.root.render(<session.ChatView thread={thread} replay={null} onRunDone={() => {}} />));
+    await flush(80);
+    assert.match(session.host.textContent!, /This chat’s model is unavailable/);
+    assert.equal(session.host.querySelector<HTMLButtonElement>(".composer-model")?.textContent, "Choose model");
+    assert.equal(session.host.querySelector<HTMLTextAreaElement>("textarea")?.disabled, false);
+    assert.equal(session.host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')?.disabled, true);
+    const client = localStorage.getItem("dime_client")!;
+    try {
+      localStorage.setItem("dime_client", "anon:someone-else");
+      assert.equal(chatModel(thread), null);
+    } finally { localStorage.setItem("dime_client", client); }
+    assert.equal(chatModel(thread), "custom:local");
+  } finally {
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
 test("blocked composer offers a verifiable example without a model", async () => {
   sharedStorage?.removeItem("dime.chat-draft:thread-offline");
   const session = await boot("thread-offline", { modelAvailable: false });

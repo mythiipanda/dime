@@ -140,13 +140,14 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
   const availableModels = models.filter(item => item.available !== false);
   const selected = replay ? { id: "replay", label: "Sample answers" }
     : autoSelected && availableModels.length ? { id: AUTO_MODEL_ID, label: "Auto" }
-    : availableModels.find(item => item.id === model) ?? availableModels[0];
-  const setup = (compactSetup || desktopApp) && !modelsLoading && !modelError && !selected;
-  const modelLabel = selected?.label ?? (modelsLoading ? "Loading models…" : setup ? "Connect model" : "No model");
+    : model ? availableModels.find(item => item.id === model) : availableModels[0];
+  const chooseAgain = !modelsLoading && !modelError && !selected && availableModels.length > 0;
+  const setup = (compactSetup || desktopApp) && !modelsLoading && !modelError && !selected && !chooseAgain;
+  const modelLabel = selected?.label ?? (modelsLoading ? "Loading models…" : setup ? "Connect model" : chooseAgain ? "Choose model" : "No model");
   const liveResponse = streaming ?? busy;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !modelError && !!selected;
   const blocked = modelError || (!modelsLoading && !selected);
-  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
+  const disabledReason = modelsLoading ? "Loading models" : modelError ? "Models are unavailable. Retry loading them" : chooseAgain ? "Choose a different model to send" : !selected ? "Connect a model provider to send" : !value.trim() ? "Write a question to send" : undefined;
   const names = providers?.length ? providers : [...new Set(models.map(item => item.id.split(":")[0]))];
   const keys = (names.length ? names : ["gemini", "nvidia", "openrouter", "mistral", "cerebras"]).map(name => providerKeys[name]).filter(Boolean);
   const unavailableModels = models.filter(item => item.available === false);
@@ -216,7 +217,8 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (setup && value.trim()) setOpen(true);
+    if (setup && desktopApp && value.trim()) openDesktopSettings();
+    else if ((setup || chooseAgain) && value.trim()) setOpen(true);
     else if (canSend || (liveResponse && value.trim().length > 0)) onSend(value);
   };
 
@@ -256,7 +258,7 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
           className="composer-input"
           placeholder={replay ? "Send a message to play the next example" : compactSetup ? "Ask Dime about this project…" : "Ask about a player, team or trade"}
           aria-label="Message Dime"
-          disabled={blocked && !setup}
+          disabled={blocked && !setup && !chooseAgain}
           aria-describedby={modelError ? "model-error-setup" : blocked ? "provider-setup" : undefined}
         />
         {onAttachmentsChange ? (
@@ -339,7 +341,7 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
             ) : (
             <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="sm" className="composer-model" aria-label={replay ? "About sample answers" : setup ? modelLabel : `${modelLabel}, choose model`} disabled={!setup && !replay && models.length === 0} title={modelLabel}>
+              <Button variant="ghost" size="sm" className="composer-model" aria-label={replay ? "About sample answers" : setup || chooseAgain ? modelLabel : `${modelLabel}, choose model`} disabled={!setup && !replay && models.length === 0} title={modelLabel}>
                 <span className="composer-model-label">{setup ? <>Connect<span className="setup-object"> model</span></> : modelLabel}</span>
                 <CaretDownIcon aria-hidden="true" className="size-3.5 shrink-0" />
               </Button>
@@ -515,6 +517,11 @@ export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend,
             <button type="button" onClick={onRetry} className="prompt-setup-action">Retry</button>
             {sampleChat}
           </div>
+        </div>
+      ) : chooseAgain ? (
+        <div id="provider-setup" className="prompt-setup flex flex-wrap items-center gap-x-3" role="status">
+          <p className="prompt-setup-copy">This chat’s model is unavailable. Choose another to continue.</p>
+          <button type="button" onClick={onRetry} className="prompt-setup-action">Reconnect</button>
         </div>
       ) : setup ? (
         <p id="provider-setup" className="sr-only">You can draft a question. Connect a model to send it.</p>

@@ -5,7 +5,7 @@ import type { PaletteEntry } from "@/components/site/DimeCommandPalette";
 import type { PickerModel } from "@/components/site/DimeModelPicker";
 import { toast } from "sonner";
 import { getModels, getThreadRunStatus } from "@/lib/api";
-import { cacheChatRun, clearPendingChatRun, loadChatRuns, loadPendingChatRun, markChatTurnSuperseded, pendingRunCompleted, pendingRunExpired, savePendingChatRun, type PendingChatRun } from "@/lib/chat-persistence";
+import { cacheChatRun, chatModel, rememberChatModel, clearPendingChatRun, loadChatRuns, loadPendingChatRun, markChatTurnSuperseded, pendingRunCompleted, pendingRunExpired, savePendingChatRun, type PendingChatRun } from "@/lib/chat-persistence";
 import { modelDisplayName } from "@/lib/modelNames";
 import { AUTO_MODEL_ID } from "@/lib/modelCapability";
 import { streamDimeChat } from "@/lib/dime-stream";
@@ -234,6 +234,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
   };
 
   const runSubmission = (q: string, context: import("@/lib/view-context").ViewContext | undefined, tabId: string) => {
+    if (thread && model && !options?.replay) rememberChatModel(thread, model);
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
@@ -292,7 +293,8 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     );
   };
 
-  const canSubmit = () => !live && !historyLoading && (options?.replay || model === AUTO_MODEL_ID || modelOptions.some(item => item.id === model && item.available !== false));
+  const canSubmit = () => !live && !historyLoading && (options?.replay || (!modelsLoading && !modelsError &&
+    modelOptions.some(item => item.available !== false && (model === AUTO_MODEL_ID || item.id === model))));
 
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
   const editEndReason = useRef<"cancel" | "submit" | null>(null);
@@ -432,9 +434,12 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
           })),
         );
         const available = res.models.filter(m => m.available !== false);
-        setModel(current => current === AUTO_MODEL_ID || available.some(item => item.id === current)
-          ? current : available.find(item => item.default)?.id ?? available[0]?.id ?? null);
-        if (modelsAttempt > 0 && !available.length) {
+        // An offline selection must not redirect the next question to a different provider.
+        const remembered = thread && chatModel(thread);
+        setModel(remembered || available.find(item => item.default)?.id || available[0]?.id || null);
+        if (modelsAttempt > 0 && remembered && remembered !== AUTO_MODEL_ID && !available.some(item => item.id === remembered)) {
+          toast.error("This chat’s model is still unavailable.");
+        } else if (modelsAttempt > 0 && !available.length) {
           const offline = res.models.find(item => item.custom);
           toast.error(offline ? `${offline.label} is still unavailable. Check your model server.` : "No model connected. Check your provider settings and restart the Dime server.");
         }
@@ -443,7 +448,7 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     return () => {
       active = false;
     };
-  }, [modelsAttempt, options?.replay]);
+  }, [modelsAttempt, options?.replay, thread]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -585,7 +590,10 @@ export function useDimeChat(options?: { thread: string; replay?: string | null; 
     modelsLoading,
     providers,
     model,
-    setModel,
+    setModel: (id: string) => {
+      if (thread && !options?.replay) rememberChatModel(thread, id);
+      setModel(id);
+    },
     activeView,
     setActiveView,
     paletteOpen,
