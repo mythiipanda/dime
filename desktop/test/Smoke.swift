@@ -270,23 +270,32 @@ private final class Smoke: NSObject, NSApplicationDelegate {
     }
 
     func downloadDashboard(_ page: Browser) async throws {
-        let file = output.appendingPathComponent("Boston snapshot.html")
-        page.saveDestination = { _, name in name.hasSuffix(".html") ? file : nil }
-        try await click(page.view, "Dashboard actions")
-        try await click(page.view, "Download offline snapshot")
-        let deadline = ContinuousClock.now + .seconds(10)
-        while ContinuousClock.now < deadline {
-            if let html = try? String(contentsOf: file, encoding: .utf8) {
-                guard html.contains("Jordan Walsh"), html.contains("Boston payroll"),
-                      !html.contains(page.session.credential) else {
-                    throw Failure("The exported dashboard did not contain the expected evidence.")
-                }
-                print("Downloaded a portable HTML snapshot through WebKit.")
-                return
+        func save(_ action: String, as filename: String) async throws -> Data {
+            let file = output.appendingPathComponent(filename)
+            page.saveDestination = { _, name in name.hasSuffix("." + file.pathExtension) ? file : nil }
+            try await click(page.view, action)
+            let deadline = ContinuousClock.now + .seconds(10)
+            while ContinuousClock.now < deadline {
+                if let data = try? Data(contentsOf: file) { return data }
+                try await Task.sleep(for: .milliseconds(100))
             }
-            try await Task.sleep(for: .milliseconds(100))
+            throw Failure("\(filename) did not finish downloading.")
         }
-        throw Failure("The dashboard download did not finish.")
+        try await click(page.view, "Export")
+        let snapshot = try await save("Download snapshot", as: "Boston snapshot.html")
+        let html = String(decoding: snapshot, as: UTF8.self)
+        guard html.contains("Jordan Walsh"), html.contains("Boston payroll"),
+              !html.contains(page.session.credential) else {
+            throw Failure("The exported dashboard did not contain the expected evidence.")
+        }
+        try await click(page.view, "Export")
+        try await click(page.view, "Offline snapshot (.html)")
+        try await click(page.view, "Excel workbook (.xlsx)")
+        let workbook = try await save("Download workbook", as: "Boston options.xlsx")
+        guard workbook.starts(with: [0x50, 0x4B, 0x03, 0x04]) else {
+            throw Failure("Expected a zipped Excel workbook.")
+        }
+        print("Downloaded the HTML snapshot and Excel workbook through WebKit.")
     }
 
     func wait(_ view: WKWebView, _ text: String) async throws {

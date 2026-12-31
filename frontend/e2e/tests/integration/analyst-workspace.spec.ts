@@ -92,9 +92,11 @@ test("a project payroll dashboard survives refresh, offline export and notebook 
   await expect.poll(() => notebook.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   await page.setViewportSize(originalSize);
 
-  await button("Dashboard actions").click();
+  await button("Export").click();
+  const exportDialog = page.getByRole("dialog", { name: "Export dashboard" });
+  await expect(exportDialog).toContainText("4 pinned tiles · Version 2");
   const downloading = page.waitForEvent("download");
-  await button("Download offline snapshot").click();
+  await button("Download snapshot").click();
   const path = testInfo.outputPath("payroll.html");
   await (await downloading).saveAs(path);
   const offline = await browser.newPage({ offline: true, javaScriptEnabled: false });
@@ -116,6 +118,17 @@ test("a project payroll dashboard survives refresh, offline export and notebook 
   } finally {
     await offline.close();
   }
+
+  await button("Export").click();
+  await exportDialog.getByRole("button", { name: /^File format/ }).click();
+  await page.getByRole("option", { name: "Excel workbook (.xlsx)" }).click();
+  await exportDialog.getByLabel("File name").fill("Summer payroll.xlsx");
+  const workbook = page.waitForEvent("download");
+  await button("Download workbook").click();
+  const sheet = await workbook;
+  expect(sheet.suggestedFilename()).toBe("Summer payroll.xlsx");
+  const workbookPath = testInfo.outputPath("Summer payroll.xlsx");
+  await sheet.saveAs(workbookPath);
 
   await button("Notebook").click();
   await expect(button("Dashboard")).toBeEnabled();
@@ -143,7 +156,16 @@ test("a project payroll dashboard survives refresh, offline export and notebook 
   await button(project).click();
   await expect(recent.getByText(title, { exact: true })).toBeVisible();
   await expect(recent.getByText(filename, { exact: true })).toBeVisible();
+
+  await button("Add source").click();
+  await upload.locator('input[type="file"]').setInputFiles(workbookPath);
+  await upload.getByLabel(/Excel sheet or range/).fill("03 Largest contracts");
+  await upload.getByRole("button", { name: "Save source" }).click();
+  await expect(page.getByRole("heading", { name: "Summer payroll.xlsx" })).toBeVisible();
+  const row = page.getByRole("row").filter({ hasText: "Lane, Sky" });
+  await expect(row).toContainText(/2,?200,?000/);
 });
+
 test("a newer source previews the affected results and applies them as one restorable notebook version", async ({ page }) => {
   test.setTimeout(120_000);
   const filename = "Payroll revisions.csv";

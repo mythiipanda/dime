@@ -101,6 +101,36 @@ test("local exports stay offline and a missing write token leaves the draft inta
   assert.deepEqual(actions, [{ action: "connections" }]);
 });
 
+test("export scopes a dashboard to its pins, marks partial results and keeps drafts local", async t => {
+  const actions: Record<string, unknown>[] = [];
+  await render(t, <ExportButton title="Salary review" report={{ dashboard: true, book: {
+    id: "book", title: "Salary review", created_at: "2026-12-02", updated_at: "2026-12-02",
+    cells: [
+      { id: "private", kind: "markdown", source: "Private discussion" },
+      { id: "public", kind: "sql", source: "SELECT Salary FROM Contracts",
+        dashboard: { title: "Largest contracts", display: "table" },
+        result: { columns: ["Salary"], rows: [[1900.50]], total_rows: 4 } },
+    ],
+  } }} />, request => {
+    actions.push(request);
+    return permissions(true, true);
+  });
+  await click("Export");
+  assert.match(document.body.textContent ?? "", /1 pinned tile · Current draft/);
+  assert.match(document.body.textContent ?? "", /only the saved page/);
+  await choose("File format", "Excel workbook (.xlsx)");
+  assert.match(document.body.textContent ?? "", /Download workbook/);
+  await choose("File format", "Markdown (.md)");
+  const markdown = document.querySelector("textarea")?.value ?? "";
+  assert.match(markdown, /Rows 1–1 of 4/);
+  assert.doesNotMatch(markdown, /Private discussion|Version /);
+  assert.deepEqual(actions, []);
+  await choose("Destination", "Slack");
+  assert.equal(document.querySelector("textarea")?.value, markdown);
+  await choose("Destination", "This device");
+  assert.deepEqual(actions, [{ action: "connections" }]);
+});
+
 test("import permissions update without closing the dialog or making a provider request", async t => {
   let configured = false;
   const actions: unknown[] = [];

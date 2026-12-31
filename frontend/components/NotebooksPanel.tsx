@@ -6,7 +6,7 @@ import { desktopApp } from "@/lib/desktop";
 import { getWarehouseCatalog, type WarehouseCatalogTable } from "@/lib/api";
 import type { UpdatePlan } from "@/lib/dashboard-updates";
 import { sourceTables, sqlCompletions, type Completion, type SqlTable } from "@/lib/sql-completions";
-import { addCell, cellArtifact, cellLabel, markdownCellDisplay, MAX_CELL_SOURCE, moveCell, notebookArtifact, notebookMarkdown, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind } from "@/lib/notebooks";
+import { addCell, cellArtifact, cellLabel, markdownCellDisplay, MAX_CELL_SOURCE, moveCell, notebookArtifact, removeCell, sqlCellChart, updateCell, type Notebook, type NotebookCell, type NotebookCellKind } from "@/lib/notebooks";
 import { createStoredNotebook, listStoredNotebooks, forkStoredNotebook, rotateStoredNotebookShare, shareStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
 import type { DimeArtifact } from "@/lib/dime-stream";
 import ArtifactTable from "./dime/ArtifactTable";
@@ -33,9 +33,7 @@ import { CellPin, Dashboard } from "./notebooks/Dashboard";
 import { SourceUpdatePrompt } from "./notebooks/DashboardTile";
 import { SourceUpdates, useSourceUpdates } from "./notebooks/SourceUpdates";
 import { ExportButton } from "./sources/ExportButton";
-import { cellCsv, cellSources, downloadText, emptyResultMessage, isPartialResult, metricText, notebookDocument } from "@/lib/dashboard";
-import { exportDocumentMarkdown } from "@/lib/export-document";
-import { exportDocumentFile } from "@/lib/export-file";
+import { cellCsv, cellSources, downloadText, emptyResultMessage, isPartialResult, metricText } from "@/lib/dashboard";
 
 const ACTIVE_KEY = "dime_active_notebook";
 
@@ -570,8 +568,6 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
     </div>
   );
 
-  const snapshot = () => notebookDocument(notebook, dashboard);
-  const markdown = () => dashboard ? exportDocumentMarkdown(snapshot()) : notebookMarkdown(notebook);
   const filename = notebook.title.trim() || "notebook";
   const switchView = (cellId?: string) => {
     if (!onSwitch || runningCell) return;
@@ -604,11 +600,11 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
             {dashboard ? "Notebook" : "Dashboard"}
           </Button>}
           <NotebookHistory editor={editor} disabled={runningCell || shareBusy || saveFailed} />
-          <ExportButton title={filename} text={markdown()} compact />
+          <ExportButton title={filename} report={{
+            book: editor.status === "saved" ? notebook : { ...notebook, revision: undefined }, dashboard,
+          }} />
           <OverflowMenu triggerRef={actions} label={dashboard ? "Dashboard actions" : "Notebook actions"}>
             {onPinArtifact && <OverflowMenuItem onSelect={() => onPinArtifact(notebookArtifact(notebook))}><PushPinIcon size={16} aria-hidden="true" />Pin notebook artifact</OverflowMenuItem>}
-            <OverflowMenuItem onSelect={() => downloadText(filename + ".md", markdown(), "text/markdown")}><DownloadIcon size={16} aria-hidden="true" />Export Markdown</OverflowMenuItem>
-            <OverflowMenuItem onSelect={() => exportDocumentFile(snapshot(), filename)}><DownloadIcon size={16} aria-hidden="true" /><span className="text-left">Download offline snapshot</span></OverflowMenuItem>
             {notebook.cells.some(cell => cell.source.trim()) && <OverflowMenuItem onSelect={() => setTemplateOpen(true)}>
               <NotebookIcon size={16} aria-hidden="true" />Download template
             </OverflowMenuItem>}
