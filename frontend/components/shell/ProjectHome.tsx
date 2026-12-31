@@ -14,7 +14,7 @@ import { SourceForm } from "@/components/sources/SourceForm";
 import { openWorkLocation } from "@/lib/open-work";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ProjectMenu } from "./ProjectMenu";
-import { BostonPayrollStart } from "./PayrollNotebook";
+import { BostonExample } from "./BostonExample";
 import { desktopApp, openDesktopSettings } from "@/lib/desktop";
 import { listObjectsDetailed, type ObjectMetadata } from "@/lib/objects-client";
 import type { ShellTab } from "@/lib/shell-navigation";
@@ -191,7 +191,7 @@ export function ProjectHome({ index, threads, navigate, open, composer }: Props)
     </div>
     <section aria-label="Recent work">
       {project && work && !work.items.length && !work.error && !index.error
-        ? <><div className="project-section-title"><h2>Start with an example</h2></div><BostonPayrollStart projectId={project.id} /></>
+        ? <BostonExample key={project.id} projectId={project.id} />
         : <RecentWork key={project?.id} items={work?.items ?? []} open={open} />}
       {(index.error || work?.error) && <div className="project-notice" role="alert">
         <span>{index.error || "Couldn’t load all your recent work."}</span>

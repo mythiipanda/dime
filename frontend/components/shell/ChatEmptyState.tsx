@@ -1,13 +1,17 @@
 "use client";
 
-import { ArrowUpLeftIcon, ArrowUpRightIcon, BankIcon, CourtBasketballIcon, UsersThreeIcon } from "@phosphor-icons/react";
+import { ArrowUpLeftIcon, ArrowUpRightIcon, BankIcon, ChatCircleIcon, CourtBasketballIcon, UsersThreeIcon } from "@phosphor-icons/react";
 import { useState, type MouseEvent, type ReactNode } from "react";
+import { PayrollNotebook } from "./PayrollNotebook";
+import { starterQuestions } from "./ToolAgent";
+import type { ViewContext } from "../../lib/view-context";
 import { bostonTax as example } from "../../lib/boston-tax";
+import { Button } from "../ds/Button";
 import { TeamMark } from "../dime/TeamDot";
 import { DataBar } from "../ds/DataBar";
 import { QuietDetails } from "../ds/QuietDetails";
 import { RecordsTable } from "../ds/RecordsTable";
-import { Button, ButtonLink } from "../motion/button/base";
+import { Button as PromptButton, ButtonLink } from "../motion/button/base";
 import { Checkbox } from "../motion/checkbox";
 
 const questions = [
@@ -27,7 +31,7 @@ function followExample(event: MouseEvent<HTMLAnchorElement>) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-function BostonTaxExample() {
+function BostonTaxExample({ importsOnly, projectId }: { importsOnly?: boolean; projectId?: string }) {
   const [includeOptions, setIncludeOptions] = useState(false);
   const projection = includeOptions ? example.withOptions : example;
   return (
@@ -67,12 +71,16 @@ function BostonTaxExample() {
         />
       </QuietDetails>
       <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <ButtonLink href="/cap?team=BOS" onClick={followExample} className="min-h-11 bg-accent-ink px-3 text-ui text-page hover:bg-accent-ink hover:opacity-90 sm:px-4">
-          <span>Open cap sheet<span className="sr-only sm:not-sr-only"> for Boston</span></span> <ArrowUpRightIcon size={16} aria-hidden="true" />
-        </ButtonLink>
-        <ButtonLink href="/compare" onClick={followExample} variant="ghost" className="min-h-11 px-2 text-ui text-ink-2 sm:px-4">
-          Compare players <ArrowUpRightIcon size={16} aria-hidden="true" />
-        </ButtonLink>
+        {importsOnly ? projectId && <PayrollNotebook projectId={projectId} startWithExample={includeOptions ? "all" : "signed"} trigger={
+          <Button variant="accent">Create payroll dashboard</Button>
+        } /> : <>
+          <ButtonLink href="/cap?team=BOS" onClick={followExample} className="min-h-11 bg-accent-ink px-3 text-ui text-page hover:bg-accent-ink hover:opacity-90 sm:px-4">
+            <span>Open cap sheet<span className="sr-only sm:not-sr-only"> for Boston</span></span> <ArrowUpRightIcon size={16} aria-hidden="true" />
+          </ButtonLink>
+          <ButtonLink href="/compare" onClick={followExample} variant="ghost" className="min-h-11 px-2 text-ui text-ink-2 sm:px-4">
+            Compare players <ArrowUpRightIcon size={16} aria-hidden="true" />
+          </ButtonLink>
+        </>}
       </div>
     </article>
   );
@@ -84,29 +92,37 @@ interface ChatEmptyStateProps {
   historyLoading: boolean;
   historyError: string | null;
   draftInProgress: boolean;
+  context?: ViewContext | null;
+  importsOnly?: boolean;
+  projectId?: string;
   onStarter: (text: string) => void;
 }
 
-export function ChatEmptyState({ composer, promptsBlocked, historyLoading, historyError, draftInProgress, onStarter }: ChatEmptyStateProps) {
-  const ready = !historyLoading && !historyError;
-  const showExample = ready && promptsBlocked;
-  const canSuggest = ready && !promptsBlocked && !draftInProgress;
+export function ChatEmptyState({
+  composer, promptsBlocked, historyLoading, historyError, draftInProgress, onStarter, context, importsOnly, projectId,
+}: ChatEmptyStateProps) {
+  const ready = !historyLoading && !historyError && !draftInProgress;
+  const showExample = ready && promptsBlocked && !context;
+  const canSuggest = ready && !promptsBlocked;
+  const suggestions = context || importsOnly
+    ? starterQuestions(context ?? undefined).map(text => ({ text, icon: ChatCircleIcon }))
+    : questions;
   return (
     <section className="chat-empty" aria-label="Ask Dime">
       <h1 className={showExample ? "sr-only" : "mb-6 text-center font-head text-title font-bold tracking-tight"}>Ask Dime</h1>
-      {showExample && <BostonTaxExample />}
+      {showExample && <BostonTaxExample importsOnly={importsOnly} projectId={projectId} />}
       {composer}
       {historyLoading && <p role="status" className="mt-4 text-meta text-ink-3">Loading conversation…</p>}
       {historyError && <p role="alert" className="mt-4 text-meta text-red">{historyError}</p>}
       {canSuggest && (
         <ul className="chat-prompt-list" aria-label="Suggested questions">
-          {questions.map(({ text, icon: Icon }) => (
+          {suggestions.map(({ text, icon: Icon }) => (
             <li key={text} className="chat-prompt-row">
-              <Button variant="ghost" className="chat-prompt" onClick={() => onStarter(text)}>
+              <PromptButton variant="ghost" className="chat-prompt" onClick={() => onStarter(text)}>
                 <Icon aria-hidden="true" size={20} />
                 <span>{text}</span>
                 <ArrowUpLeftIcon aria-hidden="true" size={16} />
-              </Button>
+              </PromptButton>
             </li>
           ))}
         </ul>

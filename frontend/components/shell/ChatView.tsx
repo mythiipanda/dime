@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, CaretRightIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
 import { PromptBar } from "../ds/PromptBar";
 import { AnswerActions } from "./AnswerActions";
-import { AnswerMarkdown, MarkdownLink } from "../ds/AnswerMarkdown";
-import { CitationChip, CitationReturnButton, useCitationReturn } from "../ds/CitationChip";
+import { CitationReturnButton, useCitationReturn } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { ReasoningTrace } from "../ds/ReasoningTrace";
 import { StreamingText } from "../ds/StreamingText";
@@ -16,16 +15,16 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { useDimeChat } from "../site/harness/useDimeChat";
 import type { ChatMsg } from "../site/harness/types";
 import type { DimeArtifact, ToolState, VerificationCarry } from "../../lib/dime-stream";
-import { citationDetails } from "../../lib/citation-details";
 import { replayPrompts } from "../../lib/replay";
 import { AUTO_MODEL_ID } from "../../lib/modelCapability";
-import { answerContentEmpty, normalizeAnswerText } from "../../lib/stream/sanitize";
+import { answerContentEmpty } from "../../lib/stream/sanitize";
 import { clearWorkflowDraft, createWorkflowDraft, loadWorkflowDraft, saveWorkflowDraft, workflowDraftWasSent, type WorkflowDraft } from "../../lib/workflow-drafts";
 import { splitViewContext, type ViewContext } from "../../lib/view-context";
 import { mergeAttachments, type ComposerAttachment } from "../../lib/attachments";
 import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continuity";
 import { caretInsertion } from "../../lib/caret-insert";
 import { QueuedTurnRow, queuedRestorePieces, queuedWireText } from "./QueuedTurn";
+import { PiAnswer } from "./PiAnswer";
 import { ChatEmptyState } from "./ChatEmptyState";
 import { useContinuityCaret, useContinuityScrollRestore } from "./chat-continuity-hooks";
 import { ToolAgent, ToolAgentStart } from "./ToolAgent";
@@ -37,9 +36,7 @@ import type { ProjectIndex } from "./useProjects";
 import { ComposerContextChip } from "./composer-context-chip";
 import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
-import { EvidenceDrawerHost, useEvidenceDrawer } from "../dime/EvidenceDrawer";
-import { findFigureLinks, injectFigureLinks, parseEvidenceHref } from "../../lib/evidence-links";
-import type { AnchorSelector, PiSource } from "../../lib/evidence";
+import { EvidenceDrawerHost } from "../dime/EvidenceDrawer";
 
 const HOISTED_KINDS = ["cap_summary", "memo", "team_card", "player_card", "trade_verdict", "chart", "compare", "scatter", "shot_chart"];
 
@@ -92,57 +89,6 @@ function EditedTurn({ text, children }: { text: string; children: ReactNode }) {
     <summary><CaretRightIcon className="edited-turn-caret size-3.5" aria-hidden="true" /><span className="edited-turn-label">Edited</span><span className="edited-turn-question">{prose}</span></summary>
     <div className="edited-turn-body">{children}</div>
   </details>;
-}
-
-type AnchorProps = { href?: string; children?: ReactNode };
-
-function useEvidenceLinkComponents(sources: ReadonlyMap<string, PiSource>, keyPrefix: string) {
-  const drawer = useEvidenceDrawer();
-  return useMemo(() => {
-    if (!drawer) return undefined;
-    const renderAnchor = ({ href, children }: AnchorProps) => {
-      const parts = parseEvidenceHref(typeof href === "string" ? href : undefined);
-      if (!parts) return <MarkdownLink href={href}>{children}</MarkdownLink>;
-      const source = sources.get(parts.ref);
-      if (!source || parts.row >= source.rows.length) return <span>{children}</span>;
-      const label = typeof children === "string" ? children : parts.ref;
-      const figureKey = parts.occurrence === null ? undefined : `${keyPrefix}.${parts.occurrence}`;
-      return (
-        <button
-          type="button"
-          className="evidence-figure-link"
-          aria-label={`${label} — inspect the source row behind this figure`}
-          data-figure-key={figureKey}
-          onClick={() => drawer.openEvidence({ source, row: parts.row, columns: parts.columns, figureKey, figure: label })}
-        >
-          {children}
-        </button>
-      );
-    };
-    return { a: renderAnchor };
-  }, [drawer, sources, keyPrefix]);
-}
-
-function EvidenceBlockMarkdown({ text, anchors, sources, animating, className, keyPrefix }: { text: string; anchors: AnchorSelector[]; sources: ReadonlyMap<string, PiSource>; animating: boolean; className?: string; keyPrefix: string }) {
-  const components = useEvidenceLinkComponents(sources, keyPrefix);
-  const linked = useMemo(() => {
-    const normalized = normalizeAnswerText(text);
-    return injectFigureLinks(normalized, findFigureLinks(normalized, anchors, sources));
-  }, [text, anchors, sources]);
-  return <AnswerMarkdown animating={animating} className={className} components={components}>{linked}</AnswerMarkdown>;
-}
-
-export function PiAnswer({ text, carry, prefix, animating = false }: { text: string; carry: VerificationCarry | null; prefix: string; animating?: boolean }) {
-  const sources = useMemo(() => new Map((carry?.sources ?? []).map(source => [source.ref, source])), [carry]);
-  if (!text && !carry?.submission?.blocks.length) return null;
-  if (!carry?.submission?.blocks.length) return <AnswerMarkdown animating={animating} className="answer-verdict">{normalizeAnswerText(text)}</AnswerMarkdown>;
-  return <>{carry.submission.blocks.map((block, index) => <div key={index} className="my-3">
-    <EvidenceBlockMarkdown text={block.text} anchors={block.anchors} sources={sources} animating={animating} className={index === 0 ? "answer-verdict" : undefined} keyPrefix={`${prefix}b${index}`} />
-    {block.anchors.map((anchor, anchorIndex) => {
-      const source = sources.get(anchor.ref);
-      return source ? <CitationChip key={anchorIndex} index={anchorIndex} chipId={`${prefix}citation-b${index}-a${anchorIndex}`} claim={`${source.label} · row ${anchor.row + 1} · ${anchor.columns.join(", ")}`} detail={citationDetails(source, anchor, prefix)} /> : <span key={anchorIndex} className="text-meta text-orange">Source {anchor.ref} unavailable</span>;
-    })}
-  </div>)}</>;
 }
 
 function InFlightNotice() {
@@ -606,8 +552,8 @@ export function ChatView(props: ChatViewProps) {
     setAttachments([]);
   };
   const pendingContext = baseContext ?? null;
-  const composerProtected = chat.draft.trim().length > 0 || attachments.length > 0 || !!pendingContext;
-  const visibleStarters = composerProtected ? [] : menuPrompts;
+  const draftInProgress = chat.draft.trim().length > 0 || attachments.length > 0 || !!chat.editing;
+  const visibleStarters = draftInProgress || pendingContext || projectIndex?.importsOnly ? [] : menuPrompts;
   const insertDraft = (text: string, caret = text.length) => {
     flushSync(() => changeDraft(text));
     const input = chat.inputRef.current;
@@ -742,7 +688,11 @@ export function ChatView(props: ChatViewProps) {
     {replay && <div className="bg-inset px-6 py-2 text-center text-meta text-ink-2">{guided ? "Guided example · fictional players and statistics" : "Development replay · illustrative data, not live analysis"}</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
     {empty ? besideTool ? <ToolAgentStart composer={composer} context={pendingContext ?? undefined} onSuggest={chat.draft || chat.editing || chat.historyLoading ? undefined : insertDraft} />
-      : renderStart ? renderStart(composer) : <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} draftInProgress={composerProtected} onStarter={insertDraft} /> : <>
+      : renderStart ? renderStart(composer) : <ChatEmptyState
+        composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError}
+        draftInProgress={draftInProgress} onStarter={insertDraft} context={pendingContext}
+        importsOnly={projectIndex?.importsOnly} projectId={projectIndex?.current?.id}
+      /> : <>
       <h1 className="sr-only">{splitViewContext(chat.messages.find(m => m.role === "user" && !m.superseded)?.text ?? "").text.slice(0, 80) || "Conversation"}</h1>
       <div className="chat-split">
         <div className="chat-main">

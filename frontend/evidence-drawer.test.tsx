@@ -27,10 +27,12 @@ function source(rows: Record<string, unknown>[], units: Record<string, string> =
 
 function Probe({ onReady }: { onReady: (open: (request: EvidenceRequest) => void) => void }) {
   const drawer = useEvidenceDrawer();
+  const trigger = React.useRef<HTMLButtonElement>(null);
   React.useEffect(() => {
-    if (drawer) onReady(drawer.openEvidence);
+    const button = trigger.current;
+    if (drawer && button) onReady(request => drawer.openEvidence(request, button));
   }, [drawer, onReady]);
-  return null;
+  return <button ref={trigger}>Show source</button>;
 }
 
 async function renderHost(): Promise<{ root: Root; open: (request: EvidenceRequest) => void }> {

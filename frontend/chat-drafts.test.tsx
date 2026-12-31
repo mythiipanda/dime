@@ -152,6 +152,42 @@ test("blocked composer offers a verifiable example without a model", async () =>
   }
 });
 
+test("a project using files offers a payroll notebook instead of warehouse links", async () => {
+  const session = await boot("thread-payroll", { modelAvailable: false });
+  const project = { name: "Offseason", id: "a".repeat(32), created_at: "", updated_at: "", member_thread_ids: [], member_object_ids: [] };
+  const index = { current: project, projects: [project], error: "", importsOnly: true, checkingData: false, reload() {}, choose() {}, async save() {} };
+  try {
+    await act(async () => session.root.render(<session.ChatView thread="thread-payroll" projectIndex={index} replay={null} onRunDone={() => {}} />));
+    await flush(80);
+    const example = session.host.querySelector('[aria-label="Boston payroll example"]');
+    assert.ok(example);
+    assert.equal(example.querySelector("a")?.getAttribute("href"), undefined);
+    assert.match(example.textContent!, /Create payroll dashboard/);
+  } finally {
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
+test("source starters ask about the attached material and keep it selected when drafting", async () => {
+  const session = await boot("thread-film");
+  const selection = { kind: "source", summary: "Boston at the rim", entities: { source_kind: "film" } };
+  try {
+    await act(async () => session.root.render(<session.ChatView thread="thread-film" replay={null} selection={selection} onRunDone={() => {}} />));
+    await flush(80);
+    const starter = session.host.querySelector<HTMLButtonElement>(".chat-prompt button, button.chat-prompt");
+    assert.ok(starter);
+    assert.equal(starter.textContent, "What should I check on the next play?");
+    await act(async () => starter.click());
+    assert.equal(session.host.querySelector("textarea")!.value, "What should I check on the next play?");
+    assert.match(session.host.textContent!, /Boston at the rim/);
+    assert.equal(session.host.querySelector(".chat-prompt-list"), null);
+  } finally {
+    await act(async () => session.root.unmount());
+    session.restore();
+  }
+});
+
 test("starter rows insert without sending, focus the caret at the end and hide once a draft exists", async () => {
   sharedStorage?.removeItem("dime.chat-draft:thread-explicit");
   const session = await boot("thread-explicit");

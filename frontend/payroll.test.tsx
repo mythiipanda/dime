@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { EvidenceDrawerHost } from "./components/dime/EvidenceDrawer";
 import { ProjectHome } from "./components/shell/ProjectHome";
 import { metricText } from "./lib/dashboard";
 import { bostonTax } from "./lib/boston-tax";
@@ -24,7 +25,7 @@ const contracts = {
 };
 
 test("the Boston method stays true when the source changes and distinguishes a custom budget from the original tax line", () => {
-  const columns = { player: "Player", salary: "Salary", example: true };
+  const columns = { player: "Player", salary: "Salary", example: "signed" as const };
   const cells = payrollCells(contracts, { ...columns, threshold: 150000 });
   const note = cells.find(cell => cell.kind === "markdown")!.source;
   assert.ok(!note.includes(bostonTax.note), "the original snapshot's option totals must not be frozen into an editable notebook");
@@ -40,6 +41,10 @@ test("the Boston method stays true when the source changes and distinguishes a c
   assert.ok(initial[1].source.includes(bostonTax.taxDollars + " - SUM"));
   assert.match(initial[1].source, /WHERE Status = 'Signed'/);
   assert.match(initial[3].source, /WHERE Status = 'Option'/);
+  const all = payrollCells(contracts, { ...columns, example: "all" });
+  for (const cell of all.slice(0, 2)) assert.match(cell.source, /Status IN \('Signed', 'Option'\)/);
+  assert.match(all[3].dashboard!.title!, /Included/);
+  assert.match(all[4].source, /already in payroll/);
 });
 
 for (const importsOnly of [true, false]) test(`empty project offers a dated payroll example with an editable budget (imports only: ${importsOnly})`, async () => {
@@ -61,9 +66,20 @@ for (const importsOnly of [true, false]) test(`empty project offers a dated payr
     return Response.json({ sources: [] });
   };
   try {
-    await act(async () => root.render(<ProjectHome index={index} threads={[]} navigate={() => {}} open={async () => {}} composer={null} />));
+    await act(async () => root.render(<EvidenceDrawerHost><ProjectHome index={index} threads={[]} navigate={() => {}} open={async () => {}} composer={null} /></EvidenceDrawerHost>));
     const empty = host.querySelector('[aria-label="Recent work"]')!;
     assert.ok(empty.textContent?.includes(bostonTax.date));
+    const reveal = [...empty.querySelectorAll("button")].find(button => button.textContent === "View agent answer");
+    assert.ok(reveal);
+    await act(async () => { reveal.click(); await import("streamdown"); });
+    const figures = [...empty.querySelectorAll(".evidence-figure-link")];
+    assert.deepEqual(figures.map(button => button.textContent), ["$7,818,189", "$2,744,040", "$2,667,944", "$2,406,205"]);
+    const rows = [...empty.querySelectorAll<HTMLTableRowElement>("tbody tr")];
+    assert.deepEqual(rows.map(row => row.cells[0].textContent), ["Baylor Scheierman", "Neemias Queta", "Jordan Walsh", "Total"]);
+    assert.equal(rows[3].cells[1].textContent, "$7,818,189");
+    assert.equal(reveal.getAttribute("aria-expanded"), "true");
+    await act(async () => reveal.click());
+    assert.equal(empty.querySelector("table"), null);
     const launch = [...empty.querySelectorAll("button")].find(button => button.textContent === "Try Boston payroll");
     assert.ok(launch);
     await act(async () => launch.click());
@@ -150,7 +166,7 @@ test("creating a payroll dashboard returns the saved ID immediately so opening i
     return Response.json({ object_id: id, owner_token: "test-owner", read_token: "test-read" });
   };
   try {
-    const saved = await createPayrollNotebook(contracts, { player: "Player", salary: "Salary", example: true }, new AbortController().signal);
+    const saved = await createPayrollNotebook(contracts, { player: "Player", salary: "Salary", example: "signed" }, new AbortController().signal);
     assert.equal(saved, id);
     assert.deepEqual(calls, ["POST /api/objects"]);
   } finally { globalThis.fetch = previous; }

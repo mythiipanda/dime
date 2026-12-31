@@ -19,7 +19,7 @@ export function useToolSelection(selection: ViewContext | undefined) {
   }, [serialized, publish]);
 }
 
-function starterQuestions(context?: ViewContext) {
+export function starterQuestions(context?: ViewContext) {
   switch (context?.kind) {
     case "notebook":
     case "dashboard":

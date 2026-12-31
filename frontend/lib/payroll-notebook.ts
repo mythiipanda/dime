@@ -8,7 +8,7 @@ import { analysisQuery as sql, evaluateAnalysis, literal, quoted, versionedTable
 
 export type PayrollOptions = Pick<ContractMapping, "player" | "salary"> & Partial<Pick<ContractMapping, "units" | "filters">> & {
   threshold?: number;
-  example?: boolean;
+  example?: "signed" | "all";
   included?: string[];
   title?: string;
 };
@@ -22,7 +22,7 @@ export function payrollSql(snapshot: SourceSnapshot, roster: ReturnType<typeof c
     if (!included.length || included.some(name => !names.has(name))) throw new Error("Choose players from this roster.");
     conditions.push(`${quoted(player)} IN (${included.map(literal).join(", ")})`);
   } else if (example) {
-    conditions.push("Status = 'Signed'");
+    conditions.push(example === "all" ? "Status IN ('Signed', 'Option')" : "Status = 'Signed'");
   }
   const base = `FROM ${table}${conditions.length ? " WHERE " + conditions.join(" AND ") : ""}`;
   const sum = `SUM(${cost})`;
@@ -37,7 +37,9 @@ export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions):
     throw new Error("Enter a positive whole-dollar threshold or leave it blank.");
   const roster = contracts(snapshot, { player, salary, units, filters });
   const { table, base, sum, cost } = payrollSql(snapshot, roster, options);
-  const cells = [sql(example ? "Payroll before team options" : included ? "Projected payroll" : "Listed payroll", "metric", `SELECT ${sum} / 1000000 AS "USD millions"\n${base}`)];
+  const payrollTitle = example ? (example === "all" ? "Payroll with team options" : "Payroll before team options")
+    : included ? "Projected payroll" : "Listed payroll";
+  const cells = [sql(payrollTitle, "metric", `SELECT ${sum} / 1000000 AS "USD millions"\n${base}`)];
   const taxLine = example && threshold === bostonTax.taxDollars;
   if (threshold !== undefined) cells.push(sql(taxLine ? "Room below the tax line" : example || included ? "Room below the spending limit" : "Room below the threshold", "metric",
     `SELECT (${threshold} - ${sum}) / 1000000 AS "USD millions"\n${base}`));
@@ -46,11 +48,12 @@ export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions):
     `SELECT ${quoted(player)} AS "Player", ROUND(${cost} / 1000000, 2) AS "Salary ($M)"\n${contractsFrom}\nORDER BY ${cost} DESC, 1 LIMIT 8`,
     { label_column: "Player", value_column: "Salary ($M)" }));
   if (example && threshold !== undefined) {
-    cells.push(sql("Pending team options", "table", `SELECT Player, Salary AS "Salary ($)"\nFROM ${table} WHERE Status = 'Option'`));
+    cells.push(sql(example === "all" ? "Included team options" : "Pending team options", "table", `SELECT Player, Salary AS "Salary ($)"\nFROM ${table} WHERE Status = 'Option'`));
     const limit = money(threshold);
     const method = [
       `The starting ${taxLine ? "tax line" : "spending limit"} was ${limit}. Negative room means payroll exceeds the limit.`,
-      "Payroll counts contracts marked Signed. Contracts marked Option appear separately. The largest contracts chart includes both.",
+      example === "all" ? "Payroll includes contracts marked Signed or Option. The options table lists amounts already in payroll."
+        : "Payroll counts contracts marked Signed. Contracts marked Option appear separately. The largest contracts chart includes both.",
       `Original Boston example · ${bostonTax.season} · ${bostonTax.date}. ${bostonTax.source}`,
     ];
     cells.push({ id: crypto.randomUUID(), kind: "markdown", source: method.join("\n\n"),
@@ -72,7 +75,8 @@ export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions):
 }
 
 export async function createPayrollNotebook(snapshot: SourceSnapshot, columns: PayrollOptions, signal: AbortSignal, onWait?: WaitNotice) {
-  const title = columns.title?.trim() || (columns.example ? "Boston payroll, 2026–27" : "Payroll · " + snapshot.title);
+  const exampleTitle = columns.example === "all" ? "Boston payroll with options, 2026–27" : "Boston payroll, 2026–27";
+  const title = columns.title?.trim() || (columns.example ? exampleTitle : "Payroll · " + snapshot.title);
   const cells = await evaluateAnalysis(snapshot, payrollCells(snapshot, columns), signal, onWait);
   signal.throwIfAborted();
   return saveNotebookSelection(title, cells);

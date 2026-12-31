@@ -2,6 +2,26 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { expect, installTheme, test } from "../../support/harness";
 
+test("the recorded answer opens the matching evidence without running a model", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const calls: string[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().includes("/chat/stream")) calls.push(request.url());
+  });
+  await page.goto("/project");
+  await page.getByRole("button", { name: "View agent answer" }).click();
+  for (const [amount, player] of [["$7,818,189", "Total"], ["$2,406,205", "Jordan Walsh"]]) {
+    const figure = page.getByRole("button", { name: amount + " — inspect the source row behind this figure" });
+    await figure.click();
+    const row = page.locator('[data-evidence-row="target"]');
+    await expect(row).toContainText(player);
+    await expect(row).toContainText(amount.slice(1));
+    await page.getByRole("button", { name: "Close evidence panel" }).click();
+    await expect(figure).toBeFocused();
+  }
+  expect(calls).toEqual([]);
+});
+
 test("a project payroll dashboard survives refresh, offline export and notebook restore", async ({ page, browser }, testInfo) => {
   test.setTimeout(90_000);
   await installTheme(page, "light");

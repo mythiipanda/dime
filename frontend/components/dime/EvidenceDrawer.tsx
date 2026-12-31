@@ -18,7 +18,7 @@ export interface EvidenceRequest {
 }
 
 interface EvidenceDrawerHandle {
-  openEvidence: (request: EvidenceRequest) => void;
+  openEvidence: (request: EvidenceRequest, trigger: HTMLButtonElement) => void;
 }
 
 const EvidenceDrawerContext = createContext<EvidenceDrawerHandle | null>(null);
@@ -220,11 +220,8 @@ export function EvidenceDrawerHost({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<EvidenceRequest | null>(null);
   const [open, setOpen] = useState(false);
   const returnFocusRef = useRef<{ element: HTMLElement | null; label: string | null; key: string | null }>({ element: null, label: null, key: null });
-  const openEvidence = useCallback((next: EvidenceRequest) => {
-    const active = document.activeElement;
-    returnFocusRef.current = active instanceof HTMLElement
-      ? { element: active, label: active.getAttribute("aria-label"), key: next.figureKey ?? null }
-      : { element: null, label: null, key: next.figureKey ?? null };
+  const openEvidence = useCallback((next: EvidenceRequest, trigger: HTMLButtonElement) => {
+    returnFocusRef.current = { element: trigger, label: trigger.getAttribute("aria-label"), key: next.figureKey ?? null };
     setRequest(next);
     setOpen(true);
   }, []);

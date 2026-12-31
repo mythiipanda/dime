@@ -58,11 +58,11 @@ const linkSafety = {
 const references = { a: MarkdownLink, img: ImageReference };
 const embedded = ["audio", "video", "source", "track", "iframe", "object", "embed"];
 
-export function AnswerMarkdown({ children, animating = false, className, components }: { children: string; animating?: boolean; className?: string; components?: StreamdownComponents }) {
+export function AnswerMarkdown({ children, fallback = children, animating = false, className, components }: { children: string; fallback?: string; animating?: boolean; className?: string; components?: StreamdownComponents }) {
   const classNames = cn("answer-markdown", className);
   const renderers = useMemo(() => components ? { ...references, ...components } : references, [components]);
   return (
-    <Suspense fallback={<div data-markdown-fallback className={classNames}>{children}</div>}>
+    <Suspense fallback={<div data-markdown-fallback className={classNames}>{fallback}</div>}>
       <Streamdown
         mode={animating ? "streaming" : "static"}
         isAnimating={animating}

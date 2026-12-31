@@ -29,6 +29,8 @@ export const bostonTax = {
   date: "Dec 2, 2026",
   season: "2026-27",
   payroll: millions(payroll),
+  payrollDollars: payroll,
+  optionDollars: pending,
   tax: millions(tax),
   taxDollars: tax,
   gap: millions(tax - payroll),
