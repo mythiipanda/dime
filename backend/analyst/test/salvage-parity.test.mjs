@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPiExecution, salvageNarrationSubmission, salvageSubmissionSource, createTerminalOutcomeGate } from "../dist/pi-execution.js";
 import { validateAnswerSubmission } from "../dist/submit-tool.js";
 import { validateSuccessfulTranscriptSubmission } from "../dist/submit-transcript.js";
+import { ObjectStore } from "../dist/object-store.js";
 
 function assistantTextMessage(text) {
     return { role: "assistant", content: [{ type: "text", text }] };
@@ -219,13 +220,14 @@ function makeSqlBridge() {
 
 function makeSessionFactory(behavior) {
     return async options => {
+        const branch = [];
         const session = {
-            messages: [],
+            get messages() { return this.agent.state.messages; },
             agent: { state: { messages: [] }, steer() {} },
             sessionManager: {
                 appendMessage() {},
-                appendCustomEntry() {},
-                getBranch() { return behavior.branch ?? []; }
+                appendCustomEntry(customType, data) { branch.push({ type: "custom", customType, data }); },
+                getBranch() { return branch; }
             },
             subscribe() {},
             async prompt(text) {
@@ -255,7 +257,10 @@ async function runScenario(behavior, options = {}) {
             bridgeCloseTimeoutMs: 10
         });
         const events = [];
-        for await (const event of execution.stream(validContext(root, options.question), options.signal))
+        if (options.store) writeFileSync(join(root, "codemode-store.json"), JSON.stringify(options.store));
+        const context = { ...validContext(root, options.question), history: options.history ?? [] };
+        if (options.compile) context.compile = options.compile;
+        for await (const event of execution.stream(context, options.signal))
             events.push(event);
         return events;
     }
@@ -264,6 +269,76 @@ async function runScenario(behavior, options = {}) {
         rmSync(root, { recursive: true, force: true });
     }
 }
+
+const prior = "The previous rotation review focused on defending the pick-and-roll by switching wings late in the clock. The starters stayed on the floor throughout.";
+const history = [{ role: "user", content: "Summarize the previous rotation." }, { role: "assistant", content: prior }];
+
+async function recoverTurn(finish, options = {}) {
+    const events = await runScenario({
+        async prompt({ session, options }) {
+            const sql = options.tools.find(tool => tool.name === "sql_exec");
+            await sql.execute("evidence", { sql: "select 42" });
+            session.messages.push({ role: "toolResult", toolName: "sql_exec", content: [{ type: "text", text: '{"pts":42}' }] });
+            finish(session);
+        }
+    }, { question: "Summarize the rotation.", history, ...options });
+    const terminal = events.filter(event => ["answer", "failure", "client_abort"].includes(event.type));
+    assert.equal(terminal.length, 1);
+    return terminal[0];
+}
+
+test("turn recovery keeps a short current answer instead of a longer answer from history", async () => {
+    const current = "The current rotation could not be verified.";
+    const result = await recoverTurn(session => session.messages.push(assistantMessage(current)));
+    assert.equal(result.text, current);
+});
+
+test("turn recovery never fills a missing response with historical narration", async () => {
+    const result = await recoverTurn(() => {});
+    assert.equal(result.type, "failure");
+});
+
+test("turn recovery never fills an interrupted response with historical narration", async () => {
+    const result = await recoverTurn(() => { throw new Error("stream failed"); });
+    assert.equal(result.type, "failure");
+});
+
+test("turn recovery cannot create an implicit draft after cancellation", async t => {
+    const root = mkdtempSync(join(tmpdir(), "dime-cancel-draft-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const owner = "anon:rotation";
+    const objects = new ObjectStore(join(root, "objects.sqlite"));
+    const controller = new AbortController();
+    const stopped = await recoverTurn(session => {
+        session.messages.push(assistantMessage("The rotation notebook currently uses a small group of defensive specialists in the closing unit. They switch aggressively on ball screens."));
+        controller.abort();
+    }, { signal: controller.signal, question: "Summarize the rotation in a notebook.",
+        compile: { identity: { owner, thread: "rotation" }, objects, readRunArtifacts: () => null } });
+    assert.equal(stopped.type, "client_abort");
+    assert.deepEqual(objects.list(owner), []);
+});
+
+test("turn recovery preserves current narration across a host follow-up and provider failure", async () => {
+    const current = "The current rotation now keeps the second unit on the floor through the break, with a quicker switch on the perimeter to protect the middle.";
+    const result = await recoverTurn(session => session.messages.push(
+        assistantMessage(current), { role: "user", content: "Submit the current answer." }, assistantMessage("", "error", "stream failed")
+    ), { history: [...history, { role: "assistant", content: NARRATED_PAYLOAD }] });
+    assert.equal(result.path, "narration_salvage");
+    assert.equal(result.text, current);
+});
+
+test("turn recovery considers only drafts written in the current run, including reused store keys", async () => {
+    const store = { blocks: [{ text: prior.repeat(2) }] };
+    const result = await recoverTurn(() => { throw new Error("stream failed"); }, { store });
+    assert.equal(result.type, "failure");
+    const current = "The current rotation uses the wings to slow the ball handler while the center protects the rim. The second unit stays on the floor through the break, preserving a specialist for the final defensive assignment.";
+    const rescued = await recoverTurn(session => {
+        session.sessionManager.appendCustomEntry("codemode-store", { set: { blocks: [{ text: current }] }, delete: [] });
+        throw new Error("stream failed after saving a draft");
+    }, { store });
+    assert.equal(rescued.path, "draft_salvage");
+    assert.equal(rescued.text, current);
+});
 
 test("error path validates and adopts a clean narrated payload with disclosure", async () => {
     const events = await runScenario({

@@ -325,11 +325,6 @@ export function salvageSubmissionSource(
     return undefined;
 }
 
-function mergedStoreSnapshot(branchSnapshot: Record<string, unknown>, dir: string | undefined): Record<string, unknown> {
-    const fileSnapshot = (dir ? readStoredSnapshot(dir) : undefined) ?? {};
-    return { ...branchSnapshot, ...fileSnapshot };
-}
-
 function readStoredSnapshot(dir: string): Record<string, unknown> | undefined {
     try {
         const value: unknown = JSON.parse(readFileSync(join(dir, CODEMODE_STORE_FILE), "utf8"));
@@ -1536,7 +1531,7 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 return { ...out, artifacts, omitted };
             };
             const emitAcceptedAnswer = (replayReasoning: Record<string, unknown> = {}) => {
-                if (answerEmitted || !acceptedSubmission)
+                if (terminalGate.outcome || answerEmitted || !acceptedSubmission)
                     return;
                 acceptedSubmission = withCompiledLink(acceptedSubmission);
                 const fatalReasons = auditTerminalSubmission?.(acceptedSubmission) ?? [];
@@ -1584,6 +1579,12 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                 controller.abort();
             async function run() {
                 let session: Awaited<ReturnType<typeof createAnalystSession>> | undefined;
+                // Replayed conversation and saved codemode values are context for the model.
+                // Recover only messages and draft writes produced after this question began.
+                let turnStartMessageCount: number | undefined;
+                let restoredBranchLength = 0;
+                const turnMessages = () => turnStartMessageCount === undefined ? [] : session?.messages.slice(turnStartMessageCount) ?? [];
+                const turnStore = () => codemodeStoreSnapshot(session?.sessionManager.getBranch().slice(restoredBranchLength) ?? []);
                 const validateSalvagedSubmission = (candidate: unknown): AnswerSubmission | undefined => {
                     try {
                         const runInput = input as { sources?: readonly SourceRecord[] };
@@ -1650,18 +1651,19 @@ export function createPiExecution(deps: AnalystDeps = {}) {
                     acceptedAnswerPath = path;
                     return true;
                 };
-                const adoptPrioritizedSalvage = (snapshot: Record<string, unknown>): boolean => {
-                    if (!session)
+                const adoptPrioritizedSalvage = (): boolean => {
+                    if (!session || turnStartMessageCount === undefined)
                         return false;
-                    const successful = validateSuccessfulTranscriptSubmission(session.messages, validateSalvagedSubmission);
+                    const messages = turnMessages();
+                    const successful = validateSuccessfulTranscriptSubmission(messages, validateSalvagedSubmission);
                     if (successful)
                         return adoptSalvageSubmission(successful, "narration_salvage", true);
-                    const drafted = salvageDraftSubmission(snapshot);
+                    const drafted = salvageDraftSubmission(turnStore());
                     if (drafted && adoptSalvageSubmission(drafted, "draft_salvage", true))
                         return true;
-                    if (!session.messages.some(message => message.role === "toolResult"))
+                    if (!messages.some(message => message.role === "toolResult"))
                         return false;
-                    const narrated = salvageNarrationSubmission(session.messages, validateSalvagedSubmission);
+                    const narrated = salvageNarrationSubmission(messages, validateSalvagedSubmission);
                     return narrated !== undefined && adoptSalvageSubmission(narrated, "narration_salvage", true);
                 };
                 const adoptNonfatalRejectedSubmission = (fallbackText: string): boolean => {
@@ -2150,8 +2152,10 @@ createSubmissionPreAudit({
                         session.agent.state.messages.push(context);
                     }
                     const restoredStore = readStoredSnapshot(start.bridge.cwd);
-                    if (restoredStore)
+                    if (restoredStore) {
                         session.sessionManager.appendCustomEntry(CODEMODE_STORE_ENTRY_TYPE, { set: restoredStore, delete: [] });
+                        restoredBranchLength = session.sessionManager.getBranch().length;
+                    }
                     const priorSubmissions = start.submissions?.length ? compactPriorSubmissions(start.submissions) : [];
                     if (priorSubmissions.length > 0) {
                         const submissionsContext: Message = {
@@ -2220,11 +2224,12 @@ createSubmissionPreAudit({
                         budgetNudge.unref();
                         const salvageAtMs = Math.max(5000, Math.min(runTimeoutMs * 0.88, nudgeAtMs + 10000));
                         narrationSalvage = setTimeout(() => {
-                            if (acceptedSubmission || answerEmitted || !session)
+                            if (terminalGate.outcome || acceptedSubmission || answerEmitted || !session)
                                 return;
-                            if (!session.messages.some(message => message.role === "toolResult"))
+                            const messages = turnMessages();
+                            if (!messages.some(message => message.role === "toolResult"))
                                 return;
-                            const salvagePick = salvageSubmissionSource(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd), session.messages, validateSalvagedSubmission);
+                            const salvagePick = salvageSubmissionSource(turnStore(), messages, validateSalvagedSubmission);
                             if (!salvagePick)
                                 return;
                             let salvaged: AnswerSubmission = salvagePick.submission;
@@ -2246,7 +2251,7 @@ createSubmissionPreAudit({
                         narrationSalvage.unref();
                     }
                     kind = "model";
-                    const turnStartMessageCount = session.messages.length;
+                    turnStartMessageCount = session.messages.length;
                     await session.prompt(start.prompt ?? start.q);
                     let nondeliverySteersUsed = 0;
                     let submitSteerUsed = false;
@@ -2258,7 +2263,8 @@ createSubmissionPreAudit({
                     let reasoning = "";
                     for (;;) {
                         controller.signal.throwIfAborted();
-                        const last = session.messages.filter(m => m.role === "assistant").at(-1);
+                        const messages = turnMessages();
+                        const last = messages.filter(m => m.role === "assistant").at(-1);
                         if (!last || last.stopReason === "error" || last.stopReason === "aborted") {
                             const detail = last && "errorMessage" in last && typeof last.errorMessage === "string" ? last.errorMessage : "";
                             throw new Error(detail || "Model failed");
@@ -2307,10 +2313,10 @@ createSubmissionPreAudit({
                             }
                         }
                         if (!acceptedSubmission && nondeliverySteersUsed < 2) {
-                            const turnText = session.messages.slice(turnStartMessageCount).filter(m => m.role === "assistant").flatMap(m => m.content || []).filter(c => c.type === "text").map(c => c.text).join("");
-                            const turnHasToolResults = session.messages.slice(turnStartMessageCount).some(m => m.role === "toolResult");
+                            const turnText = messages.filter(m => m.role === "assistant").flatMap(m => m.content || []).filter(c => c.type === "text").map(c => c.text).join("");
+                            const turnHasToolResults = messages.some(m => m.role === "toolResult");
                             const endsInQuestion = /\?\s*$/.test(text.trim());
-                            const narratedSubmit = narratesSubmitAnswer(turnText) && !session.messages.slice(turnStartMessageCount).some(m => m.role === "toolResult" && (m as { name?: string }).name === "submit_answer");
+                            const narratedSubmit = narratesSubmitAnswer(turnText) && !messages.some(m => m.role === "toolResult" && (m as { name?: string }).name === "submit_answer");
                             if ((turnHasToolResults || narratedSubmit) && turnText.trim().length >= TURN_END_STEER_MIN_CHARS && !endsInQuestion) {
                                 const remainingMs = start.runTimeoutMs !== undefined
                                     ? Math.max(0, start.runTimeoutMs - (Date.now() - startedAt))
@@ -2368,8 +2374,8 @@ createSubmissionPreAudit({
                     const replayReasoning = reasoning ? { reasoning } : {};
                     if (!acceptedSubmission)
                         adoptNonfatalRejectedSubmission(text);
-                    if (!acceptedSubmission && session)
-                        adoptPrioritizedSalvage(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), start.bridge.cwd));
+                    if (!acceptedSubmission)
+                        adoptPrioritizedSalvage();
                     if (acceptedSubmission)
                         emitAcceptedAnswer(replayReasoning);
                     if (!acceptedSubmission) {
@@ -2397,6 +2403,8 @@ createSubmissionPreAudit({
                     }
                 }
                 catch (error) {
+                    if (terminalGate.outcome)
+                        return;
                     emitAcceptedAnswer();
                     if (!answerEmitted && !acceptedSubmission && session && externalBudgetAbort() && rescueDeterministicComposition?.())
                         emitAcceptedAnswer();
@@ -2404,7 +2412,7 @@ createSubmissionPreAudit({
                         adoptNonfatalRejectedSubmission("");
                     if (!answerEmitted && acceptedSubmission)
                         emitAcceptedAnswer();
-                    if (!answerEmitted && !acceptedSubmission && session && adoptPrioritizedSalvage(mergedStoreSnapshot(codemodeStoreSnapshot(session.sessionManager.getBranch()), bridgeCwd)))
+                    if (!answerEmitted && !acceptedSubmission && adoptPrioritizedSalvage())
                         emitAcceptedAnswer();
                     if (!terminalGate.outcome) {
                         if (signal?.aborted) {
@@ -2450,7 +2458,7 @@ createSubmissionPreAudit({
                         }
                     }
                     try {
-                        if (session && bridgeCwd)
+                        if (session && bridgeCwd && turnStartMessageCount !== undefined)
                             persistStoreSnapshot(bridgeCwd, codemodeStoreSnapshot(session.sessionManager.getBranch()));
                     }
                     catch {
