@@ -1,4 +1,5 @@
 import type { DimeArtifact } from "./dime-stream";
+import { rowsCsv } from "./csv";
 
 type MetricCategory = "Scoring" | "Efficiency" | "Playmaking" | "Rebounding" | "Defense" | "Impact" | "Contract";
 export interface BoardMetric {
@@ -157,10 +158,9 @@ export function columnPercentiles(board: Board, metric: BoardMetric): Record<str
   }));
 }
 export function boardCsv(board: Board, metrics: BoardMetric[]): string {
-  const quote = (v: unknown) => { let s = String(v ?? ""); if (typeof v === "string" && /^[=+@\-\t\r]/.test(s)) s = `'${s}`; return `"${s.replaceAll('"', '""')}"`; };
   const headers = ["Player", "Team", ...board.columns.flatMap((c) => [metrics.find((m) => m.id === c.metric_id)?.label || c.metric_id, `${c.metric_id} citation`])];
   const rows = board.rows.map((r) => [r.name, r.team, ...board.columns.flatMap((c) => { const cell = board.cells[r.player_id]?.[c.metric_id]; return [cell?.value ?? "", cell ? JSON.stringify({ ...cell.citation, ...(cell.reason ? { reason: cell.reason } : {}) }) : "Not filled"]; })]);
-  return [headers, ...rows].map((row) => row.map(quote).join(",")).join("\r\n");
+  return rowsCsv(headers, rows);
 }
 export function pinArtifact(board: Board, artifact: DimeArtifact, ref?: { run_id: string; thread: string; artifact_index: number }): Board {
   const pins = board.pins ?? [];

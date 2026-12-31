@@ -8,6 +8,7 @@ import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { DataBar, DataBarScale } from "@/components/ds/DataBar";
 import { playerHeadshotUrl, teamColor } from "@/lib/team-colors";
 import { StatusPill } from "@/components/ds/StatusPill";
+import { rowsCsv } from "@/lib/csv";
 import { formatMeasure, measureColumnProfile, measureHeaderLabel, parseMeasure } from "@/lib/numeric-semantics";
 
 export type ArtifactColumn = { key: string; label: string; numeric?: boolean; sparkline?: boolean; sortable?: boolean };
@@ -153,15 +154,12 @@ export default function ArtifactTable<T extends (string | number | null | number
     return () => { observer?.disconnect(); window.removeEventListener("resize", measureScroll); };
   }, [measureScroll, columns, rows]);
   const exportCsv = () => {
-    const escape = (value: string) => /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-    const cellText = (value: unknown, i: number) => {
-      if (Array.isArray(value)) return (value as number[]).join(" ");
-      if (value == null) return "";
-      return formatMeasure(value, profiles[i])?.text ?? String(value);
-    };
-    const lines = [columnLabels.map(escape).join(",")];
-    for (const row of sorted) lines.push(columns.map((_, i) => escape(cellText(row[i], i))).join(","));
-    const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv;charset=utf-8" });
+    const values = sorted.map(row => columns.map((_, index) => {
+      const value = row[index];
+      return Array.isArray(value) ? value.join(" ") : value;
+    }));
+    const csv = rowsCsv(columns.map(column => column.label || column.key), values);
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "table"}.csv`;

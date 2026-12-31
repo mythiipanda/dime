@@ -160,12 +160,15 @@ test("percentiles handle ties, nulls, empty boards, singletons and lower-is-bett
 
 test("CSV includes a citation for every metric, null reasons, quoting and spreadsheet-injection protection", () => {
   const board = sample(); board.rows[0].name = '=HYPERLINK("bad")'; board.rows[1].name = "Name, with\nnewline";
+  board.rows[2].name = "   +reserve";
+  board.cells[3].ppg.value = -3.14;
   const csv = boardCsv(board, [metric]);
   assert.match(csv, /"Points","ppg citation"/);
   assert.match(csv, /silver_player_season/);
   assert.match(csv, /no_metric_row/);
   assert.match(csv, /"'=HYPERLINK\(""bad""\)"/);
   assert.match(csv, /"Name, with\nnewline"/);
+  assert.ok(csv.includes('"\'   +reserve","OKC","-3.14"'));
   assert.equal(boardCsv(newBoard(), []), '"Player","Team"');
 });
 

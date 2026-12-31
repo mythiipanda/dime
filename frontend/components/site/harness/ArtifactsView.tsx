@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { Surface } from "@/components/ds/Panel";
 import { useEffect, useState } from "react";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
+import { escapeCsvCell } from "@/lib/csv";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import type { ChartSeries } from "@/components/dime/ArtifactChart";
 import ArtifactCompare from "@/components/dime/ArtifactCompare";
@@ -241,18 +242,9 @@ export function ProvenancePanel({ provenance, source }: { provenance: DimeProven
   );
 }
 
-function escapeCsvCell(val: unknown): string {
-  if (val === null || val === undefined) return "";
-  const s = String(val);
-  if (s.includes(",") || s.includes('"') || s.includes("\n") || s.includes("\r")) {
-    return `"${s.replaceAll('"', '""')}"`;
-  }
-  return s;
-}
-
 export function artifactToCopyText(artifact: DimeArtifact): string {
   if (artifact.kind === "trade_verdict") {
-    const lines = [`Verdict,${tradeVerdictLabel(artifact)}`];
+    const lines = [`Verdict,${escapeCsvCell(tradeVerdictLabel(artifact))}`];
     if (artifact.capLines) {
       lines.push(["Cap Lines", artifact.capLines.cap, artifact.capLines.tax, artifact.capLines.apron1, artifact.capLines.apron2, artifact.capLines.season ?? "", artifact.capLines.source ?? ""].map(escapeCsvCell).join(","));
     }
@@ -294,7 +286,8 @@ export function artifactToCopyText(artifact: DimeArtifact): string {
     return lines.join("\n");
   }
   if (artifact.kind === "cap_summary") {
-    const lines: string[] = [`Team,${artifact.team}${artifact.season ? ` (${artifact.season})` : ""}`];
+    const team = artifact.season ? `${artifact.team} (${artifact.season})` : artifact.team;
+    const lines = [`Team,${escapeCsvCell(team)}`];
     lines.push(["Payroll Before", artifact.payrollBefore, "Payroll After", artifact.payrollAfter, "Delta", artifact.delta ?? artifact.payrollAfter - artifact.payrollBefore].map(escapeCsvCell).join(","));
     const rooms: (string | number)[] = [];
     for (const [label, value] of [["Cap Room", artifact.capRoom], ["Cap Room Before", artifact.capRoomBefore], ["Tax Room", artifact.taxRoom], ["Room Under Apron 1", artifact.roomApron1], ["Room Under Apron 2", artifact.roomApron2]] as const) {
@@ -381,7 +374,7 @@ export function artifactToCopyText(artifact: DimeArtifact): string {
   }
   if (artifact.kind === "scatter") {
     const header = `Label,${escapeCsvCell(artifact.xLabel)},${escapeCsvCell(artifact.yLabel)}`;
-    const rows = artifact.points.map((p) => `${escapeCsvCell(p.label)},${p.x},${p.y}`);
+    const rows = artifact.points.map((p) => [p.label, p.x, p.y].map(escapeCsvCell).join(","));
     return [header, ...rows].join("\n");
   }
   return "";

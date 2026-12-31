@@ -884,6 +884,15 @@ test("artifactToCopyText formats table artifacts as CSV with proper header and e
   );
 });
 
+test("artifactToCopyText protects spreadsheet headers and text without changing negative numbers", () => {
+  const csv = artifactToCopyText({
+    kind: "table", title: "Adjustments",
+    columns: [{ key: "player", label: "@Player" }, { key: "delta", label: "Delta" }],
+    rows: [[" =1+2", -12.345678], ["+reserve", "-12.3"], ["\uFEFF@pending", 0]],
+  });
+  assert.equal(csv, "'@Player,Delta\n' =1+2,-12.345678\n'+reserve,'-12.3\n'\uFEFF@pending,0");
+});
+
 test("artifactToCopyText keeps card sections and shot zone context", () => {
   const card: DimeArtifact = {
     kind: "team_card", title: "Card", teamName: "OKC", sourceRef: "standings", sourceRow: 0, nameColumn: "team",
