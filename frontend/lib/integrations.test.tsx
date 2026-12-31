@@ -7,6 +7,7 @@ import { ExportButton } from "../components/sources/ExportButton";
 import { LinkFields } from "../components/sources/SourceFields";
 import { SourceForm } from "../components/sources/SourceForm";
 import { SourcesPanel } from "../components/sources/SourcesPanel";
+import { AnswerActions } from "../components/shell/AnswerActions";
 import { SelectionContext } from "../components/shell/ToolAgent";
 import { encodeFile, fileKind, type SourceSnapshot } from "./integrations";
 import type { ViewContext } from "./view-context";
@@ -57,6 +58,28 @@ async function choose(label: string, option: string) {
 function permissions(read: boolean, write: boolean) {
   return { connections: Object.fromEntries(["drive", "sheets", "notion", "slack"].map(kind => [kind, { read, write }])) };
 }
+
+test("answer exports carry the selected source cells and caveats without the full row or a provider call", async t => {
+  let requests = 0;
+  await render(t, <AnswerActions message={{
+    role: "assistant", text: "Any incentives?", artifacts: [], suggestions: [], failure: null,
+    carry: {
+      verification: "pass", verifiedClaims: 1, gaps: [], gapsReadable: true,
+      sources: [{ label: "Rotation · v2", ref: "s", tool: "query_project_source", args: {}, data: null,
+        rows: [{ salary: 1400, private_note: "hidden" }, { salary: 500 }], units: { salary: "USD" } }],
+      submission: { blocks: [{ text: "The recorded amount is 1,400 USD.", anchors: [{ ref: "s", row: 0, columns: ["salary"] }] }], omitted: ["Incentives"] },
+    },
+  }} />, () => { requests++; return {}; });
+  const trigger = document.querySelector<HTMLButtonElement>('button[aria-label="Export answer"]');
+  assert.ok(trigger);
+  await act(async () => trigger.click());
+  const text = document.querySelector("textarea")?.value ?? "";
+  assert.match(text, /The recorded amount is 1,400 USD/);
+  assert.match(text, /Rotation · v2 · row 1 · salary: 1,400 USD/);
+  assert.match(text, /Not covered\n- Incentives/);
+  assert.doesNotMatch(text, /private_note|hidden|500|Any incentives/);
+  assert.equal(requests, 0);
+});
 
 test("local exports stay offline and a missing write token leaves the draft intact", async t => {
   const actions: unknown[] = [];

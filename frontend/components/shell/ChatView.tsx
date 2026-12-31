@@ -2,11 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { PushPinIcon, ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, CheckIcon, CaretRightIcon, CopyIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
+import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, CaretRightIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
 import { PromptBar } from "../ds/PromptBar";
-import { useSaveEvidence } from "../notebooks/SaveEvidence";
-import { answerEvidence } from "@/lib/notebook-evidence";
-import { MessageAction, MessageActions } from "../ds/MessageActions";
+import { AnswerActions } from "./AnswerActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip, CitationReturnButton, useCitationReturn } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
@@ -174,22 +172,6 @@ function lastActiveAssistantIndex(messages: ChatMsg[]): number {
   return -1;
 }
 
-function CopyAnswerAction({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  return (
-    <MessageAction label={copied ? "Copied" : "Copy answer"} onClick={() => {
-      void navigator.clipboard.writeText(normalizeAnswerText(text)).then(() => setCopied(true));
-    }}>
-      {copied ? <CheckIcon width={14} height={14} aria-hidden="true" /> : <CopyIcon width={14} height={14} aria-hidden="true" />}
-    </MessageAction>
-  );
-}
-
 function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onFollowUp: (text: string) => void }) {
   if (!suggestions.length) return null;
   return (
@@ -215,7 +197,6 @@ function SampleComposer({ messages, busy, onFollowUp }: {
 }
 
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, onEditQuestion, hoistLarge = false, suppressInFlightNotice = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; onEditQuestion?: () => void; hoistLarge?: boolean; suppressInFlightNotice?: boolean }) {
-  const saveEvidence = useSaveEvidence();
   const omitted = message.carry?.submission?.omitted ?? [];
   const emptyContent = answerContentEmpty(message.text, message.carry, message.artifacts);
   const figuresInAnswer = /\d/.test(message.text) || message.artifacts.length > 0;
@@ -237,13 +218,7 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
       <div className="w-full min-w-0"><StreamArtifacts artifacts={message.artifacts} excludeKinds={hoistLarge ? HOISTED_KINDS : undefined} anchorPrefix={`aa-${prefix}`} shareContext={message.carry?.runId && thread ? { run_id: message.carry.runId, thread } : undefined} /></div>
       <MessageFooter className="min-h-0 w-full min-w-0 items-baseline justify-between gap-3 text-ui">
         <div className="min-w-0 grow">{emptyContent ? null : <AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} />}</div>
-        <MessageActions>
-          {saveEvidence && message.text && !message.stopped && !message.failure && !message.inFlight && <MessageAction label="Save answer to notebook"
-            onClick={() => saveEvidence(answerEvidence(message.text, message.carry, message.artifacts.length === 1 ? message.artifacts[0].title : undefined))}>
-            <PushPinIcon size={16} aria-hidden="true" />
-          </MessageAction>}
-          {message.text ? <CopyAnswerAction text={message.text} /> : null}
-        </MessageActions>
+        <AnswerActions message={message} />
       </MessageFooter>
       <MessageFooter className="block min-h-0"><FollowUpPills suggestions={followUps} onFollowUp={onFollowUp} /></MessageFooter>
     </MessageContent>
@@ -514,7 +489,7 @@ function RailStrip({ entries, narrow, onOpen }: { entries: RailEntry[]; narrow: 
   }, [narrow]);
   const trigger = (
     <DialogTrigger asChild>
-      <button type="button" className={`rail-strip-open${narrow ? " rail-strip-header-open" : ""}`} aria-label={`Show artifacts panel (${entries.length} ${artifactLabel})`} title="Show artifacts panel" onClick={onOpen}>
+      <button type="button" className={`rail-strip-open${narrow ? " rail-strip-header-open" : ""}`} aria-label={`${entries.length} ${artifactLabel}. Show artifacts panel`} title="Show artifacts panel" onClick={onOpen}>
         <SidebarSimpleIcon mirrored width={narrow ? 16 : 14} height={narrow ? 16 : 14} aria-hidden="true" />
         <span className="rail-strip-count tabular-nums">{entries.length}</span>
       </button>

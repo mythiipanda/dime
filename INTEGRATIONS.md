@@ -46,7 +46,7 @@ Use separate least-privileged credentials. Leaving all export tokens unset disab
 
 ## Review an export
 
-Choose **Export** on a note, notebook or dashboard. **This device** downloads a Markdown file without contacting a provider. Check the file name and edit the text before downloading.
+Choose **Export** on a note, notebook or dashboard, or **Export answer** under a completed response. Answer exports include the cited values and limitations. **This device** downloads a Markdown file without contacting a provider. Check the file name and edit the text before downloading.
 
 To send a copy to an app, choose the destination, paste the link and edit the title and text. **Review export** prepares a local preview. Check the exact link, range and contents. Only **Send to …** initiates the write.
 

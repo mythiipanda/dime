@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactElement } from "react";
 import { ExportIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Select } from "@/components/ds/Select";
@@ -100,13 +100,15 @@ function ExportForm({ initialTitle, initialText, onBusy }: { initialTitle: strin
   </div>;
 }
 
-export function ExportButton({ title, text, compact = false }: { title: string; text: string; compact?: boolean }) {
+export function ExportButton({ title, text, compact = false, trigger }: {
+  title: string; text: string; compact?: boolean; trigger?: ReactElement;
+}) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   return <Dialog open={open} onOpenChange={next => { if (!busy) setOpen(next); }}>
-    <DialogTrigger asChild><Button size={compact ? "icon" : "sm"} variant="quiet" disabled={!text.trim()} aria-label="Export" title="Export">
+    <DialogTrigger asChild>{trigger ?? <Button size={compact ? "icon" : "sm"} variant="quiet" disabled={!text.trim()} aria-label="Export" title="Export">
       <ExportIcon size={compact ? 16 : 20} aria-hidden="true" />{!compact && "Export"}
-    </Button></DialogTrigger>
+    </Button>}</DialogTrigger>
     <DialogContent className="p-4 sm:p-6"><ExportForm initialTitle={title} initialText={text} onBusy={setBusy} /></DialogContent>
   </Dialog>;
 }

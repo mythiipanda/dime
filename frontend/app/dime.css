@@ -659,13 +659,16 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 @media (hover: hover) and (pointer: fine) {
   .assistant-turn:hover .turn-actions { opacity: 1; }
 }
-.turn-action { display: inline-flex; width: 26px; height: 26px; align-items: center; justify-content: center; border-radius: 6px; color: var(--ink-3); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong); }
+.turn-action { display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; border-radius: 6px; color: var(--ink-3); transition: background-color 120ms var(--ease-out-strong), color 120ms var(--ease-out-strong); }
 @media (hover: hover) and (pointer: fine) {
   .turn-action:hover { background: var(--hover); color: var(--ink); }
 }
 .turn-action:active { transform: scale(0.94); }
 .turn-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; opacity: 1; }
-@media (hover: none) { .turn-actions { opacity: 1; } }
+@media (hover: none), (max-width: 760px) {
+  .turn-actions { opacity: 1; }
+  .turn-action { width: 44px; height: 44px; }
+}
 
 .workspace-page-compact { padding-top: 24px; }
 .workspace-page-data { padding-bottom: 0; }
