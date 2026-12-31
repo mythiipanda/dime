@@ -379,9 +379,6 @@ def main(argv=None):
     target = resolve_target(args.db)
     if target is None:
         return 1
-    target.parent.mkdir(parents=True, exist_ok=True)
-    store.DB_PATH = target
-    store.LOCK_PATH = target.parent / ".write.lock"
     if args.source_db:
         source_db = args.source_db
     elif target.exists():
@@ -393,6 +390,9 @@ def main(argv=None):
     if args.dry_run:
         _print_plan(seasons, games)
         return 0
+    target.parent.mkdir(parents=True, exist_ok=True)
+    store.DB_PATH = target
+    store.LOCK_PATH = target.parent / ".write.lock"
     done, skipped, failed = _materialize_games(
         seasons, games, source_db, args.budget_seconds, workers=args.workers)
     print(f"done games={done} skipped={skipped} failed={failed}")

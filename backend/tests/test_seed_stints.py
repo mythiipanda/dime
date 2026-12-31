@@ -221,12 +221,15 @@ def test_materialize_games_budget_stops_cleanly(dbs):
 def test_main_dry_run_prints_season_plan(monkeypatch, tmp_path, capsys):
     source = tmp_path / "unused.duckdb"
     monkeypatch.setattr(seed, "season_games", lambda db, season: ["game-a"])
-    target = tmp_path / "target.duckdb"
+    target = tmp_path / "new" / "target.duckdb"
+    active = store.DB_PATH, store.LOCK_PATH
     result = seed.main([
         "--db", str(target), "--source-db", str(source),
         "--season", "2024-25", "--dry-run",
     ])
     assert result == 0
+    assert (store.DB_PATH, store.LOCK_PATH) == active
+    assert not target.parent.exists()
     assert capsys.readouterr().out.splitlines()[-2:] == [
         f"{seed.TABLE} 2024-25 game-a",
         "games: 1",
