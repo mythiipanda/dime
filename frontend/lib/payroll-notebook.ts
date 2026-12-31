@@ -1,43 +1,46 @@
 import { bostonTax } from "./boston-tax";
-import { importSource, type SourceSnapshot } from "./integrations";
-import type { NotebookCell, DashboardPin } from "./notebooks";
-import { queryCell } from "./notebook-query";
-import { mintObject } from "./objects-client";
-import { selectedProjectId } from "./project-selection";
+import type { SourceSnapshot } from "./integrations";
+import type { NotebookCell } from "./notebooks";
+import type { WaitNotice } from "./notebook-query";
+import { saveNotebookSelection } from "./notebook-store";
+import { contracts, money, type ContractMapping } from "./contracts";
+import { analysisQuery as sql, evaluateAnalysis, literal, quoted, versionedTable } from "./table-analysis";
 
-export async function importBostonContracts(projectId: string) {
-  const rows = bostonTax.rows.map(row => `"${row.player.replaceAll('"', '""')}",${row.amount},${row.option ? "Option" : "Signed"}`);
-  const csv = ["Player,Salary,Status", ...rows].join("\r\n");
-  const data = btoa(String.fromCharCode(...new TextEncoder().encode(csv)));
-  return importSource(projectId, `Boston contracts · ${bostonTax.date}`, { kind: "csv", data });
-}
+export type PayrollOptions = Pick<ContractMapping, "player" | "salary"> & Partial<Pick<ContractMapping, "units" | "filters">> & {
+  threshold?: number;
+  example?: boolean;
+  included?: string[];
+  title?: string;
+};
 
-type Columns = { player: string; salary: string; threshold?: number; example?: boolean };
-
-export function payrollCells(snapshot: SourceSnapshot, { player, salary, threshold, example }: Columns): NotebookCell[] {
+export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions): NotebookCell[] {
+  const { player, salary, example, included, units = "dollars", filters = {} } = options;
+  let { threshold } = options;
   if (example) threshold ??= bostonTax.taxDollars;
-  if (!snapshot.columns.includes(player) || !snapshot.columns.includes(salary) || player === salary)
-    throw new Error("Select separate columns for player names and salaries.");
   if (threshold !== undefined && (!Number.isSafeInteger(threshold) || threshold <= 0))
     throw new Error("Enter a positive whole-dollar threshold or leave it blank.");
-  if (!snapshot.rows.length || !snapshot.rows.every(row => typeof row[salary] === "number" && Number.isFinite(row[salary]) && row[salary] >= 0))
-    throw new Error("Use a salary column with one nonnegative number in dollars on every row.");
-  const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"';
-  const table = `src_${snapshot.id}_v${snapshot.revision}`;
-  const cost = `CAST(${quote(salary)} AS DECIMAL(18, 2))`;
-  const base = `FROM ${table}${example ? " WHERE Status = 'Signed'" : ""}`;
-  const sql = (title: string, display: DashboardPin["display"], source: string): NotebookCell => ({
-    id: crypto.randomUUID(), kind: "sql", source, dashboard: { title, display },
-  });
+  const table = versionedTable(snapshot);
+  const { items, cost, conditions } = contracts(snapshot, { player, salary, units, filters });
+  if (included) {
+    const names = new Set(items.map(row => row.name));
+    if (!included.length || included.some(name => !names.has(name))) throw new Error("Choose players from this roster.");
+    conditions.push(`${quoted(player)} IN (${included.map(literal).join(", ")})`);
+  } else if (example) {
+    conditions.push("Status = 'Signed'");
+  }
+  const base = `FROM ${table}${conditions.length ? " WHERE " + conditions.join(" AND ") : ""}`;
   const sum = `SUM(${cost})`;
-  const cells = [sql(example ? "Payroll before team options" : "Listed payroll", "metric", `SELECT ${sum} / 1000000 AS "USD millions"\n${base}`)];
+  const cells = [sql(example ? "Payroll before team options" : included ? "Projected payroll" : "Listed payroll", "metric", `SELECT ${sum} / 1000000 AS "USD millions"\n${base}`)];
   const taxLine = example && threshold === bostonTax.taxDollars;
-  if (threshold !== undefined) cells.push(sql(taxLine ? "Room below the tax line" : example ? "Room below the spending limit" : "Room below the threshold", "metric",
+  if (threshold !== undefined) cells.push(sql(taxLine ? "Room below the tax line" : example || included ? "Room below the spending limit" : "Room below the threshold", "metric",
     `SELECT (${threshold} - ${sum}) / 1000000 AS "USD millions"\n${base}`));
-  cells.push(sql("Largest contracts", "bar", `SELECT ${quote(player)} AS "Player", ROUND(${cost} / 1000000, 2) AS "Salary ($M)"\nFROM ${table}\nORDER BY ${cost} DESC LIMIT 8`));
+  const contractsFrom = example ? `FROM ${table}` : base;
+  cells.push(sql("Largest contracts", "bar",
+    `SELECT ${quoted(player)} AS "Player", ROUND(${cost} / 1000000, 2) AS "Salary ($M)"\n${contractsFrom}\nORDER BY ${cost} DESC, 1 LIMIT 8`,
+    { label_column: "Player", value_column: "Salary ($M)" }));
   if (example && threshold !== undefined) {
     cells.push(sql("Pending team options", "table", `SELECT Player, Salary AS "Salary ($)"\nFROM ${table} WHERE Status = 'Option'`));
-    const limit = `$${threshold.toLocaleString("en-US")}`;
+    const limit = money(threshold);
     const method = [
       `The starting ${taxLine ? "tax line" : "spending limit"} was ${limit}. Negative room means payroll exceeds the limit.`,
       "Payroll counts contracts marked Signed. Contracts marked Option appear separately. The largest contracts chart includes both.",
@@ -45,23 +48,25 @@ export function payrollCells(snapshot: SourceSnapshot, { player, salary, thresho
     ];
     cells.push({ id: crypto.randomUUID(), kind: "markdown", source: method.join("\n\n"),
       dashboard: { title: "How payroll is calculated", display: "auto", wide: true } });
+  } else if (included) {
+    cells.push(sql("Included contracts", "table",
+      `SELECT ${quoted(player)} AS "Player", ${cost} AS "Salary ($)"\n${base} ORDER BY ${cost} DESC, 1`));
+    const method = [
+      "Only the selected contracts count toward this plan. The query matches player names in your spreadsheet.",
+      threshold ? `The spending limit is ${money(threshold)}. Negative room means the plan exceeds that limit.` : "",
+      "This estimate excludes cap holds, dead money and other adjustments unless you included them in the selected salaries.",
+    ];
+    cells.push({ id: crypto.randomUUID(), kind: "markdown", source: method.filter(Boolean).join("\n\n"),
+      dashboard: { title: "Plan assumptions", display: "auto", wide: true } });
   } else {
-    cells.push(sql("All contracts", "table", `SELECT * FROM ${table} ORDER BY ${cost} DESC`));
+    cells.push(sql("All contracts", "table", `SELECT * ${base} ORDER BY ${cost} DESC`));
   }
   return cells;
 }
 
-export async function createPayrollNotebook(snapshot: SourceSnapshot, columns: Columns, signal: AbortSignal) {
-  const cells = payrollCells(snapshot, columns);
-  for (const cell of cells) {
-    if (cell.kind !== "sql") continue;
-    const result = await queryCell(cell, 0, signal);
-    if (result.error) throw new Error(result.error);
-    Object.assign(cell, result);
-  }
+export async function createPayrollNotebook(snapshot: SourceSnapshot, columns: PayrollOptions, signal: AbortSignal, onWait?: WaitNotice) {
+  const title = columns.title?.trim() || (columns.example ? "Boston payroll, 2026–27" : "Payroll · " + snapshot.title);
+  const cells = await evaluateAnalysis(snapshot, payrollCells(snapshot, columns), signal, onWait);
   signal.throwIfAborted();
-  if (selectedProjectId() !== snapshot.project_id) throw new Error("The project changed. Open the source in its original project.");
-  const title = columns.example ? "Boston payroll, 2026–27" : ("Payroll · " + snapshot.title).slice(0, 160);
-  const saved = await mintObject("notebook", title, { cells });
-  return saved.object_id;
+  return saveNotebookSelection(title, cells);
 }

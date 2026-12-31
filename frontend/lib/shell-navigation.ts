@@ -22,6 +22,19 @@ export const shellNavigation = [
   { id: "briefs", label: "Library" },
 ] as const;
 export type ShellTab = typeof shellNavigation[number]["id"];
+
+export const fileNavigation = [
+  ...shellNavigation.filter(item => !("group" in item)),
+  { id: "compare", label: "Research", group: "Analysis" },
+  { id: "scout", label: "Film notes", group: "Analysis" },
+  { id: "cap", label: "Payroll", group: "Analysis" },
+] as const;
+
+export function viewLabel(tab: ShellTab, files: boolean) {
+  return (files ? fileNavigation.find(item => item.id === tab)?.label : undefined)
+    ?? shellNavigation.find(item => item.id === tab)?.label ?? "Dime";
+}
+
 const teamContextTabs = new Set<ShellTab>(["trades", "draft", "cap", "league", "planner", "scenarios", "matchups", "scout"]);
 export function parseShellTab(value: string | null): ShellTab {
   return shellNavigation.some(item => item.id === value) ? value as ShellTab : "chat";
@@ -75,6 +88,7 @@ export function shellUrl(href: string, tab: ShellTab, thread?: string): URL {
   }
   if (thread) url.searchParams.set("thread", thread);
   url.searchParams.delete("replay");
+  url.searchParams.delete("files");
   if (!teamContextTabs.has(tab)) url.searchParams.delete("team");
   if (tab !== "history") {
     url.searchParams.delete("player");

@@ -100,7 +100,7 @@ test("the expanded rail keeps tool families quiet at rest and anchors workspace 
       { id: "cap", label: "Cap", group: "Cap & roster", icon: <span /> },
     ]} activeNav="chat" recents={[]} utilities={[{ id: "theme", label: "Switch to dark theme", icon: <span />, onSelect: () => { theme += 1; } }]} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} onCommand={() => { palette += 1; }} />));
     assert.equal(host.querySelector('[aria-current="page"]')?.textContent, "Ask");
-    assert.equal(host.querySelector(".sidebar-tool-list"), null, "inactive tool families stay closed at rest");
+    assert.ok(!host.querySelector(".sidebar-tool-list"), "inactive tool families stay closed at rest");
     assert.equal(host.querySelectorAll(".sidebar-family-toggle").length, 1);
     assert.match(host.textContent!, /Cap & roster/);
     assert.match(host.querySelector(".sidebar-command kbd")!.getAttribute("data-keys")!, /^(⌘|Ctrl) K$/);

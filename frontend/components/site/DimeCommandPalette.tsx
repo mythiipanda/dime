@@ -277,8 +277,8 @@ export default function DimeCommandPalette({
         event.preventDefault();
         returnFocusRef.current.focus({ preventScroll: true });
       }} className="overflow-x-hidden">
-        <DialogTitle className="sr-only">Search players, teams, views and actions</DialogTitle>
-        <DialogDescription className="sr-only">Search players, teams, views and actions. Use arrow keys to navigate and Enter to open.</DialogDescription>
+        <DialogTitle className="sr-only">{onEntity ? "Search players, teams, views and actions" : "Search projects, sources, views and actions"}</DialogTitle>
+        <DialogDescription className="sr-only">Use arrow keys to navigate and Enter to open.</DialogDescription>
         <Command
           query={query}
           onQueryChange={(next, details) => {
@@ -295,8 +295,8 @@ export default function DimeCommandPalette({
             <MagnifyingGlassIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-ink-3" />
             <CommandInput
               ref={inputRef}
-              placeholder="Jayson Tatum, Celtics, cap"
-              aria-label="Search players, teams, views, and actions"
+              placeholder={onEntity ? "Jayson Tatum, Celtics, cap" : "Search projects, sources and saved work"}
+              aria-label={onEntity ? "Search players, teams, views, and actions" : "Search projects, sources, views, and actions"}
               onKeyDown={onInputKeyDown}
               className="min-w-0 flex-1 bg-transparent text-ui text-ink outline-none placeholder:text-ink-3 [@media(pointer:coarse)]:text-body"
             />

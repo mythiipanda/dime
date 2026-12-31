@@ -4,8 +4,9 @@ import { toast } from "sonner";
 import type { SourceSnapshot } from "@/lib/integrations";
 import type { ThreadInfo } from "@/lib/api";
 import { openRecent, openWorkLocation } from "@/lib/open-work";
-import { shellNavigation } from "@/lib/shell-navigation";
-import { ProjectHome, ImportStarts } from "./ProjectHome";
+import { viewLabel } from "@/lib/shell-navigation";
+import { Button } from "../ds/Button";
+import { ProjectHome, ImportStarts, WarehouseSetup } from "./ProjectHome";
 import type { ProjectIndex } from "./useProjects";
 import { Skeleton } from "../ds/Skeleton";
 import { ChatView } from "./ChatView";
@@ -38,6 +39,7 @@ function ToolRouteLoading() {
   </div>;
 }
 
+const SpreadsheetWorkspace = dynamic(() => import("../analysis/SpreadsheetWorkspace").then(module => module.SpreadsheetWorkspace), { loading: RouteLoading });
 const FilmRoom = dynamic(() => import("../sources/FilmRoom").then(module => module.FilmRoom), { loading: RouteLoading });
 const SourcesPanel = dynamic(() => import("../sources/SourcesPanel").then(module => module.SourcesPanel), { loading: RouteLoading });
 const HomeView = dynamic(() => import("./WorkspaceViews").then(module => module.HomeView), { loading: RouteLoading });
@@ -109,10 +111,13 @@ export function ShellContent(props: ShellContentProps) {
   };
   const selection = props.selection;
   const showingChat = tab === "chat" || tab === "project";
-  const label = shellNavigation.find(item => item.id === tab)?.label ?? "Dime";
   const project = index.current;
   const params = new URLSearchParams(locationKey);
-  const localData = index.importsOnly && project && !params.has("fixture") && needsWarehouse.has(tab);
+  const tool = !params.has("fixture") && !replay && needsWarehouse.has(tab);
+  const localData = tool && (index.importsOnly || params.get("files") === "1");
+  const label = viewLabel(tab, localData);
+  const sourceId = params.get("source");
+  const revision = params.get("sourceRevision");
   const chat = thread && (showingChat || agentOpen) ? <ChatView
             key={`${thread}-${replay ?? "live"}`}
             thread={replay ? `replay:${replay}:${thread}` : thread}
@@ -133,15 +138,21 @@ export function ShellContent(props: ShellContentProps) {
     <div className="workspace-split">
       <div className="dime-content" key={showingChat ? "conversation" : "tool"}>
       <ViewErrorBoundary resetKey={`${tab}:${thread}:${locationKey}`} onHome={newChat}>
-        {localData && tab === "scout" ? <FilmRoom key={project.id} projectId={project.id} /> : localData ? <div className="project-home">
+        {localData && !project && index.error ? <div className="workspace-page flex flex-wrap items-center gap-3" role="alert">
+          <p className="text-ui text-ink-2">{index.error}</p><Button size="sm" onClick={index.reload}>Retry</Button>
+        </div> : (tool && index.checkingData) || (localData && !project) ? <ToolRouteLoading /> :
+        localData && project && tab === "scout" ? <FilmRoom key={project.id} projectId={project.id} /> :
+        localData && project && (tab === "compare" || tab === "cap") ? <SpreadsheetWorkspace
+          key={`${tab}:${project.id}:${sourceId}:${revision}`} tab={tab} projectId={project.id} sourceId={sourceId} revision={revision}
+        /> : localData ? <div className="project-home">
           <h1>{label}</h1>
-          <p className="text-body text-ink-2">This tool needs the NBA warehouse. Your server is set up for imported files and notes.</p>
-          <ImportStarts projectId={project.id} navigate={navigate} />
-          <a className="text-accent-ink hover:underline" href="https://github.com/mythiipanda/dime#run-against-the-warehouse" target="_blank" rel="noreferrer">NBA warehouse setup</a>
+          <p className="text-body text-ink-2">This view needs an NBA warehouse. You can use these tools with your own files.</p>
+          <ImportStarts navigate={navigate} />
+          <WarehouseSetup />
         </div> : <>
         {showingChat && chat}
         {tab === "sources" && (project ? <SourcesPanel
-          projectId={project.id} sourceId={params.get("source")} sourceRevision={params.get("sourceRevision")}
+          projectId={project.id} sourceId={sourceId} sourceRevision={revision}
           onOpen={id => openWorkLocation("sources", "source", id)}
           onNotebook={sourceNotebook} onChange={index.reload}
         /> : index.error ? <p role="alert" className="workspace-page">{index.error}</p> : <RouteLoading />)}

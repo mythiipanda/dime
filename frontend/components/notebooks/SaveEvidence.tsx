@@ -11,13 +11,18 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import type { ProjectIndex } from "@/components/shell/useProjects";
 import { projectItems, type Project } from "@/lib/analyst-projects";
 import { evidenceCells, type Evidence } from "@/lib/notebook-evidence";
-import { createStoredNotebook, listStoredNotebooks, loadStoredNotebook, saveStoredNotebook, type StoredNotebookRef } from "@/lib/notebook-store";
+import { listStoredNotebooks, loadStoredNotebook, saveNotebookSelection, type StoredNotebookRef } from "@/lib/notebook-store";
 import { openWorkLocation } from "@/lib/open-work";
+import type { SourceSnapshot } from "@/lib/integrations";
+import type { NotebookCell } from "@/lib/notebooks";
+import { evaluateAnalysis } from "@/lib/table-analysis";
 import { selectedProjectId } from "@/lib/project-selection";
 import { toolEvidence } from "@/lib/tool-evidence";
 import type { ViewContext } from "@/lib/view-context";
 
-const SaveContext = createContext<((evidence: Evidence) => void) | null>(null);
+type Calculation = { title: string; source: SourceSnapshot; cells: () => NotebookCell[] };
+type Selection = Evidence | Calculation;
+const SaveContext = createContext<((evidence: Selection) => void) | null>(null);
 
 export function useSaveEvidence() {
   return useContext(SaveContext);
@@ -33,13 +38,21 @@ export function PinSelection({ selection, label }: { selection: ViewContext; lab
   </Button>;
 }
 
-type Capture = { evidence: Evidence; captured: Date; project: Project; projects: Project[] };
+export function SaveAnalysis({ disabled, ...analysis }: Calculation & { disabled?: boolean }) {
+  const save = useSaveEvidence();
+  return <Button size="sm" variant="primary" aria-label="Save dashboard" disabled={disabled || !save}
+    onClick={() => save?.(analysis)}>
+    <span>Save<span className="hidden @xs:inline"> dashboard</span></span>
+  </Button>;
+}
+
+type Capture = { evidence: Selection; captured: Date; project: Project; projects: Project[] };
 
 export function EvidenceProvider({ children, index }: { children: ReactNode; index: ProjectIndex }) {
   const [draft, setDraft] = useState<Capture>();
   const trigger = useRef<HTMLElement | null>(null);
   const project = index.current;
-  const start = (evidence: Evidence) => {
+  const start = (evidence: Selection) => {
     if (!project) return;
     trigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setDraft({ evidence, captured: new Date(), project, projects: index.projects });
@@ -53,11 +66,15 @@ export function EvidenceProvider({ children, index }: { children: ReactNode; ind
 
 function SaveDialog({ draft, close, restoreFocus }: { draft: Capture; close: () => void; restoreFocus: () => void }) {
   const { project, projects, evidence, captured } = draft;
+  const calculation = "cells" in evidence;
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
   const [books, setBooks] = useState<StoredNotebookRef[]>();
   const [target, setTarget] = useState("");
   const [name, setName] = useState(evidence.title.slice(0, 160));
   const [pin, setPin] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(0);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -67,55 +84,73 @@ function SaveDialog({ draft, close, restoreFocus }: { draft: Capture; close: () 
       if (cancelled) return;
       const available = result.filter(item => !item.archived && belongs(item.object_id));
       setBooks(available);
-      setTarget(available[0]?.object_id ?? "");
+      setTarget(calculation ? "" : available[0]?.object_id ?? "");
     }).catch(() => { if (!cancelled) setError("Couldn’t load notebooks."); });
     return () => { cancelled = true; };
-  }, [project, projects, retry]);
+  }, [project, projects, retry, calculation]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!books || busy || (!target && !name.trim())) return;
+    if (!books || pending.current || (!target && !name.trim())) return;
+    const request = new AbortController();
+    pending.current = request;
     setBusy(true);
     setError("");
     try {
-      const cells = evidenceCells(evidence, pin, captured);
+      const chosen = calculation ? evidence.cells() : evidenceCells(evidence, pin, captured);
       const current = target ? await loadStoredNotebook(target) : null;
-      if ((current?.cells.length ?? 0) + cells.length > 40) throw new Error("This notebook has room for 40 cells. Choose another notebook.");
+      const additions = calculation ? await evaluateAnalysis(evidence.source, chosen, request.signal, setWaiting) : chosen;
+      request.signal.throwIfAborted();
       if (selectedProjectId() !== project.id) throw new Error("The project changed. Reopen the selection to save it.");
-      const saved = current ? await saveStoredNotebook({ ...current, cells: [...current.cells, ...cells] }) : await createStoredNotebook(name.trim(), cells);
+      const title = current?.title ?? name.trim();
+      const id = await saveNotebookSelection(title, additions, current);
       window.dispatchEvent(new Event("dime:work-changed"));
+      if (request.signal.aborted) return;
       close();
-      toast.success(`Saved to ${saved.title}`, { action: {
+      if (calculation) {
+        openWorkLocation("dashboards", "nb", id);
+        return;
+      }
+      toast.success(`Saved to ${title}`, { action: {
         label: pin ? "View dashboard" : "Open notebook",
-        onClick: () => openWorkLocation(pin ? "dashboards" : "notebooks", "nb", saved.id),
+        onClick: () => openWorkLocation(pin ? "dashboards" : "notebooks", "nb", id),
       } });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Couldn’t save the selection.");
-      setBusy(false);
+      if (!request.signal.aborted)
+        setError(cause instanceof Error ? cause.message : "Couldn’t save this selection. Check the connection and try again.");
+    } finally {
+      pending.current = null;
+      if (!request.signal.aborted) setBusy(false);
     }
   }
 
   return <Dialog open onOpenChange={open => { if (!open && !busy) close(); }}>
-    <DialogContent className="p-6" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
-      <DialogTitle className="text-body font-semibold">Save to notebook</DialogTitle>
-      <DialogDescription className="mt-1 break-words text-ui text-ink-2">Save this snapshot in {project.name} as a dated note.</DialogDescription>
+    <DialogContent className="p-4 sm:p-6" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
+      <DialogTitle className="text-body font-semibold">{calculation ? "Save dashboard" : "Save to notebook"}</DialogTitle>
+      <DialogDescription className="mt-1 text-ui text-ink-2 [overflow-wrap:anywhere]">
+        {calculation
+          ? <>Save the calculations in an editable notebook using {evidence.source.title}, version {evidence.source.revision}.</>
+          : <>Save this snapshot in {project.name} as a dated note.</>}
+      </DialogDescription>
       <form onSubmit={submit} className="mt-4 grid min-w-0 gap-4 text-ui">
-        <div className="max-h-48 overflow-auto rounded-control bg-inset p-3" tabIndex={0} role="region" aria-label="Evidence preview">
+        {!calculation && <div className="max-h-48 overflow-auto rounded-control bg-inset p-3" tabIndex={0} role="region" aria-label="Evidence preview">
           <strong className="block break-words font-medium">{evidence.title}</strong>
           <p className="mt-2 whitespace-pre-wrap break-words text-ink-2">{evidence.body}</p>
-        </div>
+        </div>}
         {books && books.length > 0 && <div className="grid min-w-0 gap-2">
           <span id="destination-label">Notebook</span>
-          <Select id="destination-choice" aria-labelledby="destination-label destination-choice" disabled={busy} value={target} onValueChange={setTarget}
-            options={[...books.map(item => ({ value: item.object_id, label: item.title })), { value: "", label: "New notebook" }]} />
+          <Select id="destination-choice" aria-labelledby="destination-label" disabled={busy} value={target} onValueChange={setTarget}
+            options={[{ value: "", label: "New notebook" }, ...books.map(item => ({ value: item.object_id, label: item.title }))]} />
+          {calculation && target && <p className="text-meta text-ink-2">Adds the new results below the existing tiles. History keeps the previous version.</p>}
         </div>}
-        {books && !target && <label className="grid gap-2">New notebook name
-          <TextField value={name} onChange={event => setName(event.target.value)} maxLength={160} required disabled={busy} />
+        {books && !target && <label className="grid gap-2">{calculation ? "Name" : "New notebook name"}
+          <TextField autoFocus={calculation} onFocus={event => event.target.select()} value={name} onChange={event => setName(event.target.value)} maxLength={160} required disabled={busy} />
         </label>}
-        <label className="flex items-center gap-2"><Checkbox checked={pin} onChange={event => setPin(event.target.checked)} disabled={busy} />Pin to dashboard</label>
-        {error && <p role="alert" className="text-red">{error}</p>}
+        {!calculation && <label className="flex items-center gap-2"><Checkbox checked={pin} onChange={event => setPin(event.target.checked)} disabled={busy} />Pin to dashboard</label>}
+        {waiting > 0 && <p role="status" className="text-ink-2">The server is busy. Saving will resume in up to {waiting} seconds.</p>}
+        {error && <p role="alert" className="text-red [overflow-wrap:anywhere]">{error}</p>}
         <div className="flex justify-end gap-2">
-          <Button size="sm" variant="quiet" onClick={close} disabled={busy}>Cancel</Button>
+          <Button size="sm" variant="quiet" onClick={() => { pending.current?.abort(); close(); }} disabled={busy && !waiting}>Cancel</Button>
           {!books && error ? <Button size="sm" onClick={() => { setError(""); setRetry(n => n + 1); }}>Retry</Button>
             : <Button size="sm" variant="primary" type="submit" disabled={!books || (!target && !name.trim())} loading={busy}>Save</Button>}
         </div>

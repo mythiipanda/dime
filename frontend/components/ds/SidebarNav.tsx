@@ -524,11 +524,12 @@ function SidebarConversations({ recents, activeThread, working, pinned, mobileOp
   </>;
 }
 
-export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, utilities = [], pinned = [], working = [], onNavigate, onNewChat, onPick, onTogglePin, onRename, onArchive, onCommand, onCloseMobile }: {
+export function SidebarNav({ workspace, items, activeNav, recents, activeThread, mobileOpen, defaultCollapsed = false, expandTools = false, utilities = [], pinned = [], working = [], onNavigate, onNewChat, onPick, onTogglePin, onRename, onArchive, onCommand, onCloseMobile }: {
   workspace: string; items: SidebarItem[]; activeNav: string; recents: SidebarRecent[]; activeThread?: string | null;
   pinned?: string[]; working?: string[];
   mobileOpen?: boolean;
   defaultCollapsed?: boolean;
+  expandTools?: boolean;
   utilities?: SidebarUtility[];
   onNavigate: (id: string) => void; onNewChat: () => void; onPick: (id: string, jump?: SearchJump) => void;
   onTogglePin?: (id: string) => void;
@@ -560,8 +561,6 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
   const [mac, setMac] = useState(false);
   useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform)), []);
   const [familyOverrides, setFamilyOverrides] = useState<Record<string, boolean>>({});
-  const familyOpen = (family: { title: string; items: SidebarItem[] }) =>
-    familyOverrides[family.title] ?? false;
   const collapseLabel = mobileOpen ? "Close navigation" : collapsed ? "Expand sidebar" : "Collapse sidebar";
   const toggleSidebar = () => {
     if (mobileOpen) onCloseMobile?.();
@@ -604,10 +603,10 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
               <ToolMenuItems items={primaryItems} activeNav={activeNav === "chat" && recents.some(item => item.id === activeThread) ? "" : activeNav} onNavigate={onNavigate} />
               {families.map(family => (
                 <SidebarToolFamily key={family.title} family={family} activeNav={activeNav}
-                  open={familyOpen(family)}
-                  onToggle={() => setFamilyOverrides(current => ({ ...current, [family.title]: !current[family.title] }))}
+                  open={familyOverrides[family.title] ?? expandTools}
+                  onToggle={() => setFamilyOverrides(current => ({ ...current, [family.title]: !(current[family.title] ?? expandTools) }))}
                   onNavigate={id => {
-                    setFamilyOverrides(current => ({ ...current, [family.title]: false }));
+                    if (!expandTools) setFamilyOverrides(current => ({ ...current, [family.title]: false }));
                     onNavigate(id);
                   }} />
               ))}

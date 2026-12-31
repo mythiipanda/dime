@@ -2,23 +2,20 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { Button } from "@/components/ds/Button";
-import { Select } from "@/components/ds/Select";
+import { ContractFields, SelectField } from "@/components/analysis/ContractFields";
+import { useSpreadsheet } from "@/components/analysis/useSpreadsheet";
+import { contractMapping, contractPreview, money, type ContractMapping } from "@/lib/contracts";
 import { TextField } from "@/components/ds/TextField";
 import { SourceForm } from "@/components/sources/SourceForm";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { bostonTax } from "@/lib/boston-tax";
-import { getSource, listSources, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
-import { createPayrollNotebook, importBostonContracts } from "@/lib/payroll-notebook";
-import { openWorkLocation } from "@/lib/open-work";
+import type { SourceSnapshot } from "@/lib/integrations";
+import { createPayrollNotebook } from "@/lib/payroll-notebook";
+import { importBostonContracts } from "@/lib/example-spreadsheets";
+import { openSourceTool, openWorkLocation } from "@/lib/open-work";
 import { notifyProjectItemsChanged } from "@/lib/project-selection";
 
 const signedPayroll = bostonTax.rows.reduce((sum, row) => sum + (row.option ? 0 : row.amount), 0);
-const dollars = (value: number) => "$" + value.toLocaleString("en-US");
-
-function payrollTable(source: SourceSummary) {
-  return source.columns.length >= 2 && ["csv", "tsv", "xlsx", "sheets", "drive"].includes(source.kind);
-}
-
 export function BostonPayrollStart({ projectId }: { projectId: string }) {
   return <div className="project-notice">
     <div className="grid gap-1">
@@ -63,51 +60,31 @@ type FormProps = Omit<Props, "trigger"> & {
 };
 
 function PayrollForm({ projectId, startWithExample, busy, setBusy, onAdded, close }: FormProps) {
-  const [sources, setSources] = useState<SourceSummary[]>();
-  const [table, setTable] = useState<SourceSummary>();
+  const sheet = useSpreadsheet(projectId, startWithExample ? { id: "sample" } : undefined);
   const [sample, setSample] = useState<SourceSnapshot>();
-  const [player, setPlayer] = useState("");
-  const [salary, setSalary] = useState("");
+  const [fields, setFields] = useState<ContractMapping>();
   const [threshold, setThreshold] = useState("");
   const [exampleLimit, setExampleLimit] = useState(String(bostonTax.taxDollars));
   const [failure, setFailure] = useState("");
+  const [waiting, setWaiting] = useState(0);
   const running = useRef<AbortController | null>(null);
+  useEffect(() => () => running.current?.abort(), []);
 
-  function choose(source?: SourceSummary) {
-    setTable(source);
-    setPlayer(source?.columns.find(name => /player|name/i.test(name)) ?? "");
-    setSalary(source?.columns.find(name => /salary|cap hit/i.test(name)) ?? "");
-    setFailure("");
-  }
-
-  useEffect(() => {
-    const request = new AbortController();
-    listSources(projectId, request.signal).then(sources => {
-      if (request.signal.aborted) return;
-      const tables = sources.filter(payrollTable);
-      setSources(tables);
-      choose(startWithExample ? undefined : tables[0]);
-    }).catch(() => { if (!request.signal.aborted) setFailure("Couldn’t load sources. Reopen this form to try again."); });
-    return () => {
-      request.abort();
-      running.current?.abort();
-    };
-  }, [projectId, startWithExample]);
+  const table = sheet.source;
+  const example = !sheet.error && !sheet.loading && (sheet.selected === "sample" || !sheet.tables?.length);
+  const mapping = table && (fields ?? contractMapping(table));
+  const preview = mapping && table && contractPreview(table, mapping);
+  const limit = example ? exampleLimit : threshold;
+  const validLimit = (!example && !limit) || (Number.isSafeInteger(Number(limit)) && Number(limit) > 0);
+  const difference = Number(limit) - signedPayroll;
+  const ready = validLimit && (example || preview?.error === null);
 
   function saved(source: SourceSnapshot) {
     onAdded();
-    if (!payrollTable(source)) {
-      setFailure("Saved in Sources. To calculate payroll, choose a spreadsheet with separate player and salary columns.");
-      return;
-    }
-    setSources(current => [source, ...(current ?? [])]);
-    choose(source);
+    setFields(undefined);
+    setFailure("");
+    sheet.add(source);
   }
-
-  const limit = table ? threshold : exampleLimit;
-  const validLimit = (!!table && !limit) || (Number.isSafeInteger(Number(limit)) && Number(limit) > 0);
-  const difference = Number(limit) - signedPayroll;
-  const ready = !!sources && validLimit && (!table || !!salary && !!player && player !== salary);
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -117,18 +94,15 @@ function PayrollForm({ projectId, startWithExample, busy, setBusy, onAdded, clos
     setBusy(true);
     setFailure("");
     try {
-      const snapshot = table ? await getSource(table.id, table.revision, controller.signal) : sample ?? await importBostonContracts(projectId);
-      if (controller.signal.aborted) {
-        if (!table && !sample) notifyProjectItemsChanged();
-        return;
-      }
+      const snapshot = table ?? sample ?? await importBostonContracts(projectId);
       if (!table && !sample) {
+        if (controller.signal.aborted) { notifyProjectItemsChanged(); return; }
         setSample(snapshot);
         onAdded();
       }
-      const id = await createPayrollNotebook(snapshot, table
-        ? { player, salary, threshold: limit ? Number(limit) : undefined }
-        : { player: "Player", salary: "Salary", threshold: Number(limit), example: true }, controller.signal);
+      const id = await createPayrollNotebook(snapshot, mapping
+        ? { ...mapping, threshold: limit ? Number(limit) : undefined }
+        : { player: "Player", salary: "Salary", threshold: Number(limit), example: true }, controller.signal, setWaiting);
       if (controller.signal.aborted) return;
       close();
       openWorkLocation("dashboards", "nb", id);
@@ -140,56 +114,57 @@ function PayrollForm({ projectId, startWithExample, busy, setBusy, onAdded, clos
     }
   }
 
-  const columns = table?.columns.map(value => ({ value, label: value })) ?? [];
   return <div className="grid min-w-0 gap-4 text-ui">
     <div>
       <DialogTitle className="text-body font-semibold">Payroll notebook</DialogTitle>
       <DialogDescription className="mt-1 text-ink-2">Create a dashboard and save its calculations in an editable notebook.</DialogDescription>
     </div>
-    {!sources && !failure && <p role="status" className="text-ink-2">Loading spreadsheets…</p>}
-    {sources && <div className="grid min-w-0 gap-2">
-      {sources.length > 0 && <>
-        <span id="contracts-source">Contracts</span>
-        <Select aria-labelledby="contracts-source" disabled={busy} value={table?.id ?? "sample"}
-          options={[...sources.map(source => ({ value: source.id, label: source.title + " · v" + source.revision })), { value: "sample", label: "Boston example" }]}
-          onValueChange={id => choose(sources.find(source => source.id === id))} />
-      </>}
-      {!table && <div className="grid gap-1 rounded-control bg-inset p-3">
+    {sheet.tables && <div className="grid min-w-0 gap-2">
+      {(sheet.tables.length > 0 || sheet.error) && <SelectField label="Contracts" disabled={busy} value={sheet.selected ?? ""}
+        options={[...sheet.options, { value: "sample", label: "Boston example" }]}
+        onValueChange={id => { setFields(undefined); setFailure(""); sheet.select(id); }} />}
+      {example && <div className="grid gap-1 rounded-control bg-inset p-3">
         <strong className="font-medium">Boston example · {bostonTax.season} · {bostonTax.date}</strong>
-        <p className="text-ink-2">{sample ? "Contracts saved in Sources." : `Adds a copy of ${bostonTax.rows.length} contracts to Sources.`} Signed salaries total {dollars(signedPayroll)}. Team options appear separately.</p>
+        <p className="text-ink-2">{sample ? "Contracts saved in Sources." : `Adds a copy of ${bostonTax.rows.length} contracts to Sources.`} Signed salaries total {money(signedPayroll)}. Team options appear separately.</p>
       </div>}
-      <SourceForm projectId={projectId} onSaved={saved} trigger={
+      <SourceForm projectId={projectId} initialKind="file" onSaved={saved} trigger={
         <Button className="justify-self-start" variant="secondary" size="sm" disabled={busy}>{table ? "Add another spreadsheet" : "Use my own spreadsheet"}</Button>
       } />
     </div>}
+    {sheet.loading && <p role="status" className="text-ink-2">Loading spreadsheet…</p>}
+    {sheet.error && <div className="flex items-center justify-between gap-2">
+      <p role="alert" className="text-red">{sheet.error}</p>
+      {(!sheet.tables || sheet.selected) && <Button variant="quiet" size="sm" onClick={sheet.retry}>Retry</Button>}
+    </div>}
     <form onSubmit={create} className="grid min-w-0 gap-4">
-      {table && <>
-        <div className="grid min-w-0 gap-2">
-          <span id="payroll-player">Player column</span>
-          <Select aria-labelledby="payroll-player" disabled={busy} options={columns} value={player} onValueChange={setPlayer} />
-        </div>
-        <div className="grid min-w-0 gap-2">
-          <span id="payroll-salary">Salary column in dollars</span>
-          <Select aria-labelledby="payroll-salary" disabled={busy} options={columns} value={salary} onValueChange={setSalary} />
-          <p className="text-meta text-ink-2">{player && player === salary ? "Choose different columns for players and salaries." : "Includes every row in this version of the table."}</p>
-        </div>
-      </>}
-      {sources && <div className="grid gap-2">
+      {table && mapping && preview && <div className="grid min-w-0 gap-3">
+        <ContractFields source={table} mapping={mapping} disabled={busy} change={next => { setFields(next); setFailure(""); }} />
+        {preview.error !== null ? <p className="text-meta text-ink-2" role="status">{preview.error}</p> :
+          <div className="grid gap-1 rounded-control bg-inset p-3">
+            <strong role="status" className="font-medium tabular-nums">{money(preview.cents / 100)} · {preview.items.length} {preview.items.length === 1 ? "contract" : "contracts"}</strong>
+            <p className="text-meta text-ink-2">Includes every listed salary{preview.items.some(row => row.option) ? ", including options" : ""}.{" "}
+              <button type="button" className="text-accent-ink underline underline-offset-4" disabled={busy}
+                onClick={() => { close(); openSourceTool("cap", table); }}>Choose individual contracts</button>
+            </p>
+          </div>}
+      </div>}
+      {(example || table) && <div className="grid gap-2">
         <label className="grid gap-2">Spending limit in dollars{table ? " (optional)" : ""}
-          <TextField type="number" disabled={busy} min={1} max={Number.MAX_SAFE_INTEGER} step={1} required={!table} inputMode="numeric"
+          <TextField type="number" disabled={busy} min={1} max={Number.MAX_SAFE_INTEGER} step={1} required={example} inputMode="numeric"
             aria-describedby="payroll-limit-help" value={limit} onChange={event => (table ? setThreshold : setExampleLimit)(event.target.value)} />
         </label>
         <div id="payroll-limit-help" className="text-meta text-ink-2">
-          {!validLimit ? <p>Enter a positive whole-dollar amount.</p> : table ? <p>{limit ? "Room is the spending limit minus all listed salaries." : "Leave blank to show payroll without a limit."}</p>
-            : <p role="status">{difference === 0 ? "Signed payroll matches this limit." : `Signed payroll is ${dollars(Math.abs(difference))} ${difference > 0 ? "below" : "above"} this limit.`}</p>}
-          {!table && (limit === String(bostonTax.taxDollars)
+          {!validLimit ? <p>Enter a positive whole-dollar amount.</p> : table ? <p>{limit ? "Room is the limit minus the listed salaries." : "Leave blank to show payroll without a limit."}</p>
+            : <p role="status">{difference === 0 ? "Signed payroll matches this limit." : `Signed payroll is ${money(Math.abs(difference))} ${difference > 0 ? "below" : "above"} this limit.`}</p>}
+          {example && (limit === String(bostonTax.taxDollars)
             ? <p>The starting limit is the example’s tax line.</p>
-            : <Button variant="quiet" size="sm" disabled={busy} onClick={() => setExampleLimit(String(bostonTax.taxDollars))}>Reset to {dollars(bostonTax.taxDollars)} tax line</Button>)}
+            : <Button variant="quiet" size="sm" disabled={busy} onClick={() => setExampleLimit(String(bostonTax.taxDollars))}>Reset to {money(bostonTax.taxDollars)} tax line</Button>)}
         </div>
       </div>}
+      {waiting > 0 && <p role="status" className="text-ink-2">The server is busy. Saving will resume in up to {waiting} seconds.</p>}
       {failure && <p role="alert" className="text-red">{failure}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button size="sm" variant="quiet" onClick={() => { running.current?.abort(); setBusy(false); close(); }}>Cancel</Button>
+        <Button size="sm" variant="quiet" disabled={busy && !waiting} onClick={() => { running.current?.abort(); setBusy(false); close(); }}>Cancel</Button>
         <Button variant="primary" size="sm" type="submit" disabled={!ready} loading={busy}>Create dashboard</Button>
       </div>
     </form>

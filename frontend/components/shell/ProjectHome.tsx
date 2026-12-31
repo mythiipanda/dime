@@ -14,7 +14,8 @@ import { SourceForm } from "@/components/sources/SourceForm";
 import { openWorkLocation } from "@/lib/open-work";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ProjectMenu } from "./ProjectMenu";
-import { BostonPayrollStart, PayrollNotebook } from "./PayrollNotebook";
+import { BostonPayrollStart } from "./PayrollNotebook";
+import { desktopApp, openDesktopSettings } from "@/lib/desktop";
 import { listObjectsDetailed, type ObjectMetadata } from "@/lib/objects-client";
 import type { ShellTab } from "@/lib/shell-navigation";
 import type { ProjectIndex } from "./useProjects";
@@ -58,9 +59,9 @@ function sourceEntry(item: SourceSummary): RecentItem {
 
 function startTrigger(index: number, action: string, onClick?: () => void) {
   const { title, icon: Icon } = starts[index];
-  return <button key={title} type="button" onClick={onClick}>
+  return <button key={title} type="button" aria-label={`${title} ${action}`} onClick={onClick}>
     <Icon size={20} aria-hidden="true" />
-    <span><strong>{title}</strong><span>{action}</span></span>
+    <span><strong>{title}</strong>{" "}<span>{action}</span></span>
   </button>;
 }
 
@@ -68,11 +69,17 @@ function openSource(source: SourceSnapshot) {
   openWorkLocation("sources", "source", source.id);
 }
 
-export function ImportStarts({ projectId, navigate }: { projectId: string; navigate: Props["navigate"] }) {
+export function WarehouseSetup() {
+  return desktopApp ?
+    <button type="button" className="text-accent-ink hover:underline" onClick={openDesktopSettings}>Add an NBA warehouse</button> :
+    <a className="text-accent-ink hover:underline" href="https://github.com/mythiipanda/dime#run-against-the-warehouse" target="_blank" rel="noreferrer">NBA warehouse setup</a>;
+}
+
+export function ImportStarts({ navigate }: Pick<Props, "navigate">) {
   return <nav className="project-starts" aria-label="Start an analysis">
-    <SourceForm projectId={projectId} initialKind="file" trigger={startTrigger(0, "Analyze a file")} onSaved={openSource} />
+    {startTrigger(0, "Rank and compare", () => navigate("compare"))}
     {startTrigger(1, "Review film notes", () => navigate("scout"))}
-    <PayrollNotebook projectId={projectId} trigger={startTrigger(2, "Model payroll")} />
+    {startTrigger(2, "Plan payroll", () => navigate("cap"))}
   </nav>;
 }
 
@@ -176,7 +183,9 @@ export function ProjectHome({ index, threads, navigate, open, composer }: Props)
     </div>
     <div className="project-launch">
       {composer}
-      {index.importsOnly && project ? <ImportStarts projectId={project.id} navigate={navigate} /> : <nav className="project-starts" aria-label="Start an analysis">
+      {index.checkingData || (!project && !index.error) ? <div className="project-starts" role="status" aria-label="Loading analysis tools">
+        {starts.map(item => <Skeleton key={item.tab} className="h-12" />)}
+      </div> : index.error && !project ? null : index.importsOnly ? <ImportStarts navigate={navigate} /> : <nav className="project-starts" aria-label="Start an analysis">
         {starts.map(({ action, tab }, i) => startTrigger(i, action, () => navigate(tab)))}
       </nav>}
     </div>
@@ -192,6 +201,6 @@ export function ProjectHome({ index, threads, navigate, open, composer }: Props)
         <Skeleton className="h-5 w-48" /><Skeleton className="h-5 w-64 max-w-full" />
       </div>}
     </section>
-    {index.importsOnly && <p className="project-data">Using imported sources. <a href="https://github.com/mythiipanda/dime#run-against-the-warehouse" target="_blank" rel="noreferrer">NBA warehouse setup</a></p>}
+    {index.importsOnly && <p className="project-data">Using imported sources. <WarehouseSetup /></p>}
   </div>;
 }

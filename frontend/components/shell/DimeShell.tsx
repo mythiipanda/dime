@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import { desktopApp } from "@/lib/desktop";
-import { FoldersIcon, PaperclipIcon, SquaresFourIcon, ChatDotsIcon, TrophyIcon, BookOpenIcon, ClipboardTextIcon, ColumnsIcon, DatabaseIcon, HouseIcon, ListIcon, ChatCircleIcon, MoonIcon, NotebookIcon, MagnifyingGlassIcon, SunIcon, SwordIcon, TargetIcon, BankIcon, ClockCounterClockwiseIcon, ArrowsLeftRightIcon, FlowArrowIcon, TableIcon, CalendarDotsIcon, ScalesIcon, ListNumbersIcon } from "@phosphor-icons/react";
+import { desktopApp, openDesktopSettings } from "@/lib/desktop";
+import { listSources, sourceLabels, type SourceSummary } from "@/lib/integrations";
+import { openWorkLocation } from "@/lib/open-work";
+import { GearSixIcon, FoldersIcon, PaperclipIcon, SquaresFourIcon, ChatDotsIcon, TrophyIcon, BookOpenIcon, ClipboardTextIcon, ColumnsIcon, DatabaseIcon, HouseIcon, ListIcon, ChatCircleIcon, MoonIcon, NotebookIcon, MagnifyingGlassIcon, SunIcon, SwordIcon, TargetIcon, BankIcon, ClockCounterClockwiseIcon, ArrowsLeftRightIcon, FlowArrowIcon, TableIcon, CalendarDotsIcon, ScalesIcon, ListNumbersIcon } from "@phosphor-icons/react";
 import { Button } from "../motion/button/base";
 import { SidebarNav } from "../ds/SidebarNav";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
@@ -19,7 +21,7 @@ import { ThreadShareControl } from "./ThreadShareControl";
 import { getThreads, renameThread, type ThreadInfo } from "../../lib/api";
 import { archiveThreadWithUndo } from "./archive-thread";
 import { useOpenThreadMeta } from "./open-thread-meta";
-import { parseShellTab, shellNavigation, shellUrl, tabFromPath, tabFromUrl, validThread, type ShellTab } from "../../lib/shell-navigation";
+import { fileNavigation, viewLabel, parseShellTab, shellNavigation, shellUrl, tabFromPath, tabFromUrl, validThread, type ShellTab } from "../../lib/shell-navigation";
 import { WORKBENCH_EVENT, type CapScenarioSeed, type TradeConstructionSeed, type WorkbenchSeed } from "../../lib/workbench-navigation";
 import { consumeTradeSeed } from "../../lib/fork-landing";
 import { replayName } from "../../lib/replay";
@@ -33,7 +35,12 @@ const icons = { project: FoldersIcon, dashboards: SquaresFourIcon, sources: Pape
 
 const dataSurfaceTabs = new Set<ShellTab>(["dashboards", "sources", "data", "boards", "trades", "compare", "draft", "cap", "league", "planner", "scenarios", "history", "matchups", "scout", "awards"]);
 
-const navigation = shellNavigation.map(item => { const Icon = icons[item.id]; return { ...item, icon: <Icon size={20} aria-hidden="true" /> }; });
+function withIcon(item: { id: ShellTab; label: string; group?: string; shortcut?: boolean }) {
+  const Icon = icons[item.id];
+  return { ...item, icon: <Icon size={20} aria-hidden="true" /> };
+}
+const nbaViews = shellNavigation.map(withIcon);
+const fileViews = fileNavigation.map(withIcon);
 
 function openEntityDestination(kind: "player" | "team", hit: { id: number; name: string; abbreviation?: string }, thread: string) {
   const url = shellUrl(window.location.href, kind === "player" ? "history" : "cap", thread);
@@ -81,7 +88,7 @@ type ShellHeaderProps = {
 };
 
 function ShellHeader({ index, selection, agentOpen, toggleAgent, tab, thread, threads, replay, onOpenNavigation, onCommand }: ShellHeaderProps) {
-  const label = shellNavigation.find(item => item.id === tab)?.label ?? "Dime";
+  const label = viewLabel(tab, index.importsOnly);
   const activeThread = useOpenThreadMeta(replay ? "" : thread, threads);
   const canShareThread = tab === "chat" && !replay && !!activeThread && activeThread.turns > 0;
   const emptyChat = tab === "chat" && !activeThread && !replay;
@@ -170,7 +177,7 @@ function useShellTheme() {
 }
 
 export function DimeShell() {
-  const [tab, setTab] = useState<ShellTab>("chat");
+  const [tab, setTab] = useState<ShellTab>("project");
   const [thread, setThread] = useState("");
   const [boardId, setBoardId] = useState<string | null>(null);
   const [notebookId, setNotebookId] = useState<string | null>(null);
@@ -188,6 +195,13 @@ export function DimeShell() {
   const [agentOpen, setAgentOpen] = useState(false);
   const index = useProjects(!!thread && !replay, locationKey);
   const refreshProject = index.reload;
+  const navigation = index.importsOnly ? fileViews : nbaViews;
+  const cycleViews = useEffectEvent((step: number) => {
+    const current = navigation.findIndex(item => item.id === tab);
+    const next = navigation[(current + step + navigation.length) % navigation.length];
+    navigateRef.current(next.id);
+    requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
+  });
   useEffect(() => {
     if (tab === "project") refreshProject();
     if (tab === "project" || tab === "chat") setAgentOpen(false);
@@ -234,11 +248,7 @@ export function DimeShell() {
       }
       if ((event.metaKey || event.ctrlKey) && event.altKey && (event.key === "ArrowRight" || event.key === "ArrowLeft")) {
         event.preventDefault();
-        const current = shellNavigation.findIndex(item => item.id === tabFromUrl(new URL(window.location.href)));
-        const step = event.key === "ArrowRight" ? 1 : -1;
-        const next = shellNavigation[(current + step + shellNavigation.length) % shellNavigation.length];
-        navigateRef.current(next.id);
-        requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true }));
+        cycleViews(event.key === "ArrowRight" ? 1 : -1);
       }
     };
     window.addEventListener("keydown", key);
@@ -304,6 +314,16 @@ export function DimeShell() {
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
   }, [working.length]);
+  const [paletteSources, setPaletteSources] = useState<SourceSummary[]>([]);
+  const projectId = index.current?.id;
+  useEffect(() => {
+    if (!palette || !projectId) return;
+    const controller = new AbortController();
+    void listSources(projectId, controller.signal).then(items => {
+      if (!controller.signal.aborted) setPaletteSources(items);
+    }).catch(() => { if (!controller.signal.aborted) setPaletteSources([]); });
+    return () => controller.abort();
+  }, [palette, projectId]);
   const [paletteBoards, setPaletteBoards] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
   const [paletteNotebooks, setPaletteNotebooks] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
   useEffect(() => {
@@ -358,6 +378,7 @@ export function DimeShell() {
     if (validJump) window.dispatchEvent(new Event("dime:search-jump"));
   };
   const sidebarUtilities = [
+    ...(desktopApp ? [{ id: "settings", label: "Settings", icon: <GearSixIcon size={16} />, onSelect: openDesktopSettings }] : []),
     { id: "theme", label: dark ? "Switch to light theme" : "Switch to dark theme", icon: dark ? <SunIcon size={16} /> : <MoonIcon size={16} />, onSelect: toggleTheme },
   ];
   const onRunDone = useCallback((question: string) => {
@@ -376,15 +397,25 @@ export function DimeShell() {
     setWorking(current => current.includes(thread) ? current : [...current, thread]);
   }, [thread, tab]);
   const entries: PaletteEntry[] = [
-    ...shellNavigation.map(item => ({ id: item.id, label: item.label, kind: "view" as const, group: "Views", keywords: [item.id, item.id === "today" ? "home schedule league snapshot" : item.id === "data" ? "warehouse evidence tables" : item.id === "cap" ? "salary cap sheet roster" : item.id === "history" ? "player career leaders" : item.label], run: () => leaveForDestination(() => navigate(item.id)) })),
+    ...navigation.map(item => ({ id: item.id, label: item.label, kind: "view" as const, group: "Views", keywords: [item.id, item.id === "today" ? "home schedule league snapshot" : item.id === "data" ? "warehouse evidence tables" : item.id === "cap" ? "salary cap sheet roster" : item.id === "history" ? "player career leaders" : item.label], run: () => leaveForDestination(() => navigate(item.id)) })),
     ...threads.filter(item => !item.archived).map(item => ({ id: `thread-${item.id}`, label: item.title || "Untitled conversation", kind: "view" as const, group: "Conversations", detail: "Saved chat", run: () => leaveForDestination(() => pick(item.id)) })),
+    ...index.projects.filter(item => item.id !== projectId).map(item => ({
+      id: "project-" + item.id, label: item.name, kind: "view" as const, group: "Projects",
+      detail: "Switch project", run: () => leaveForDestination(() => index.choose(item)),
+    })),
+    ...paletteSources.filter(item => item.project_id === projectId).map(item => ({
+      id: "source-" + item.id, label: item.title, kind: "view" as const, group: "Sources",
+      detail: sourceLabels[item.kind] + " · v" + item.revision, keywords: item.columns,
+      run: () => leaveForDestination(() => openWorkLocation("sources", "source", item.id)),
+    })),
+    ...(desktopApp ? [{ id: "settings", label: "Settings", kind: "action" as const, detail: "Model and NBA data", keywords: ["API key warehouse provider"], run: () => leaveForDestination(openDesktopSettings) }] : []),
     { id: "new", label: "New chat", kind: "action", detail: "Start an empty conversation", keywords: ["ask question compose"], run: () => leaveForDestination(newChat) },
     { id: "theme", label: "Toggle theme", kind: "action", detail: dark ? "Switch to light" : "Switch to dark", keywords: ["dark light mode appearance"], run: toggleTheme },
   ];
   const viewKey = `${tab}:${locationKey}`;
   const belongs = index.current && projectItems(index.current, index.projects, "thread");
   const visibleThreads = threads.filter(item => !item.archived && (!belongs || belongs(item.id) || item.id === thread));
-  const sidebar = <SidebarNav workspace="Dime" items={navigation} activeNav={tab} recents={visibleThreads.map(item => ({ id: item.id, label: item.title || "Untitled conversation", updated: item.updated }))} activeThread={thread || null} mobileOpen={mobileNav} utilities={sidebarUtilities} pinned={pinned} working={working} onTogglePin={togglePin} onRename={renameConversation} onArchive={archiveThread} onNavigate={id => leaveForDestination(() => navigate(parseShellTab(id)))} onNewChat={() => leaveForDestination(newChat)} onPick={(id, jump) => leaveForDestination(() => pick(id, jump))} onCommand={() => setPalette(true)} onCloseMobile={() => setMobileNav(false)} />;
+  const sidebar = <SidebarNav workspace="Dime" expandTools={index.importsOnly} items={navigation} activeNav={tab} recents={visibleThreads.map(item => ({ id: item.id, label: item.title || "Untitled conversation", updated: item.updated }))} activeThread={thread || null} mobileOpen={mobileNav} utilities={sidebarUtilities} pinned={pinned} working={working} onTogglePin={togglePin} onRename={renameConversation} onArchive={archiveThread} onNavigate={id => leaveForDestination(() => navigate(parseShellTab(id)))} onNewChat={() => leaveForDestination(newChat)} onPick={(id, jump) => leaveForDestination(() => pick(id, jump))} onCommand={() => setPalette(true)} onCloseMobile={() => setMobileNav(false)} />;
   return <Dialog open={narrowShell && mobileNav} onOpenChange={next => setMobileNav(next)}>
     <div className="dime-shell">
     <a href="#dime-main-content" className="skip-to-content">Skip to content</a>
@@ -410,7 +441,7 @@ export function DimeShell() {
       </EvidenceProvider>
     </main>
     {!(narrowShell && mobileNav) && <DimeToaster />}
-    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={(kind, hit) => leaveForDestination(() => openEntityDestination(kind, hit, thread))} boards={paletteBoards} onOpenBoard={id => leaveForDestination(() => openBoard(id))} notebooks={paletteNotebooks} onOpenNotebook={id => leaveForDestination(() => openNotebookRef.current(id))} />
+    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={index.importsOnly || index.checkingData ? undefined : (kind, hit) => leaveForDestination(() => openEntityDestination(kind, hit, thread))} boards={paletteBoards} onOpenBoard={id => leaveForDestination(() => openBoard(id))} notebooks={paletteNotebooks} onOpenNotebook={id => leaveForDestination(() => openNotebookRef.current(id))} />
   </div>
   </Dialog>;
 }

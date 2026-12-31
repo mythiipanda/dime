@@ -1,0 +1,195 @@
+"use client";
+
+import { useMemo } from "react";
+import { XIcon } from "@phosphor-icons/react";
+import { Button } from "@/components/ds/Button";
+import { Checkbox } from "@/components/ds/Checkbox";
+import { DataBar } from "@/components/ds/DataBar";
+import { SegmentedControl } from "@/components/ds/SegmentedControl";
+import { Select } from "@/components/ds/Select";
+import { TextField } from "@/components/ds/TextField";
+import { useToolSelection } from "@/components/shell/ToolAgent";
+import { money } from "@/lib/contracts";
+import { sourceContext } from "@/lib/integrations";
+import { parseMeasure } from "@/lib/numeric-semantics";
+import { openSourceTool } from "@/lib/open-work";
+import { rankTable, researchCells, researchColumns, type RankedRow, type Ranking } from "@/lib/source-research";
+import { SelectField } from "./ContractFields";
+import { SaveAnalysis } from "@/components/notebooks/SaveEvidence";
+import { useSheetDraft } from "./useSheetDraft";
+import type { AnalysisProps } from "./SpreadsheetWorkspace";
+
+type Columns = ReturnType<typeof researchColumns>;
+const counts = [5, 10, 25] as const;
+const fields = (names: string[]) => names.map(value => ({ label: value, value }));
+const number = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 12 });
+
+function formatted(columns: Columns, metric: string, value: number) {
+  const unit = columns.formats.get(metric)?.unit ?? "";
+  return unit === "$" ? money(value) : number.format(value) + unit;
+}
+
+export function Research({ source, header }: AnalysisProps) {
+  const columns = useMemo(() => researchColumns(source), [source]);
+  if (!columns.label || !columns.metric) return <>
+    {header()}
+    <div className="grid justify-items-start gap-3 border-y border-line py-6">
+      <h2 className="text-body font-medium">Choose a table with names and numbers</h2>
+      <p className="max-w-lg text-ui text-ink-2">Rankings need a text column and at least one numeric column. You can still query this version in a notebook.</p>
+      <Button size="sm" onClick={() => openSourceTool("sources", source)}>Open in Sources</Button>
+    </div>
+  </>;
+  return <RankingTable header={header} source={source} columns={columns} />;
+}
+
+function RankingTable({ source, columns, header }: AnalysisProps & { columns: Columns }) {
+  const [view, setView] = useSheetDraft<Ranking>(source, "ranking", {
+    label: columns.label, metric: columns.metric, order: "Highest", search: "", limit: 10, page: 0, filters: [],
+  }, saved => columns.labels.includes(saved.label) && columns.metrics.includes(saved.metric) &&
+    ["Highest", "Lowest"].includes(saved.order) && counts.includes(saved.limit) &&
+    Number.isInteger(saved.page) && saved.page >= 0 && typeof saved.search === "string" &&
+    saved.filters.every(({ column, value }) => columns.groups.get(column)?.includes(value)) &&
+    (!saved.page || rankTable(source, saved).visible.length > 0));
+  const { rows, matches, visible, omitted } = useMemo(() => rankTable(source, view), [source, view]);
+  const [selected, setSelected] = useSheetDraft<string[]>(source, "comparison", [], names =>
+    Array.isArray(names) && names.length <= 4 && names.every(name => rows.some(row => row.unique && row.name === name)));
+  const active = selected.flatMap(name => rows.filter(row => row.name === name && row.unique));
+  const values = rows.map(row => row.value);
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  const filters = [...columns.groups].flatMap(([column, values]) => view.filters.some(item => item.column === column)
+    ? [] : values.map(value => ({ column, value })));
+  const context = sourceContext(source);
+  const heading = selected.length ? `${view.metric} · ${active.map(row => row.name).join(" vs ")}`
+    : [`${view.order} ${view.metric}`, ...view.filters.map(item => item.value), view.search.trim(),
+      view.page ? `Page ${view.page + 1}` : "", source.title].filter(part => part !== "").join(" · ");
+  useToolSelection({
+    ...context, summary: selected.length ? heading : heading + ` · v${source.revision}`,
+    entities: { ...context.entities, analysis: "ranking", ...view, page: selected.length ? 0 : view.page + 1,
+      search: selected.length ? "" : view.search, selected },
+  });
+
+  function update(patch: Partial<Ranking>) {
+    if ("label" in patch || "filters" in patch) setSelected([]);
+    const metric = patch.metric;
+    if (metric) setSelected(active.filter(item => parseMeasure(item.row[metric])).map(item => item.name));
+    setView(current => ({ ...current, page: 0, ...patch }));
+  }
+  function toggle(name: string) {
+    setSelected(list => list.includes(name) ? list.filter(item => item !== name) : [...list, name]);
+  }
+
+  const start = view.page * view.limit;
+  const end = start + visible.length;
+  const save = <SaveAnalysis source={source} title={heading} disabled={!selected.length && !visible.length}
+    cells={() => researchCells(source, view, selected)} />;
+  return <>
+    {header(save)}
+    <div className="grid min-w-0 grid-cols-2 gap-3 @xl:grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))]">
+      {columns.labels.length > 1 && <SelectField label="Names" options={fields(columns.labels)}
+        value={view.label} onValueChange={label => update({ label, search: "" })} />}
+      <SelectField label="Rank by" options={fields(columns.metrics)} value={view.metric} onValueChange={metric => update({ metric })} />
+      {filters.length > 0 && <SelectField label="Filter" value="-1"
+        options={[{ value: "-1", label: view.filters.length ? "Add filter" : "All rows" },
+          ...filters.map(({ column, value }, i) => ({ value: String(i), label: `${column} · ${value}` }))]}
+        onValueChange={i => {
+          const next = filters[Number(i)];
+          if (next) update({ filters: [...view.filters, next] });
+        }} />}
+      <label className="col-span-2 grid min-w-0 gap-1 text-meta font-medium text-ink-2 @xl:col-auto">Find by name
+        <TextField className="text-ink" placeholder={`Search ${view.label.toLowerCase()}`} type="search" maxLength={100}
+          value={view.search} onChange={event => update({ search: event.target.value })} />
+      </label>
+    </div>
+    {view.filters.length > 0 && <div className="mt-3 flex flex-wrap gap-2">
+      {view.filters.map(filter => <Button key={filter.column} size="sm" variant="accentTint" className="max-w-full [&>span]:min-w-0"
+        aria-label={`Remove filter ${filter.column} · ${filter.value}`}
+        onClick={() => update({ filters: view.filters.filter(item => item !== filter) })}>
+        <span className="truncate">{filter.column} · {filter.value}</span><XIcon size={16} aria-hidden="true" className="shrink-0" />
+      </Button>)}
+    </div>}
+    <div className="mt-4 grid min-w-0 gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <SegmentedControl value={view.order} label="Ranking order" options={["Highest", "Lowest"] as const} onChange={order => update({ order })} />
+        <span id="ranking-count" className="sr-only">Row limit</span>
+        <Select aria-labelledby="ranking-count" className="w-auto" value={String(view.limit)}
+          options={counts.map(count => ({ value: String(count), label: `${count} rows` }))}
+          onValueChange={n => update({ limit: counts.find(value => value === Number(n)) ?? 10 })} />
+      </div>
+      {active.length > 0 && <Comparison active={active} columns={columns} metric={view.metric} remove={toggle} clear={() => setSelected([])} />}
+      <p className="text-meta text-ink-2" role="status">
+        {matches.length > 0 && (matches.length > view.limit ? `${start + 1}–${end} of ${matches.length}. ` : "")}
+        {selected.length === 4 ? "Remove a name to compare another." : "Choose up to four names to compare."}
+        {omitted > 0 && ` ${omitted} ${omitted === 1 ? "row has" : "rows have"} no name or value.`}
+        {visible.some(item => !item.unique) && " Filter repeated names to a single row before comparing."}
+      </p>
+      {!visible.length ? <div className="border-y border-line py-6 text-ui text-ink-2">No rows match this search.</div> :
+        <div>
+          <div className="flex justify-between gap-4 px-2 pb-2 text-meta font-medium text-ink-2 [overflow-wrap:anywhere]">
+            <span>{view.label}</span><span className="text-right">{columns.formats.get(view.metric)?.heading}</span>
+          </div>
+          <ol aria-label={`Ranked by ${view.metric}`} className="divide-y divide-line-soft border-y border-line">
+            {visible.map(item => {
+              const checked = selected.includes(item.name);
+              const disabled = !item.unique || (!checked && selected.length >= 4);
+              return <li key={item.rank}>
+                <label className="group grid min-h-11 cursor-pointer grid-cols-[auto_auto_minmax(0,1fr)_minmax(0,auto)] items-center gap-3 px-2 py-2 text-ui transition-colors duration-150 hover:bg-hover has-checked:bg-accent-tint has-disabled:cursor-default motion-reduce:transition-none @md:grid-cols-[auto_auto_minmax(0,2fr)_minmax(0,3fr)_minmax(7rem,1fr)]">
+                  <Checkbox aria-label={`Compare ${item.name}`} checked={checked} disabled={disabled} onChange={() => toggle(item.name)} />
+                  <span className="w-6 text-right text-meta text-ink-2 tabular-nums">{item.rank}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{item.name}</span>
+                  <div aria-hidden="true" className="hidden @md:block"><DataBar value={item.value} domain={[min, max || (min === 0 ? 1 : 0)]} signed={min < 0} tone="accent" /></div>
+                  <span className="text-right font-medium tabular-nums [overflow-wrap:anywhere]">{formatted(columns, view.metric, item.value)}</span>
+                </label>
+              </li>;
+            })}
+          </ol>
+          {matches.length > view.limit && <div className="mt-4 flex items-center gap-2 text-meta">
+            <span className="mr-auto text-ink-2 tabular-nums">{start + 1}–{end} of {matches.length}</span>
+            <Button size="sm" disabled={!start} onClick={() => update({ page: view.page - 1 })}>Previous</Button>
+            <Button size="sm" disabled={end >= matches.length} onClick={() => update({ page: view.page + 1 })}>Next</Button>
+          </div>}
+        </div>}
+    </div>
+  </>;
+}
+
+function Comparison({ active, columns, metric, remove, clear }: {
+  active: RankedRow[]; columns: Columns; metric: string; remove: (name: string) => void; clear: () => void;
+}) {
+  const gap = active.length === 2 ? Math.abs(active[0].value - active[1].value) : undefined;
+  const difference = gap === undefined ? null : columns.formats.get(metric)?.unit === "%"
+    ? `${number.format(gap)} percentage ${gap === 1 ? "point" : "points"}` : formatted(columns, metric, gap);
+  return <section aria-label="Comparison" className="min-w-0 overflow-hidden rounded-control border border-line bg-surface">
+    <div className="flex min-h-11 items-center justify-between gap-2 bg-inset px-2 text-ui">
+      <p role="status" className="pl-1 tabular-nums [overflow-wrap:anywhere]">
+        {difference ? `${metric} difference · ${difference}` : `${active.length} selected`}
+      </p>
+      <Button size="sm" variant="quiet" onClick={clear}>Clear</Button>
+    </div>
+    <div className="max-h-72 overflow-auto" tabIndex={0} role="region" aria-label="Selected rows">
+      <table className="w-full border-collapse text-right text-ui tabular-nums">
+        <thead className="sticky top-0 z-10 bg-surface">
+          <tr>
+            <th scope="col" className="sticky left-0 bg-surface px-2 py-2 text-left font-medium @md:px-3">Metric</th>
+            {active.map(item => <th key={item.name} scope="col" className="min-w-24 p-1 font-medium">
+              <button type="button" className="ml-auto flex min-h-8 max-w-48 items-center justify-end gap-1 rounded-control px-1 text-right hover:bg-hover any-pointer-coarse:min-h-11"
+                aria-label={`Remove ${item.name}`} onClick={() => remove(item.name)}>
+                <span className="[overflow-wrap:anywhere]">{item.name}</span><XIcon size={16} className="shrink-0 text-ink-2" aria-hidden="true" />
+              </button>
+            </th>)}
+          </tr>
+        </thead>
+        <tbody>{[metric, ...columns.metrics.filter(item => item !== metric)].map(column =>
+          <tr key={column} className="border-t border-line-soft">
+            <th scope="row" className="sticky left-0 max-w-40 bg-surface px-2 py-2 text-left font-normal text-ink-2 [overflow-wrap:anywhere] @md:px-3">{column}</th>
+            {active.map(item => {
+              const value = parseMeasure(item.row[column])?.value;
+              return <td key={item.name} className="px-2 py-2 @md:px-3">
+                {value === undefined ? "—" : formatted(columns, column, value)}
+              </td>;
+            })}
+          </tr>)}</tbody>
+      </table>
+    </div>
+  </section>;
+}

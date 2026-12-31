@@ -11,26 +11,41 @@ const lastProject = "dime.lastProject";
 export function useProjects(enabled: boolean, locationKey: string) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [preferred, setPreferred] = useState<string>();
-  const [importsOnly, setImportsOnly] = useState(false);
+  const [mode, setMode] = useState<"files" | "warehouse" | "checking" | "unavailable">("checking");
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const reload = useCallback(() => setRefresh(n => n + 1), []);
+  const reload = useCallback(() => {
+    setMode(current => current === "unavailable" ? "checking" : current);
+    setRefresh(n => n + 1);
+  }, []);
   const requested = selectedProjectId(locationKey);
   const current = enabled ? projects.find(item => item.id === (requested ?? preferred)) ?? (requested ? undefined : projects[0]) : undefined;
   const missing = enabled && requested && projects.length > 0 && !current;
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || mode !== "checking") return;
     const controller = new AbortController();
-    void fetch(`${BACKEND}/api/health`, { signal: controller.signal }).then(async response => {
-      const health = response.ok && await response.json();
-      if (health && !controller.signal.aborted) setImportsOnly(health.imports_only === true);
-    }).catch(() => {});
-    window.addEventListener(projectItemsChanged, reload);
-    return () => {
+    const timer = window.setTimeout(() => {
       controller.abort();
-      window.removeEventListener(projectItemsChanged, reload);
+      setMode("unavailable");
+    }, 10000);
+    void fetch(`${BACKEND}/api/health`, { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error("Dime is unavailable.");
+      const health = await response.json();
+      if (!controller.signal.aborted) setMode(health.imports_only === true ? "files" : "warehouse");
+    }).catch(() => {
+      if (!controller.signal.aborted) setMode("unavailable");
+    });
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
     };
+  }, [enabled, mode]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    window.addEventListener(projectItemsChanged, reload);
+    return () => window.removeEventListener(projectItemsChanged, reload);
   }, [enabled, reload]);
 
   useEffect(() => {
@@ -69,7 +84,12 @@ export function useProjects(enabled: boolean, locationKey: string) {
     if (!projectId) choose(saved);
   };
 
-  return { current, projects, importsOnly, error: missing ? "This project is unavailable. Choose another project to continue." : error, reload, choose, save };
+  return {
+    current, projects, importsOnly: mode === "files", checkingData: enabled && mode === "checking",
+    error: missing ? "This project is unavailable. Choose another project to continue." :
+      error || (mode === "unavailable" ? "Couldn’t connect to Dime. Check the server and try again." : ""),
+    reload, choose, save,
+  };
 }
 
 export type ProjectIndex = ReturnType<typeof useProjects>;

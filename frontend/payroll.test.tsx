@@ -52,7 +52,7 @@ for (const importsOnly of [true, false]) test(`empty project offers a dated payr
   const host = window.document.createElement("div");
   window.document.body.appendChild(host);
   const root = createRoot(host);
-  const index = { current: project, projects: [project], error: "", importsOnly, reload() {}, choose() {}, async save() {} };
+  const index = { current: project, projects: [project], error: "", importsOnly, checkingData: false, reload() {}, choose() {}, async save() {} };
   const calls: string[] = [];
   globalThis.fetch = async (input, init) => {
     const path = String(input);
@@ -138,7 +138,10 @@ test("creating a payroll dashboard returns the saved ID immediately so opening i
   const calls: string[] = [];
   globalThis.fetch = async (input, init) => {
     const path = String(input);
-    if (path.endsWith("/sql/rerun")) return Response.json({ ok: true, rows: { rows: [], columns: [] } });
+    if (path.endsWith("/sql/rerun")) return Response.json({ ok: true, rows: {
+      columns: ["USD millions"], rows: [{ "USD millions": 0.1 }],
+      sources: [{ ...contracts, table: `src_${contracts.id}_v2` }],
+    } });
     calls.push(String(init?.method) + " " + new URL(path, window.location.href).pathname);
     const body = JSON.parse(String(init?.body));
     assert.equal(body.project_id, project.id);
@@ -151,4 +154,40 @@ test("creating a payroll dashboard returns the saved ID immediately so opening i
     assert.equal(saved, id);
     assert.deepEqual(calls, ["POST /api/objects"]);
   } finally { globalThis.fetch = previous; }
+});
+test("a busy SQL provider can be cancelled before the dashboard is saved", async t => {
+  window.history.replaceState({}, "", "/project?project=" + project.id);
+  const controller = new AbortController();
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    calls.push(new URL(input, window.location.href).pathname);
+    return Response.json({ detail: "Too Many Requests" }, { status: 429, headers: { "Retry-After": "60" } });
+  });
+  const notices: number[] = [];
+  const result = createPayrollNotebook(contracts, { player: "Player", salary: "Salary" }, controller.signal, seconds => {
+    notices.push(seconds);
+    if (seconds) controller.abort();
+  });
+  await assert.rejects(result, { name: "AbortError" });
+  assert.deepEqual(notices, [60, 0]);
+  assert.deepEqual(calls, ["/api/sql/rerun"]);
+});
+
+test("the host must confirm the selected version and project before a dashboard can be saved", async t => {
+  const calls: string[] = [];
+  let change: "project" | "revision" = "revision";
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    calls.push(new URL(input, window.location.href).pathname);
+    if (change === "project") window.history.replaceState({}, "", "/project?project=" + "c".repeat(32));
+    return Response.json({ ok: true, rows: {
+      columns: ["USD millions"], rows: [{ "USD millions": 0.1 }],
+      sources: [{ ...contracts, table: `src_${contracts.id}_v2`, revision: change === "revision" ? 3 : 2 }],
+    } });
+  });
+  const create = () => createPayrollNotebook(contracts, { player: "Player", salary: "Salary" }, new AbortController().signal);
+  window.history.replaceState({}, "", "/project?project=" + project.id);
+  await assert.rejects(create(), /selected source version/);
+  change = "project";
+  await assert.rejects(create(), /project changed/);
+  assert.deepEqual(calls, ["/api/sql/rerun", "/api/sql/rerun"]);
 });

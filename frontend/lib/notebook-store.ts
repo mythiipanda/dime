@@ -1,5 +1,5 @@
 import { ObjectRevisionConflict, fetchObjectVersion, restoreObjectVersion, updateObjectDetailed, fetchOwnedObject, forkObject, listObjectsDetailed, mintObject, pinShare, readTokenFor, rotateObjectShare, updateObject, type ObjectMetadata } from "./objects-client";
-import { fitNotebookPayload, notebookFromPayload, type Notebook, type NotebookCell } from "./notebooks";
+import { MAX_CELLS, fitNotebookPayload, notebookFromPayload, type Notebook, type NotebookCell } from "./notebooks";
 
 export type StoredNotebookRef = ObjectMetadata;
 
@@ -15,9 +15,21 @@ export async function searchStoredNotebooks(search: string, limit = 8): Promise<
   return objects.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
+function checkStorageSize(payload: { cells: NotebookCell[] }) {
+  if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 250_000)
+    throw new Error("This notebook is too large to save. Choose fewer rows, clear results or start a new notebook.");
+}
+
+export async function saveNotebookSelection(title: string, additions: NotebookCell[], current?: Notebook | null) {
+  const cells = current ? [...current.cells, ...additions] : additions;
+  if (cells.length > MAX_CELLS) throw new Error(`A notebook holds up to ${MAX_CELLS} cells. Choose another notebook.`);
+  checkStorageSize({ cells });
+  if (current) return (await saveStoredNotebook({ ...current, cells })).id;
+  return (await mintObject("notebook", title.slice(0, 160), { cells })).object_id;
+}
+
 export async function createStoredNotebook(title = "Untitled notebook", cells: NotebookCell[] = []): Promise<Notebook> {
-  const minted = await mintObject("notebook", title, { cells });
-  return loadStoredNotebook(minted.object_id);
+  return loadStoredNotebook(await saveNotebookSelection(title, cells));
 }
 
 export async function loadStoredNotebook(objectId: string): Promise<Notebook> {
@@ -29,7 +41,7 @@ export async function loadStoredNotebook(objectId: string): Promise<Notebook> {
 
 function storablePayload(notebook: Notebook) {
   const payload = fitNotebookPayload(notebook);
-  if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 250000) throw new Error("This notebook is too large to store. Remove cells or clear some results, then try again.");
+  checkStorageSize(payload);
   return payload;
 }
 

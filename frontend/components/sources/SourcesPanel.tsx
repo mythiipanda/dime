@@ -9,7 +9,8 @@ import { downloadText, rowsCsv } from "@/lib/dashboard";
 import { useCopy } from "@/components/motion/vendor-lib/hooks/use-copy";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { getSource, listSources, sourceContext, sourceLabels, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
-import { openWorkLocation } from "@/lib/open-work";
+import { openSourceTool, openWorkLocation } from "@/lib/open-work";
+import { spreadsheet } from "@/lib/table-analysis";
 import { SourceForm } from "./SourceForm";
 import { ExportButton } from "./ExportButton";
 
@@ -92,7 +93,10 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook, rel
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="min-w-0 [overflow-wrap:anywhere]">
         <h1 id={`source-${source.id}`} tabIndex={-1} aria-describedby={`source-meta-${source.id}`} className="font-head text-title leading-tight font-semibold tracking-tight">{source.title}</h1>
-        <p id={`source-meta-${source.id}`} className="mt-2 text-ui text-ink-2">{metadata(source)}</p>
+        <p id={`source-meta-${source.id}`} className="mt-2 text-ui text-ink-2">{metadata(source)}
+          {source.kind === "film" && !source.url && typeof source.rows[0]?.file_name === "string" &&
+            <> · <bdi>{source.rows[0].file_name}</bdi></>}
+        </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {source.url && <a href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 px-1 text-ui text-accent-ink hover:underline">
@@ -110,22 +114,29 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook, rel
       <Button size="sm" disabled={current} onClick={() => selectRevision(source.revision + 1)}>Newer</Button>
       {!current && <Button size="sm" variant="quiet" onClick={() => selectRevision(latest)}>Latest</Button>}
     </div>}
-    <section aria-label="SQL table names" className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
-      <div className="grid min-w-0 gap-y-1">
-        <TableName label="Latest" name={table} />
-        <TableName label={`Version ${source.revision}`} name={pinned} />
-      </div>
-      {onNotebook && <Button size="sm" onClick={() => onNotebook(source)}><NotebookIcon size={20} aria-hidden="true" />Open version {source.revision} in notebook</Button>}
-    </section>
+    <div className="flex flex-wrap items-center gap-2">
+      {spreadsheet(source) && <>
+        <Button size="sm" variant="primary" onClick={() => openSourceTool("compare", source)}>Rank and compare</Button>
+        <Button size="sm" onClick={() => openSourceTool("cap", source)}>Plan payroll</Button>
+      </>}
+      {source.kind === "film" && <Button size="sm" onClick={() => openSourceTool("scout")}>All film notes</Button>}
+      {onNotebook && <Button size="sm" variant="quiet" onClick={() => onNotebook(source)}><NotebookIcon size={16} aria-hidden="true" />Open version {source.revision} in notebook</Button>}
+    </div>
     {notes ? <p className="max-w-prose whitespace-pre-wrap text-body leading-relaxed [overflow-wrap:anywhere]">{notes}</p> : <>
       {isDocument(source) ? <DocumentPreview rows={visible} />
-        : <RecordsTable rows={visible} sourceColumns={source.columns} title={source.title} showHeading={false} source={`${source.row_count} rows · ${source.columns.length} columns`} />}
+        : <RecordsTable rows={visible} sourceColumns={source.columns} title={source.title} showHeading={false} source={`${source.row_count} ${source.row_count === 1 ? "row" : "rows"} · ${source.columns.length} ${source.columns.length === 1 ? "column" : "columns"}`} />}
       {source.row_count > count && <div className="flex flex-wrap items-center justify-end gap-3 text-meta">
         <span aria-live="polite">{isDocument(source) ? "Passages" : "Rows"} {first + 1}–{last} of {source.row_count}</span>
         <Button size="sm" disabled={!first} onClick={() => setPage(page - 1)}>Previous</Button>
         <Button size="sm" disabled={last >= source.row_count} onClick={() => setPage(page + 1)}>Next</Button>
       </div>}
     </>}
+    <section aria-label="SQL table names" className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+      <div className="grid min-w-0 gap-y-1">
+        <TableName label="Latest" name={table} />
+        <TableName label={`Version ${source.revision}`} name={pinned} />
+      </div>
+    </section>
   </article>;
 }
 

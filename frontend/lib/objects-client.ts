@@ -110,7 +110,7 @@ export async function mintObject(kind: string, title: string, payload: unknown):
     body: JSON.stringify({ kind, title, payload, project_id: selectedProjectId() }),
   });
   const body = await response.json().catch(() => null);
-  if (!response.ok || !body?.object_id || !body?.read_token || !body?.owner_token) throw new Error("mint failed");
+  if (!response.ok || !body?.object_id || !body?.read_token || !body?.owner_token) throw new Error("Couldn’t save this item. Check the connection and try again.");
   retainOwnerToken(body.object_id, body.owner_token);
   retainReadToken(body.object_id, body.read_token);
   notifyProjectItemsChanged();
