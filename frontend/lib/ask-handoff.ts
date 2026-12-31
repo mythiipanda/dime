@@ -1,4 +1,4 @@
-import type { ViewContext } from "./view-context";
+import { isViewContext, type ViewContext } from "./view-context";
 
 const KEY = "dime_ask_handoff_v1";
 
@@ -7,12 +7,6 @@ export interface AskHandoff {
   source: string;
   createdAt: number;
   context?: ViewContext;
-}
-
-function validContext(context: unknown): context is ViewContext {
-  if (!context || typeof context !== "object") return false;
-  const candidate = context as Record<string, unknown>;
-  return typeof candidate.kind === "string" && typeof candidate.summary === "string" && typeof candidate.entities === "object" && candidate.entities !== null;
 }
 
 export function writeAskHandoff(handoff: AskHandoff) {
@@ -34,7 +28,7 @@ export function consumeAskHandoff(): AskHandoff | null {
       text: candidate.text,
       source: typeof candidate.source === "string" ? candidate.source : "",
       createdAt: typeof candidate.createdAt === "number" ? candidate.createdAt : 0,
-      ...(validContext(candidate.context) ? { context: candidate.context } : {}),
+      ...(isViewContext(candidate.context) ? { context: candidate.context } : {}),
     };
   } catch {
     return null;

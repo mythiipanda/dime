@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
@@ -9,9 +9,9 @@ import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { TextField } from "@/components/ds/TextField";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { bostonTax } from "@/lib/boston-tax";
-import { contractMapping, contractPreview, money, salaryUnits, type Contract, type ContractMapping } from "@/lib/contracts";
+import { contractMapping, contractPreview, money, salaryUnits, type contracts, type ContractMapping } from "@/lib/contracts";
 import { sourceContext } from "@/lib/integrations";
-import { payrollCells } from "@/lib/payroll-notebook";
+import { payrollCells, payrollSql } from "@/lib/payroll-notebook";
 import { isBostonExample } from "@/lib/example-spreadsheets";
 import { ContractFields } from "./ContractFields";
 import type { AnalysisProps } from "./SpreadsheetWorkspace";
@@ -30,7 +30,7 @@ export function PayrollPlan({ source, header }: AnalysisProps) {
   const [mapping, setMapping] = useSheetDraft(source, "mapping", contractMapping(source), saved =>
     !example && source.columns.includes(saved.player) && source.columns.includes(saved.salary) &&
     salaryUnits.some(unit => unit.value === saved.units) && !!saved.filters && typeof saved.filters === "object");
-  const preview = contractPreview(source, mapping);
+  const preview = useMemo(() => contractPreview(source, mapping), [source, mapping]);
   const intro: AnalysisProps["header"] = action => <>
     {header(action)}
     {!example && <div className="mb-6"><ContractFields source={source} mapping={mapping} disabled={false} change={setMapping} /></div>}
@@ -39,12 +39,13 @@ export function PayrollPlan({ source, header }: AnalysisProps) {
     {intro()}
     <p className="border-y border-line py-4 text-ui text-ink-2 [overflow-wrap:anywhere]" role="status">{preview.error}</p>
   </>;
-  return <Roster key={JSON.stringify(mapping)} source={source} header={intro} mapping={mapping} items={preview.items} example={example} />;
+  return <Roster key={JSON.stringify(mapping)} source={source} header={intro} mapping={mapping} roster={preview} example={example} />;
 }
 
-function Roster({ source, header, mapping, items, example }: AnalysisProps & {
-  mapping: ContractMapping; items: Contract[]; example: boolean;
+function Roster({ source, header, mapping, roster, example }: AnalysisProps & {
+  mapping: ContractMapping; roster: ReturnType<typeof contracts>; example: boolean;
 }) {
+  const { items } = roster;
   const scope = JSON.stringify(mapping);
   const [toggled, setToggled] = useSheetDraft<number[]>(source, "contracts:" + scope, [], list =>
     Array.isArray(list) && list.every(index => Number.isInteger(index) && !!items[index]));
@@ -53,7 +54,7 @@ function Roster({ source, header, mapping, items, example }: AnalysisProps & {
   const initial = example ? money(bostonTax.taxDollars) : "";
   const [budget, setBudget] = useSheetDraft(source, "budget:" + scope, initial, text => typeof text === "string" && text.length <= 32);
   const [search, setSearch] = useState("");
-  const selected = (item: Contract) => item.option === changes.has(item.index);
+  const selected = (item: (typeof items)[number]) => item.option === changes.has(item.index);
   const included = items.filter(selected);
   const baseline = items.reduce((total, item) => total + (item.option ? 0 : item.cents), 0);
   const total = included.reduce((sum, item) => sum + item.cents, 0);
@@ -69,6 +70,7 @@ function Roster({ source, header, mapping, items, example }: AnalysisProps & {
   const context = {
     ...data, summary: `Payroll plan · ${money(total / 100)} · ${data.summary}`,
     entities: { ...data.entities, analysis: "payroll_plan", ...mapping, amount_usd: total / 100,
+      selection_sql: names.length ? payrollSql(source, roster, { player: mapping.player, included: names }).select : undefined,
       spending_limit_usd: threshold ?? null, included_count: names.length, rows: names },
   };
   useToolSelection(context);

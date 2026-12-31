@@ -19,8 +19,8 @@ export function useToolSelection(selection: ViewContext | undefined) {
   }, [serialized, publish]);
 }
 
-function starterQuestions(kind?: string) {
-  switch (kind) {
+function starterQuestions(context?: ViewContext) {
+  switch (context?.kind) {
     case "notebook":
     case "dashboard":
       return ["Trace these results back to their sources.", "Check for missing or double-counted rows."];
@@ -35,21 +35,32 @@ function starterQuestions(kind?: string) {
     case "draft_scout":
     case "matchup_dossier":
       return ["Which matchups should I watch on film?", "Find evidence against the scouting report."];
-    case "source":
+    case "source": {
+      const { analysis, selected, spending_limit_usd, source_kind } = context.entities;
+      if (analysis === "payroll_plan") return [
+        spending_limit_usd ? "How much room does this plan leave?" : "Which contracts account for most of this payroll?",
+        "Check my selections for missing costs and double counting.",
+      ];
+      if (analysis === "ranking") return [
+        Array.isArray(selected) && selected.length > 1 ? "Compare these players across the other stats." : "What stands out in this ranking?",
+        "Which rows or filters could change this result?",
+      ];
+      if (source_kind === "film") return ["What should I check on the next play?", "Find related plays in my film notes."];
       return ["What does this source cover?", "Find related evidence in my other projects."];
+    }
     default:
       return ["What changed in this project recently?", "Summarize the sources in this project."];
   }
 }
 
-type StarterProps = { composer: ReactNode; kind?: string; onSuggest?: (text: string) => void };
+type StarterProps = { composer: ReactNode; context?: ViewContext; onSuggest?: (text: string) => void };
 
-export function ToolAgentStart({ composer, kind, onSuggest }: StarterProps) {
+export function ToolAgentStart({ composer, context, onSuggest }: StarterProps) {
   return <div className="tool-agent-start">
     <div>
       {onSuggest && <div className="tool-agent-questions">
         <h2>Suggested questions</h2>
-        {starterQuestions(kind).map(text => <Button key={text} variant="quiet" onClick={() => onSuggest(text)}>
+        {starterQuestions(context).map(text => <Button key={text} variant="quiet" onClick={() => onSuggest(text)}>
           <ChatCircleIcon size={16} aria-hidden="true" />{text}
         </Button>)}
       </div>}

@@ -39,6 +39,11 @@ test("malformed continuity payloads are rejected rather than half-applied", asyn
   assert.equal(loadChatContinuity(thread), null);
   window.localStorage.setItem(`dime.chat-continuity:${thread}`, JSON.stringify({ scrollTop: -4, caret: { start: 9, end: 2 }, attachments: [{ id: 1 }] }));
   assert.equal(loadChatContinuity(thread), null);
+  const invalid = { kind: "source", summary: "unavailable" };
+  window.localStorage.setItem(`dime.chat-continuity:${thread}`, JSON.stringify({
+    stagedContext: { context: invalid, seed: null }, queuedMessage: { text: "Saved?", context: invalid },
+  }));
+  assert.equal(loadChatContinuity(thread), null);
   patchChatContinuity(thread, { attachments: [{ id: "x", name: "n", content: "c", truncated: false }, { bad: true } as never] });
   assert.equal(loadChatContinuity(thread)?.attachments?.length, 1, "invalid rows are dropped, valid rows kept");
 });

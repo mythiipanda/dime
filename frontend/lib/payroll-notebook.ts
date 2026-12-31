@@ -13,14 +13,10 @@ export type PayrollOptions = Pick<ContractMapping, "player" | "salary"> & Partia
   title?: string;
 };
 
-export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions): NotebookCell[] {
-  const { player, salary, example, included, units = "dollars", filters = {} } = options;
-  let { threshold } = options;
-  if (example) threshold ??= bostonTax.taxDollars;
-  if (threshold !== undefined && (!Number.isSafeInteger(threshold) || threshold <= 0))
-    throw new Error("Enter a positive whole-dollar threshold or leave it blank.");
+export function payrollSql(snapshot: SourceSnapshot, roster: ReturnType<typeof contracts>, { player, included, example }: Pick<PayrollOptions, "player" | "included" | "example">) {
   const table = versionedTable(snapshot);
-  const { items, cost, conditions } = contracts(snapshot, { player, salary, units, filters });
+  const { items, cost } = roster;
+  const conditions = [...roster.conditions];
   if (included) {
     const names = new Set(items.map(row => row.name));
     if (!included.length || included.some(name => !names.has(name))) throw new Error("Choose players from this roster.");
@@ -30,6 +26,17 @@ export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions):
   }
   const base = `FROM ${table}${conditions.length ? " WHERE " + conditions.join(" AND ") : ""}`;
   const sum = `SUM(${cost})`;
+  return { table, base, sum, cost, select: `SELECT ${sum} AS "Payroll (USD)"\n${base}` };
+}
+
+export function payrollCells(snapshot: SourceSnapshot, options: PayrollOptions): NotebookCell[] {
+  const { player, salary, example, included, units = "dollars", filters = {} } = options;
+  let { threshold } = options;
+  if (example) threshold ??= bostonTax.taxDollars;
+  if (threshold !== undefined && (!Number.isSafeInteger(threshold) || threshold <= 0))
+    throw new Error("Enter a positive whole-dollar threshold or leave it blank.");
+  const roster = contracts(snapshot, { player, salary, units, filters });
+  const { table, base, sum, cost } = payrollSql(snapshot, roster, options);
   const cells = [sql(example ? "Payroll before team options" : included ? "Projected payroll" : "Listed payroll", "metric", `SELECT ${sum} / 1000000 AS "USD millions"\n${base}`)];
   const taxLine = example && threshold === bostonTax.taxDollars;
   if (threshold !== undefined) cells.push(sql(taxLine ? "Room below the tax line" : example || included ? "Room below the spending limit" : "Room below the threshold", "metric",

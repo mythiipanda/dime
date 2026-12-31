@@ -47,3 +47,42 @@ test("a saved research comparison and a payroll plan share one versioned project
   await expect(tile("Projected payroll")).toContainText("$193.31M");
   await expect(page.getByText("8 tiles · Version 2", { exact: true })).toBeVisible();
 });
+test("Ask respects a detached selection and restores a reviewed comparison without sending", async ({ page }) => {
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const editor = page.getByRole("textbox", { name: "Message Dime" });
+  const question = "Compare these players across the other stats.";
+  const context = page.getByRole("dialog", { name: "Attached context" });
+  const calls: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/api/v2/chat/stream")) calls.push(request.method());
+  });
+
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/compare?files=1");
+  await button("Use Finals box score").click();
+  await page.getByRole("checkbox", { name: "Compare Jayson Tatum" }).check();
+  await page.getByRole("checkbox", { name: "Compare Luka Dončić" }).check();
+  await button("Ask Dime").click();
+  await button("Remove context from draft").click();
+  await button("Close assistant").click();
+  await button("Ask Dime").click();
+  await expect(button("Remove context from draft")).toHaveCount(0);
+  await button("Attach current selection").click();
+  await button(question).click();
+  await button("Open full conversation").click();
+  await expect(editor).toHaveValue(question);
+  await page.reload();
+
+  await expect(editor).toHaveValue(question);
+  await page.getByTitle("Review the source and selection").click();
+  await expect(context).toContainText("Version 1");
+  await context.getByText("View query").click();
+  const sql = context.getByRole("region", { name: "SQL query" });
+  await expect(sql).toContainText(/FROM src_[a-f0-9]{32}_v1/);
+  await expect(sql).toContainText("IN ('Jayson Tatum', 'Luka Dončić')");
+  await page.keyboard.press("Escape");
+  await button("Remove context from draft").click();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue(question);
+  expect(calls).toEqual([]);
+});

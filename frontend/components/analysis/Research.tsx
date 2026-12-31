@@ -13,7 +13,7 @@ import { money } from "@/lib/contracts";
 import { sourceContext } from "@/lib/integrations";
 import { parseMeasure } from "@/lib/numeric-semantics";
 import { openSourceTool } from "@/lib/open-work";
-import { rankTable, researchCells, researchColumns, type RankedRow, type Ranking } from "@/lib/source-research";
+import { rankingSql, rankTable, researchCells, researchColumns, type RankedRow, type Ranking } from "@/lib/source-research";
 import { SelectField } from "./ContractFields";
 import { SaveAnalysis } from "@/components/notebooks/SaveEvidence";
 import { useSheetDraft } from "./useSheetDraft";
@@ -65,7 +65,9 @@ function RankingTable({ source, columns, header }: AnalysisProps & { columns: Co
       view.page ? `Page ${view.page + 1}` : "", source.title].filter(part => part !== "").join(" · ");
   useToolSelection({
     ...context, summary: selected.length ? heading : heading + ` · v${source.revision}`,
-    entities: { ...context.entities, analysis: "ranking", ...view, page: selected.length ? 0 : view.page + 1,
+    entities: { ...context.entities, analysis: "ranking", ...view,
+      selection_sql: rankingSql(source, view, active, columns.formats.get(view.metric)!).select,
+      page: selected.length ? 0 : view.page + 1,
       search: selected.length ? "" : view.search, selected },
   });
 

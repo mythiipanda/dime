@@ -1,11 +1,11 @@
-import { splitViewContext } from "./view-context";
+import { isViewContext, splitViewContext, type ViewContext } from "./view-context";
 export interface WorkflowDraft {
   threadId: string;
   request: string;
   text: string;
   edited: boolean;
   createdAt: number;
-  context?: import("./view-context").ViewContext;
+  context?: ViewContext;
 }
 
 const draftKey = (thread: string) => `dime.workflow-draft:${thread}`;
@@ -13,7 +13,7 @@ const draftKey = (thread: string) => `dime.workflow-draft:${thread}`;
 export function loadWorkflowDraft(thread: string): WorkflowDraft | null {
   try {
     const draft = JSON.parse(window.localStorage.getItem(draftKey(thread)) || "null");
-    return draft && draft.threadId === thread && typeof draft.request === "string" && typeof draft.text === "string" && typeof draft.edited === "boolean" && typeof draft.createdAt === "number" && Number.isFinite(draft.createdAt) && (!draft.context || (typeof draft.context.kind === "string" && typeof draft.context.summary === "string" && typeof draft.context.entities === "object" && draft.context.entities !== null)) ? draft : null;
+    return draft && draft.threadId === thread && typeof draft.request === "string" && typeof draft.text === "string" && typeof draft.edited === "boolean" && typeof draft.createdAt === "number" && Number.isFinite(draft.createdAt) && (!draft.context || isViewContext(draft.context)) ? draft : null;
   } catch { return null; }
 }
 
@@ -21,7 +21,7 @@ export function saveWorkflowDraft(draft: WorkflowDraft): void {
   try { window.localStorage.setItem(draftKey(draft.threadId), JSON.stringify(draft)); } catch { }
 }
 
-export function createWorkflowDraft(threadId: string, request: string, context?: import("./view-context").ViewContext): WorkflowDraft {
+export function createWorkflowDraft(threadId: string, request: string, context?: ViewContext): WorkflowDraft {
   const draft = { threadId, request, text: request, edited: false, createdAt: Date.now(), ...(context ? { context } : {}) };
   saveWorkflowDraft(draft);
   return draft;

@@ -614,8 +614,12 @@ export function ChatView(props: ChatViewProps) {
     if (!replay) patchChatContinuity(thread, { attachments: next });
   };
   const handoff = useAskHandoff({ thread, replay, workflowDraft, setWorkflowDraft, onWorkflowConsumed, draft: chat.draft, setDraft: chat.setDraft, inputRef: chat.inputRef });
-  const [dismissed, setDismissed] = useState<string>();
-  const suggestion = selection?.summary === dismissed ? undefined : selection;
+  const [selectionMuted, setSelectionMuted] = useState(() => !replay && loadChatContinuity(thread)?.selectionMuted === true);
+  const muteSelection = (muted: boolean) => {
+    setSelectionMuted(muted);
+    if (!replay) patchChatContinuity(thread, { selectionMuted: muted });
+  };
+  const suggestion = selectionMuted ? undefined : selection;
   const baseContext = workflowDraft?.context ?? handoff.context ?? (chat.editing ? chat.editing.context : suggestion) ?? undefined;
   const submitWithContext = (text?: string) => {
     const q = (text ?? chat.draft).trim();
@@ -659,7 +663,19 @@ export function ChatView(props: ChatViewProps) {
     <SampleComposer messages={chat.messages} busy={busy} onFollowUp={question => chat.submit(question)} />
   ) : <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
-    {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : pendingContext === suggestion ? () => setDismissed(suggestion?.summary) : undefined} />}
+    {pendingContext && <ComposerContextChip context={pendingContext}
+      onRemove={chat.editing || workflowDraft?.context ? undefined : () => {
+        if (selection) muteSelection(true);
+        if (handoff.context) handoff.dismiss(chat.draft);
+        else chat.inputRef.current?.focus({ preventScroll: true });
+      }} />}
+    {selectionMuted && selection && !pendingContext && !chat.editing &&
+      <div className="composer-context">
+        <button type="button" className="min-h-8 text-ink-2 hover:text-ink hover:underline any-pointer-coarse:min-h-11"
+          onClick={() => { muteSelection(false); chat.inputRef.current?.focus(); }}>
+          Attach current selection
+        </button>
+      </div>}
     <PromptBar compactSetup={!!projectIndex?.current || !!renderStart || !!besideTool} sourcePicker={!replay && projectIndex?.current && !pendingContext && !chat.editing ?
       <SourcePicker index={projectIndex} onPick={context => {
         handoff.restore(context, null, chat.draft);
@@ -750,7 +766,7 @@ export function ChatView(props: ChatViewProps) {
   const content = <EvidenceDrawerHost><div className="chat-view">
     {replay && <div className="bg-inset px-6 py-2 text-center text-meta text-ink-2">{guided ? "Guided example · fictional players and statistics" : "Development replay · illustrative data, not live analysis"}</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
-    {empty ? besideTool ? <ToolAgentStart composer={composer} kind={pendingContext?.kind} onSuggest={chat.draft || chat.editing || chat.historyLoading ? undefined : insertDraft} />
+    {empty ? besideTool ? <ToolAgentStart composer={composer} context={pendingContext ?? undefined} onSuggest={chat.draft || chat.editing || chat.historyLoading ? undefined : insertDraft} />
       : renderStart ? renderStart(composer) : <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} draftInProgress={composerProtected} onStarter={insertDraft} /> : <>
       <h1 className="sr-only">{splitViewContext(chat.messages.find(m => m.role === "user" && !m.superseded)?.text ?? "").text.slice(0, 80) || "Conversation"}</h1>
       <div className="chat-split">

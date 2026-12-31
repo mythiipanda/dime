@@ -98,18 +98,8 @@ export function rankTable(source: SourceSnapshot, ranking: Ranking) {
   return { rows, matches, visible, omitted: data.length - rows.length };
 }
 
-export function researchCells(source: SourceSnapshot, ranking: Ranking, compare: string[]) {
+export function rankingSql(source: SourceSnapshot, ranking: Ranking, picked: RankedRow[], spec: Metric) {
   const { label, metric, order, limit, page, filters } = ranking;
-  const { labels, formats, groups } = researchColumns(source);
-  const spec = formats.get(metric);
-  if (!labels.includes(label) || !spec) throw new Error("Choose a name and a numeric column.");
-  if (filters.some(filter => !groups.get(filter.column)?.includes(filter.value)))
-    throw new Error("Choose a filter from this source version.");
-  const { rows, visible } = rankTable(source, ranking);
-  const picked = rows.filter(item => item.unique && compare.includes(item.name));
-  if (compare.length && (picked.length !== compare.length || picked.length > 4))
-    throw new Error("Select up to four distinct names in the same group.");
-  if (!picked.length && !visible.length) throw new Error("Choose a ranking with matching rows.");
   const key = quoted(label);
   const amount = spec.expression;
   const clauses = [`${quoted(metric)} IS NOT NULL`, `TRIM(${key}) <> ''`];
@@ -123,7 +113,23 @@ export function researchCells(source: SourceSnapshot, ranking: Ranking, compare:
   const query = picked.length ? base : `${base}\nLIMIT ${limit}${page ? ` OFFSET ${page * limit}` : ""}`;
   const headline = picked.length ? spec.heading : `${order} ${spec.heading}${page ? ` · page ${page + 1}` : ""}`;
   const value = amount === quoted(spec.heading) ? amount : `${amount} AS ${quoted(spec.heading)}`;
-  const chart = analysisQuery(headline, "bar", `SELECT ${key}, ${value}\n${query}`, {
+  return { key, amount, from, query, headline, select: `SELECT ${key}, ${value}\n${query}` };
+}
+
+export function researchCells(source: SourceSnapshot, ranking: Ranking, compare: string[]) {
+  const { label, metric, filters } = ranking;
+  const { labels, formats, groups } = researchColumns(source);
+  const spec = formats.get(metric);
+  if (!labels.includes(label) || !spec) throw new Error("Choose a name and a numeric column.");
+  if (filters.some(filter => !groups.get(filter.column)?.includes(filter.value)))
+    throw new Error("Choose a filter from this source version.");
+  const { rows, visible } = rankTable(source, ranking);
+  const picked = rows.filter(item => item.unique && compare.includes(item.name));
+  if (compare.length && (picked.length !== compare.length || picked.length > 4))
+    throw new Error("Select up to four distinct names in the same group.");
+  if (!picked.length && !visible.length) throw new Error("Choose a ranking with matching rows.");
+  const { key, amount, from, query, headline, select } = rankingSql(source, ranking, picked, spec);
+  const chart = analysisQuery(headline, "bar", select, {
     label_column: label, value_column: spec.heading, wide: picked.length !== 2,
   });
   const cells = [chart];
