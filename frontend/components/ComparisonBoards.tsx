@@ -12,6 +12,7 @@ import type { SharedTradeObject } from "../lib/shared";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { ComparisonTable } from "./dime/views/ComparisonTable";
 import { Button } from "./ds/Button";
+import { DocumentTitle } from "./ds/DocumentTitle";
 import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
 import { TextField } from "./ds/TextField";
@@ -136,18 +137,6 @@ export function ComparisonBoardEditor({ objectId, onOpen, belongs = () => true, 
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const pendingSave = useRef<Promise<boolean> | undefined>(undefined);
   const [share, setShare] = useState<{ phase: "idle" | "sharing" | "error" } | { phase: "minted"; link: string; copied: boolean }>({ phase: "idle" });
-  const titleRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const resize = () => {
-      const element = titleRef.current;
-      if (!element) return;
-      element.style.height = "0px";
-      element.style.height = `${element.scrollHeight}px`;
-    };
-    resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, [title]);
   useEffect(() => {
     let active = true;
     setLoadState("loading"); setError(""); setShare({ phase: "idle" });
@@ -218,8 +207,9 @@ export function ComparisonBoardEditor({ objectId, onOpen, belongs = () => true, 
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeftIcon size={16} />All boards</Button><p className={`text-meta ${saveState === "error" ? "text-red" : "text-ink-3"}`}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Save failed" : "Saved"}</p></div>
     <header className="ds-page-header">
       <div className="min-w-0 w-full sm:w-auto sm:flex-1">
-        <textarea ref={titleRef} aria-label="Board title" value={title} maxLength={160} rows={1} onChange={event => setTitle(event.target.value)} onBlur={() => persist(payload, title.trim() || "Untitled comparison")} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} className="ds-page-title font-head w-full max-w-3xl resize-none overflow-hidden border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
-              </div>
+        <DocumentTitle label="Board title" value={title} onChange={setTitle}
+          onBlur={() => persist(payload, title.trim() || "Untitled comparison")} />
+      </div>
       <span className="text-meta tabular-nums text-ink-3">{payload.entities.length} of 6 entries</span>
     </header>
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-y border-line py-3">

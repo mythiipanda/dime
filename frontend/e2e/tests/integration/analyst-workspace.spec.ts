@@ -87,6 +87,11 @@ test("a project payroll dashboard survives refresh, offline export and notebook 
   await expect(notebook).toHaveValue(title);
   await expectPayroll();
 
+  const originalSize = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect.poll(() => notebook.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await page.setViewportSize(originalSize);
+
   await button("Dashboard actions").click();
   const downloading = page.waitForEvent("download");
   await button("Download offline snapshot").click();

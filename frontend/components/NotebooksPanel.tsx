@@ -13,6 +13,7 @@ import ArtifactTable from "./dime/ArtifactTable";
 import ArtifactChart from "./dime/ArtifactChart";
 import { AnswerMarkdown } from "./ds/AnswerMarkdown";
 import { Button } from "./ds/Button";
+import { DocumentTitle } from "./ds/DocumentTitle";
 import { OverflowMenu, OverflowMenuItem, OverflowMenuSeparator } from "./ds/OverflowMenu";
 import { SyncStatus } from "./ds/SyncStatus";
 import { projectItems, type Project } from "@/lib/analyst-projects";
@@ -590,24 +591,11 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
           <p ref={statusRef} role="status" tabIndex={-1} className="text-meta text-ink-3"><SyncStatus state={notebookSyncState} label={saveLabel} /></p>
         </div>
         <div className="notebook-title">
-          <textarea
-            aria-label="Notebook title"
+          <DocumentTitle
+            label="Notebook title"
             value={notebook.title}
-            rows={1}
-            ref={el => {
-              if (!el) return;
-              el.style.height = "0px";
-              el.style.height = `${el.scrollHeight}px`;
-            }}
-            onChange={event => {
-              mutate(current => ({ ...current, title: event.target.value.replace(/\n+/g, " ").slice(0, 160) }));
-              const el = event.target;
-              requestAnimationFrame(() => {
-                el.style.height = "0px";
-                el.style.height = `${el.scrollHeight}px`;
-              });
-            }}
-            className="ds-page-title w-full max-w-xl resize-none overflow-hidden border-0 bg-transparent p-0 font-head outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
+            onChange={title => mutate(current => ({ ...current, title }))}
+            className="max-w-xl"
           />
         </div>
         <div className="notebook-actions flex flex-wrap items-center gap-2">

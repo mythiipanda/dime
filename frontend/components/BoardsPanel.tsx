@@ -25,6 +25,7 @@ import BoardPins from "./BoardPins";
 import { ComparisonBoardEditor, ComparisonBoardsIndex } from "./ComparisonBoards";
 import { boardMembership, comparisonBoardUrlSegment, comparisonObjectIdFromSegment, createComparisonBoard, emptyComparisonBoard, type ComparisonEntityType } from "../lib/comparison-boards";
 import { Button } from "./ds/Button";
+import { DocumentTitle } from "./ds/DocumentTitle";
 import { PageHeader } from "./ds/Panel";
 import { SegmentedControl } from "./ds/SegmentedControl";
 import { TextField } from "./ds/TextField";
@@ -606,7 +607,17 @@ export function BoardsPanel({ boardId, onOpen, onAsk, project, projects }: { pro
     </div>
     <header className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
       <div className="min-w-0 flex-1 max-sm:w-full max-sm:flex-none">
-        <textarea id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} rows={1} ref={el => { if (!el) return; el.style.height = "0px"; el.style.height = `${el.scrollHeight}px`; }} onChange={event => { setTitleDraft(event.target.value.replace(/\n+/g, " ")); const el = event.target; requestAnimationFrame(() => { el.style.height = "0px"; el.style.height = `${el.scrollHeight}px`; }); }} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); if (title !== board.title) commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} className="ds-page-title font-head text-title font-bold w-full max-w-3xl resize-none overflow-hidden border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
+        <DocumentTitle
+          id="board-title"
+          label="Board title"
+          value={titleDraft}
+          onChange={setTitleDraft}
+          onBlur={() => {
+            const title = titleDraft.trim() || "Untitled board";
+            setTitleDraft(title);
+            if (title !== board.title) commit({ ...board, title });
+          }}
+        />
         <p className="mt-0 text-meta text-ink-3">{board.rows.length} player{board.rows.length === 1 ? "" : "s"}, {board.columns.length} metric{board.columns.length === 1 ? "" : "s"}</p>
       </div>
       <div className="flex items-center gap-2"><span className="text-meta text-ink-3">Season</span><SegmentedControl label="Board season" options={[...new Set([board.season, boardStatsSeason, "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
