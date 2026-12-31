@@ -127,7 +127,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         reviewPendingImport()
     }
 
-    private func open(_ path: String = "/project") {
+    private func open(_ path: String = "/project", retiring: Warehouse? = nil) {
         let id = UUID()
         launchID = id
         retryPath = path
@@ -160,6 +160,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     self.window.contentView = page.view
                     self.window.title = workspace.profile.importedName.map { "\($0) — Dime" } ?? "Dime"
                     self.window.makeFirstResponder(page.view)
+                    retiring?.removeCopy(in: workspace.directory)
                     self.reviewPendingImport()
                 }
                 page.onError = { [weak self] in
@@ -258,21 +259,17 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         if let browser, !(await browser.readyToLeave()) { throw WorkspaceError.unsaved }
-        if let file = change.warehouseFile, prefs.useWarehouse {
-            prefs.warehouse = try await Task.detached(priority: .userInitiated) { [directory = workspace.directory, resources] in
-                try Workspace.importWarehouse(file, into: directory, resources: resources)
-            }.value
+        if change.forgetKey { prefs.provider = .none }
+        let retiring = try await workspace.savePreferences(prefs, warehouseFile: change.warehouseFile, resources: resources) {
+            if change.forgetKey {
+                try credentials.remove(change.preferences.provider)
+            } else if prefs.provider.needsKey && !key.isEmpty {
+                try credentials.save(key, for: prefs.provider)
+            }
         }
-        if change.forgetKey {
-            try credentials.remove(prefs.provider)
-            prefs.provider = .none
-        } else if prefs.provider.needsKey && !key.isEmpty {
-            try credentials.save(key, for: prefs.provider)
-        }
-        try workspace.update { $0.preferences = prefs }
         let route = browser?.workspacePath ?? retryPath
         dismissSettings()
-        open(route)
+        open(route, retiring: retiring)
     }
 }
 

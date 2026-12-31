@@ -39,6 +39,7 @@ private final class Smoke: NSObject, NSApplicationDelegate {
     }
 
     func run() async throws {
+        try await checkWarehouse(in: output, resources: resources)
         let folder = output.appendingPathComponent("Analyst profile")
         guard !FileManager.default.fileExists(atPath: folder.path) else { throw Failure("Use a fresh test folder.") }
         let client: UUID
@@ -343,4 +344,92 @@ private final class Smoke: NSObject, NSApplicationDelegate {
               let png = bitmap.representation(using: .png, properties: [:]) else { throw Failure("Missing snapshot.") }
         try png.write(to: output.appendingPathComponent(name + ".png"))
     }
+}
+
+@MainActor
+private func checkWarehouse(in output: URL, resources: URL) async throws {
+    let fm = FileManager.default
+    let root = output.appending(path: "Warehouse checks")
+    try fm.createDirectory(at: root, withIntermediateDirectories: false)
+    let source = root.appending(path: "Team ratings.duckdb")
+    let fixture = Process()
+    fixture.executableURL = resources.appending(path: "python/bin/python3.11")
+    fixture.environment = ["PATH": "/usr/bin:/bin", "HOME": root.path]
+    fixture.arguments = ["-I", "-B", "-c", """
+        import duckdb, sys
+        with duckdb.connect(sys.argv[1]) as con:
+            con.execute("CREATE TABLE silver_team_ratings AS SELECT 1 team_id, '2025-26' _season, 0.0 net_rating")
+        """, source.path]
+    try fixture.run()
+    fixture.waitUntilExit()
+    guard fixture.terminationStatus == 0 else { throw Failure("Couldn’t create the synthetic warehouse.") }
+    let original = try Data(contentsOf: source)
+    let directory = root.appending(path: "Workspace")
+    let workspace = try Workspace(directory: directory)
+    let copies = directory.appending(path: "Warehouse")
+    let primary = directory.appending(path: "profile.json")
+    let recovery = directory.appending(path: "profile.recovery.json")
+    func save(_ file: URL?, enabled: Bool = true, keys: () throws -> Void = {}) async throws -> Warehouse? {
+        var prefs = workspace.profile.preferences
+        prefs.useWarehouse = enabled
+        return try await workspace.savePreferences(prefs, warehouseFile: file, resources: resources, saveCredentials: keys)
+    }
+
+    _ = try await save(source)
+    let first = workspace.profile
+    guard let stored = first.preferences.warehouse,
+          try await save(stored.file(in: directory)) == nil,
+          try await save(source, enabled: false) == nil,
+          workspace.profile.preferences.warehouse == stored else { throw Failure("The existing copy was discarded.") }
+    _ = try await save(nil)
+    let broken = root.appending(path: "Broken.duckdb")
+    try Data("invalid".utf8).write(to: broken)
+    do {
+        _ = try await save(broken) { throw Failure("Invalid data reached Keychain.") }
+        throw Failure("Imported a broken warehouse.")
+    } catch WorkspaceError.invalidWarehouse {}
+    do {
+        _ = try await save(source) { throw WorkspaceError.missingKey }
+        throw Failure("A failed key update replaced the warehouse.")
+    } catch WorkspaceError.missingKey {}
+    let hold = root.appending(path: "Saved profile")
+    try fm.moveItem(at: primary, to: hold)
+    try fm.createDirectory(at: primary, withIntermediateDirectories: false)
+    do {
+        _ = try await save(source)
+        throw Failure("A failed profile write replaced the warehouse.")
+    } catch is POSIXError {}
+    guard workspace.profile == first,
+          try fm.contentsOfDirectory(atPath: copies.path) == [stored.id.uuidString],
+          try Data(contentsOf: stored.file(in: directory)) == original,
+          try Data(contentsOf: hold) == Data(contentsOf: recovery) else { throw Failure("Failed import lost data or leaked a copy.") }
+    try fm.removeItem(at: primary)
+    try fm.moveItem(at: hold, to: primary)
+
+    for withInventory in [false, true] {
+        guard let old = workspace.profile.preferences.warehouse else { throw Failure("Missing prior warehouse.") }
+        let folder = old.file(in: directory).deletingLastPathComponent()
+        if withInventory {
+            let inventory = folder.appending(path: "warehouse-inventory.json")
+            try Data("{}".utf8).write(to: inventory)
+            try fm.setAttributes([.posixPermissions: 0o400], ofItemAtPath: inventory.path)
+        }
+        let retired = try await save(source)
+        guard retired == old, fm.fileExists(atPath: old.file(in: directory).path),
+              try Data(contentsOf: primary) == Data(contentsOf: recovery) else { throw Failure("Removed a warehouse too soon.") }
+        retired?.removeCopy(in: directory)
+        guard !fm.fileExists(atPath: folder.path), try fm.contentsOfDirectory(atPath: copies.path).count == 1,
+              try Data(contentsOf: source) == original else { throw Failure("Warehouse replacement left extra files or changed its source.") }
+    }
+    let prior = workspace.profile.preferences.warehouse
+    try fm.moveItem(at: recovery, to: hold)
+    try fm.createDirectory(at: recovery, withIntermediateDirectories: false)
+    guard let prior, try await save(source) == nil, workspace.profile.preferences.warehouse != prior,
+          fm.fileExists(atPath: prior.file(in: directory).path) else { throw Failure("Lost a warehouse still needed for recovery.") }
+    try fm.removeItem(at: recovery)
+    try fm.moveItem(at: hold, to: recovery)
+    try fm.moveItem(at: primary, to: hold)
+    guard try Profile.load(from: directory).preferences.warehouse == prior,
+          try Data(contentsOf: prior.file(in: directory)) == original else { throw Failure("Couldn’t recover the prior warehouse.") }
+    print("Checked warehouse import, replacement, failed saves and recovery.")
 }

@@ -22,6 +22,24 @@ struct Warehouse: Codable, Equatable {
     let id: UUID
     let fileName: String
     let imported: Date
+
+    func file(in directory: URL) -> URL {
+        directory.appending(path: "Warehouse/\(id.uuidString)/warehouse.duckdb")
+    }
+
+    func removeCopy(in directory: URL) {
+        let database = file(in: directory)
+        let folder = database.deletingLastPathComponent()
+        // Never follow a substituted directory or recursively remove user files.
+        for path in [directory.appending(path: "Warehouse"), folder] {
+            guard let attrs = try? FileManager.default.attributesOfItem(atPath: path.path),
+                  attrs[.type] as? FileAttributeType == .typeDirectory else { return }
+        }
+        guard !FileManager.default.fileExists(atPath: database.path + ".wal") else { return }
+        unlink(database.path)
+        unlink(folder.appending(path: "warehouse-inventory.json").path)
+        rmdir(folder.path)
+    }
 }
 
 struct Preferences: Codable, Equatable {
@@ -106,11 +124,11 @@ struct Profile: Codable, Equatable {
         return profile
     }
 
-    func save(in directory: URL) throws {
+    func save(in directory: URL) throws -> Bool {
         try write(to: directory.appending(path: Self.primary))
         // A committed import must never be rolled back because its mirror could not be updated.
         // On the next launch the primary wins and repairs a stale mirror.
-        try? write(to: directory.appending(path: Self.recovery))
+        return (try? write(to: directory.appending(path: Self.recovery))) != nil
     }
 
     private func write(to file: URL) throws {
@@ -127,6 +145,8 @@ struct Profile: Codable, Equatable {
 enum WorkspaceError: LocalizedError {
     case inUse
     case missingData
+    case invalidWarehouse
+    case warehouseInUse
     case missingCopy
     case missingProfile
     case keychain(OSStatus)
@@ -140,6 +160,8 @@ enum WorkspaceError: LocalizedError {
         switch self {
         case .inUse: "This workspace is already open. Switch to the other Dime window or quit it first."
         case .missingData: "Choose a Dime warehouse file or switch back to imported sources in Settings."
+        case .invalidWarehouse: "Dime couldn’t read NBA team ratings. Choose a complete Dime .duckdb file."
+        case .warehouseInUse: "Close the app writing to this warehouse, then try again."
         case .missingCopy: "This workspace is missing data. Reopen another workspace or import a saved copy."
         case .missingProfile: "Dime can’t identify this workspace. Restore this folder’s profile.json from a Mac backup, then choose Try Again. Your saved work hasn’t been changed."
         case .keychain(let status):
@@ -254,11 +276,13 @@ final class Workspace {
 
     deinit { close(lock) }
 
-    func update(_ changes: (inout Profile) -> Void) throws {
+    @discardableResult
+    func update(_ changes: (inout Profile) -> Void) throws -> Bool {
         var next = profile
         changes(&next)
-        try next.save(in: root)
+        let mirrored = try next.save(in: root)
         profile = next
+        return mirrored
     }
 
     // Switch the profile atomically. Each workspace keeps its own data, WebKit identity and preferences.
@@ -274,25 +298,80 @@ final class Workspace {
         }
     }
 
-    static func importWarehouse(_ input: URL, into directory: URL, resources: URL) throws -> Warehouse {
-        let attributes = try input.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard attributes.isRegularFile == true, attributes.isSymbolicLink != true, (attributes.fileSize ?? 0) > 0,
-              !FileManager.default.fileExists(atPath: input.path + ".wal") else { throw WorkspaceError.missingData }
+    // Return the old copy only when neither profile needs it. The caller waits for the service to restart.
+    @MainActor
+    func savePreferences(_ preferences: Preferences, warehouseFile: URL?, resources: URL,
+                         saveCredentials: () throws -> Void) async throws -> Warehouse? {
+        let previous = profile.preferences.warehouse
+        var next = preferences
+        next.warehouse = previous
+        if let warehouseFile, next.useWarehouse {
+            next.warehouse = try await Task.detached(priority: .userInitiated) { [directory] in
+                try Workspace.importWarehouse(warehouseFile, into: directory, resources: resources, previous: previous)
+            }.value
+        }
+        let replaced = next.warehouse?.id != previous?.id
+        do {
+            try saveCredentials()
+            let mirrored = try update { $0.preferences = next }
+            return replaced && mirrored ? previous : nil
+        } catch {
+            if replaced { next.warehouse?.removeCopy(in: directory) }
+            throw error
+        }
+    }
+
+    private static func importWarehouse(_ input: URL, into directory: URL, resources: URL,
+                                        previous: Warehouse?) throws -> Warehouse {
+        let fm = FileManager.default
+        let attributes = try input.resourceValues(forKeys: [
+            .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey, .fileResourceIdentifierKey
+        ])
+        guard attributes.isRegularFile == true, attributes.isSymbolicLink != true,
+              (attributes.fileSize ?? 0) > 0 else { throw WorkspaceError.invalidWarehouse }
+        guard !fm.fileExists(atPath: input.path + ".wal") else { throw WorkspaceError.warehouseInUse }
+        let parent = directory.appending(path: "Warehouse")
+        if !fm.fileExists(atPath: parent.path) {
+            try fm.createDirectory(at: parent, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        }
+        guard try fm.attributesOfItem(atPath: parent.path)[.type] as? FileAttributeType == .typeDirectory
+        else { throw WorkspaceError.invalidWarehouse }
+        if let previous {
+            let current = previous.file(in: directory)
+            let old = try? current.resourceValues(forKeys: [.fileResourceIdentifierKey])
+            if input.standardizedFileURL == current.standardizedFileURL ||
+                attributes.fileResourceIdentifier?.isEqual(old?.fileResourceIdentifier) == true {
+                try validateWarehouse(current, in: directory, resources: resources)
+                return previous
+            }
+        }
+        let data = Warehouse(id: UUID(), fileName: input.lastPathComponent, imported: Date())
+        let target = data.file(in: directory)
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: false,
+                               attributes: [.posixPermissions: 0o700])
+        do {
+            try fm.copyItem(at: input, to: target)
+            let copy = try fm.attributesOfItem(atPath: target.path)
+            guard copy[.type] as? FileAttributeType == .typeRegular, copy[.size] as? Int == attributes.fileSize
+            else { throw WorkspaceError.invalidWarehouse }
+            try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+            guard !fm.fileExists(atPath: input.path + ".wal") else { throw WorkspaceError.warehouseInUse }
+            try validateWarehouse(target, in: directory, resources: resources)
+            return data
+        } catch {
+            data.removeCopy(in: directory)
+            throw error
+        }
+    }
+
+    private static func validateWarehouse(_ file: URL, in directory: URL, resources: URL) throws {
         let validator = Process()
         validator.executableURL = resources.appending(path: "python/bin/python3.11")
-        validator.arguments = ["-I", "-B", resources.appendingPathComponent("check_warehouse.py").path, input.path]
+        validator.arguments = ["-I", "-B", resources.appendingPathComponent("check_warehouse.py").path, file.path]
         validator.environment = ["PATH": "/usr/bin:/bin", "HOME": directory.path]
         validator.standardError = FileHandle.nullDevice
         try validator.run()
         validator.waitUntilExit()
-        guard validator.terminationStatus == 0 else { throw WorkspaceError.missingData }
-        let data = Warehouse(id: UUID(), fileName: input.lastPathComponent, imported: Date())
-        let folder = directory.appending(path: "Warehouse/\(data.id.uuidString)")
-        let target = folder.appendingPathComponent("warehouse.duckdb")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
-        try FileManager.default.copyItem(at: input, to: target)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
-        return data
+        guard validator.terminationStatus == 0 else { throw WorkspaceError.invalidWarehouse }
     }
 }
