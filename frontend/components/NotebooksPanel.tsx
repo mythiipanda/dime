@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NotebookIcon, SquaresFourIcon, PrinterIcon, ArrowDownIcon, ArrowUpIcon, CaretLeftIcon, CaretRightIcon, CopyIcon, DownloadIcon, PushPinIcon, PlayIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, SquareIcon, TrashIcon } from "@phosphor-icons/react";
+import { desktopApp } from "@/lib/desktop";
 import { getWarehouseCatalog, type WarehouseCatalogTable } from "@/lib/api";
 import { listSources, type SourceSummary } from "@/lib/integrations";
 import { sourceTables, sqlCompletions, type Completion, type SqlTable } from "@/lib/sql-completions";
@@ -27,7 +28,8 @@ import { PayrollNotebook } from "./shell/PayrollNotebook";
 import { CellPin, Dashboard } from "./notebooks/Dashboard";
 import { ExportButton } from "./sources/ExportButton";
 import { cellCsv, cellSources, downloadText, emptyResultMessage, isPartialResult, metricText, notebookDocument } from "@/lib/dashboard";
-import { exportDocumentHtml, exportDocumentMarkdown } from "@/lib/export-document";
+import { exportDocumentMarkdown } from "@/lib/export-document";
+import { exportDocumentFile } from "@/lib/export-file";
 
 const ACTIVE_KEY = "dime_active_notebook";
 
@@ -604,10 +606,10 @@ function OpenNotebook({ notebookId, onOpen, onSwitch, onPinArtifact, projectId, 
           <OverflowMenu label={dashboard ? "Dashboard actions" : "Notebook actions"}>
             {onPinArtifact && <OverflowMenuItem onSelect={() => onPinArtifact(notebookArtifact(notebook))}><PushPinIcon size={16} aria-hidden="true" />Pin notebook artifact</OverflowMenuItem>}
             <OverflowMenuItem onSelect={() => downloadText(filename + ".md", markdown(), "text/markdown")}><DownloadIcon size={16} aria-hidden="true" />Export Markdown</OverflowMenuItem>
-            <OverflowMenuItem onSelect={() => downloadText(filename + ".html", exportDocumentHtml(snapshot()), "text/html")}><DownloadIcon size={16} aria-hidden="true" />Download offline snapshot</OverflowMenuItem>
+            <OverflowMenuItem onSelect={() => exportDocumentFile(snapshot(), filename)}><DownloadIcon size={16} aria-hidden="true" /><span className="text-left">Download offline snapshot</span></OverflowMenuItem>
             <OverflowMenuItem onSelect={() => window.print()}><PrinterIcon size={16} aria-hidden="true" />Print or save PDF</OverflowMenuItem>
-            <OverflowMenuItem disabled={shareBusy || saveFailed} onSelect={() => { setShareBusy(true); void flushPendingSave().then(shareStoredNotebook).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><ShareNetworkIcon size={16} aria-hidden="true" />{dashboard ? "Share full notebook" : "Share"}</OverflowMenuItem>
-            <OverflowMenuItem disabled={shareBusy || saveFailed} onSelect={() => { if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(rotateStoredNotebookShare).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><ArrowsClockwiseIcon size={16} aria-hidden="true" />Rotate link</OverflowMenuItem>
+            {!desktopApp && <OverflowMenuItem disabled={shareBusy || saveFailed} onSelect={() => { setShareBusy(true); void flushPendingSave().then(shareStoredNotebook).then(() => setPanelError("Share link copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be shared.")).finally(() => setShareBusy(false)); }}><ShareNetworkIcon size={16} aria-hidden="true" />{dashboard ? "Share full notebook" : "Share"}</OverflowMenuItem>}
+            {!desktopApp && <OverflowMenuItem disabled={shareBusy || saveFailed} onSelect={() => { if (!window.confirm("Rotate the share link? The current link stops working for anyone who has it.")) return; setShareBusy(true); void flushPendingSave().then(rotateStoredNotebookShare).then(() => setPanelError("Link rotated. The previous link is retired. The new link is copied to the clipboard.")).catch(error => setPanelError(error instanceof Error ? error.message : "The share link could not be rotated.")).finally(() => setShareBusy(false)); }}><ArrowsClockwiseIcon size={16} aria-hidden="true" />Rotate link</OverflowMenuItem>}
             <OverflowMenuItem disabled={saveFailed} onSelect={() => { void flushPendingSave().then(saved => forkStoredNotebook(saved.id)).then(copy => onOpen(copy.id)).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be duplicated.")); }}><CopyIcon size={16} aria-hidden="true" />Duplicate</OverflowMenuItem>
             <OverflowMenuSeparator />
             <OverflowMenuItem destructive disabled={saveFailed || runningCell} onSelect={() => { if (window.confirm("Delete this notebook? This cannot be undone.")) void flushPendingSave().then(saved => deleteStoredNotebook(saved.id)).then(() => { window.localStorage.removeItem(ACTIVE_KEY); onOpen(null); }).catch(error => setPanelError(error instanceof Error ? error.message : "The notebook could not be deleted.")); }}><TrashIcon size={16} aria-hidden="true" />Delete notebook</OverflowMenuItem>

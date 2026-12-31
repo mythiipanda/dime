@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftIcon, ArrowsLeftRightIcon, ArrowRightIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, UsersIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowsLeftRightIcon, ArrowRightIcon, DownloadIcon, PlusIcon, ArrowsClockwiseIcon, ShareNetworkIcon, UsersIcon, XIcon } from "@phosphor-icons/react";
 import { resolvePlayers, type PlayerHit } from "../lib/api";
+import { rowsCsv } from "../lib/csv";
+import { downloadText } from "../lib/download";
+import { desktopApp } from "../lib/desktop";
 import { fetchOwnedObject, shareLink, type ObjectMetadata } from "../lib/objects-client";
 import { comparisonBoardUrlSegment, evaluateComparisonBoard, isComparisonBoardPayload, listComparisonBoards, newEntityId, pinComparisonBoardShare, saveComparisonBoard, searchLineups, type ComparisonBoardPayload, type ComparisonEntity, type ComparisonEntityType, type ComparisonEvaluation, type LineupSearchRow } from "../lib/comparison-boards";
 import type { SharedTradeObject } from "../lib/shared";
@@ -18,6 +21,18 @@ import { formatSignedNumber } from "../lib/numeric-semantics";
 import { listValidatedObjects } from "./object-listing";
 
 const seasonOptions = ["2025-26", "2024-25", "2023-24"];
+
+function downloadComparison(title: string, { entities, rows }: ComparisonEvaluation) {
+  const columns = entities.map(entity => [entity.label, entity.meta?.team, entity.meta?.season].filter(Boolean).join(" · "));
+  const data = rows.map(row => [row.label, row.unit, ...entities.map(entity => {
+    const cell = entity.cells[row.key];
+    return cell?.value ?? cell?.reason ?? "";
+  })]);
+  if (entities.some(entity => entity.meta?.warning)) {
+    data.unshift(["Notes", "", ...entities.map(entity => entity.meta?.warning ?? "")]);
+  }
+  downloadText((title.trim() || "Comparison") + ".csv", rowsCsv(["Metric", "Unit", ...columns], data), "text/csv");
+}
 
 function AddPlayerEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (hit: PlayerHit) => void }) {
   const [open, setOpen] = useState(false);
@@ -207,7 +222,12 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
         {payload.entity_type === "player" && <AddPlayerEntity disabled={payload.entities.length >= 6} onAdd={hit => addEntity({ id: newEntityId(), kind: "player", player_id: hit.id, label: hit.name })} />}
         {payload.entity_type === "lineup" && <AddLineupEntity disabled={payload.entities.length >= 6} season={payload.season} onAdd={row => addEntity({ id: newEntityId(), kind: "lineup", group_id: row.group_id, label: row.group_name, team: row.team_abbreviation })} />}
         {payload.entity_type === "trade" && <AddTradeEntity disabled={payload.entities.length >= 6} onAdd={(object, { legs, season, tpes }) => addEntity({ id: newEntityId(), kind: "trade", legs, label: object.title, ...(season ? { season } : {}), ...(tpes?.length ? { tpes } : {}) })} />}
-        {payload.entities.length > 0 && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "sharing"} onClick={() => void shareBoard()}><ShareNetworkIcon size={16} />Share</Button>}
+        {payload.entities.length > 0 && desktopApp && (
+          <Button size="sm" variant="quiet" disabled={!evaluation || evaluating || !!error} onClick={() => evaluation && downloadComparison(title, evaluation)}>
+            <DownloadIcon size={16} aria-hidden="true" />Export CSV
+          </Button>
+        )}
+        {!desktopApp && payload.entities.length > 0 && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "sharing"} onClick={() => void shareBoard()}><ShareNetworkIcon size={16} />Share</Button>}
         <Button size="sm" variant="quiet" loading={evaluating} disabled={!payload.entities.length} onClick={() => { const ctrl = evaluate(); void ctrl; }}><ArrowsClockwiseIcon size={16} />Refresh</Button>
       </div>
     </div>

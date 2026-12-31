@@ -4,6 +4,7 @@ import { memoToMarkdown, type MemoArtifactPayload } from "@/lib/dime-stream";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { Button } from "@/components/ds/Button";
 import { memoCitationRaw, memoCitationText } from "@/lib/stream/memo-citations";
+import { downloadBlob, downloadText } from "@/lib/download";
 
 function fileSlug(title: string): string {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -11,18 +12,11 @@ function fileSlug(title: string): string {
 }
 
 export default function ArtifactMemo({ artifact }: { artifact: MemoArtifactPayload }) {
-  const save = (blob: Blob, ext: string) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${fileSlug(artifact.title)}.${ext}`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-  const downloadMd = () => save(new Blob([memoToMarkdown(artifact)], { type: "text/markdown" }), "md");
+  const filename = fileSlug(artifact.title);
+  const downloadMd = () => downloadText(filename + ".md", memoToMarkdown(artifact), "text/markdown");
   const downloadPdf = async () => {
     const { memoToPdfBlob } = await import("@/lib/stream/memo-pdf");
-    save(memoToPdfBlob(artifact), "pdf");
+    downloadBlob(filename + ".pdf", memoToPdfBlob(artifact));
   };
   return <div className="p-3">
     {artifact.subtitle && <p className="mb-4 min-w-0 break-words text-meta text-ink-3 [overflow-wrap:anywhere]">{artifact.subtitle}</p>}

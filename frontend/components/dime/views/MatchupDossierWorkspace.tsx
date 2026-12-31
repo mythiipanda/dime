@@ -13,7 +13,8 @@ import { MatchupDossierSections } from "./MatchupDossierSections";
 import { NBA_TEAM_ABBRS } from "@/lib/open-in-view";
 import { buildMatchupExport, createMatchupDossier, factorSnapshot, isMatchupDossierPayload, listMatchupDossiers, loadMatchupDossier, pinMatchupDossierShare, saveMatchupDossier, type MatchupDossierData, type MatchupDossierPayload } from "@/lib/matchup-dossier";
 import { fetchOwnedObject, readTokenFor, shareLink, type ObjectMetadata } from "@/lib/objects-client";
-import { exportDocumentHtml, exportDocumentMarkdown } from "@/lib/export-document";
+import { desktopApp } from "@/lib/desktop";
+import { exportDocumentFile } from "@/lib/export-file";
 import type { ViewContext } from "@/lib/view-context";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 
@@ -224,27 +225,13 @@ function useDossierActions(workspace: ReturnType<typeof useDossierState>, data: 
     }
   }
 
-  function exportPrint() {
-    if (!data) return;
-    const win = window.open("", "_blank");
-    if (!win) return;
-    win.document.write(exportDocumentHtml(buildMatchupExport(objectTitle || dossierTitle(payload), payload, data)));
-    win.document.close();
-    win.print();
-  }
-
-  function exportMarkdown() {
+  function exportDossier(format: "print" | "md") {
     if (!data) return;
     const doc = buildMatchupExport(objectTitle || dossierTitle(payload), payload, data);
-    const url = URL.createObjectURL(new Blob([exportDocumentMarkdown(doc)], { type: "text/markdown;charset=utf-8;" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${payload.team_a}-${payload.team_b}-matchup.md`;
-    a.click();
-    URL.revokeObjectURL(url);
+    exportDocumentFile(doc, `${payload.team_a}-${payload.team_b}-matchup`, format);
   }
 
-  return { persist, share, exportPrint, exportMarkdown };
+  return { persist, share, exportPrint: () => exportDossier("print"), exportMarkdown: () => exportDossier("md") };
 }
 
 function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState, shareState, onAsk, askText, askContext, persist, share, exportPrint, exportMarkdown }: {
@@ -268,8 +255,8 @@ function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState
       <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="quiet" size="xs" className="min-h-11 sm:min-h-7" />
       <OverflowMenu label="Matchup actions" variant="quiet" size="icon">
         <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair || Boolean(objectId && !dirty)}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
-        <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>
-        <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>Print / PDF</OverflowMenuItem>
+        {!desktopApp && <OverflowMenuItem onSelect={share} disabled={shareState === "working" || !validPair}>{shareState === "working" ? "Preparing…" : "Share"}</OverflowMenuItem>}
+        <OverflowMenuItem onSelect={exportPrint} disabled={!hasData}>{desktopApp ? "Download HTML" : "Print / PDF"}</OverflowMenuItem>
         <OverflowMenuItem onSelect={exportMarkdown} disabled={!hasData}>Markdown</OverflowMenuItem>
       </OverflowMenu>
     </div>

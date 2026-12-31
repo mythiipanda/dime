@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReportPayload, ReportSection } from "@/lib/report-client";
+import { desktopApp } from "@/lib/desktop";
 import { moveSection, removeSection, insertTextSection, updateTextSection, updatePinNote } from "@/lib/report-compose";
 import { Button } from "@/components/ds/Button";
 import { ArrowUpIcon, ArrowDownIcon, TrashIcon, PlusIcon } from "@phosphor-icons/react";
@@ -31,9 +32,12 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
           </div>
           {section.kind === "pin" ? (
             <div className="mt-3 rounded-control bg-surface p-4 shadow-hairline">
-              <p className="text-ui font-bold text-ink">{section.captured ? section.captured.title : pinTitles[index] ?? "Shared object"}</p>
+              <p className="text-ui font-bold text-ink">{section.captured ? section.captured.title : pinTitles[index] ?? (desktopApp ? "Linked item" : "Shared object")}</p>
               {section.captured && (
-                <p className="mt-1 text-meta leading-[1.5] text-ink-3">Frozen capture from {new Date(section.captured.captured_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. The original belongs to the author, so this section always shows what you evaluated.</p>
+                <p className="mt-1 text-meta leading-[1.5] text-ink-3">
+                  {desktopApp ? "Saved copy from" : "Frozen capture from"} {new Date(section.captured.captured_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}.
+                  {!desktopApp && " The original belongs to the author, so this section always shows what you evaluated."}
+                </p>
               )}
               <input
                 className="mt-2 w-full rounded-control border border-line bg-field px-2 py-1 text-meta text-ink-2"
@@ -43,7 +47,7 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
                 onChange={(event) => commit({ ...payload, sections: updatePinNote(sections, index, event.target.value) })}
               />
               {stalePins[index] && (
-                <p className="mt-2 text-meta leading-[1.5] text-ink-3">The source has been edited since this section was added. Sharing captures its current state.</p>
+                <p className="mt-2 text-meta leading-[1.5] text-ink-3">The source has been edited since this section was added. {desktopApp ? "Only the title and note will be exported." : "Sharing captures its current state."}</p>
               )}
             </div>
           ) : (

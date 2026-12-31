@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { rowsCsv } from "@/lib/csv";
+import { downloadText } from "@/lib/download";
+import { desktopApp } from "@/lib/desktop";
 import { loadRankedBoard, syncRankedBoard, mintRankedBoard, moveEntry, POPULATION_LABELS, type RankedBoardPayload, type RankedBoardEntry } from "@/lib/ranked-board-client";
 import { pinShare, shareLink, readTokenFor, fetchOwnedObject } from "@/lib/objects-client";
 import { copyToClipboard } from "@/components/dime/MintedLink";
@@ -94,6 +97,15 @@ export function BoardClient() {
   const { payload } = state;
   const tierLabels = payload.tiers ?? [];
 
+  function exportBoard() {
+    const rows = payload.entries.map((entry, index) => [
+      index + 1, entry.name, entry.tier, tierLabels[entry.tier - 1]?.label, entry.note,
+      POPULATION_LABELS[payload.population], payload.season,
+    ]);
+    const csv = rowsCsv(["Rank", "Player", "Tier", "Tier name", "Note", "Population", "Season"], rows);
+    downloadText((title.trim() || "Ranked board") + ".csv", csv, "text/csv");
+  }
+
   function updateEntry(index: number, patch: Partial<RankedBoardEntry>) {
     commit({ ...payload, entries: payload.entries.map((entry, i) => i === index ? { ...entry, ...patch } : entry) });
   }
@@ -116,9 +128,13 @@ export function BoardClient() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {syncNote ? <span className="text-meta text-red">{syncNote}</span> : null}
-          <Button size="sm" variant="secondary" onClick={() => void shareBoard()} disabled={share.phase === "minting"}>
-            {share.phase === "minting" ? "Sharing…" : "Share board"}
-          </Button>
+          {desktopApp ? (
+            <Button size="sm" variant="secondary" onClick={exportBoard} disabled={!payload.entries.length}>Export CSV</Button>
+          ) : (
+            <Button size="sm" variant="secondary" onClick={() => void shareBoard()} disabled={share.phase === "minting"}>
+              {share.phase === "minting" ? "Sharing…" : "Share board"}
+            </Button>
+          )}
         </div>
       </div>
       {share.phase === "minted" ? (

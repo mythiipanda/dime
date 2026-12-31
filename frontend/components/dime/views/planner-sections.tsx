@@ -12,6 +12,8 @@ import { exactnessNote } from "@/lib/contract-labels";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
+import { ScenarioMoveExport } from "@/components/dime/ScenarioMoveExport";
+import { desktopApp } from "@/lib/desktop";
 import { BASE_SEASON, EXCEPTIONS, exceptionLabel, formatSeasonLabel, moveLabel } from "./planner-panels";
 
 type GridRow = {
@@ -424,9 +426,13 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
       )}
       {editing && moves.length > 0 && (share.phase !== "minted" || shareChanged) && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant="quiet" onClick={mintShare} disabled={share.phase === "minting"}>
-            {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
-          </Button>
+          {desktopApp ? (
+            <ScenarioMoveExport team={team} season={BASE_SEASON} moves={moves} groups={groups} describe={moveLabel} />
+          ) : (
+            <Button size="sm" variant="quiet" onClick={mintShare} disabled={share.phase === "minting"}>
+              {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share scenario"}
+            </Button>
+          )}
         </div>
       )}
       {moves.length > 0 && share.phase === "minted" && (

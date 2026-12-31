@@ -7,7 +7,9 @@ import { useEffect, useMemo, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
-import { boardReportHtml, boardReportMarkdown, type BoardReport, type ReportBlock } from "@/lib/board-report";
+import { desktopApp } from "@/lib/desktop";
+import { exportDocumentFile } from "@/lib/export-file";
+import { type BoardReport, type ReportBlock } from "@/lib/board-report";
 import { nbaTeams } from "../../../lib/teams";
 import PinButton from "../PinButton";
 import { AskAction } from "../AskAction";
@@ -771,23 +773,12 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     return { title: `Draft & free agency: ${teamName}`, subtitle: "Dime draft workspace", generated: new Date().toISOString(), blocks: report };
   };
 
-  const exportReport = (pdf: boolean) => {
+  const exportReport = (format: "md" | "print") => {
     setExporting(true);
     try {
       const report = buildReport();
-      if (pdf) {
-        const win = window.open("", "_blank");
-        if (!win) { setError("Pop-up blocked. Allow pop-ups to export the PDF report."); return; }
-        win.document.write(boardReportHtml(report));
-        win.document.close();
-        win.print();
-      } else {
-        const url = URL.createObjectURL(new Blob([boardReportMarkdown(report)], { type: "text/markdown;charset=utf-8;" }));
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `draft-${shownTeam.toLowerCase()}-report.md`;
-        a.click();
-        URL.revokeObjectURL(url);
+      if (!exportDocumentFile(report, `draft-${shownTeam.toLowerCase()}-report`, format)) {
+        setError("Pop-up blocked. Allow pop-ups to export the PDF report.");
       }
     } finally { setExporting(false); }
   };
@@ -833,8 +824,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
           {data && (
             <span className="flex items-center gap-1">
               <OverflowMenu label="Export report actions" triggerClassName="min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8" trigger={<>Report<CaretDownIcon size={16} aria-hidden="true" className="text-ink-3" /></>}>
-                <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
-                <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
+                <OverflowMenuItem disabled={exporting} onSelect={() => exportReport("md")}>Report (.md)</OverflowMenuItem>
+                <OverflowMenuItem disabled={exporting} onSelect={() => exportReport("print")}>{desktopApp ? "Report (.html)" : "Report (PDF)"}</OverflowMenuItem>
               </OverflowMenu>
               <AskAction onAsk={onAsk} variant="quiet" className="min-h-11 text-ink-2 any-pointer-coarse:min-h-11 sm:h-8 sm:min-h-8" label="Scouting brief" text={askText()} context={context} />
             </span>

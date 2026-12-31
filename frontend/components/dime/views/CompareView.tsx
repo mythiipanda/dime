@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
 import type { DimeArtifact } from "@/lib/dime-stream";
-import { boardReportHtml, boardReportMarkdown } from "@/lib/board-report";
+import { desktopApp } from "@/lib/desktop";
+import { exportDocumentFile } from "@/lib/export-file";
 import PinButton from "../PinButton";
 import PlayerSearch from "../PlayerSearch";
 import { Button } from "../../ds/Button";
@@ -189,24 +190,13 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
   const players = useMemo(() => activeData?.players ?? [], [activeData]);
   const stripSlots = useMemo(() => picks.map(pick => ({ pick, player: activeData?.players?.find(player => player.player_id === pick.id) })), [picks, activeData]);
 
-  const exportReport = (pdf: boolean) => {
+  const exportReport = (format: "md" | "print") => {
     setExporting(true);
     try {
       const report = buildCompareReport(players);
       const base = `compare-${players.map(player => player.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")).join("-vs-")}`;
-      if (pdf) {
-        const win = window.open("", "_blank");
-        if (!win) { setError("Pop-up blocked. Allow pop-ups to export the PDF report."); return; }
-        win.document.write(boardReportHtml(report));
-        win.document.close();
-        win.print();
-      } else {
-        const url = URL.createObjectURL(new Blob([boardReportMarkdown(report)], { type: "text/markdown;charset=utf-8;" }));
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${base}-report.md`;
-        a.click();
-        URL.revokeObjectURL(url);
+      if (!exportDocumentFile(report, `${base}-report`, format)) {
+        setError("Pop-up blocked. Allow pop-ups to export the PDF report.");
       }
     } finally { setExporting(false); }
   };
@@ -294,8 +284,8 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
               <OverflowMenu label="Comparison actions" size="icon">
                 {activeData && (
                   <>
-                    <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Export Markdown</OverflowMenuItem>
-                    <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Export PDF</OverflowMenuItem>
+                    <OverflowMenuItem disabled={exporting} onSelect={() => exportReport("md")}>Export Markdown</OverflowMenuItem>
+                    <OverflowMenuItem disabled={exporting} onSelect={() => exportReport("print")}>{desktopApp ? "Export HTML" : "Export PDF"}</OverflowMenuItem>
                     <OverflowMenuSeparator />
                   </>
                 )}

@@ -1,5 +1,7 @@
 "use client";
 
+import { downloadPng } from "@/lib/download";
+
 export function artifactChartExportSurface(container: HTMLElement | null): SVGElement | null {
   return container?.querySelector<SVGElement>("svg.recharts-surface") ?? null;
 }
@@ -43,12 +45,8 @@ export function downloadArtifactChartPng(container: HTMLElement | null, title: s
     ctx.fillStyle = surface;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const link = document.createElement("a");
-    link.href = canvas.toDataURL("image/png");
-    link.download = `${(title || "chart").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.png`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    const name = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "chart";
+    downloadPng(name + ".png", canvas);
   };
   img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
 }

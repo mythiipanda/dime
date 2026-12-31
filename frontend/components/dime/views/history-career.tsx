@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import ArtifactChart from "../ArtifactChart";
 import PlayerSearch from "../PlayerSearch";
 import { navigateToWarehouseShotChart } from "@/lib/warehouse-handoff";
+import { downloadPng } from "@/lib/download";
 import { liftTeamColor, teamColor } from "@/lib/team-colors";
 import { ContinuationFade, useScrollContinuation } from "../scroll-continuation";
 import { compactSeasonLabel } from "./history-shape-chart";
@@ -219,12 +220,7 @@ function exportChartStackPng(root: HTMLElement | null, fileName: string) {
       ctx.drawImage(part.img, pad, y, part.width, part.height);
       y += part.height + gap;
     }
-    const link = document.createElement("a");
-    link.href = canvas.toDataURL("image/png");
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    downloadPng(fileName, canvas);
   });
 }
 

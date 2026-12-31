@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildReportExport } from "./report-export";
+import { buildReportDraftExport, buildReportExport } from "./report-export";
 import { artifactBlocks, exportDocumentHtml, exportDocumentMarkdown } from "./export-document";
 import type { SharedReportObject } from "./shared";
 import type { DimeArtifact } from "./dime-stream";
@@ -51,6 +51,21 @@ function report(overrides: Partial<SharedReportObject> = {}): SharedReportObject
     ...overrides,
   };
 }
+
+test("local draft export preserves captured pins and distinguishes links without embedding their IDs", () => {
+  const { payload } = report();
+  const doc = buildReportDraftExport("My draft", {
+    ...payload,
+    sections: [...payload.sections, { kind: "pin", object_id: "private-id", note: "Check the original." }],
+  }, { 3: "Linked sheet" });
+  assert.equal(doc.subtitle, "Report draft · 2026-27");
+  assert.deepEqual(doc.blocks.map(block => block.heading), ["Introduction", "Context", "OKC cap pivot", "Three-teamer", "Linked sheet"]);
+  const html = exportDocumentHtml(doc);
+  assert.match(html, /Wingspan Wing/);
+  assert.match(html, /Check the original\./);
+  assert.match(html, /does not include a copy/);
+  assert.doesNotMatch(html, /private-id|obj-cap|shared 2026/);
+});
 
 test("export compiles text, cap and trade sections from the capture", () => {
   const doc = buildReportExport(report());

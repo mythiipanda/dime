@@ -6,6 +6,7 @@ import { QuietDetails } from "@/components/ds/QuietDetails";
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Surface } from "@/components/ds/Panel";
 import { useEffect, useState } from "react";
+import { desktopApp } from "@/lib/desktop";
 import { mintObject, shareLink as objectShareLink } from "@/lib/objects-client";
 import { escapeCsvCell } from "@/lib/csv";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
@@ -395,7 +396,7 @@ function workbenchTargetFor(artifact: DimeArtifact): "trade" | "cap_scenario" | 
 export function useArtifactShare(artifact: DimeArtifact, shareContext?: { run_id: string; thread: string; index: number }) {
   const [share, setShare] = useState<SharePhase>({ phase: "idle" });
   const mint = () => {
-    if (!shareContext || share.phase === "minting") return;
+    if (desktopApp || !shareContext || share.phase === "minting") return;
     setShare({ phase: "minting" });
     mintObject("artifact_ref", artifact.title || "shared artifact", {
       run_id: shareContext.run_id,
@@ -425,7 +426,7 @@ function ShareableArtifact({ artifact, shareContext }: { artifact: DimeArtifact;
         actions={<>
           {workbenchTargetFor(artifact) ? null : <OpenInViewButton artifact={artifact} />}
           <PinButton artifact={artifact} shareContext={shareContext} />
-          {shareContext && (
+          {!desktopApp && shareContext && (
             <button
               className="icon-button"
               aria-label={share.phase === "minting" ? "Creating share link" : "Share artifact"}
@@ -620,7 +621,7 @@ function ArtifactRailItem({ entry, expandable, expanded, onToggle, onNavigate }:
               else if (artifact.kind === "cap_summary" && artifact.construction) openCapScenarioInWorkbench(artifact.construction);
             }}>{workbench === "trade" ? "Open in war room" : "Open in cap sheet"}</OverflowMenuItem> : null}
             {viewTarget ? <OverflowMenuItem onSelect={() => navigateToView(viewTarget)}>Open in {VIEW_LABELS[viewTarget.tab]}</OverflowMenuItem> : null}
-            {entry.shareContext ? <OverflowMenuItem disabled={share.phase === "minting"} onSelect={mint}>{share.phase === "minting" ? "Creating share link…" : "Share artifact"}</OverflowMenuItem> : null}
+            {!desktopApp && entry.shareContext ? <OverflowMenuItem disabled={share.phase === "minting"} onSelect={mint}>{share.phase === "minting" ? "Creating share link…" : "Share artifact"}</OverflowMenuItem> : null}
             <Button
               variant="quiet"
               size="sm"

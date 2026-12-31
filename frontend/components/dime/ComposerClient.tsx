@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { loadReport, syncReport, type ReportPayload, type ReportSection } from "@/lib/report-client";
 import { composeReady } from "@/lib/report-compose";
+import { desktopApp } from "@/lib/desktop";
+import { exportDocumentFile } from "@/lib/export-file";
+import { buildReportDraftExport } from "@/lib/report-export";
 import { pinShare, shareLink, readTokenFor, fetchOwnedObject, rotateObjectShare } from "@/lib/objects-client";
 import { copyToClipboard } from "@/components/dime/MintedLink";
 import { ComposerSections } from "@/components/dime/ComposerSections";
@@ -26,7 +29,7 @@ export function ComposerClient() {
   const [syncNote, setSyncNote] = useState("");
   const [syncState, setSyncState] = useState<SyncStatusState>("synced");
   const [stalePins, setStalePins] = useState<Record<number, boolean>>({});
-  const [pinTitles, setPinTitles] = useState<Record<number, string>>({});
+  const [titlesById, setTitlesById] = useState<Record<string, string>>({});
   const dirty = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -77,11 +80,11 @@ export function ComposerClient() {
     void Promise.all(pins.map(async ({ section, index }) => {
       const object = await fetchOwnedObject(section.object_id);
       const stale = Boolean(object?.updated_at && section.since && object.updated_at > section.since);
-      return [index, stale, object?.title ?? null] as const;
+      return [index, stale, section.object_id, object?.title] as const;
     })).then((entries) => {
       if (cancelled) return;
       setStalePins(Object.fromEntries(entries.map(([index, stale]) => [index, stale])));
-      setPinTitles(Object.fromEntries(entries.filter((entry) => Boolean(entry[2])).map(([index, , objectTitle]) => [index, objectTitle as string])));
+      setTitlesById(Object.fromEntries(entries.flatMap(([, , id, name]) => name ? [[id, name]] : [])));
     });
     return () => {
       cancelled = true;
@@ -150,6 +153,13 @@ export function ComposerClient() {
 
   const { payload } = state;
   const sections = payload.sections;
+  const pinTitles = Object.fromEntries(sections.flatMap((section, index) =>
+    section.kind === "pin" && titlesById[section.object_id] ? [[index, titlesById[section.object_id]]] : []));
+  const action = desktopApp ? "exporting" : "sharing";
+  function downloadReport() {
+    const doc = buildReportDraftExport(title, payload, pinTitles);
+    exportDocumentFile(doc, doc.title);
+  }
   return (
     <main className="mx-auto max-w-[760px] px-4 py-12">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -159,7 +169,7 @@ export function ComposerClient() {
 
       {skipped > 0 && (
         <p className="mt-4 rounded-control bg-surface px-4 py-3 text-meta leading-[1.55] text-ink-2 shadow-hairline">
-          {skipped} board pin{skipped === 1 ? "" : "s"} could not be included in this report. Check the original board before sharing.
+          {skipped} board pin{skipped === 1 ? "" : "s"} could not be included in this report. Check the original board before {action}.
         </p>
       )}
       <div className="mt-6">
@@ -198,10 +208,13 @@ export function ComposerClient() {
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <SyncStatus state={syncState} />
-        <Button variant="accent" size="sm" disabled={!composeReady(sections) || share.phase === "minting"} onClick={shareReport}>
-          {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share report"}
+        <Button variant="accent" size="sm" disabled={!composeReady(sections) || share.phase === "minting"} onClick={desktopApp ? downloadReport : shareReport}>
+          {desktopApp ? "Download HTML" : share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share report"}
         </Button>
-        {!composeReady(sections) && <span className="text-meta text-ink-3">{sections.length ? "Complete or remove empty sections before sharing." : "Add a section before sharing."}</span>}
+        {!composeReady(sections) && <span className="text-meta text-ink-3">{sections.length ? "Complete or remove empty sections" : "Add a section"} before {action}.</span>}
+        {desktopApp && sections.some(section => section.kind === "pin" && !section.captured) && (
+          <span className="text-meta text-ink-3">Linked items without a saved copy include only their titles and notes.</span>
+        )}
         {share.phase === "minted" && (
           <span className="flex items-center gap-2">
             <input readOnly className="w-[300px] max-w-full rounded-control border border-line-soft bg-transparent px-2 py-1 text-meta text-ink-2" value={share.link} onFocus={(event) => event.target.select()} />

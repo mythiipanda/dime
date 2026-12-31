@@ -13,6 +13,8 @@ import { SegmentedControl } from "@/components/ds/SegmentedControl";
 import { Tooltip } from "@/components/motion/tooltip";
 import PlayerSearch from "@/components/dime/PlayerSearch";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
+import { ScenarioMoveExport } from "@/components/dime/ScenarioMoveExport";
+import { desktopApp } from "@/lib/desktop";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import { pinShare, shareLink, fetchOwnedObject, readTokenFor, listObjectsDetailed, type ObjectMetadata } from "@/lib/objects-client";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
@@ -875,7 +877,14 @@ export default function ScenarioSimulatorView() {
     </div>;
   }
   return <div className="mx-auto w-full max-w-[1180px] px-4 py-4">
-    <PageHeader title="Multi-move scenario simulator" actions={hasDraft ? <div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} onRetry={() => setSaveRetry(current => current + 1)} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div> : undefined} />
+    <PageHeader title="Multi-move scenario simulator" actions={hasDraft ? (
+      <div className="flex flex-wrap items-center gap-3 pb-1">
+        <SaveStatus state={saveState} hasObject={objectId != null} onRetry={() => setSaveRetry(current => current + 1)} />
+        {desktopApp
+          ? <ScenarioMoveExport team={team} season={BASE_SEASON} moves={moves} groups={groups} describe={describeMove} />
+          : <ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} />}
+      </div>
+    ) : undefined} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}

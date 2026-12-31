@@ -15,7 +15,10 @@ import { addColumn, addRow, boardCsv, boardPrompt, boardStatsSeason, boardTempla
 import { capDraftObjectFor } from "../lib/cap-draft";
 import { measureColumnProfile } from "../lib/numeric-semantics";
 import { mintReport, type ReportSection } from "../lib/report-client";
-import { boardReportHtml, boardReportMarkdown, buildBoardReport, captureBoardPin, refreshBoardPins } from "../lib/board-report";
+import { desktopApp } from "../lib/desktop";
+import { downloadText } from "../lib/download";
+import { exportDocumentFile } from "../lib/export-file";
+import { buildBoardReport, captureBoardPin, refreshBoardPins } from "../lib/board-report";
 import { BoardsTable, PlayerHeadshot, formatBoardValue } from "./BoardsTable";
 import { SavedBoards } from "./SavedBoards";
 import BoardPins from "./BoardPins";
@@ -380,12 +383,7 @@ function boardReportId(boardId: string | null): string | null {
 
 function exportCsv(board: Board, metrics: BoardMetric[]) {
   if (!board) return;
-  const url = URL.createObjectURL(new Blob([boardCsv(board, metrics)], { type: "text/csv;charset=utf-8;" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${board.title.replace(/[^a-z0-9-]/gi, "-")}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadText(`${board.title.replace(/[^a-z0-9-]/gi, "-")}.csv`, boardCsv(board, metrics), "text/csv");
 }
 
 function duplicateBoardForOpen(board: Board, onOpen: (id: string | null) => void) {
@@ -476,23 +474,20 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const template = boardTemplates.find((t) => t.id === board?.template_id);
   const blankTemplate = boardTemplates.find((entry) => !entry.seed);
   function refresh() { if (board && !board.rows.length && template?.seed) void populate(board, template); else setRetry((n) => n + 1); }
-  async function exportReport(pdf: boolean) {
+  async function exportReport(format: "md" | "print") {
     const current = latest.current;
     if (!current) return;
     setExporting(true); setError("");
     try {
-      const { board: refreshed, failed } = await refreshBoardPins(current, sql => rerunSql(sql));
+      const { board: refreshed, failed } = desktopApp
+        ? { board: current, failed: [] }
+        : await refreshBoardPins(current, sql => rerunSql(sql));
       if (refreshed !== current) commit(refreshed);
       if (failed.length) setError(`Could not refresh ${failed.join(", ")}; the export uses the pinned values.`);
       const report = buildBoardReport(refreshed, metrics);
       const base = current.title.replace(/[^a-z0-9-]/gi, "-");
-      if (pdf) {
-        const win = window.open("", "_blank");
-        if (!win) { setError("The browser blocked the PDF window. Allow pop-ups for Dime, then export again."); return; }
-        win.document.write(boardReportHtml(report)); win.document.close(); win.print();
-      } else {
-        const url = URL.createObjectURL(new Blob([boardReportMarkdown(report)], { type: "text/markdown;charset=utf-8;" }));
-        const a = document.createElement("a"); a.href = url; a.download = `${base}-report.md`; a.click(); URL.revokeObjectURL(url);
+      if (!exportDocumentFile(report, `${base}-report`, format)) {
+        setError("The browser blocked the PDF window. Allow pop-ups for Dime, then export again.");
       }
     } finally { setExporting(false); }
   }
@@ -504,14 +499,14 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     let skipped = 0;
     for (const pin of current.pins ?? []) {
       const artifact = pin.artifact as { kind?: string; team?: string; season?: string; title?: string };
-      if (artifact.kind === "cap_scenario" && artifact.team && artifact.season) {
+      if (!desktopApp && artifact.kind === "cap_scenario" && artifact.team && artifact.season) {
         const draftId = capDraftObjectFor(artifact.team, artifact.season);
         if (draftId) {
           sections.push({ kind: "pin", object_id: draftId, since: new Date().toISOString(), ...(artifact.title ? { note: artifact.title.slice(0, 280) } : {}) });
           continue;
         }
       }
-      const objectId = pin.ref && !pin.refreshed_at ? await mintPinObject(pin) : null;
+      const objectId = !desktopApp && pin.ref && !pin.refreshed_at ? await mintPinObject(pin) : null;
       const section = objectId ? { kind: "pin" as const, object_id: objectId } : captureBoardPin(pin);
       if (section) sections.push(section);
       else skipped += 1;
@@ -582,6 +577,9 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     </div>;
   }
   if (!board) return <div className="workspace-page"><PageHeader title="Board not found" description="This board may have been deleted, or saved in another browser." actions={<Button onClick={() => onOpen(null)}>All boards</Button>} /></div>;
+  const hasGrid = board.rows.length > 0 && board.columns.length > 0;
+  const canShare = !desktopApp && (hasGrid || board.pins?.some(pin => pin.ref));
+  const reportDisabled = exporting || (desktopApp && !hasGrid && !board.pins?.length);
   const playerControl = <AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} />;
   const metricControl = <MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} catalogError={catalogError} catalogLoading={catalogLoading} onRetryCatalog={() => setCatalogAttempt(value => value + 1)} />;
   return <div className="workspace-page workspace-page-compact">
@@ -599,7 +597,25 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         {" "}compiled from this board&apos;s pins.
       </p>
     )}
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1"><div className="flex flex-wrap gap-2">{playerControl}{metricControl}</div><div className="flex flex-wrap items-center gap-2"><AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title}, ${board.rows.length} players, ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} /><OverflowMenu label="Board actions">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}><ShareNetworkIcon size={16} />{share.phase === "minting" ? "Sharing…" : "Share"}</OverflowMenuItem>}<OverflowMenuItem onSelect={refresh} disabled={busy || seeding}><ArrowsClockwiseIcon size={16} />Refresh</OverflowMenuItem><OverflowMenuItem onSelect={() => exportCsv(board, metrics)}><DownloadIcon size={16} />Export CSV</OverflowMenuItem><OverflowMenuItem onSelect={() => void compileReport()}>Compile report</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(false)} disabled={exporting}>Report (.md)</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(true)} disabled={exporting}>Report (PDF)</OverflowMenuItem><OverflowMenuItem onSelect={() => duplicateBoardForOpen(board, onOpen)}><CopyIcon size={16} />Duplicate</OverflowMenuItem></OverflowMenu></div></div>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1">
+      <div className="flex flex-wrap gap-2">{playerControl}{metricControl}</div>
+      <div className="flex flex-wrap items-center gap-2">
+        <AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title}, ${board.rows.length} players, ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} />
+        <OverflowMenu label="Board actions">
+          {canShare && share.phase !== "minted" && (
+            <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}>
+              <ShareNetworkIcon size={16} />{share.phase === "minting" ? "Sharing…" : "Share"}
+            </OverflowMenuItem>
+          )}
+          <OverflowMenuItem onSelect={refresh} disabled={busy || seeding}><ArrowsClockwiseIcon size={16} />Refresh</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => exportCsv(board, metrics)} disabled={desktopApp && !board.rows.length}><DownloadIcon size={16} />Export CSV</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => void compileReport()} disabled={desktopApp && !board.pins?.length}>Compile report</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => void exportReport("md")} disabled={reportDisabled}>Report (.md)</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => void exportReport("print")} disabled={reportDisabled}>{desktopApp ? "Report (.html)" : "Report (PDF)"}</OverflowMenuItem>
+          <OverflowMenuItem onSelect={() => duplicateBoardForOpen(board, onOpen)}><CopyIcon size={16} />Duplicate</OverflowMenuItem>
+        </OverflowMenu>
+      </div>
+    </div>
     {share.phase === "minted" && (
       <div className="mb-6 max-w-xl">
         <MintedLink

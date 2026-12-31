@@ -3,6 +3,7 @@ import { type ExportBlock, type ExportDocument } from "./export-document";
 import { rowsCsv } from "./csv";
 
 export { rowsCsv };
+export { downloadText } from "./download";
 
 export function pinDefaults(cell: NotebookCell, index: number): DashboardPin {
   const subject = cell.kind === "sql"
@@ -111,13 +112,4 @@ export function notebookDocument(book: Notebook, dashboard: boolean, generated =
 export function cellCsv(cell: NotebookCell) {
   const { columns, rows } = dashboardData(cell);
   return rowsCsv(columns, rows);
-}
-
-export function downloadText(filename: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename.replace(/[\/\\:*?"<>|\u0000-\u001f]/g, "_");
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

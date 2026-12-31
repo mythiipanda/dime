@@ -7,6 +7,8 @@ import { TextField } from "@/components/ds/TextField";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import { sendToAsk } from "@/lib/ask-handoff";
 import ScenarioMoveList from "@/components/dime/ScenarioMoveList";
+import { ScenarioMoveExport } from "@/components/dime/ScenarioMoveExport";
+import { desktopApp } from "@/lib/desktop";
 import { MintedLink } from "@/components/dime/MintedLink";
 import {
   describeScenarioMove,
@@ -214,7 +216,9 @@ function ScenarioActions({
       >
         Save to board
       </Button>
-      {(share.phase !== "minted" ||
+      {desktopApp ? (
+        <ScenarioMoveExport team={team} season={vm.scenario?.season ?? vm.scenarioSeason ?? "mixed"} moves={moves} groups={vm.groups} describe={describeScenarioMove} />
+      ) : (share.phase !== "minted" ||
         JSON.stringify(moves) !== JSON.stringify(share.moves)) && (
         <Button
           size="sm"

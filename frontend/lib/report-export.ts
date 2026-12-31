@@ -4,6 +4,7 @@ import type { SharedArtifactEvidence, SharedReportObject, SharedReportSection, S
 import { captureDisclosureText } from "./shared";
 import { reportArtifact, reportSourceLine, reportTradeResult } from "./report-artifact";
 import { exactMoney } from "./money";
+import type { ReportPayload } from "./report-client";
 
 type Captured = { object_id: string; kind: string; title: string; payload: Record<string, unknown>; captured_at: string; archived?: boolean };
 
@@ -84,16 +85,41 @@ export function pinBlocks(section: Extract<SharedReportSection, { kind: "pin" }>
   return [{ heading: captured.title, meta: capturedMeta(captured), lines }];
 }
 
-export function buildReportExport(object: SharedReportObject): ExportDocument {
+function reportBlocks({ intro, sections }: SharedReportObject["payload"]): ExportBlock[] {
   const blocks: ExportBlock[] = [];
-  if (object.payload.intro) blocks.push({ heading: "Introduction", lines: object.payload.intro.split(/\n{2,}/) });
-  for (const section of object.payload.sections) {
+  if (intro) blocks.push({ heading: "Introduction", lines: intro.split(/\n{2,}/) });
+  for (const section of sections) {
     if (section.kind === "text") {
       blocks.push({ heading: section.heading ?? "Notes", ...(section.authored === "agent" ? { meta: ["drafted by the analyst"] } : {}), lines: section.body.split(/\n{2,}/) });
       continue;
     }
     blocks.push(...pinBlocks(section));
   }
+  return blocks;
+}
+
+export function buildReportDraftExport(title: string, payload: ReportPayload, pinTitles: Record<number, string>): ExportDocument {
+  const sections = payload.sections.map((section, index): SharedReportSection => {
+    if (section.kind === "text") return section;
+    const { captured } = section;
+    if (captured?.payload && typeof captured.payload === "object" && !Array.isArray(captured.payload)) {
+      return { ...section, captured: { ...captured, payload: captured.payload as Record<string, unknown> } };
+    }
+    return {
+      kind: "text",
+      heading: captured?.title || pinTitles[index] || "Linked item",
+      body: [section.note, "This draft does not include a copy of the linked item."].filter(Boolean).join("\n\n"),
+    };
+  });
+  return {
+    title: title.trim() || "Untitled report",
+    subtitle: ["Report draft", payload.season].filter(Boolean).join(" · "),
+    generated: new Date().toISOString(),
+    blocks: reportBlocks({ intro: payload.intro, sections }),
+  };
+}
+
+export function buildReportExport(object: SharedReportObject): ExportDocument {
   const disclosure = captureDisclosureText(object);
   const subtitleParts = [...(object.payload.season ? [object.payload.season] : []), `shared ${day(object.updated_at)}`];
   if (disclosure) subtitleParts.push(disclosure);
@@ -101,6 +127,6 @@ export function buildReportExport(object: SharedReportObject): ExportDocument {
     title: object.title,
     subtitle: subtitleParts.join(" · "),
     generated: new Date().toISOString(),
-    blocks,
+    blocks: reportBlocks(object.payload),
   };
 }
