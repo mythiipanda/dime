@@ -145,7 +145,7 @@ test("edit action repopulates the composer and resend collapses the replaced tur
     await flush();
     assert.equal(textarea.value, "Unrelated draft", "canceling edit restores the previous draft");
     assert.equal(textarea.ownerDocument.activeElement, textarea);
-    assert.equal(textarea.value.slice(textarea.selectionStart, textarea.selectionEnd), "Unrelated", "rapid cancellation keeps the selected word");
+    assert.deepEqual([textarea.selectionStart, textarea.selectionEnd], [0, 9], "rapid cancellation keeps the selected word");
     await act(async () => (edit as HTMLElement).click());
     await flush();
     await typeTextarea(env.dom, textarea, edited);
