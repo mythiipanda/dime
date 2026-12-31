@@ -622,7 +622,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
           ? <SidebarDockButton label="Open command menu" onClick={onCommand}><CommandIcon size={20} /></SidebarDockButton>
           : <MotionButton variant="ghost" className="sidebar-row sidebar-command" aria-label="Open command menu" aria-keyshortcuts="Control+K Meta+K" onClick={onCommand}>
               <KeyboardIcon size={20} aria-hidden="true" />
-              Command menu
+              <span className="truncate">Command menu</span>
               <kbd aria-hidden="true" data-keys={mac ? "⌘ K" : "Ctrl K"} />
             </MotionButton>)}
         {utilities.map(utility => <SidebarDockButton key={utility.id} label={utility.label} onClick={utility.onSelect}>{utility.icon}</SidebarDockButton>)}
