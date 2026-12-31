@@ -327,7 +327,7 @@ test("createPiExecution injects prior source evidence cards without full rows", 
   }
 });
 
-test("createPiExecution injects thread workspace files into initial model messages", async () => {
+for (const canRunPython of [true, false]) test(`initial messages ${canRunPython ? "index" : "omit"} thread files ${canRunPython ? "with" : "without"} run_python`, async () => {
   const cwd = await mkdtemp(join(tmpdir(), "dime-ws-inject-"));
   const agentDir = join(cwd, "agent");
   const bridgeCwd = join(cwd, "bridge-ws");
@@ -368,7 +368,11 @@ test("createPiExecution injects thread workspace files into initial model messag
       model: runtime.getModel("fixture", "fixture"),
     }),
     connectTools: async () => ({
-      tools: [],
+      tools: canRunPython ? [{
+        name: "run_python", label: "Python", description: "Run Python",
+        parameters: Type.Object({ code: Type.String() }),
+        async execute() { assert.fail("The fixture should only inspect the initial context."); },
+      }] : [],
       results: new Map(),
       pid: 1001,
       close: async () => {},
@@ -394,6 +398,11 @@ test("createPiExecution injects thread workspace files into initial model messag
     const injected = userTexts.find((t) =>
       t.startsWith("Thread workspace files available in run_python cwd:\n")
     );
+    if (!canRunPython) {
+      assert.equal(injected, undefined);
+      assert.doesNotMatch(userTexts.join("\n"), /summary\.md|metrics\.json/);
+      return;
+    }
     assert.ok(injected, "Workspace file index message should be injected");
     const parsed = JSON.parse(
       injected.slice("Thread workspace files available in run_python cwd:\n".length)

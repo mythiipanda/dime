@@ -1703,25 +1703,19 @@ function invariantViolation(sim, invariant) {
     return checkInvariants(sim.events, sim.rows).filter(violation => violation.invariant === invariant);
 }
 
-test("mutant: bypassing the terminal gate violates terminal-outcome-uniqueness", async () => {
-    const repeatArgs = { sql: "select pts from synthetic_repeat_storm" };
+function bankAnswerThenRepeat() {
+    const args = { sql: "select pts from synthetic_repeat_storm" };
+    const repeats = Array.from({ length: 6 }, () => ({ tool: "sql_exec", args }));
+    return [{ calls: [submitCall(CLEAN_TEXT), ...repeats] }];
+}
+
+test("mutant: forgetting a terminal failure violates terminal-outcome-uniqueness", async () => {
+    // The answer emitter and the event gate both consult the recorded outcome.
     const sim = await runMutant("terminal-gate", {
-        file: "pi-execution.js",
-        search: "if (!terminalGate.accept(event))",
-        replace: "if (!terminalGate.accept(event) && event.type === \"never\")"
-    }, [
-        {
-            calls: [
-                submitCall(CLEAN_TEXT),
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs }
-            ]
-        }
-    ]);
+        file: "pi-terminal.js",
+        search: "outcome = next;",
+        replace: 'if (next !== "failure") outcome = next;'
+    }, bankAnswerThenRepeat());
     cleanup(sim);
     assert.equal(sim.events.filter(event => event.type === "failure").length, 1, "the loop-stop failure fires mid-run after the banked submission");
     const violations = invariantViolation(sim, INVARIANT.terminalUnique);
@@ -1732,20 +1726,7 @@ test("mutant: bypassing the terminal gate violates terminal-outcome-uniqueness",
 });
 
 test("control: the unmutated loop suppresses the banked answer after a loop-stop failure", async () => {
-    const repeatArgs = { sql: "select pts from synthetic_repeat_storm" };
-    const sim = await simulate([
-        {
-            calls: [
-                submitCall(CLEAN_TEXT),
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs },
-                { tool: "sql_exec", args: repeatArgs }
-            ]
-        }
-    ]);
+    const sim = await simulate(bankAnswerThenRepeat());
     try {
         assertInvariantClean(sim.events, sim.rows);
         const terminals = sim.events.filter(event => TERMINAL_TYPES.has(event.type));
