@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BoxArrowUpIcon, ArrowRightIcon, SquaresFourIcon, RowsIcon, MagnifyingGlassIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, SquaresFourIcon, RowsIcon, MagnifyingGlassIcon, TrashIcon, XIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import WarehouseView from "../dime/views/WarehouseView";
 import MorningPage from "../dime/views/MorningPage";
@@ -16,12 +16,12 @@ import { BACKEND } from "../../lib/chat";
 import { humanizeProvenanceText, humanizeSourceName } from "../../lib/provenance";
 import { SourceLine } from "../ds/SourceLine";
 import { QuietDetails } from "../ds/QuietDetails";
-import { excerptWidthForViewports, getThreads, listArchivedThreads, searchThreads, setThreadArchived, type ThreadInfo } from "../../lib/api";
+import { getThreads, type ThreadInfo } from "../../lib/api";
 import { getHomeSnapshot, type HomeSnapshot } from "../../lib/warehouse";
-import { projectItems } from "../../lib/analyst-projects";
+import { ArchivedWork } from "./ArchivedWork";
 import { listSources, type SourceSummary } from "../../lib/integrations";
 import { openRecent, openWorkLocation } from "../../lib/open-work";
-import { cleanPreviewText, groups, libraryItems, type LibraryFilter, type LibraryItem } from "./library-items";
+import { groups, libraryItems, type LibraryFilter, type LibraryItem } from "./library-items";
 import type { ProjectIndex } from "./useProjects";
 import { fetchOwnedObject, readTokenFor, type ObjectMetadata } from "../../lib/objects-client";
 import { listValidatedObjects } from "../object-listing";
@@ -177,82 +177,6 @@ function WorkspaceArtifactDetail({ object, onClose }: { object: ObjectMetadata; 
 }
 
 
-function ArchivedExcerpt({ excerpt, start, end }: { excerpt: string; start?: number; end?: number }) {
-  if (typeof start !== "number" || typeof end !== "number" || end <= start) return <>{excerpt}</>;
-  return <>{excerpt.slice(0, start)}<mark className="sidebar-hit-mark">{excerpt.slice(start, end)}</mark>{excerpt.slice(end)}</>;
-}
-
-function ArchivedLibraryView({ query, belongs, onThread, onChanged }: { query: string; belongs?: (id: string) => boolean; onThread: (id: string) => void; onChanged: () => void }) {
-  const [items, setItems] = useState<ThreadInfo[] | null>(null);
-  const [error, setError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [busyId, setBusyId] = useState("");
-  const [serverResult, setServerResult] = useState<{ query: string; rows: ThreadInfo[] | null } | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    setError(false);
-    listArchivedThreads().then(rows => {
-      if (cancelled) return;
-      if (rows) setItems(rows);
-      else setError(true);
-    });
-    return () => { cancelled = true; };
-  }, [attempt]);
-  const phrase = query.trim();
-  useEffect(() => {
-    if (phrase.length < 2) { setServerResult(null); return; }
-    let cancelled = false;
-    const timer = window.setTimeout(async () => {
-      const rows = await searchThreads(phrase, "only", excerptWidthForViewports());
-      if (!cancelled) setServerResult({ query: phrase, rows });
-    }, 250);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [phrase]);
-  const serverCurrent = serverResult && serverResult.query === phrase ? serverResult.rows : null;
-  const visible = useMemo(() => {
-    const base = (serverCurrent ?? items ?? []).filter(item => !belongs || belongs(item.id));
-    if (!phrase || serverCurrent) return base;
-    const needle = phrase.toLowerCase();
-    return base.filter(item => (item.title || "").toLowerCase().includes(needle));
-  }, [items, phrase, serverCurrent, belongs]);
-  const restore = (item: ThreadInfo) => {
-    setBusyId(item.id);
-    void setThreadArchived(item.id, false).then(result => {
-      setBusyId("");
-      if (!result.ok) {
-        toast.error("Could not restore the conversation", { description: result.error || "Try again in a moment." });
-        return;
-      }
-      setItems(current => current ? current.filter(row => row.id !== item.id) : current);
-      setServerResult(current => current ? { ...current, rows: current.rows ? current.rows.filter(row => row.id !== item.id) : current.rows } : current);
-      toast(`Restored “${(item.title || "Conversation").slice(0, 60)}”`);
-      onChanged();
-    });
-  };
-  if (items === null && !error) return <p role="status" className="py-12 text-center text-ui text-ink-3">Loading archived conversations…</p>;
-  if (error) return <div role="alert" className="rounded-xl bg-surface p-8"><p className="mb-4 text-ui text-red">Archived conversations could not be loaded.</p><Button size="sm" onClick={() => setAttempt(value => value + 1)}>Try again</Button></div>;
-  if (!visible.length) return <div className="py-12 text-center">
-    <h2 className="text-body font-bold">{phrase ? "No matching archived conversations" : "No archived conversations"}</h2>
-    <p className="mx-auto mt-1 max-w-sm text-ui text-ink-3">{phrase ? `Nothing archived matches “${phrase}”.` : "Conversations you archive from the sidebar land here."}</p>
-  </div>;
-  return <div className="grid divide-y divide-line overflow-hidden rounded-card border border-line bg-line-soft">{visible.map(item => {
-    const excerpt = item.match?.excerpt;
-    const fallback = cleanPreviewText(item.preview) ?? "";
-    return <div key={item.id} className="flex flex-col overflow-hidden bg-surface transition-colors duration-150 hover:bg-hover sm:flex-row sm:items-center">
-      <div className="flex min-w-0 items-center sm:contents">
-        <button type="button" onClick={() => onThread(item.id)} className="flex min-w-0 flex-1 basis-0 items-center gap-4 overflow-hidden rounded-none px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-accent-ink">
-          <span className="min-w-0 flex-1 truncate text-ui font-bold text-ink sm:w-56 sm:flex-none">{item.title || "Untitled conversation"}</span>
-          {excerpt ? <span className="hidden min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 sm:inline"><ArchivedExcerpt excerpt={excerpt} start={item.match?.excerpt_start} end={item.match?.excerpt_end} /></span> : <span className="hidden min-w-0 flex-1 basis-0 truncate text-meta text-ink-2 lg:inline">{fallback}</span>}
-          <span className="hidden shrink-0 text-meta text-ink-3 sm:inline">Archived{item.archived_at ? ` ${new Date(item.archived_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}</span>
-          <span className="hidden shrink-0 whitespace-nowrap text-meta tabular-nums text-ink-3 sm:inline">{item.turns} {item.turns === 1 ? "turn" : "turns"}, {new Date(item.updated).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
-        </button>
-        <Button variant="quiet" size="sm" className="mr-2 shrink-0" loading={busyId === item.id} onClick={() => restore(item)}><BoxArrowUpIcon size={16} aria-hidden="true" />Restore</Button>
-      </div>
-      {(excerpt || fallback) && <button type="button" onClick={() => onThread(item.id)} className="block w-full truncate px-4 pb-3 text-left text-meta text-ink-2 sm:hidden">{excerpt ? <ArchivedExcerpt excerpt={excerpt} start={item.match?.excerpt_start} end={item.match?.excerpt_end} /> : fallback}</button>}
-    </div>;
-  })}</div>;
-}
-
 type LibraryIndex = Pick<ProjectIndex, "current" | "projects" | "error" | "reload">;
 type LibraryData = {
   projectId?: string;
@@ -355,12 +279,11 @@ export function LibraryView({ index, onThread, onBoard, onAsk }: LibraryProps) {
   const artifact = artifactId ? items.find(item => item.id === artifactId)?.artifact : undefined;
   const labels = loading || errors.length ? groups : { ...groups, all: `All work (${items.length})` };
   const archive = filter === "archived";
-  const belongs = index.current ? projectItems(index.current, index.projects, "thread") : () => !index.projects.length;
   return <div className="workspace-page px-4! py-6! sm:p-8!">
     <PageHeader title="Library" actions={<div className="flex min-w-0 items-center gap-2 max-sm:w-full">
       <div className="relative min-w-0 flex-1 sm:w-64">
         <MagnifyingGlassIcon aria-hidden="true" size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-3" />
-        <TextField type="search" aria-label="Search library" placeholder={archive ? "Search archived chats" : "Search library"} value={query} onChange={event => setQuery(event.target.value)} className="pl-8" />
+        <TextField type="search" aria-label="Search library" placeholder={archive ? "Search archived work" : "Search library"} value={query} onChange={event => setQuery(event.target.value)} className="pl-8" />
       </div>
       {!archive && <div role="group" aria-label="Library view" className="flex">
         <Button variant="quiet" size="icon" aria-label="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "text-ink" : "text-ink-3"} onClick={() => changeView("grid")}><SquaresFourIcon size={20} aria-hidden="true" /></Button>
@@ -372,10 +295,7 @@ export function LibraryView({ index, onThread, onBoard, onAsk }: LibraryProps) {
         className="max-sm:flex max-sm:[&>.ds-segment]:grow max-sm:[&>.ds-segment]:px-2" />
     </div>
     {!index.current && !index.error ? <p role="status" className="py-12 text-center text-ui text-ink-3">Loading your library…</p>
-      : archive ? <ArchivedLibraryView query={query} belongs={belongs} onThread={onThread} onChanged={() => {
-      setAttempt(n => n + 1);
-      window.dispatchEvent(new window.Event("dime:threads-changed"));
-    }} /> : <>
+      : archive && index.current ? <ArchivedWork key={index.current.id} project={index.current} projects={index.projects} query={query} onThread={onThread} onChanged={() => setAttempt(n => n + 1)} /> : <>
       {artifact && <WorkspaceArtifactDetail key={artifact.object_id} object={artifact} onClose={() => showArtifact(null)} />}
       {!!errors.length && <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-ui text-ink-2">
         <span>{!items.length && errors.length > 1 ? "Could not load your library." : errors.join(" ")}</span>

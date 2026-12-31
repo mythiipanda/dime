@@ -1,4 +1,4 @@
-import { ObjectRevisionConflict, fetchObjectVersion, restoreObjectVersion, updateObjectDetailed, fetchOwnedObject, forkObject, listObjectsDetailed, mintObject, pinShare, readTokenFor, rotateObjectShare, updateObject, type ObjectMetadata } from "./objects-client";
+import { ObjectRevisionConflict, fetchObjectVersion, restoreObjectVersion, updateObjectDetailed, fetchOwnedObject, forkObject, listObjectsDetailed, mintObject, pinShare, readTokenFor, rotateObjectShare, type ObjectMetadata } from "./objects-client";
 import { MAX_CELLS, fitNotebookPayload, notebookFromPayload, type Notebook, type NotebookCell } from "./notebooks";
 
 export type StoredNotebookRef = ObjectMetadata;
@@ -32,8 +32,15 @@ export async function createStoredNotebook(title = "Untitled notebook", cells: N
   return loadStoredNotebook(await saveNotebookSelection(title, cells));
 }
 
+export class ArchivedNotebook extends Error {
+  constructor(readonly id: string, readonly title: string, readonly revision?: number) {
+    super("This notebook is archived. Restore it from Library → Archived.");
+  }
+}
+
 export async function loadStoredNotebook(objectId: string): Promise<Notebook> {
   const record = await fetchOwnedObject(objectId);
+  if (record?.kind === "notebook" && record.archived) throw new ArchivedNotebook(objectId, record.title, record.revision);
   const notebook = record && record.kind === "notebook" ? notebookFromPayload(record) : null;
   if (!notebook) throw new Error("Couldn’t open this notebook. Check your connection and access, then try again.");
   return notebook;
@@ -79,9 +86,12 @@ export async function restoreNotebookVersion(id: string, seq: number, expectedRe
   return notebook;
 }
 
-export async function deleteStoredNotebook(objectId: string): Promise<void> {
-  const saved = await updateObject(objectId, { archived: true });
-  if (!saved) throw new Error("The notebook could not be deleted.");
+export async function setNotebookArchived(id: string, revision: number | undefined, archived: boolean): Promise<void> {
+  const result = await updateObjectDetailed(id, { archived, expected_revision: revision });
+  if (result.conflict) throw new ObjectRevisionConflict();
+  if (result.object?.archived !== archived)
+    throw new Error(archived ? "Couldn’t archive the notebook. Try again." : "Couldn’t restore the notebook. Try again.");
+  window.dispatchEvent(new window.Event("dime:work-changed"));
 }
 
 export async function forkStoredNotebook(objectId: string): Promise<Notebook> {

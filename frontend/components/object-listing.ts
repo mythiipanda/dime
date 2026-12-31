@@ -13,18 +13,27 @@ function validObjectMetadata(value: unknown, kind?: string): value is ObjectMeta
     && typeof candidate.archived === "boolean";
 }
 
-export async function listValidatedObjects(kind: string | undefined, errorMessage: string): Promise<ObjectMetadata[]> {
-  let response: Response;
-  try {
-    const query = kind ? `?kind=${encodeURIComponent(kind)}` : "";
-    response = await fetch(`${BACKEND}/api/objects${query}`, {
-      headers: { "x-dime-owner": getClientId() },
+export async function listValidatedObjects(kind: string | undefined, errorMessage: string, includeArchived = false): Promise<ObjectMetadata[]> {
+  const query = new URLSearchParams();
+  if (kind) query.set("kind", kind);
+  if (includeArchived) query.set("include_archived", "true");
+  const all = new Map<string, ObjectMetadata>();
+  const owner = getClientId();
+  for (let offset = 0; ; offset += 200) {
+    if (offset) query.set("offset", String(offset));
+    const suffix = query.size ? "?" + query : "";
+    const response = await fetch(`${BACKEND}/api/objects${suffix}`, {
+      headers: { "x-dime-owner": owner },
       cache: "no-store",
-    });
-  } catch {
-    throw new Error(errorMessage);
+    }).catch(() => null);
+    const body = response?.ok && await response.json().catch(() => null);
+    if (!Array.isArray(body?.objects) || getClientId() !== owner) throw new Error(errorMessage);
+    const before = all.size;
+    for (const row of body.objects) {
+      if (!validObjectMetadata(row, kind)) throw new Error(errorMessage);
+      all.set(row.object_id, row);
+    }
+    if (body.objects.length < 200) return [...all.values()];
+    if (before === all.size) throw new Error(errorMessage);
   }
-  const body = await response.json().catch(() => null) as { objects?: unknown } | null;
-  if (!response.ok || !body || !Array.isArray(body.objects) || !body.objects.every(value => validObjectMetadata(value, kind))) throw new Error(errorMessage);
-  return body.objects;
 }

@@ -269,6 +269,7 @@
         ],
         "operationId": "objects_patch",
         "summary": "Update an owned object, optionally checking its content revision",
+        "description": "Archive a notebook with archived=true. While archived it rejects title and content edits with 409. Setting archived=false restores its history and returns a new read token. Prior notebook share links stay inactive.",
         "parameters": [
           {
             "name": "object_id",

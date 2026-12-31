@@ -137,6 +137,7 @@ export async function updateObjectDetailed(objectId: string, patch: ObjectPatch)
     }, patch.expected_revision !== undefined);
     if (!response.ok) return { ok: false, conflict: response.status === 409, permanent: response.status === 404 || response.status === 403 };
     const object = await response.json().catch(() => null);
+    if (object?.object_id === objectId && typeof object.read_token === "string") retainReadToken(objectId, object.read_token);
     return { ok: true, permanent: false, object: object?.object_id === objectId ? object : undefined };
   } catch {
     return { ok: false, permanent: false };

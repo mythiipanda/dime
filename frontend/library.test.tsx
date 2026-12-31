@@ -179,3 +179,51 @@ test("Library lets the owner recover a saved artifact when this browser has no r
     assert.doesNotMatch(host.textContent!, /Sample player/);
   } finally { await cleanup(); }
 });
+test("the archive paginates and restores only this project's selected notebook and dashboard", async () => {
+  const { host, window, render, click, cleanup } = await mount();
+  let archived = true;
+  const edits: unknown[] = [];
+  const offsets: string[] = [];
+  const other = Array.from({ length: 200 }, (_, i) => ({
+    ...notebook, object_id: "obj-other" + i, title: "Unassigned " + i, archived: true,
+  }));
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input), window.location.href);
+    const owned = { ...notebook, archived, revision: 6 };
+    if (url.pathname === "/api/objects") {
+      if (url.searchParams.get("include_archived") !== "true") return Response.json({ objects: archived ? [] : [owned] });
+      const offset = url.searchParams.get("offset") || "0";
+      offsets.push(offset);
+      return Response.json({ objects: offset === "0" ? other : [owned] });
+    }
+    if (url.pathname.endsWith("/regrant")) return Response.json({ object_id: notebook.object_id, owner_token: "test-owner" });
+    if (init?.method === "PATCH") {
+      edits.push([url.pathname, JSON.parse(String(init.body))]);
+      archived = false;
+      return Response.json({ ...owned, archived, read_token: "current" });
+    }
+    if (url.pathname === "/api/integrations") return Response.json({ sources: [] });
+    if (url.searchParams.get("archived") === "only") return Response.json({ threads: [
+      { id: "roster-chat", title: "Wing rotations", archived: true, turns: 2, updated: saved.updated_at },
+      { id: "other-chat", title: "Do not show", archived: true, updated: saved.updated_at },
+    ] });
+    return Response.json({ threads: [] });
+  };
+  try {
+    await render();
+    await click("Archived");
+    assert.deepEqual(offsets, ["0", "200"]);
+    assert.match(host.textContent!, /Payroll model/);
+    assert.match(host.textContent!, /Notebook and dashboard/);
+    assert.match(host.textContent!, /Wing rotations/);
+    assert.doesNotMatch(host.textContent!, /Unassigned|Do not show/);
+    await click("Restore Payroll model");
+    assert.deepEqual(edits, [["/api/objects/" + notebook.object_id, { archived: false, expected_revision: 6 }]]);
+    assert.doesNotMatch(host.textContent!, /Payroll model/);
+    assert.match(host.textContent!, /Wing rotations/);
+    assert.equal(window.localStorage.getItem("dime_object_rtoken:" + notebook.object_id), "current");
+    await click("All work");
+    assert.match(host.textContent!, /Payroll model/);
+    assert.ok(host.querySelector('[aria-label="Open dashboard for Payroll model"]'));
+  } finally { await cleanup(); }
+});

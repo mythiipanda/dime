@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadStoredNotebook, saveNotebookCopy, saveStoredNotebook } from "@/lib/notebook-store";
+import { ArchivedNotebook, loadStoredNotebook, saveNotebookCopy, saveStoredNotebook } from "@/lib/notebook-store";
 import { MAX_CELL_SOURCE, validNotebookDraft, type Notebook } from "@/lib/notebooks";
 import { ObjectRevisionConflict } from "@/lib/objects-client";
 
@@ -17,6 +17,7 @@ type EditorState = {
   notebook: Notebook | null;
   status: "loading" | "saved" | "pending" | "saving" | "failed" | "conflict";
   message?: string;
+  archived?: ArchivedNotebook;
 };
 
 const draftKey = (id: string) => "dime_notebook_draft:" + id;
@@ -114,7 +115,8 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
       if (session.conflict) setState({ notebook: draft, status: "conflict" });
       else void flush(session).catch(() => {});
     }).catch(error => {
-      if (!cancelled) setState({ notebook: null, status: "failed", message: error.message });
+      if (!cancelled) setState({ notebook: null, status: "failed", message: error.message,
+        archived: error instanceof ArchivedNotebook ? error : undefined });
     });
     function savePending() {
       const session = active.current;
@@ -154,7 +156,13 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
   const refresh = useCallback(async () => {
     const session = active.current;
     if (!session || session.dirty || pauseRefresh || !notebookId) return;
-    const latest = await loadStoredNotebook(notebookId).catch(() => null);
+    const latest = await loadStoredNotebook(notebookId).catch(error => {
+      if (error instanceof ArchivedNotebook && active.current === session && !session.dirty) {
+        active.current = null;
+        setState({ notebook: null, status: "failed", archived: error });
+      }
+      return null;
+    });
     if (latest && active.current === session && !session.dirty && (latest.revision ?? 0) > (session.notebook.revision ?? 0)) {
       replaceNotebook(latest);
     }

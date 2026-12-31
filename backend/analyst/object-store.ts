@@ -340,7 +340,9 @@ export class ObjectStore {
     }
     private applyUpdate(db: Database, objectId: string, input: UpdateObject, author: RevisionAuthor, restoredFrom?: number) {
         const current = this.current(db, objectId);
-        if (input.expected_revision !== undefined && input.expected_revision !== current.revision)
+        const archivedNotebook = current.kind === "notebook" && current.archived;
+        if ((input.expected_revision !== undefined && input.expected_revision !== current.revision)
+            || (archivedNotebook && (input.payload !== undefined || input.title !== undefined)))
             throw new ObjectRevisionConflict(current.revision);
         if (input.payload !== undefined) {
             if (current.kind === "thread_grant" || current.kind === "artifact_ref")
@@ -361,6 +363,8 @@ export class ObjectStore {
         const updatedAt = new Date(Math.max(Date.now(), Date.parse(current.updated_at) + 1)).toISOString();
         db.prepare("UPDATE objects SET title=?, payload=?, archived=?, pinned=?, updated_at=?, revision=? WHERE object_id=?")
             .run(title, payload, archived, pinned, updatedAt, revision, objectId);
+        if (archivedNotebook && !archived)
+            db.prepare("UPDATE objects SET read_token=?, shared_version_seq=NULL WHERE object_id=?").run(readToken(), objectId);
         return this.current(db, objectId);
     }
     private shareCapturePayload(db: ReturnType<ObjectStore["connect"]>, object: StoredObject): unknown {

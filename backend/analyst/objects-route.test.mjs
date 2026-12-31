@@ -783,3 +783,47 @@ test("objects route contract: notebook payloads persist, share and fork", async 
     rmSync(root, { recursive: true, force: true });
   }
 });
+test("restoring a notebook retains its dashboard and history without reviving old share links", async () => {
+  const { server, root } = fixture();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const headers = { "x-dime-owner": "archive-analyst", "content-type": "application/json" };
+  const payload = { cells: [{ id: "scout", kind: "markdown", source: "Rim protection", dashboard: { title: "Scout", display: "auto" } }] };
+  try {
+    const response = await fetch(base + "/api/objects", {
+      method: "POST", headers, body: JSON.stringify({ kind: "notebook", title: "Scouting", payload }),
+    });
+    assert.equal(response.status, 201);
+    const minted = await response.json();
+    const path = base + "/api/objects/" + minted.object_id;
+    const link = base + "/s/" + minted.read_token;
+    const owner = { ...headers, "x-owner-token": minted.owner_token };
+    const edit = (patch) => fetch(path, { method: "PATCH", headers: owner, body: JSON.stringify(patch) });
+    const versions = async () => (await fetch(path + "/versions", { headers: owner })).json();
+    const list = async query => (await (await fetch(base + "/api/objects?kind=notebook" + query, { headers })).json()).objects;
+    assert.equal((await fetch(path + "/pin-share", { method: "POST", headers: owner, body: "{}" })).status, 200);
+    const history = await versions();
+    assert.equal((await edit({ archived: true, expected_revision: 9 })).status, 409);
+    assert.equal((await edit({ archived: true, expected_revision: 1 })).status, 200);
+    assert.deepEqual(await list(""), []);
+    const [book] = await list("&include_archived=true");
+    assert.equal(book.archived, true);
+    assert.equal(book.dashboard_cells, 1);
+    assert.deepEqual((await (await fetch(link)).json()).payload, {});
+    const restore = await edit({ archived: false, expected_revision: book.revision });
+    assert.equal(restore.status, 200);
+    const restored = await restore.json();
+    assert.equal(restored.archived, false);
+    assert.deepEqual(restored.payload, payload);
+    assert.deepEqual(await versions(), history);
+    assert.equal((await fetch(link)).status, 404);
+    assert.notEqual(restored.read_token, minted.read_token);
+    assert.equal((await list(""))[0].object_id, minted.object_id);
+    await edit({ archived: true });
+    assert.equal((await edit({ title: "Stale tab", expected_revision: book.revision })).status, 409);
+    assert.equal((await list("&include_archived=true"))[0].title, "Scouting");
+  } finally {
+    server.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
