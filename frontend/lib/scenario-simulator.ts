@@ -8,7 +8,8 @@ export type TradeLegalityRow = {
   team: string;
   incoming?: number;
   outgoing?: number;
-  matching_ok?: boolean;
+  matching_ok?: boolean | null;
+  possible_issues?: string[];
   match_rule?: string;
   allowed_incoming?: number;
   over_apron1?: boolean;
@@ -19,7 +20,8 @@ export type TradeLegalityRow = {
 
 export type TradeLegalityResult = {
   ok?: boolean;
-  legal?: boolean;
+  legal?: boolean | null;
+  possible_issues?: string[];
   issues?: string[];
   error?: string;
   reason?: string;

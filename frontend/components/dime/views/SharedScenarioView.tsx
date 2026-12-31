@@ -15,6 +15,7 @@ import { Button } from "@/components/ds/Button";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
 import { reportArtifact, reportSourceLine, reportTradeResult } from "@/lib/report-artifact";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
+import { projectedRoster } from "@/lib/scenario-step-results";
 import type { ProjectionResponse } from "@/lib/planner";
 import { exactnessNote } from "@/lib/contract-labels";
 import { sharedDate } from "@/lib/shared-date";
@@ -256,7 +257,8 @@ export function SharedScenarioView({
               )}
               {season.roster_issues.length > 0 && (
                 <div className="mt-2 pt-2">
-                  {season.roster_issues.map((issue, i) => (
+                  {season !== baseSeason && projectedRoster(season) ? <p className="text-meta text-ink-2">{projectedRoster(season)}</p>
+                    : season.roster_issues.map((issue, i) => (
                     <p key={i} className="text-meta leading-[1.5] text-ink-3">{issue}</p>
                   ))}
                 </div>

@@ -17,7 +17,7 @@ import { ScenarioMoveExport } from "@/components/dime/ScenarioMoveExport";
 import { desktopApp } from "@/lib/desktop";
 import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import { pinShare, shareLink, fetchOwnedObject, readTokenFor, listObjectsDetailed, type ObjectMetadata } from "@/lib/objects-client";
-import type { ScenarioMove } from "@/lib/capsheet-fixture";
+import { deadMoneyBasisWords, type ScenarioMove } from "@/lib/capsheet-fixture";
 import { mintGroupId, pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { fetchProjection, type ProjectionSeason } from "@/lib/planner";
 import { formatMoneyCompact } from "@/lib/money";
@@ -30,7 +30,7 @@ import ScenarioEvaluationCard from "./scenario-evaluation";
 import { PlayerAssetRow, PlayerChip } from "./scenario-players";
 import { nearestPayrollLineText, PayrollDistribution, PayrollHeader, PayrollRow, PayrollScaleBar, PayrollSection } from "./scenario-payroll";
 import { faTypeLabel } from "@/lib/contract-labels";
-import { projectionSeasons } from "@/lib/scenario-step-results";
+import { isPartialPayroll, payrollBasis, reviewStep } from "@/lib/scenario-step-results";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { boundedViewContext } from "@/lib/view-context";
 
@@ -204,11 +204,11 @@ function optionNote(option: string | null | undefined): string | undefined {
 }
 
 function describeMove(move: ScenarioMove): string {
-  if (move.kind === "extend") return `extend ${move.player ?? "player"}, ${move.years ?? 1}yr from ${formatMoneyCompact(move.first_year_amount ?? 0)}`;
-  if (move.kind === "signing") return `sign ${move.player ?? "free agent"}, ${formatMoneyCompact(move.amount ?? 0)}, ${String(move.exception ?? "cap room").replace(/_/g, " ")}`;
-  if (move.kind === "trade_out") return `send ${move.player ?? "player"}`;
-  if (move.kind === "trade_in") return `receive ${move.player ?? "player"}`;
-  if (move.kind === "waive") return `waive ${move.player ?? "player"}${move.stretch ? ", stretch provision" : ""}`;
+  if (move.kind === "extend") return `Extend ${move.player ?? "player"}, ${move.years ?? 1} ${move.years && move.years > 1 ? "years" : "year"} from ${formatMoneyCompact(move.first_year_amount ?? 0)}`;
+  if (move.kind === "signing") return `Sign ${move.player ?? "free agent"}, ${formatMoneyCompact(move.amount ?? 0)}, ${String(move.exception ?? "cap room").replace(/_/g, " ")}`;
+  if (move.kind === "trade_out") return `Send ${move.player ?? "player"}`;
+  if (move.kind === "trade_in") return `Receive ${move.player ?? "player"}`;
+  if (move.kind === "waive") return `Waive ${move.player ?? "player"}${move.stretch ? ", stretch provision" : ""}`;
   return `${move.kind} ${move.player ?? move.label ?? ""}`.trim();
 }
 
@@ -258,6 +258,7 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
 
 function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, seasons, baselineStatus, distribution, rosterLedger }: { team: string; basePayroll: number | null; baseLines: ScenarioCapLines | null; baseRoster: number | null; seasons: ProjectionSeason[]; baselineStatus: "loading" | "ready" | "unavailable"; distribution?: ReactNode; rosterLedger: ReactNode }) {
   const trajectory = seasons.filter(season => season.season !== BASE_SEASON).slice(0, 3);
+  const basis = payrollBasis(seasons.find(season => season.season === BASE_SEASON));
   const marginText = basePayroll != null && baseLines ? nearestPayrollLineText(basePayroll, baseLines) : null;
   const scale = basePayroll != null && baseLines ? <PayrollScaleBar payroll={basePayroll} lines={baseLines} team={team} /> : null;
   const facts = [
@@ -280,6 +281,7 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
       <div className={`grid min-w-0 gap-x-12 gap-y-6 ${(scale || distribution) && (trajectory.length || rosterLedger) ? "lg:grid-cols-2" : ""}`}>
         {scale || distribution ? <div className="min-w-0 space-y-6">
           {scale ? <section aria-label="Cap lines before moves" className="min-w-0">{scale}</section> : null}
+          {basis && <p className="text-meta text-ink-2">{basis}</p>}
           {distribution ? <div className="min-w-0">{distribution}</div> : null}
         </div> : null}
         {trajectory.length || rosterLedger ? <div className="min-w-0 space-y-6">
@@ -738,7 +740,7 @@ export default function ScenarioSimulatorView() {
   const deadMoneyLedgerRows = deadMoneyPlayers.map(entry => {
     const known = Number.isFinite(entry.salary);
     const notes = [
-      !known ? (entry.basis ? `amount unknown, ${entry.basis}` : "amount unknown") : null,
+      !known ? (entry.basis ? `amount unknown, ${entry.basis.includes("_") ? deadMoneyBasisWords(entry.basis) : entry.basis}` : "amount unknown") : null,
       rosterNames.has(entry.player) ? "also on active roster" : null,
     ].filter(Boolean).join(", ");
     return <PayrollRow key={`dead-${entry.player}`} name={entry.player} amount={known ? entry.salary : null} cap={capLine} note={notes || undefined} muted />;
@@ -771,9 +773,11 @@ export default function ScenarioSimulatorView() {
       </div>
     </QuietDetails> : null}
   </> : null;
-  const finalStep = simulation?.steps.at(-1) ?? null;
-  const finalStepSeasons = finalStep ? projectionSeasons(finalStep) : [];
-  const outcomeSeason = finalStepSeasons.find(season => season.season === BASE_SEASON) ?? finalStepSeasons[0] ?? null;
+  const reviews = simulation?.steps.map(reviewStep) ?? [];
+  const outcomeSeason = reviews.at(-1)?.seasons.find(season => season.season === BASE_SEASON);
+  const hypothetical = reviews.some(review => review.status === "Blocked");
+  const basis = payrollBasis(outcomeSeason);
+  const partial = isPartialPayroll(outcomeSeason);
   const outcomePayroll = outcomeSeason && Number.isFinite(outcomeSeason.pay_after) ? outcomeSeason.pay_after : null;
   const evaluated = simulationState === "idle" && simulation?.ok && moves.length && (!simulation.team || simulation.team === team);
   useToolSelection(!hydrated || loadError ? undefined : boundedViewContext({
@@ -782,10 +786,11 @@ export default function ScenarioSimulatorView() {
     entities: {
       team, season: BASE_SEASON, moves, groups, evaluation_date: evaluationDate,
       ...(evaluated ? {
-        payroll_after: outcomePayroll, outcome_season: outcomeSeason?.season,
-        evaluations: simulation.steps.map(step => ({
-          kind: step.kind, move_indices: step.move_indices, issues: step.validation?.errors,
-          ...(step.trade_legality ? { legal: step.trade_legality.legal ?? null, trade_issues: step.trade_legality.issues } : {}),
+        payroll_after: outcomePayroll, outcome_season: outcomeSeason?.season, payroll_basis: basis || undefined,
+        evaluations: simulation.steps.map((step, i) => ({
+          kind: step.kind, move_indices: step.move_indices, status: reviews[i].status, issues: reviews[i].issues,
+          ...(reviews[i].activeCaps.length ? { active_hard_caps: reviews[i].activeCaps } : {}),
+          ...(step.trade_legality ? { legal: step.trade_legality.legal ?? null, possible_issues: reviews[i].possible } : {}),
         })),
       } : {}),
     },
@@ -793,13 +798,20 @@ export default function ScenarioSimulatorView() {
   const outcomeDelta = outcomePayroll != null && basePayroll != null && outcomeSeason?.season === BASE_SEASON ? outcomePayroll - basePayroll : null;
   const outcomeTaxMargin = marginFact(outcomePayroll, outcomeSeason?.lines?.tax, "Room to tax", "Over the tax", "tax line");
   const outcomeApronMargin = marginFact(outcomePayroll, outcomeSeason?.lines?.apron1, "Room to apron 1", "Over apron 1", "apron 1");
-  const outcomeSummaryPanel = moves.length && outcomeSeason ? <Panel title="Sequence outcome" description="Cumulative cap position after the ordered moves" className="border-line-strong">
+  function marginLabel(margin: ReturnType<typeof marginFact>, fallback: string) {
+    if (!margin || !partial) return margin?.label ?? fallback;
+    return `${margin.label} (${margin.over ? "min." : "max."})`;
+  }
+  const outcomeSummaryPanel = moves.length && outcomeSeason ? <Panel title={hypothetical ? "Hypothetical payroll" : "Payroll after moves"}
+    description={hypothetical ? "These figures include a blocked move." : teamDisplayName(team)} className="border-line-strong">
     <dl className="grid grid-cols-2 gap-x-4 gap-y-6">
-      <ScenarioFact label="Payroll" value={outcomePayroll != null ? formatMoneyCompact(outcomePayroll) : "–"} detail={outcomeSeason.season} tone={outcomePayroll != null ? "text-ink" : "text-ink-3"} />
-      <ScenarioFact label="Change" value={outcomeDelta != null ? signedMoneyFixed(outcomeDelta) : "–"} detail={outcomeDelta != null ? outcomeDelta >= 0 ? "added payroll" : "reduced payroll" : undefined} tone={outcomeDelta != null ? "text-ink" : "text-ink-3"} />
-      <ScenarioFact label={outcomeTaxMargin?.label ?? "Room to tax"} value={outcomeTaxMargin?.value ?? "–"} detail={outcomeTaxMargin?.detail} tone={marginTone(outcomeTaxMargin)} />
-      <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
+      <ScenarioFact label={partial ? "Known payroll" : "Payroll"} value={outcomePayroll != null ? formatMoneyCompact(outcomePayroll) : "–"} detail={outcomeSeason.season} tone={outcomePayroll != null ? "text-ink" : "text-ink-3"} />
+      <ScenarioFact label="Change" value={outcomeDelta === 0 ? "$0" : outcomeDelta != null ? signedMoneyFixed(outcomeDelta) : "–"}
+        detail={outcomeDelta === 0 ? "no change" : outcomeDelta != null ? outcomeDelta > 0 ? "added payroll" : "reduced payroll" : undefined} tone={outcomeDelta != null ? "text-ink" : "text-ink-3"} />
+      <ScenarioFact label={marginLabel(outcomeTaxMargin, "Room to tax")} value={outcomeTaxMargin?.value ?? "–"} detail={outcomeTaxMargin?.detail} tone={marginTone(outcomeTaxMargin)} />
+      <ScenarioFact label={marginLabel(outcomeApronMargin, "Room to apron 1")} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
     </dl>
+    {basis && <p className="mt-4 border-t border-line-soft pt-3 text-meta text-ink-2">{basis}</p>}
   </Panel> : null;
   const payrollPanel = payrollBreakdown && moves.length > 0 ? <details className="group rounded-card border border-line-soft bg-surface">
     <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0 px-4 py-2 [&::-webkit-details-marker]:hidden">
@@ -876,8 +888,8 @@ export default function ScenarioSimulatorView() {
       </div>
     </div>;
   }
-  return <div className="mx-auto w-full max-w-[1180px] px-4 py-4">
-    <PageHeader title="Multi-move scenario simulator" actions={hasDraft ? (
+  return <div className="@container mx-auto w-full max-w-[1180px] px-4 py-4 sm:px-6 sm:py-8">
+    <PageHeader title="Roster scenario" actions={hasDraft ? (
       <div className="flex flex-wrap items-center gap-3 pb-1">
         <SaveStatus state={saveState} hasObject={objectId != null} onRetry={() => setSaveRetry(current => current + 1)} />
         {desktopApp
@@ -888,34 +900,38 @@ export default function ScenarioSimulatorView() {
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
     {share.phase === "error" && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">The share link could not be created. Your scenario is unchanged; try again.</p>}
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-      <div className="min-w-0 space-y-4 xl:sticky xl:top-5 xl:self-start">
-        {moves.length ? <Panel title="Ordered moves">
+    <div className={`grid items-start gap-4 ${formCollapsed ? "@min-[60rem]:grid-cols-[minmax(0,3fr)_minmax(0,5fr)] @min-[60rem]:grid-rows-[max-content_1fr]" : ""}`}>
+      <div className="min-w-0 space-y-4">
+        {moves.length > 0 && <section aria-label="Ordered moves" className="grid min-w-0 gap-3">
+          <header className="flex flex-wrap items-center gap-2">
+            <TeamDot team={team} />
+            <h2 className="min-w-0 text-ui font-semibold">{teamDisplayName(team)}</h2>
+            <span className="text-meta text-ink-2">{BASE_SEASON}</span>
+            {formCollapsed && (canAdd
+              ? <Button variant="accent" size="sm" className="ml-auto" onClick={() => { focusBuilderOnOpen.current = true; setFormOpen(true); }}>Add move</Button>
+              : <span className="ml-auto text-meta text-ink-2">3 of 3 moves</span>)}
+          </header>
           <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => { applyMoves(next); if (!next.length) restoreBuilderFocus.current = true; }} reorderable numbered /></div>
-        </Panel> : null}
-        {formCollapsed ? <div className="flex items-center gap-3 rounded-card border border-line-soft bg-surface px-4 py-2">
-          <TeamDot team={team} />
-          <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
-          <span className="shrink-0 text-meta text-ink-3">{BASE_SEASON}</span>
-          {canAdd ? <Button variant="accent" size="sm" className="ml-auto font-semibold" onClick={() => { focusBuilderOnOpen.current = true; setFormOpen(true); }}>Add move</Button> : <span className="ml-auto text-meta font-semibold text-ink-3">Sequence full</span>}
-        </div> : null}
+        </section>}
         <div hidden={formCollapsed}>
         <Panel title="Build the sequence" description="Legality and payroll update after each transaction">
           {builderFields}
         </Panel>
         </div>
-        {outcomeSummaryPanel}
       </div>
-      <div className="min-w-0 space-y-3">
+      <div className={`min-w-0 space-y-4 ${formCollapsed ? "@min-[60rem]:col-start-2 @min-[60rem]:row-span-2 @min-[60rem]:row-start-1" : ""}`}>
         {sequenceActive ? <>
         {simulationState === "loading" && <p role="status" className="rounded-control bg-surface px-3 py-2 text-meta text-ink-2 shadow-hairline">Recalculating the sequence…{hasVisibleEvaluation ? " The last completed evaluation stays visible until this run finishes." : ""}</p>}
         {simulationState === "error" && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">This scenario could not be evaluated right now. Your moves are unchanged.{hasVisibleEvaluation ? " Showing the last completed evaluation." : ""} <button type="button" className="ml-2 inline-flex min-h-8 items-center rounded-control px-2 font-bold underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink any-pointer-coarse:min-h-11" onClick={() => setSimulationAttempt(current => current + 1)}>Try again</button></p>}
         {simulation?.ok === false && <p role="alert" className="rounded-control bg-red/10 px-3 py-2 text-meta text-red">{simulation.error ?? "Scenario simulation failed."}</p>}
-        {simulation?.steps.map(step => <ScenarioEvaluationCard key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
+        {simulation?.steps.map((step, i) => <ScenarioEvaluationCard review={reviews[i]} key={`${step.index}-${step.move_indices.join(".")}`} step={step} playerIds={playerIds} />)}
         {disclosures.length ? <QuietDetails className="rounded-control bg-surface px-3 pb-1 text-meta text-ink-3 shadow-hairline" label="Evaluation basis and disclosures"><ul className="list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index}>{disclosure}</li>)}</ul></QuietDetails> : null}
         </> : null}
       </div>
-      {payrollPanel ? <div className="min-w-0 xl:col-span-2">{payrollPanel}</div> : null}
+      {(outcomeSummaryPanel || payrollPanel) && <div className="min-w-0 space-y-4">
+        {outcomeSummaryPanel}
+        {payrollPanel}
+      </div>}
     </div>
   </div>;
 }

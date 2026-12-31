@@ -1,130 +1,113 @@
+import { hardCapLabel } from "./contract-labels";
+import { exactMoney } from "./money";
 import type { ProjectionSeason } from "./planner";
-import type { SimulationStep, TradeLegalityResult, TradeLegalityRow } from "./scenario-simulator";
+import type { SimulationStep, TradeLegalityRow } from "./scenario-simulator";
 
-function arrayValue(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
+function strings(values: unknown): string[] {
+  return Array.isArray(values) ? values.filter((v): v is string => typeof v === "string" && !!v.trim()) : [];
 }
 
-function errorText(error: unknown): string {
-  if (typeof error === "string") return error;
-  if (error && typeof error === "object" && !Array.isArray(error)) {
-    const row = error as { move?: unknown; error?: unknown };
-    if (typeof row.error === "string") return `${String(row.move ?? "move")}: ${row.error}`;
+function errors(result: { errors?: unknown; error?: string } | null) {
+  const messages = strings([result?.error]);
+  if (Array.isArray(result?.errors)) {
+    for (const item of result.errors) {
+      if (typeof item === "string") messages.push(item);
+      else if (typeof item?.error === "string") messages.push(item.error);
+    }
   }
-  return String(error);
+  return messages;
 }
 
-export function stepErrors(step: SimulationStep): string[] {
-  const validationResult = step.validation as { errors?: unknown; error?: unknown } | null;
-  const projectionResult = step.projection as { errors?: unknown; error?: unknown } | null;
-  const validationErrors = arrayValue(validationResult?.errors).map(errorText);
-  const projectionErrors = arrayValue(projectionResult?.errors).map(errorText);
-  if (typeof validationResult?.error === "string") validationErrors.unshift(validationResult.error);
-  if (typeof projectionResult?.error === "string") projectionErrors.unshift(projectionResult.error);
-  return [...validationErrors, ...projectionErrors];
+function complete(season: ProjectionSeason, index: number) {
+  if (!season.season || !Number.isFinite(season.pay_after) || !Number.isFinite(season.roster_after)) return false;
+  if (index > 0 && season.coverage_status === "beyond_coverage" && !season.lines) return true;
+  const { lines } = season;
+  return !!lines && [season.cap_room, lines.cap, lines.tax, lines.apron1, lines.apron2].every(Number.isFinite);
 }
 
-export function stepNotes(step: SimulationStep): string[] {
-  return arrayValue((step as { notes?: unknown }).notes).filter((note): note is string => typeof note === "string");
+export function projectedRoster(season: ProjectionSeason) {
+  if (!strings(season.roster_issues).length || !Number.isFinite(season.roster_after)) return null;
+  return `${season.season} · ${season.roster_after} players projected`;
 }
 
-export function validationRestrictions(step: SimulationStep): { threshold: string; status: string; rule: string }[] {
-  const restrictions = (step.validation as { restrictions?: unknown } | null)?.restrictions;
-  return arrayValue(restrictions).filter((restriction): restriction is { threshold: string; status: string; rule: string } => {
-    if (!restriction || typeof restriction !== "object" || Array.isArray(restriction)) return false;
-    const row = restriction as { threshold?: unknown; status?: unknown; rule?: unknown };
-    return typeof row.threshold === "string" && typeof row.status === "string" && typeof row.rule === "string";
-  });
+function unknownCharges(season: ProjectionSeason) {
+  return Array.isArray(season.dead_money_players)
+    ? season.dead_money_players.filter(row => row && (row.amount_unknown || !Number.isFinite(row.salary))) : [];
 }
 
-export function tradeRows(result: TradeLegalityResult | null | undefined): TradeLegalityRow[] {
-  return arrayValue((result as { rows?: unknown } | null | undefined)?.rows).filter((row): row is TradeLegalityRow => {
-    if (!row || typeof row !== "object" || Array.isArray(row)) return false;
-    const candidate = row as { team?: unknown; matching_ok?: unknown };
-    return typeof candidate.team === "string" && typeof candidate.matching_ok === "boolean";
-  });
+export function isPartialPayroll(season?: ProjectionSeason) {
+  return !!season && unknownCharges(season).length > 0;
 }
 
-export function tradeIssues(result: TradeLegalityResult | null | undefined): string[] {
-  return arrayValue((result as { issues?: unknown } | null | undefined)?.issues).filter((issue): issue is string => typeof issue === "string");
+export function payrollBasis(season?: ProjectionSeason | null) {
+  if (!season) return "";
+  const options = Array.isArray(season.players) ? season.players.filter(p => p?.option === "team") : [];
+  const missing = unknownCharges(season).map(row => row.player || "an unnamed player");
+  const parts = [];
+  if (options.length) {
+    const amount = options.every(p => Number.isFinite(p.salary)) ? exactMoney(options.reduce((sum, p) => sum + p.salary, 0)) : null;
+    parts.push(`Includes ${options.length} team option${options.length === 1 ? "" : "s"}${amount ? ` (${amount})` : ""}.`);
+  }
+  if (missing.length) parts.push(`Dead money for ${missing.join(", ")} is unknown. Payroll is a lower bound.`);
+  return parts.join(" ");
 }
 
-export function tradeEvaluationIsClean(result: TradeLegalityResult | null | undefined): boolean {
-  if (!result || result.ok !== true || result.legal !== true) return false;
-  if (tradeIssues(result).length) return false;
-  const rows = tradeRows(result);
-  return rows.length > 0 && rows.every(row => row.matching_ok !== false);
-}
-
-function projectionSeasonRows(step: SimulationStep): unknown[] {
-  return arrayValue((step.projection as { seasons?: unknown } | null)?.seasons);
-}
-
-export function projectionSeasons(step: SimulationStep): ProjectionSeason[] {
-  return projectionSeasonRows(step).filter((season): season is ProjectionSeason => !!season && typeof season === "object" && !Array.isArray(season));
-}
-
-export function projectionHasMalformedSeasonRows(step: SimulationStep): boolean {
-  return projectionSeasonRows(step).some(season => !season || typeof season !== "object" || Array.isArray(season));
-}
-
-export function projectionWarnings(step: SimulationStep): string[] {
-  const warnings = (step.projection as { warnings?: unknown } | null)?.warnings;
-  return arrayValue(warnings).filter((warning): warning is string => typeof warning === "string");
-}
-
-export function projectionDisclosures(step: SimulationStep): string[] {
-  const disclosures = (step.projection as { disclosures?: unknown } | null)?.disclosures;
-  return arrayValue(disclosures).filter((disclosure): disclosure is string => typeof disclosure === "string");
-}
-
-export function projectionTruncatedSeasons(step: SimulationStep): string[] {
-  const meta = (step.projection as { meta?: unknown } | null)?.meta;
-  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return [];
-  return arrayValue((meta as { truncated_seasons?: unknown }).truncated_seasons).filter((season): season is string => typeof season === "string");
-}
-
-function validationNeedsAttention(step: SimulationStep): boolean {
-  const validation = step.validation;
-  if (!validation) return false;
-  if (validation.ok !== true) return true;
-  if (validation.includes_illegal_moves || validation.includes_unvalidated_moves) return true;
-  if ((validation.illegal_move_indices ?? []).length || (validation.unvalidated_move_indices ?? []).length) return true;
-  return arrayValue(validation.hard_cap_triggers).some(trigger => !!trigger && typeof trigger === "object" && (trigger as { status?: unknown }).status === "prohibited");
-}
-
-function projectionSeasonComplete(season: ProjectionSeason): boolean {
-  const lines = season.lines as Record<string, unknown> | null | undefined;
-  return typeof season.pay_after === "number" && Number.isFinite(season.pay_after)
-    && typeof season.cap_room === "number" && Number.isFinite(season.cap_room)
-    && typeof season.roster_after === "number" && Number.isFinite(season.roster_after)
-    && !!lines && typeof lines === "object"
-    && typeof lines.cap === "number" && typeof lines.tax === "number"
-    && typeof lines.apron1 === "number" && typeof lines.apron2 === "number";
-}
-
-function projectionNeedsAttention(step: SimulationStep): boolean {
-  const projection = step.projection;
-  if (!projection || projection.ok !== true) return true;
-  const seasons = projectionSeasons(step);
-  return seasons.length === 0
-    || projectionHasMalformedSeasonRows(step)
-    || projectionTruncatedSeasons(step).length > 0
-    || seasons.some(season => !projectionSeasonComplete(season));
-}
-
-function stepNeedsAttention(step: SimulationStep): boolean {
-  if (stepErrors(step).length) return true;
-  if (validationNeedsAttention(step) || projectionNeedsAttention(step)) return true;
-  return step.kind === "trade" && !tradeEvaluationIsClean(step.trade_legality);
-}
-
-export function stepBadge(step: SimulationStep): { label: string; className: string } {
-  return stepNeedsAttention(step)
-    ? { label: "needs attention", className: "bg-red/10 text-red" }
-    : { label: "evaluated", className: "bg-green-tint text-green" };
-}
-
-export function rosterIssues(season: ProjectionSeason): string[] {
-  return arrayValue((season as { roster_issues?: unknown }).roster_issues).filter((issue): issue is string => typeof issue === "string");
+export function reviewStep(step: SimulationStep) {
+  const { trade_legality: trade, validation, projection } = step;
+  const raw = Array.isArray(projection?.seasons) ? projection.seasons : [];
+  const rejected = !projection?.ok || !!projection.error || !!projection.errors?.length;
+  const seasons = rejected ? [] : raw.filter(row => row && typeof row === "object" && !Array.isArray(row));
+  const truncated = strings(projection?.meta?.truncated_seasons);
+  const incomplete = !rejected && (seasons.length !== raw.length || !seasons.every(complete));
+  const rows: TradeLegalityRow[] = Array.isArray(trade?.rows)
+    ? trade.rows.filter(row => typeof row?.team === "string") : [];
+  const tradeIssues = strings(trade?.issues);
+  const possible = [...new Set([...strings(trade?.possible_issues), ...rows.flatMap(row => strings(row.possible_issues))])];
+  const tradeBlocked = trade?.ok === true && (trade.legal === false || rows.some(row => row.matching_ok === false));
+  const tradeClean = trade?.ok === true && trade.legal === true && !tradeIssues.length && !possible.length &&
+    rows.length >= 2 && rows.every(row => row.matching_ok === true);
+  const unresolved = step.kind === "trade" && !tradeClean && !tradeBlocked;
+  const hardCap = seasons.flatMap(row => typeof row.hard_cap_violation === "string" && row.hard_cap_violation
+    ? [`${row.season}: ${row.hard_cap_violation}`] : []);
+  const blocking = strings(validation?.blocking_issues);
+  const prohibited = Array.isArray(validation?.hard_cap_triggers)
+    ? validation.hard_cap_triggers.filter(trigger => trigger?.status === "prohibited") : [];
+  const blocked = tradeBlocked || blocking.length > 0 || !!validation?.includes_illegal_moves ||
+    !!validation?.illegal_move_indices?.length || prohibited.length > 0 || hardCap.length > 0;
+  if (prohibited.length && !blocking.length && !hardCap.length) {
+    for (const { apron } of prohibited) blocking.push(apron ? `Move prohibited by the ${apron} hard cap.` : "Move prohibited by the hard cap.");
+  }
+  const activeCaps = new Set(strings(validation?.active_hard_caps).map(hardCapLabel));
+  const capNotes: string[] = [];
+  for (const [i, season] of seasons.entries()) {
+    const caps = i === 0 ? activeCaps : new Set<string>();
+    if (typeof season.hard_cap === "string" && season.hard_cap && season.hard_cap !== "none") caps.add(hardCapLabel(season.hard_cap));
+    for (const cap of caps) capNotes.push(`${season.season}: Assumes a hard cap at the ${cap}.`);
+  }
+  // Only the current roster has a present-day deadline. Forecast rows show who is still on the books.
+  const roster = new Set([...strings(validation?.roster_issues), ...strings(seasons[0]?.roster_issues)]);
+  const issues = [...new Set([
+    ...blocking, ...strings(validation?.issues), ...tradeIssues, ...hardCap,
+    ...errors(validation), ...errors(projection), ...strings([trade?.error]), ...roster,
+  ])];
+  const projectionOnly = !validation && step.kind === "extension";
+  const incompleteValidation = validation ? !validation.ok || validation.includes_unvalidated_moves ||
+    !!validation.unvalidated_move_indices?.length : !projectionOnly;
+  const attention = incompleteValidation || !!issues.length || !seasons.length || incomplete || !!truncated.length;
+  let status = "Evaluated";
+  if (blocked) status = "Blocked";
+  else if (unresolved && trade?.ok === true && (trade.legal === null || possible.length)) status = "Unresolved";
+  else if (attention || unresolved) status = "Needs attention";
+  else if (projectionOnly) status = "Projection only";
+  const rules = !rejected && Array.isArray(validation?.restrictions)
+    ? validation.restrictions.filter(rule => typeof rule?.rule === "string" && typeof rule.threshold === "string") : [];
+  const notes = [...new Set([...strings(validation?.advisory_issues), ...strings(step.notes), ...strings(projection?.warnings)])]
+    .filter(note => !issues.includes(note) && !possible.includes(note));
+  return {
+    status, issues, possible: possible.filter(issue => !issues.includes(issue)), notes, rows, tradeClean, tradeBlocked, seasons, incomplete, truncated,
+    activeCaps: [...activeCaps], capNotes,
+    restrictions: rules.filter(rule => rule.status === "active"),
+    triggers: rules.filter(rule => rule.status === "trigger"),
+    disclosures: strings(projection?.disclosures),
+  };
 }

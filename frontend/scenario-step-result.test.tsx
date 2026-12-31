@@ -1,10 +1,10 @@
+import "./test-dom";
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as React from "react";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { JSDOM } from "jsdom";
+import { renderToStaticMarkup } from "react-dom/server";
 import type { SimulationStep } from "./lib/scenario-simulator";
+import { reviewStep } from "./lib/scenario-step-results";
+import ScenarioEvaluationCard from "./components/dime/views/scenario-evaluation";
 
 function seasonFixture(overrides: Record<string, unknown> = {}) {
   return {
@@ -52,112 +52,139 @@ function stepFixture(overrides: Record<string, unknown> = {}): SimulationStep {
   } as unknown as SimulationStep;
 }
 
-async function renderStep(step: SimulationStep) {
-  const { default: ScenarioStepResult } = await import("./components/dime/ScenarioStepResult");
-  const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost/" });
-  Object.assign(globalThis, {
-    window: dom.window,
-    document: dom.window.document,
-    HTMLElement: dom.window.HTMLElement,
-    Element: dom.window.Element,
-    Node: dom.window.Node,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
-  const host = dom.window.document.getElementById("root")!;
-  const root: Root = createRoot(host);
-  await act(async () => root.render(<ScenarioStepResult step={step} />));
-  return { host, root };
+function renderStep(overrides: Record<string, unknown> = {}) {
+  const host = document.createElement("div");
+  const step = stepFixture(overrides);
+  host.innerHTML = renderToStaticMarkup(<ScenarioEvaluationCard step={step} review={reviewStep(step)} playerIds={{}} />);
+  const status = host.querySelector("section[aria-label='Validation'] > div p")!;
+  return { text: host.textContent!, status, validation: host.querySelector("section[aria-label='Validation']")!.textContent! };
 }
 
-test("a prohibited trade surfaces evaluator issues and never earns a green evaluated badge", async () => {
-  const step = stepFixture({
+test("the live trade view preserves a blocked deal and the failing projection", () => {
+  const { text, status } = renderStep({
     projection: { ok: false, error: "warehouse unavailable" },
     trade_legality: {
-      ok: true,
-      legal: false,
-      issues: ["BOS takes back too much under the standard matching rule"],
+      ok: true, legal: false, issues: ["BOS takes back too much under the standard matching rule"],
       rows: [{ team: "BOS", matching_ok: false, issues: ["too much incoming"] }],
     },
   });
-  const { host, root } = await renderStep(step);
-  const text = host.textContent ?? "";
-  assert.match(text, /needs attention/);
-  assert.equal([...host.querySelectorAll("span")].some(node => node.textContent === "evaluated"), false);
-  assert.match(text, /Trade evaluator: prohibited or incomplete at the league baseline/);
+  assert.equal(status.textContent, "Blocked");
+  assert.match(status.className, /text-red/);
   assert.match(text, /BOS takes back too much/);
-  assert.match(text, /earlier scenario moves are not included/);
+  assert.match(text, /earlier scenario moves are not included/i);
   assert.match(text, /warehouse unavailable/);
   assert.match(text, /Multi-year projection unavailable/);
-  const badge = [...host.querySelectorAll("span")].find(node => node.textContent === "needs attention");
-  assert.ok(badge?.className.includes("text-red"));
-  act(() => root.unmount());
 });
 
-test("an incomplete trade construction is red even without validation or projection errors", async () => {
-  const step = stepFixture({
-    validation: { ok: true, errors: [], restrictions: [], hard_cap_triggers: [] },
+test("an incomplete trade preserves the evaluator error without inventing a prohibition", () => {
+  const { text, status } = renderStep({
     trade_legality: { ok: false, error: "full two-team legality needs the partner team's three-letter abbreviation" },
   });
-  const { host, root } = await renderStep(step);
-  assert.match(host.textContent ?? "", /needs attention/);
-  assert.equal([...host.querySelectorAll("span")].some(node => node.textContent === "evaluated"), false);
-  assert.match(host.textContent ?? "", /partner team's three-letter abbreviation/);
-  act(() => root.unmount());
+  assert.equal(status.textContent, "Needs attention");
+  assert.match(text, /partner team's three-letter abbreviation/);
+  assert.doesNotMatch(text, /Prohibited|Blocked/);
 });
 
-test("malformed projection seasons render honest unavailable values without crashing", async () => {
-  const step = stepFixture({
-    projection: { ok: true, seasons: [{ season: "2026-27", lines: null }], errors: [], warnings: "bad-shape" },
-  });
-  const { host, root } = await renderStep(step);
-  const text = host.textContent ?? "";
-  assert.match(text, /2026-27/);
-  assert.match(text, /unavailable/);
-  assert.match(text, /lines unavailable/);
-  assert.match(text, /needs attention/);
-  assert.equal([...host.querySelectorAll("span")].some(node => node.textContent === "evaluated"), false);
-  act(() => root.unmount());
+test("a missing metric, corrupt row or truncated horizon prevents a complete verdict", () => {
+  for (const seasons of [[{ season: "2026-27", lines: null }], [seasonFixture(), null, "malformed-row"]]) {
+    const { text, status } = renderStep({ projection: { ok: true, seasons, errors: [], warnings: "bad-shape" } });
+    assert.match(text, /2026-27/);
+    assert.equal(status.textContent, "Needs attention");
+    assert.match(text, /incomplete season data/i);
+    assert.doesNotMatch(text, /NaN|undefined/);
+  }
+  const { text, status } = renderStep({ projection: {
+    ok: true, seasons: [seasonFixture()], errors: [], warnings: [],
+    disclosures: ["Seasons beyond warehouse salary coverage are excluded."],
+    meta: { truncated_seasons: ["2028-29", "2029-30"] },
+  } });
+  assert.equal(status.textContent, "Needs attention");
+  assert.match(text, /2028-29, 2029-30/);
+  assert.match(text, /Seasons beyond warehouse salary coverage/);
 });
 
-test("mixed valid and malformed projection rows force attention instead of a green badge", async () => {
-  const step = stepFixture({
-    projection: { ok: true, seasons: [seasonFixture(), null, "malformed-row"], errors: [], warnings: [], disclosures: [] },
-  });
-  const { host, root } = await renderStep(step);
-  assert.match(host.textContent ?? "", /needs attention/);
-  assert.equal([...host.querySelectorAll("span")].some(node => node.textContent === "evaluated"), false);
-  act(() => root.unmount());
-});
-
-test("warehouse-truncated projections force attention and surface projection disclosures", async () => {
-  const truncated = ["2028-29", "2029-30"];
-  const step = stepFixture({
-    projection: {
-      ok: true,
-      seasons: [seasonFixture(), seasonFixture({ season: "2027-28" })],
-      errors: [],
-      warnings: [],
-      disclosures: ["seasons beyond warehouse salary coverage are excluded: 2028-29, 2029-30"],
-      meta: {
-        requested_seasons: ["2026-27", "2027-28", ...truncated],
-        horizon_seasons: ["2026-27", "2027-28"],
-        truncated_seasons: truncated,
-      },
+test("unknown matching preserves both teams, identifies the missing evidence and stays distinct from a failure", () => {
+  const missing = "BOS salary matching depends on unknown salary amounts";
+  const { text, status, validation } = renderStep({
+    trade_legality: {
+      ok: true, legal: null, issues: [], possible_issues: [missing],
+      rows: [{ team: "BOS", matching_ok: null, possible_issues: [missing] }, { team: "DEN", matching_ok: true }],
     },
   });
-  const { host, root } = await renderStep(step);
-  const text = host.textContent ?? "";
-  assert.match(text, /needs attention/);
-  assert.equal([...host.querySelectorAll("span")].some(node => node.textContent === "evaluated"), false);
-  assert.match(text, /Projection method disclosures/);
-  assert.match(text, /seasons beyond warehouse salary coverage are excluded: 2028-29, 2029-30/);
-  act(() => root.unmount());
+  assert.equal(status.textContent, "Unresolved");
+  assert.equal(validation.split(missing).length, 2);
+  assert.match(text, /BOS: salary matching unresolved/);
+  assert.match(text, /DEN: salary matching passes/);
+  assert.doesNotMatch(text, /matching fails|prohibited/i);
 });
 
-test("a clean legal trade with complete projections keeps the evaluated badge green", async () => {
-  const { host, root } = await renderStep(stepFixture());
-  assert.match(host.textContent ?? "", /Trade evaluator: legal at the league baseline/);
-  const badge = [...host.querySelectorAll("span")].find(node => node.textContent === "evaluated");
-  assert.ok(badge?.className.includes("text-green"));
-  act(() => root.unmount());
+test("a complete baseline trade remains green when only later-year roster slots and cap lines are open", () => {
+  const future = seasonFixture({
+    season: "2028-29", roster_after: 11, roster_issues: ["roster would be 11 players - must be at 14 within two weeks"],
+    lines: null, coverage_status: "beyond_coverage", cap_room: null,
+  });
+  const { text, status, validation } = renderStep({
+    projection: { ok: true, seasons: [seasonFixture(), future], errors: [] },
+  });
+  assert.match(text, /Legal at the league baseline/);
+  assert.equal(status.textContent, "Evaluated");
+  assert.match(status.className, /text-green/);
+  assert.doesNotMatch(validation, /violation|roster/i);
+  assert.doesNotMatch(text, /two weeks/);
+  assert.match(text, /future roster/i);
+  assert.match(text, /lines not projected/);
+});
+
+test("a signing explains the current cap blocker even when the hypothetical projection is complete", () => {
+  const reason = "Insufficient cap room for this signing";
+  const { text, status, validation } = renderStep({
+    kind: "signing", trade_legality: null, label: "sign Chris Paul",
+    validation: {
+      ok: true, includes_illegal_moves: true, issues: [reason], blocking_issues: [reason],
+      restrictions: [{ threshold: "apron", status: "trigger", rule: "Trading cash triggers a hard cap" }],
+    },
+  });
+  assert.equal(status.textContent, "Blocked");
+  assert.equal(validation.split(reason).length, 2);
+  assert.doesNotMatch(validation, /Trading cash/);
+  assert.match(text, /Conditional rules/);
+});
+
+test("current roster follow-ups count once and a failed projection never presents an unchanged payroll", () => {
+  const note = "The roster would have 13 players";
+  const { validation, status } = renderStep({
+    kind: "waive", trade_legality: null, label: "waive player",
+    validation: { ok: true, issues: [note], roster_issues: [note] },
+    projection: { ok: true, seasons: [seasonFixture({ roster_issues: [note] })], errors: [] },
+  });
+  assert.equal(validation.split(note).length, 2);
+  assert.equal(status.textContent, "Needs attention");
+  const rejected = renderStep({
+    kind: "signing", trade_legality: null,
+    projection: { ok: true, seasons: [seasonFixture()], errors: [{ move: "0", error: "Already under contract" }] },
+  });
+  assert.match(rejected.text, /Already under contract/);
+  assert.doesNotMatch(rejected.text, /191\.0M/);
+});
+
+test("an extension projects future salary without claiming current-year validation", () => {
+  const { status, text } = renderStep({
+    kind: "extension", label: "extend Derrick White", trade_legality: null, validation: null,
+    projection: { ok: true, seasons: [seasonFixture(), seasonFixture({ season: "2027-28", hard_cap: "first apron" })] },
+  });
+  assert.equal(status.textContent, "Projection only");
+  assert.match(text, /2027-28.*Assumes a hard cap at the first apron/);
+  assert.doesNotMatch(text, /Blocked|Legal at/);
+});
+
+test("a failed trade check is not a ruling and a prohibited hard cap is not a warning", () => {
+  const unknown = renderStep({ trade_legality: { ok: false, legal: false, error: "Missing partner data" } });
+  assert.equal(unknown.status.textContent, "Needs attention");
+  assert.match(unknown.validation, /Missing partner data/);
+  const blocked = renderStep({
+    kind: "signing", trade_legality: null,
+    validation: { ok: true, hard_cap_triggers: [{ status: "prohibited", apron: "second apron" }] },
+  });
+  assert.equal(blocked.status.textContent, "Blocked");
+  assert.match(blocked.validation, /second apron/);
 });

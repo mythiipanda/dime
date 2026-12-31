@@ -172,6 +172,8 @@ export type ScenarioResponse = {
   pay_after: number;
   lines?: CapLines;
   issues?: string[];
+  blocking_issues?: string[];
+  advisory_issues?: string[];
   state: {
     over_tax: boolean;
     over_apron1: boolean;

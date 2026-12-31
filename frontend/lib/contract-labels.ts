@@ -105,3 +105,10 @@ export function restrictionStatusLabel(value: string | null | undefined): string
   return RESTRICTION_STATUS_LABELS[value] ?? "Status unavailable";
 }
 
+export function hardCapLabel(hardCap: string): string {
+  const normalized = hardCap.replace(/_/g, " ").trim();
+  const lower = normalized.toLowerCase();
+  if (lower.includes("first apron") || lower.includes("apron 1") || lower.includes("ntmle") || lower.includes("bae") || lower === "mle apron") return "first apron";
+  if (lower.includes("second apron") || lower.includes("apron 2") || lower.includes("tmle")) return "second apron";
+  return normalized;
+}

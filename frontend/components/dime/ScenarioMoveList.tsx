@@ -102,17 +102,17 @@ export default function ScenarioMoveList({
             <div key={unitKeys[unitIndex]} data-scenario-move-row data-move-list-id={listId} data-unit-key={unitKeys.at(unitIndex)} tabIndex={-1} className={`${rowFocus} border border-line px-2 py-2`}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                 <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0 text-meta text-ink-3">
-                  <span className="font-bold tracking-[0.05em] text-ink-2">
-                    {numbered && <><span className="normal-case tracking-normal">{unitIndex + 1}</span>{" "}</>}Trade{meta?.partner ? ` with ${meta.partner}` : ""}
+                  <span className="font-semibold text-ink">
+                    {numbered && <span className="mr-2 tabular-nums text-ink-3">{unitIndex + 1}</span>}Trade{meta?.partner ? ` with ${meta.partner}` : ""}
                   </span>
-                  <span className="font-medium tabular-nums">{" "}{outCount} out / {inCount} in</span>
+                  {(outCount !== 1 || inCount !== 1) && <span className="font-medium tabular-nums">{" "}{outCount} out / {inCount} in</span>}
                 </span>
                 {!readOnly && (
                   <span className="flex shrink-0 items-center gap-2 max-sm:ml-auto">
                     {reorder}
                     <button
                       className={action}
-                      title="The moves stay, but the result may no longer represent a legal trade"
+                      title="Keep these players as separate moves. Dime will stop evaluating them as one trade."
                       onClick={() => queueSplitFocus(unitIndex)}
                     >
                       Split
@@ -128,17 +128,14 @@ export default function ScenarioMoveList({
                   <p key={entry.index} className="text-meta text-ink-2">{labels.describe(entry.move)}</p>
                 ))}
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className="text-meta leading-[1.4] text-ink-3">One transaction; its legs move as a unit.</span>
-                {meta?.verdict != null && (
-                  <span
-                    className={`rounded px-2 py-0 text-meta font-bold ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
-                    title={meta.evaluated_at ? `Both teams' states frozen at evaluation, ${humanDate(meta.evaluated_at)}` : "Both teams' states frozen at evaluation"}
-                  >
-                    {meta.verdict ? "Legal" : "Illegal"} when imported{meta.evaluated_at ? `, ${humanDate(meta.evaluated_at)}` : ""}
-                  </span>
-                )}
-              </div>
+              {meta?.verdict != null && <div className="mt-1">
+                <span
+                  className={`rounded px-2 py-0 text-meta font-bold ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
+                  title={meta.evaluated_at ? `Both teams' states frozen at evaluation, ${humanDate(meta.evaluated_at)}` : "Both teams' states frozen at evaluation"}
+                >
+                  {meta.verdict ? "Legal" : "Illegal"} when imported{meta.evaluated_at ? `, ${humanDate(meta.evaluated_at)}` : ""}
+                </span>
+              </div>}
             </div>
           );
         }

@@ -140,7 +140,7 @@ test("scenario simulator keeps partner state aligned when the base team changes"
     const incomingBefore = host.querySelector("#scenario-incoming-search");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     assert.doesNotMatch(host.textContent!, /Choose a different partner team/);
-    assert.match(host.textContent!, /send Nikola Jokic/);
+    assert.match(host.textContent!, /Send Nikola Jokic/);
     assert.equal(selectTrigger(host, "Partner").textContent, "Atlanta Hawks");
     assert.notEqual(host.querySelector("#scenario-outgoing-search"), outgoingBefore);
     assert.notEqual(host.querySelector("#scenario-incoming-search"), incomingBefore);
@@ -295,7 +295,8 @@ test("scenario composer keeps the optional date collapsed and validates an incom
   }
 });
 
-test("scenario simulator renders the multi-year projection as one shared matrix", async () => {
+test("scenario simulator carries the displayed payroll basis and unresolved trade into Ask", async () => {
+  const missing = "BOS salary matching depends on unknown salary amounts";
   const selections: (ViewContext | undefined)[] = [];
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
@@ -315,7 +316,8 @@ test("scenario simulator renders the multi-year projection as one shared matrix"
         pay_before: payroll,
         pay_after: payroll,
         cap_room: -20_000_000,
-        players: [],
+        players: [{ player: "Jordan Walsh", salary: 2_406_205, option: "team" }],
+        dead_money_players: [{ player: "Ron Harper Jr.", salary: null, amount_unknown: true }],
         roster_before: roster,
         roster_after: roster,
         roster_issues: [],
@@ -336,9 +338,12 @@ test("scenario simulator renders the multi-year projection as one shared matrix"
           label: "trade Nikola Jokic for Jayson Tatum",
           group: null,
           move_indices: [0, 1],
-          validation: { ok: true },
+          validation: { ok: true, active_hard_caps: ["first apron"] },
           projection: { ok: true, seasons: [season("2026-27", 210_000_000, 14, false), season("2027-28", 218_000_000, 13, true)], warnings: [], disclosures: [] },
-          trade_legality: null,
+          trade_legality: {
+            ok: true, legal: null, possible_issues: [missing],
+            rows: [{ team: "BOS", matching_ok: null }, { team: "DEN", matching_ok: true }],
+          },
           notes: [],
         }],
         disclosures: [],
@@ -357,6 +362,16 @@ test("scenario simulator renders the multi-year projection as one shared matrix"
     const selected = selections.at(-1);
     assert.equal(selected?.kind, "scenario_simulator");
     assert.equal(selected?.entities.payroll_after, 210_000_000);
+    assert.deepEqual(selected?.entities.evaluations, [{
+      kind: "trade", move_indices: [0, 1], status: "Unresolved", issues: [], legal: null,
+      possible_issues: [missing], active_hard_caps: ["first apron"],
+    }]);
+    const basis = String(selected?.entities.payroll_basis);
+    assert.match(basis, /1 team option \(\$2,406,205\)/);
+    assert.match(basis, /Dead money for Ron Harper Jr\. is unknown/);
+    assert.ok(host.textContent!.includes(basis));
+    assert.match(host.textContent!, /Assumes a hard cap at the first apron/);
+    assert.match(matrix.textContent!, /At least ≥\$210\.0M/);
     assert.match(JSON.stringify(selected?.entities.moves), /Nikola Jokic.*Jayson Tatum/);
     assert.match(String(selected?.entities.evaluation_date), /^\d{4}-\d{2}-\d{2}$/);
     assert.equal((matrix.textContent?.match(/Payroll/g) ?? []).length, 1);

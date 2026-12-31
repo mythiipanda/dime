@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ProjectionSeason } from "@/lib/planner";
 import { formatMoneyCompact } from "@/lib/money";
-import { exactnessNote } from "@/lib/contract-labels";
+import { exactnessNote, hardCapLabel } from "@/lib/contract-labels";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { DataBarScale, type DataBarDomain } from "@/components/ds/DataBar";
 import { THRESHOLD_LINES, ThresholdPositionedLabels, thresholdTicks, type ThresholdKey as PayrollThresholdKey } from "@/components/ds/ThresholdAxis";
@@ -32,14 +32,6 @@ const EXCEPTION_LABELS: Record<string, string> = {
 
 export function exceptionLabel(exception: string): string {
   return EXCEPTION_LABELS[exception] ?? exception.replace(/_/g, " ");
-}
-
-function hardCapLabel(hardCap: string): string {
-  const normalized = hardCap.replace(/_/g, " ").trim();
-  const lower = normalized.toLowerCase();
-  if (lower.includes("first apron") || lower.includes("apron 1") || lower.includes("ntmle") || lower.includes("bae") || lower === "mle apron") return "first apron";
-  if (lower.includes("second apron") || lower.includes("apron 2") || lower.includes("tmle")) return "second apron";
-  return normalized;
 }
 
 const clampPercent = (value: number) => Math.min(100, Math.max(0, value));
