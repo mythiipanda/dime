@@ -79,9 +79,11 @@ export function uvarcCircuitOpen(now: number): boolean {
     return uvarcLaneCircuit.openUntil > now;
 }
 
+class StreamStall extends Error {}
+
 function readWithStallTimeout(read: () => Promise<ReadableStreamReadResult<Uint8Array>>, ms: number, lane = "uvarc"): Promise<ReadableStreamReadResult<Uint8Array>> {
     return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`${lane} stream stall timeout: no bytes for ${ms}ms`)), ms);
+        const timer = setTimeout(() => reject(new StreamStall(`${lane} stream stall timeout: no bytes for ${ms}ms`)), ms);
         read().then(
             result => { clearTimeout(timer); resolve(result); },
             error => { clearTimeout(timer); reject(error); }
@@ -124,6 +126,8 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc",
             try {
                 for (;;) {
                     const result = await readWithStallTimeout(() => reader.read(), stallMs, lane);
+                    if (settled)
+                        return;
                     if (result.done) {
                         controller.close();
                         settle("complete");
@@ -137,9 +141,13 @@ async function openWatchedStream(res: Response, stallMs: number, lane = "uvarc",
                 }
             }
             catch (error) {
-                console.error(`[${lane}-stall-watchdog] mid-stream stall: zero bytes for ${stallMs}ms — erroring the stream so the generation retry fires`);
-                if (lane === "uvarc")
-                    recordUvarcStall(Date.now());
+                if (settled)
+                    return;
+                if (error instanceof StreamStall) {
+                    console.error(`[${lane}-stall-watchdog] no bytes for ${stallMs}ms`);
+                    if (lane === "uvarc")
+                        recordUvarcStall(Date.now());
+                }
                 settle("error");
                 reader.cancel().catch(() => {});
                 controller.error(error instanceof Error ? error : new Error(String(error)));
@@ -292,6 +300,8 @@ export function uvarcGuardedFetch(baseUrl: string, realFetch: typeof globalThis.
                     }, watchTerminalEvent);
                 }
                 catch (error) {
+                    if (!(error instanceof StreamStall))
+                        throw error;
                     recordUvarcStall(Date.now());
                     if (uvarcCircuitOpen(Date.now())) {
                         console.error(`[uvarc-stall-watchdog] lane circuit opened after ${uvarcLaneCircuitState().consecutiveStalls} consecutive stalls — remaining retries fail fast`);
@@ -407,7 +417,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                     return await nimWatchedResponse(res, nimStallMs());
                 }
                 catch (error) {
-                    if (Date.now() < retryDeadline && error instanceof Error && error.message.includes("stream stall")) {
+                    if (Date.now() < retryDeadline && error instanceof StreamStall) {
                         console.error(`[nim-stall-watchdog] first-byte stall: zero bytes for ${nimStallMs()}ms — aborting generation and retrying`);
                         await sleep(Math.min(retryBackoffMs(attempt), Math.max(250, retryDeadline - Date.now())));
                         continue;
@@ -447,7 +457,7 @@ export function nimGuardedFetch(baseUrl: string, realFetch: typeof globalThis.fe
                     return await nimWatchedResponse(res, nimStallMs());
                 }
                 catch (error) {
-                    if (Date.now() < retryDeadline && error instanceof Error && error.message.includes("stream stall")) {
+                    if (Date.now() < retryDeadline && error instanceof StreamStall) {
                         console.error(`[nim-stall-watchdog] first-byte stall: zero bytes for ${nimStallMs()}ms — aborting generation and retrying`);
                         nimLaneGate.release();
                         held = false;

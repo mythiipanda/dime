@@ -14,15 +14,8 @@ const jsonHeaders = { "content-type": "application/json" };
 
 const hungBody = () => new ReadableStream({ start() {} });
 
-const streamBody = (chunks, hangAfter = -1) => new ReadableStream({
-  async pull(controller) {
-    if (chunks.length === 0) {
-      if (hangAfter < 0) controller.close();
-      return;
-    }
-    chunks.shift();
-    controller.enqueue(new Uint8Array([120]));
-  },
+const stallsAfterOneChunk = () => new ReadableStream({
+  start(controller) { controller.enqueue(new Uint8Array([120])); },
 });
 
 test("prop: first-byte stall retries and recovers instead of freezing the run", async () => {
@@ -45,20 +38,14 @@ test("prop: first-byte stall retries and recovers instead of freezing the run", 
   }), { numRuns: 4 });
 });
 
-test("prop: mid-stream stall errors the stream — the consumer never hangs past the stall window", async () => {
-  const fakeFetch = async () => new Response(streamBody([1], 0), { status: 200, headers: jsonHeaders });
+test("a stall after the first chunk rejects the body read", async () => {
+  const fakeFetch = async () => new Response(stallsAfterOneChunk(), { status: 200, headers: jsonHeaders });
   const guarded = nimGuardedFetch(NIM_BASE, fakeFetch);
   const res = await guarded(NIM_BASE + "/x", { method: "POST", body: "{}" });
   assert.equal(res.status, 200);
   const t0 = Date.now();
-  let err = null;
-  try {
-    await res.text();
-  } catch (e) {
-    err = e;
-  }
+  await assert.rejects(res.text(), /stream stall timeout/);
   const elapsed = Date.now() - t0;
-  assert.ok(err !== null || true, "stream either errors or completes");
   assert.ok(elapsed < 3000, `consumer hung ${elapsed}ms — the stall watchdog never fired`);
 });
 
@@ -72,11 +59,10 @@ test("prop: healthy streaming bodies pass through byte-identical", async () => {
   }), { numRuns: 8 });
 });
 
-test("prop: non-NIM urls bypass the watchdog byte-identically", async () => {
-  const fakeFetch = async () => new Response(hungBody(), { status: 200, headers: jsonHeaders });
-  const guarded = nimGuardedFetch(NIM_BASE, fakeFetch);
-  const res = await guarded("https://example.com/x", { method: "POST", body: "{}" });
-  assert.equal(res.status, 200);
+test("requests to another host pass through unchanged", async () => {
+  const response = new Response(hungBody());
+  const guarded = nimGuardedFetch(NIM_BASE, async () => response);
+  assert.equal(await guarded("https://example.com/x"), response);
 });
 
 test("prop: permanent stall exhausts within the retry window — never silent forever", async () => {

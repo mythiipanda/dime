@@ -23,6 +23,38 @@ function resetCircuit() {
   recordUvarcSuccess();
 }
 
+test("a cancelled first read does not consume retries or count against other runs", async () => {
+  resetCircuit();
+  const cancelled = new DOMException("Response stopped", "AbortError");
+  let calls = 0;
+  const guarded = uvarcGuardedFetch(UVARC_BASE, async () => {
+    calls++;
+    return new Response(new ReadableStream({ start(controller) { controller.error(cancelled); } }));
+  });
+  await assert.rejects(guarded(UVARC_BASE + "/chat/completions"), error => error === cancelled);
+  assert.equal(calls, 1);
+  assert.equal(uvarcLaneCircuitState().consecutiveStalls, 0);
+});
+
+test("a dropped stream is reported to its caller without declaring a provider stall", async t => {
+  resetCircuit();
+  const log = t.mock.method(console, "error", () => {});
+  let source;
+  const dropped = new Error("Connection reset");
+  const guarded = uvarcGuardedFetch(UVARC_BASE, async () => new Response(new ReadableStream({
+    start(controller) {
+      source = controller;
+      source.enqueue(new Uint8Array([65]));
+    },
+  })));
+  const response = await guarded(UVARC_BASE + "/chat/completions");
+  const body = response.text();
+  source.error(dropped);
+  await assert.rejects(body, error => error === dropped);
+  assert.equal(uvarcLaneCircuitState().consecutiveStalls, 0);
+  assert.equal(log.mock.callCount(), 0);
+});
+
 test("unit: circuit opens exactly at the stall threshold and resets on success", () => {
   resetCircuit();
   assert.equal(uvarcCircuitOpen(1000), false);
