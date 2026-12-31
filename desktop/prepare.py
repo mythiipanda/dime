@@ -120,9 +120,16 @@ for option, entry in build_time_vars.items():
     dynamic = destination / "lib/libpython3.11.dylib"
     run("install_name_tool", "-id", "@rpath/libpython3.11.dylib", dynamic)
     run("codesign", "--force", "--sign", "-", dynamic)
+    # Pi handles model providers, and the Mac app opens local warehouses.
+    # Leave warehouse publishing and Python provider SDKs out of the direct requirements.
+    requirements = cache / "desktop-requirements.txt"
+    requirements.write_text("".join(
+        line for line in (API / "requirements.txt").read_text().splitlines(keepends=True)
+        if not line.startswith(("langchain-openai==", "huggingface-hub=="))
+    ))
     staged = cache / "wheels"
     run("uv", "pip", "install", "--python", python, "--target", staged, "--link-mode", "copy",
-        "-r", API / "requirements.txt", env=clean_environment())
+        "-r", requirements, env=clean_environment())
     packages = lib / "site-packages"
     packages.mkdir()
     for item in staged.iterdir():
