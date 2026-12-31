@@ -1,15 +1,19 @@
 import { cellSources, type DashboardPin, type Notebook, type NotebookCell, type NotebookCellResult } from "./notebooks";
-import { portableNote, portableSql } from "./notebook-snapshot";
+import { noteSnapshot, portableNote, portableSql } from "./notebook-snapshot";
 import { type ExportBlock, type ExportDocument } from "./export-document";
 import { rowsCsv } from "./csv";
 
 export { cellSources, rowsCsv };
 export { downloadText } from "./download";
 
+function noteTitle(text: string) {
+  return text.trim().split("\n", 1)[0].replace(/^#+\s*/, "").trim().slice(0, 120);
+}
+
 export function pinDefaults(cell: NotebookCell, index: number): DashboardPin {
   const subject = cell.kind === "sql"
     ? cell.result?.sources?.[0]?.title ?? cell.result?.columns?.join(", ")
-    : cell.source.trim().split("\n")[0]?.replace(/^#+\s*/, "");
+    : noteTitle(cell.kind === "markdown" ? noteSnapshot(cell.source).text : cell.source);
   return { title: (subject?.trim() || `${cell.kind === "sql" ? "Query" : "Cell"} ${index + 1}`).slice(0, 120), display: "auto" };
 }
 
@@ -82,16 +86,17 @@ export function metricText(name: string, value: number | null, precision: "compa
 }
 
 function exportBlock(cell: NotebookCell, index: number): ExportBlock {
+  if (cell.kind === "markdown") {
+    const { text, origin, literal } = noteSnapshot(cell.source);
+    const saved = cell.dashboard?.title;
+    const heading = saved && !(literal && saved === noteTitle(cell.source))
+      ? portableNote(saved) : noteTitle(text) || `Cell ${index + 1}`;
+    const title = text.match(/^#+\s+(.+)(?:\r?\n|$)/);
+    const body = title?.[1].trim() === heading ? text.slice(title[0].length).trimStart() : text;
+    return { heading, lines: [body], meta: origin ? [origin] : undefined, wide: cell.dashboard?.wide, literal };
+  }
   const heading = portableNote(cell.dashboard?.title ?? pinDefaults(cell, index).title);
   const meta = [...cellSources(cell), shownRows(cell), cell.ran_at ? `Run ${cell.ran_at}` : ""].filter(Boolean);
-  if (cell.kind === "markdown") {
-    const note = portableNote(cell.source).trim();
-    const title = note.match(/^#+\s+(.+)(?:\r?\n|$)/);
-    const body = title?.[1].trim() === heading ? note.slice(title[0].length).trimStart() : note;
-    const stamp = body.match(/\n\n\*(.+ · Captured \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC)\*$/);
-    const origin = stamp?.[1].replace(/^\[Open video\]\(<(https?:\/\/[^<>\s]+)>\)/, (_, url: string) => "Video · " + url.replaceAll("&amp;", "&"));
-    return { heading, lines: [stamp ? body.slice(0, stamp.index) : body], meta: origin ? [origin] : undefined, wide: cell.dashboard?.wide };
-  }
   const snapshot = cell.kind === "sql" ? portableSql(cell.source, cell.result?.sources, cell.error) : undefined;
   const error = snapshot?.error ?? cell.error;
   const lines = [];

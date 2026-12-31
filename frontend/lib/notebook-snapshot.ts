@@ -16,6 +16,30 @@ export function portableNote(source: string) {
   });
 }
 
+export function markdownLiteral(text: string) {
+  return text.replace(/[\\`*_[\]<>|~#&]/g, "\\$&")
+    .replace(/^([ \t]*\d*)([.)+=-])/gm, "$1\\$2")
+    .replace(/\r?\n/g, "  \n");
+}
+
+function literalText(value: string) {
+  return value.replace(/\\([\\`*_[\]<>|~#&.)+=-])/g, "$1").replace(/  \r?\n/g, "\n");
+}
+
+export function noteSnapshot(source: string) {
+  const note = portableNote(source).trim();
+  const stamp = note.match(/\n\n\*(.+ · Captured \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC)\*$/);
+  const body = stamp ? note.slice(0, stamp.index) : note;
+  // Film captures store literal text in Markdown. Other notes are authored Markdown.
+  const literal = !!stamp && /^(?:Local video · |\[Open video\]\(<https:\/\/).+ · Film note · version \d+ · Captured /.test(stamp[1]);
+  const origin = stamp?.[1].replace(/^\[Open video\]\(<(https?:\/\/[^<>\s]+)>\)/, (_, url: string) => "Video · " + url.replaceAll("&amp;", "&"));
+  return {
+    text: literal ? literalText(body) : body,
+    origin: literal && origin?.startsWith("Local video · ") ? literalText(origin) : origin,
+    literal,
+  };
+}
+
 export function portableSql(sql: string, sources: SqlSource[] = [], error?: string) {
   const aliases = new Map<string, number>();
   const replaceTables = (text: string) => text.replace(/\bsrc_([a-f0-9]{32})(_v\d+)?\b/gi, (name, id, version) => {

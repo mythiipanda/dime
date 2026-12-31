@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildBoardReport, captureBoardPin } from "./board-report";
 import { newBoard, pinArtifact } from "./boards";
-import { notebookDocument } from "./dashboard";
+import { notebookDocument, pinDefaults } from "./dashboard";
+import { filmClip, scoutingCells } from "../components/sources/film";
 import { exportDocumentHtml, exportDocumentMarkdown } from "./export-document";
 import { evidenceCells } from "./notebook-evidence";
 import { buildReportExport } from "./report-export";
@@ -89,6 +90,39 @@ test("a captured film note keeps its revision and timestamp in a file without ex
   const html = exportDocumentHtml(notebookDocument({ ...book, cells: [remote] }, false));
   assert.ok(html.includes("Video · https://example.com/play?t=32&amp;angle=1 · 00:32 · Film note · version 1"));
   assert.doesNotMatch(html, /sourceRevision=|\[Open video\]/);
+});
+
+test("film captures read as plain text in a workbook or printout and stay escaped in Markdown", () => {
+  const title = "Weak side [Q3]";
+  const video = "Reds_vs_Blues [2].webm";
+  const notes = "12. Tags the roller & peels to #21.\n- Call *Blue* or C:\\logs.\n![play](https://example.org/clip)";
+  const clip = filmClip({
+    ...file, title, kind: "film", selection: "00:02", url: null, created_at: ran, columns: ["timecode", "notes"],
+    rows: [{ timecode: "00:02", notes, file_name: video, file_size: 100, file_modified: 0 }],
+  });
+  const [capture] = scoutingCells([clip], new Date(ran));
+  const pin = pinDefaults(capture, 0);
+  assert.equal(pin.title, title);
+  const workbook = { ...book, cells: [{ ...capture, dashboard: pin }] };
+  for (const dashboard of [false, true]) {
+    const doc = notebookDocument(workbook, dashboard);
+    const [block] = doc.blocks;
+    assert.equal(block.heading, title);
+    assert.deepEqual(block.lines, [notes]);
+    assert.ok(block.meta?.[0].includes(video));
+    assert.ok(exportDocumentHtml(doc).includes("12. Tags the roller &amp; peels to #21."));
+    const markdown = dashboard ? exportDocumentMarkdown(doc) : notebookMarkdown(workbook);
+    for (const expected of ["Weak side \\[Q3\\]", "Reds\\_vs\\_Blues \\[2\\]", "12\\. Tags", "\\#21", "!\\[play\\]"]) {
+      assert.ok(markdown.includes(expected), markdown);
+    }
+    assert.doesNotMatch(markdown, /sourceRevision=|!\[play\]/);
+  }
+  const saved = { ...capture, dashboard: { ...pin, title: "Weak side \\[Q3\\]" } };
+  const old = notebookDocument({ ...book, cells: [saved] }, true).blocks[0];
+  assert.equal(old.heading, title);
+  assert.deepEqual(old.lines, [notes]);
+  const regular = { ...capture, source: "## Custom\n\nC:\\_review\\[file\\]" };
+  assert.deepEqual(notebookDocument({ ...book, cells: [regular] }, false).blocks[0].lines, ["C:\\_review\\[file\\]"]);
 });
 
 test("a failed refresh retains earlier evidence without exposing private table names in diagnostics", () => {

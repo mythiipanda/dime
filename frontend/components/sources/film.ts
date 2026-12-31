@@ -1,4 +1,5 @@
 import { getSource, listSources, type LocalFilmFile, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
+import { markdownLiteral } from "@/lib/notebook-snapshot";
 import { evidenceCells } from "@/lib/notebook-evidence";
 import { MAX_CELLS } from "@/lib/notebooks";
 
@@ -140,15 +141,9 @@ export function sourcePath(source: SourceSnapshot) {
   return "/sources?" + params;
 }
 
-function plainText(text: string) {
-  return text.replace(/[\\`*_[\]<>|~#&]/g, "\\$&")
-    .replace(/^([ \t]*\d*)([.)+=-])/gm, "$1\\$2")
-    .replace(/\r?\n/g, "  \n");
-}
-
 function filmEvidence({ source, file, url, notes }: Clip) {
-  const video = file ? `Local video · ${plainText(file.file_name)}` : `[Open video](<${new URL(url).href.replaceAll("&", "&amp;")}>)`;
-  return { heading: `## ${plainText(source.title)}`, text: plainText(notes), origin: `${video} · ${source.selection}` };
+  const video = file ? `Local video · ${markdownLiteral(file.file_name)}` : `[Open video](<${new URL(url).href.replaceAll("&", "&amp;")}>)`;
+  return { heading: `## ${markdownLiteral(source.title)}`, text: markdownLiteral(notes), origin: `${video} · ${source.selection}` };
 }
 
 export function filmExport(source: SourceSnapshot) {

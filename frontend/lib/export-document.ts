@@ -4,7 +4,7 @@ import { formatHistogramAdaptive, histogramEdgeDecimalPlaces } from "./histogram
 import { exactMoney } from "./money";
 import { isTradeExceptions, sharedTradeVerdict, tradePayrollAfter, tradePickLabel } from "./trade-terms";
 import type { TradeConstructionSeed } from "./workbench-navigation";
-import { portableSql } from "./notebook-snapshot";
+import { markdownLiteral, portableSql } from "./notebook-snapshot";
 
 export interface ExportBlock {
   heading: string;
@@ -15,6 +15,7 @@ export interface ExportBlock {
   metric?: string;
   bars?: { column: number; domain: readonly [number, number]; values: (number | null)[] };
   wide?: boolean;
+  literal?: boolean;
 }
 
 export interface ExportDocument {
@@ -160,8 +161,9 @@ function markdownRow(values: string[]) {
 export function exportDocumentMarkdown(report: ExportDocument): string {
   const out = [`# ${report.title}`, "", `*${report.subtitle} · exported ${day(report.generated)}*`, ""];
   for (const block of report.blocks) {
-    out.push(`## ${block.heading}`, "");
-    if (block.meta?.length) out.push(`*${block.meta.join(" · ")}*`, "");
+    const format = (value: string) => block.literal ? markdownLiteral(value) : value;
+    out.push(`## ${format(block.heading)}`, "");
+    if (block.meta?.length) out.push(`*${format(block.meta.join(" · "))}*`, "");
     if (block.table) {
       out.push(markdownRow(block.table.columns), `| ${block.table.columns.map(() => "---").join(" | ")} |`);
       for (const row of block.table.rows) out.push(markdownRow(row));
@@ -171,7 +173,7 @@ export function exportDocumentMarkdown(report: ExportDocument): string {
       const fence = "`".repeat(Math.max(3, ...(block.query.match(/`+/g) ?? []).map(s => s.length + 1)));
       out.push(fence + "sql", block.query, fence, "");
     }
-    for (const line of block.lines ?? []) out.push(line.includes("\n") ? line : `- ${line}`);
+    for (const line of block.lines ?? []) out.push(line.includes("\n") ? format(line) : `- ${format(line)}`);
     if (block.lines?.length) out.push("");
   }
   return out.join("\n");
