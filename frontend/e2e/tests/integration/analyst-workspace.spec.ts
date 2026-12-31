@@ -30,6 +30,10 @@ test("a project payroll dashboard survives refresh, offline export and notebook 
   await upload.getByRole("button", { name: "Save source" }).click();
   await expect(page.getByRole("heading", { name: filename })).toBeVisible();
   await expect(page.getByText("Lane, Sky", { exact: true })).toBeVisible();
+  const aliases = button("SQL table names");
+  await expect(aliases).toHaveAttribute("aria-expanded", "false");
+  await aliases.click();
+  await expect(aliases).toHaveAttribute("aria-expanded", "true");
   const pinnedTable = await page.getByRole("region", { name: "SQL table names" }).getByText(/^src_\w+_v1$/).innerText();
 
   await button("Dashboards").click();

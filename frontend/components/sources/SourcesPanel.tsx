@@ -7,6 +7,7 @@ import { DataState } from "@/components/ds/DataState";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { downloadText, rowsCsv } from "@/lib/dashboard";
 import { useCopy } from "@/components/motion/vendor-lib/hooks/use-copy";
+import { AgentDisclosure } from "@/components/motion/agents/agent-disclosure";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { getSource, listSources, sourceContext, sourceLabels, type SourceSnapshot, type SourceSummary } from "@/lib/integrations";
 import { openSourceTool, openWorkLocation } from "@/lib/open-work";
@@ -74,6 +75,7 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook, rel
   onSaved: (source: SourceSnapshot) => void; onNotebook: Props["onNotebook"]; reload: () => void;
 }) {
   const [page, setPage] = useState(0);
+  const [sqlOpen, setSqlOpen] = useState(false);
   const current = source.revision === latest;
   const count = 25;
   const first = count * page;
@@ -131,11 +133,19 @@ function SourceDetail({ source, latest, selectRevision, onSaved, onNotebook, rel
         <Button size="sm" disabled={last >= source.row_count} onClick={() => setPage(page + 1)}>Next</Button>
       </div>}
     </>}
-    <section aria-label="SQL table names" className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-      <div className="grid min-w-0 gap-y-1">
-        <TableName label="Latest" name={table} />
-        <TableName label={`Version ${source.revision}`} name={pinned} />
-      </div>
+    <section aria-label="SQL table names" className="border-t border-line pt-3">
+      <Button size="sm" variant="quiet" className="text-ink-2" aria-expanded={sqlOpen} aria-controls={`table-names-${source.id}`}
+        onClick={() => setSqlOpen(!sqlOpen)}>
+        <CaretRightIcon size={16} aria-hidden="true" className={`transition-transform duration-[var(--motion-fast)] motion-reduce:transition-none ${sqlOpen ? "rotate-90" : ""}`} />
+        SQL table names
+      </Button>
+      <AgentDisclosure open={sqlOpen} id={`table-names-${source.id}`}>
+        <div className="grid min-w-0 gap-2 pt-2">
+          <p className="text-meta text-ink-2">Latest follows refreshes. Use version {source.revision} to keep your results reproducible.</p>
+          <TableName label="Latest" name={table} />
+          <TableName label={`Version ${source.revision}`} name={pinned} />
+        </div>
+      </AgentDisclosure>
     </section>
   </article>;
 }
