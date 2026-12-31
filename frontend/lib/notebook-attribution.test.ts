@@ -72,6 +72,23 @@ test("SQL attribution uses validated tables, including joins, without inferring 
     assert.equal(validNotebook({ ...book, cells: [{ ...cell, result: { ...cell.result, tables } }] }), false);
 });
 
+test("Markdown keeps multiline scouting observations and video links on the same play", () => {
+  const video = "https://example.com/film?t=428";
+  const result = { ...cell.result, columns: ["Play ID", "Notes | Q2", "Video", "Points"], rows: [
+    ["007", "Beat the tag.\n#7 recovered | corner", video, 0],
+    ["033", "Switch\r\nRecover\rC:\\film", "https://example.com/film?t=3852", 2],
+  ] };
+  const plays = { ...book, cells: [{ ...cell, result }] };
+  for (const text of [notebookMarkdown(plays), exportDocumentMarkdown(notebookDocument(plays, true))]) {
+    assert.deepEqual(text.split("\n").filter(line => line.startsWith("|")), [
+      "| Play ID | Notes \\| Q2 | Video | Points |",
+      "| --- | --- | --- | --- |",
+      "| 007 | Beat the tag.<br>#7 recovered \\| corner | " + video + " | 0 |",
+      "| 033 | Switch<br>Recover<br>C:\\\\film | https://example.com/film?t=3852 | 2 |",
+    ]);
+  }
+});
+
 test("a captured film note keeps its revision and timestamp in a file without exposing an unusable local link", () => {
   const link = `/sources?source=${id}&sourceRevision=1&project=${file.project_id}`;
   const cells = evidenceCells({

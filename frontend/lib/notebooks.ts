@@ -1,6 +1,6 @@
 import type { DimeArtifact, DimeProvenance, TableArtifactPayload, ChartSeriesPayload } from "./dime-stream";
 import type { MemoArtifactPayload } from "./stream/types";
-import { portableNote, portableSql } from "./notebook-snapshot";
+import { markdownRow, portableNote, portableSql } from "./notebook-snapshot";
 
 export type NotebookCellKind = "sql" | "ask" | "markdown";
 type NotebookCellRow = (string | number | boolean | null)[];
@@ -457,8 +457,8 @@ export function notebookMarkdown(notebook: Notebook): string {
       const result = cell.result;
       lines.push("```sql", snapshot?.query ?? cell.source, "```", "");
       if (result?.columns) {
-        lines.push(`| ${result.columns.join(" | ")} |`, `| ${result.columns.map(() => "---").join(" | ")} |`);
-        for (const row of sqlResultTable(result, 20)) lines.push(`| ${row.map(v => v === null ? "-" : String(v)).join(" | ")} |`);
+        lines.push(markdownRow(result.columns), `| ${result.columns.map(() => "---").join(" | ")} |`);
+        for (const row of sqlResultTable(result, 20)) lines.push(markdownRow(row.map(v => v === null ? "-" : String(v))));
         if ((result.rows ?? []).length > 20) lines.push("", `_${(result.rows ?? []).length - 20} more rows not shown._`);
         lines.push("", `${cellSources(cell).join(" · ")} · ran ${day(cell.ran_at)}${result.ms == null ? "" : ` · ${result.ms}ms`}${result.capped || result.bytes_capped ? " · truncated" : ""}`);
       } else {

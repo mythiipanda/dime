@@ -16,6 +16,11 @@ export function portableNote(source: string) {
   });
 }
 
+export function markdownRow(values: string[]) {
+  const escaped = values.map(value => value.replaceAll("\\", "\\\\").replaceAll("|", "\\|").replace(/\r\n?|\n/g, "<br>"));
+  return `| ${escaped.join(" | ")} |`;
+}
+
 export function markdownLiteral(text: string) {
   return text.replace(/[\\`*_[\]<>|~#&]/g, "\\$&")
     .replace(/^([ \t]*\d*)([.)+=-])/gm, "$1\\$2")

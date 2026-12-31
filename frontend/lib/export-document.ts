@@ -4,7 +4,7 @@ import { formatHistogramAdaptive, histogramEdgeDecimalPlaces } from "./histogram
 import { exactMoney } from "./money";
 import { isTradeExceptions, sharedTradeVerdict, tradePayrollAfter, tradePickLabel } from "./trade-terms";
 import type { TradeConstructionSeed } from "./workbench-navigation";
-import { markdownLiteral, portableSql } from "./notebook-snapshot";
+import { markdownLiteral, markdownRow, portableSql } from "./notebook-snapshot";
 
 export interface ExportBlock {
   heading: string;
@@ -151,11 +151,6 @@ export function artifactBlocks(artifact: DimeArtifact): ExportBlock[] {
 
 function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-function markdownRow(values: string[]) {
-  const escaped = values.map(value => value.replaceAll("\\", "\\\\").replaceAll("|", "\\|").replace(/\r?\n/g, "<br>"));
-  return `| ${escaped.join(" | ")} |`;
 }
 
 export function exportDocumentMarkdown(report: ExportDocument): string {
