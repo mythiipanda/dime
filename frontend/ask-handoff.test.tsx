@@ -258,7 +258,10 @@ test("the staged handoff chip removes the seed text and context without touching
     const chip = session.host.querySelector(".composer-context-remove") as HTMLButtonElement;
     assert.ok(chip, "removable handoff chip renders after typing past the seed");
     await act(async () => chip.click());
+    textarea.select();
     await flush();
+    assert.equal(textarea.selectionStart, 0, "dismissing the chip must not undo a subsequent select-all");
+    assert.equal(textarea.selectionEnd, textarea.value.length);
     assert.equal(textarea.value, `${userDraft}${suffix}`, "removal preserves the original draft and text typed after the seed exactly");
     assert.ok(!session.host.querySelector(".composer-context-remove"), "chip gone after removal");
     assert.equal(session.posted.length, 0, "no auto-send");

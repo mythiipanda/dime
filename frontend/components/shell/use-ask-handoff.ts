@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { adjustAskSeedRange, consumeAskHandoff, locateAskSeed, mergeAskHandoff, removeAskSeed, type AskSeedRange } from "../../lib/ask-handoff";
 import { loadChatContinuity, patchChatContinuity } from "../../lib/chat-continuity";
 import { saveWorkflowDraft, type WorkflowDraft } from "../../lib/workflow-drafts";
@@ -29,6 +29,16 @@ export function useAskHandoff({
   const seedRange = useRef<AskSeedRange | null>(null);
   const previousDraft = useRef(draft);
   const handoffConsumed = useRef(false);
+  const pendingCaret = useRef<{ start: number; end: number } | null>(null);
+  useLayoutEffect(() => {
+    const caret = pendingCaret.current;
+    if (!caret) return;
+    pendingCaret.current = null;
+    const input = inputRef.current;
+    if (!input) return;
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(caret.start, caret.end);
+  }, [draft, handoffContext, inputRef]);
   useEffect(() => {
     const previous = previousDraft.current;
     previousDraft.current = draft;
@@ -102,15 +112,8 @@ export function useAskHandoff({
       start = merged.length;
       end = merged.length;
     }
-    patchChatContinuity(thread, { caret: { start, end } });
-    const focusComposer = () => {
-      const input = inputRef.current;
-      if (!input) return;
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(Math.min(start, input.value.length), Math.min(end, input.value.length));
-    };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(focusComposer);
-    else setTimeout(focusComposer, 0);
+    pendingCaret.current = { start, end };
+    patchChatContinuity(thread, { caret: pendingCaret.current });
   }, [replay]);
   const clear = () => {
     seedRange.current = null;
@@ -124,15 +127,8 @@ export function useAskHandoff({
     const storedCaret = loadChatContinuity(thread)?.caret ?? null;
     const end = Math.min(storedCaret?.end ?? next.length, next.length);
     const start = Math.min(storedCaret?.start ?? end, end);
-    patchChatContinuity(thread, { caret: { start, end } });
-    const focusComposer = () => {
-      const input = inputRef.current;
-      if (!input) return;
-      input.focus({ preventScroll: true });
-      input.setSelectionRange(Math.min(start, input.value.length), Math.min(end, input.value.length));
-    };
-    if (typeof requestAnimationFrame === "function") requestAnimationFrame(focusComposer);
-    else setTimeout(focusComposer, 0);
+    pendingCaret.current = { start, end };
+    patchChatContinuity(thread, { caret: pendingCaret.current });
   };
   useEffect(() => {
     if (replay) return;
