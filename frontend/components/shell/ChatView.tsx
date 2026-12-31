@@ -5,7 +5,7 @@ import { createPortal, flushSync } from "react-dom";
 import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, CaretRightIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
 import { PromptBar } from "../ds/PromptBar";
 import { AnswerActions } from "./AnswerActions";
-import { AnswerMarkdown } from "../ds/AnswerMarkdown";
+import { AnswerMarkdown, MarkdownLink } from "../ds/AnswerMarkdown";
 import { CitationChip, CitationReturnButton, useCitationReturn } from "../ds/CitationChip";
 import { ToolChips } from "../ds/ToolChips";
 import { ReasoningTrace } from "../ds/ReasoningTrace";
@@ -102,7 +102,7 @@ function useEvidenceLinkComponents(sources: ReadonlyMap<string, PiSource>, keyPr
     if (!drawer) return undefined;
     const renderAnchor = ({ href, children }: AnchorProps) => {
       const parts = parseEvidenceHref(typeof href === "string" ? href : undefined);
-      if (!parts) return <a href={href}>{children}</a>;
+      if (!parts) return <MarkdownLink href={href}>{children}</MarkdownLink>;
       const source = sources.get(parts.ref);
       if (!source || parts.row >= source.rows.length) return <span>{children}</span>;
       const label = typeof children === "string" ? children : parts.ref;

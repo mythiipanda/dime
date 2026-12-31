@@ -338,7 +338,7 @@ test("running SQL cells expose cancel and dim the editor shell", async () => {
 test("notebook evidence links open the pinned source in place while external links still require confirmation", async () => {
   const path = `/sources?source=${"a".repeat(32)}&sourceRevision=2&project=${"b".repeat(32)}`;
   const mounted = await mount(true, [{
-    id: "film", kind: "markdown", source: `[Film note · version 2](${path}) · [Video](https://example.com/watch) · [Other](//example.com${path})`,
+    id: "film", kind: "markdown", source: `[Film note · version 2](${path}) · [Video](https://example.com/watch) · [Other](//example.com${path}) · ![Possession](https://example.com/image) · [![Box score](https://example.com/preview)](https://example.com/report)`,
     dashboard: { title: "Film note", display: "auto" },
   }]);
   try {
@@ -351,9 +351,13 @@ test("notebook evidence links open the pinned source in place while external lin
       assert.equal(link?.hasAttribute("target"), false);
       assert.deepEqual([...mounted.host.querySelectorAll(".answer-markdown a")].map(a => a.getAttribute("href")), [path]);
       assert.ok(button(mounted.host, "Video"));
+      assert.ok(button(mounted.host, "Possession"));
+      assert.ok(button(mounted.host, "Box score"));
+      assert.equal(mounted.host.querySelector(".answer-markdown img, .answer-markdown button button"), null);
     }
-    await click(button(mounted.host, "Video"));
+    await click(button(mounted.host, "Possession"));
     assert.match(document.body.textContent!, /Open external link/);
+    assert.match(document.body.textContent!, /example.com\/image/);
   } finally {
     await mounted.cleanup();
   }
