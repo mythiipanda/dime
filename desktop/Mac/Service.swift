@@ -41,7 +41,6 @@ final class Service {
                     workspace.directory.appending(path: "Warehouse/\(data.uuidString)/warehouse.duckdb").path)
             else { throw WorkspaceError.missingData }
         }
-        if prefs.provider.needsKey && key == nil { throw WorkspaceError.missingKey }
         var provider = prefs.provider
         if provider == .local, !(await Ollama.canReconnect(prefs.model)) {
             provider = .none

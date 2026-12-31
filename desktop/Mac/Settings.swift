@@ -105,7 +105,7 @@ struct SettingsView: View {
             }
             if provider.needsKey {
                 if change.forgetKey {
-                    LabeledContent("Remove saved key on save") {
+                    LabeledContent("Remove key from all workspaces on save") {
                         Button("Undo") { change.forgetKey = false }
                     }
                 } else {
@@ -128,7 +128,7 @@ struct SettingsView: View {
             switch provider {
             case .none: note("Explore your files, run queries and save dashboards without a model.")
             case .local: note(localStatus)
-            default: note("Dime stores your key in Keychain. Ask may send evidence from any of your projects to this provider. Usage charges may apply.")
+            default: note("All workspaces on this Mac share this key in Keychain. Ask may send evidence from any project in this workspace to the provider. Charges may apply.")
             }
         }
     }

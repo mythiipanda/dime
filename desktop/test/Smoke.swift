@@ -1,4 +1,5 @@
 import AppKit
+import Security
 import WebKit
 
 private struct Failure: LocalizedError {
@@ -75,7 +76,8 @@ private final class Smoke: NSObject, NSApplicationDelegate {
         try reopened.activate(original)
         let current = try Profile.load(from: folder)
         guard current.client == client, reopened.directory == folder, current.previous?.count == 1,
-              current.preferences.model == "original-settings", current.preferences.zoom == 120,
+              current.preferences.provider == .gemini, current.preferences.model == "original-settings",
+              current.preferences.zoom == 120,
               current.port == original.port else {
             throw Failure("Couldn’t recover the original workspace.")
         }
@@ -134,6 +136,10 @@ private final class Smoke: NSObject, NSApplicationDelegate {
             try await page.load()
             let view = page.view
             try await wait(view, firstLaunch ? "Try Boston payroll" : "Boston payroll, 2026")
+            if workspace.profile.preferences.provider.needsKey {
+                try await wait(view, "Connect model")
+                print("Saved work reopened without its former provider key.")
+            }
             print("Opened in", start.duration(to: .now))
             let identity = try await view.evaluateJavaScript("localStorage.getItem('dime_client')")
             guard identity as? String == "anon:" + workspace.profile.client.uuidString.lowercased() else {
@@ -168,6 +174,7 @@ private final class Smoke: NSObject, NSApplicationDelegate {
                 try await checkFind(view)
                 guard await page.readyToLeave() else { throw Failure("Pending dashboard edit blocked export.") }
                 try workspace.update {
+                    $0.preferences.provider = .gemini
                     $0.preferences.model = "original-settings"
                     $0.preferences.zoomPercent = 120
                 }
@@ -389,9 +396,9 @@ private func checkWarehouse(in output: URL, resources: URL) async throws {
         throw Failure("Imported a broken warehouse.")
     } catch WorkspaceError.invalidWarehouse {}
     do {
-        _ = try await save(source) { throw WorkspaceError.missingKey }
+        _ = try await save(source) { throw WorkspaceError.keychain(errSecAuthFailed) }
         throw Failure("A failed key update replaced the warehouse.")
-    } catch WorkspaceError.missingKey {}
+    } catch WorkspaceError.keychain {}
     let hold = root.appending(path: "Saved profile")
     try fm.moveItem(at: primary, to: hold)
     try fm.createDirectory(at: primary, withIntermediateDirectories: false)

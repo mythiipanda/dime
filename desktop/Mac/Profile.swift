@@ -150,7 +150,6 @@ enum WorkspaceError: LocalizedError {
     case missingCopy
     case missingProfile
     case keychain(OSStatus)
-    case missingKey
     case portInUse(UInt16)
     case launch
     case unsaved
@@ -166,7 +165,6 @@ enum WorkspaceError: LocalizedError {
         case .missingProfile: "Dime can’t identify this workspace. Restore this folder’s profile.json from a Mac backup, then choose Try Again. Your saved work hasn’t been changed."
         case .keychain(let status):
             "Dime couldn’t access the saved key. \(SecCopyErrorMessageString(status, nil) as String? ?? "Check Keychain Access.")"
-        case .missingKey: "Your model key is missing. Add it in Settings or choose No model."
         case .portInUse(let port):
             "Dime needs local port \(port) to reopen your drafts. Close the app using that port, then choose Try Again. If the port stays busy, restart your Mac."
         case .launch: "The local service stopped. Try again or review your settings."

@@ -107,7 +107,7 @@ struct SavedWorkSheet: View {
             if let summary {
                 details(summary)
                 Text(importing
-                     ? "Only open files you trust. The new workspace starts with the model and warehouse off. To go back, choose File → Reopen Workspace."
+                     ? "Only open files you trust. This copy can use your connected apps on this Mac. Its model and warehouse start off. To go back, choose File → Reopen Workspace."
                      : "This file includes saved text, data rows and version history. It isn’t encrypted. Keep it somewhere private.")
                     .fixedSize(horizontal: false, vertical: true)
                 Text("The file excludes chats, drafts, watchlists, keys, settings, original files, videos and the NBA warehouse.")

@@ -87,7 +87,7 @@ struct ConnectionsView: View {
                 } else if let issue {
                     Text(issue).foregroundStyle(.red).lineLimit(3)
                 } else {
-                    Text("Tokens are optional and saved in Keychain.").foregroundStyle(.secondary)
+                    Text("All workspaces on this Mac share the tokens in Keychain.").foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Cancel", action: close).keyboardShortcut(.cancelAction)
@@ -111,7 +111,7 @@ struct ConnectionsView: View {
     private func credential(_ title: String, key: String, help: String) -> some View {
         Section {
             if changes.removed.contains(key) {
-                LabeledContent(title + " will be removed") {
+                LabeledContent(title + " will be removed from all workspaces") {
                     Button("Undo") { changes.removed.remove(key) }
                 }
             } else {
