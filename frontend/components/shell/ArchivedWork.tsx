@@ -36,6 +36,7 @@ export function ArchivedWork({ project, projects, query, onThread, onChanged }: 
   const [data, setData] = useState<Results>();
   const [attempt, retry] = useState(0);
   const [busyId, setBusyId] = useState("");
+  const [restored, setRestored] = useState<Set<string>>(new Set());
   const [matches, setMatches] = useState<{ query: string; rows: ThreadInfo[] }>();
   const list = useRef<HTMLDivElement>(null);
   const phrase = query.trim();
@@ -66,13 +67,13 @@ export function ArchivedWork({ project, projects, query, onThread, onChanged }: 
   const visible: Archived[] = [];
   const results = matches?.query === phrase ? matches.rows : undefined;
   for (const thread of results ?? data.threads ?? []) {
-    if (!inChats(thread.id) || (!results && !find(thread.title || ""))) continue;
+    if (restored.has(thread.id) || !inChats(thread.id) || (!results && !find(thread.title || ""))) continue;
     visible.push({ thread, id: thread.id, title: thread.title || "Untitled conversation", date: thread.archived_at || thread.updated,
       label: "Chat · " + thread.turns + (thread.turns === 1 ? " turn" : " turns") });
   }
   for (const book of data.books ?? []) {
     const label = book.dashboard_cells ? "Notebook and dashboard" : "Notebook";
-    if (!book.archived || !inBooks(book.object_id) || (!find(book.title) && !find(label))) continue;
+    if (restored.has(book.object_id) || !book.archived || !inBooks(book.object_id) || (!find(book.title) && !find(label))) continue;
     visible.push({ book, id: book.object_id, title: book.title, date: book.updated_at, label });
   }
   visible.sort((a, b) => b.date.localeCompare(a.date));
@@ -86,12 +87,8 @@ export function ArchivedWork({ project, projects, query, onThread, onChanged }: 
         if (!result.ok) throw new Error(result.error || "Couldn’t restore the conversation. Try again.");
         window.dispatchEvent(new window.Event("dime:threads-changed"));
       }
-      setData(current => current && ({
-        threads: current.threads?.filter(row => row.id !== item.id) ?? null,
-        books: current.books?.filter(row => row.object_id !== item.id) ?? null,
-      }));
-      setMatches(undefined);
-      retry(n => n + 1);
+      // An outstanding full-text search may still return the archived copy.
+      setRestored(ids => new Set(ids).add(item.id));
       onChanged();
       toast(`Restored “${item.title.slice(0, 60)}”`);
       list.current?.focus({ preventScroll: true });
@@ -114,7 +111,7 @@ export function ArchivedWork({ project, projects, query, onThread, onChanged }: 
             <span className="block truncate font-medium">{item.title}</span>
             <span className="block truncate text-meta text-ink-2"><Excerpt thread={item.thread} /></span>
           </button> : <span className="block font-medium [overflow-wrap:anywhere]">{item.title}</span>}
-          <p className="mt-1 text-meta text-ink-2">{item.label} · {new Date(item.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</p>
+          <p className="mt-1 text-meta text-ink-2">{item.label} · {"thread" in item && item.thread.archived_at ? "Archived" : "Updated"} <time dateTime={item.date}>{new Date(item.date).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</time></p>
         </div>
         <Button variant="quiet" size="sm" aria-label={`Restore ${item.title}`} disabled={!!busyId} loading={busyId === item.id} onClick={() => restore(item)}>
           <BoxArrowUpIcon size={16} aria-hidden="true" />Restore
