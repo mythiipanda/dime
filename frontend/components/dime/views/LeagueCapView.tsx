@@ -71,31 +71,31 @@ function LeagueCapLoading() {
 function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
   const expiringContinuation = useScrollContinuation();
   if (!team) {
-    return <aside className="rounded-2xl border border-line bg-surface p-4">
+    return <aside className="rounded-card border border-line bg-surface p-4">
       <h2 className="font-head text-lg font-semibold tracking-tight text-ink">Team detail</h2>
       <DataState tone="absent" label="Select a team" />
     </aside>;
   }
   if (!team.ok) {
-    return <aside className="rounded-2xl border border-line bg-surface p-4">
-      <h2 className="font-head text-lg font-semibold tracking-tight text-ink">{team.team_name}</h2>
+    return <aside className="rounded-card border border-line bg-surface p-4">
+      <h2 tabIndex={-1} className="font-head text-lg font-semibold tracking-tight text-ink">{team.team_name}</h2>
       <DataState tone="error" label="Cap detail unavailable" detail={team.error} />
     </aside>;
   }
   const exceptions = team.exceptions?.mechanisms ?? {};
   const expiring = team.expiring_contracts;
   const incomplete = team.component_status?.incomplete_components ?? [];
-  return <aside className="min-w-0 overflow-hidden break-words rounded-2xl border border-line bg-surface p-4">
+  return <aside className="min-w-0 overflow-hidden break-words rounded-card border border-line bg-surface p-4">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
-        <h2 className="font-head text-xl font-semibold leading-[26px] tracking-tight text-ink">{team.team_name}</h2>
+        <h2 tabIndex={-1} className="font-head text-xl font-semibold leading-[26px] tracking-tight text-ink">{team.team_name}</h2>
         <div className={`mt-1 text-ui font-bold ${statusTone(team)}`}>{capStatusLabel(team.cap_status)}, payroll rank {team.payroll_rank ?? "—"}</div>
       </div>
       <Button variant="accent" onClick={() => navigateToView({ tab: "trades", team: team.team })}>
-        <ArrowsLeftRightIcon size={14} /> Open in Trade machine
+        <ArrowsLeftRightIcon size={20} aria-hidden="true" /> Open in Trade machine
       </Button>
     </div>
-    <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 xl:grid-cols-2">
+    <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4 xl:grid-cols-2">
       {metric("Payroll", moneyExact(team.payroll))}
       {metric("Cap space", moneySignedCompact(team.cap_room), roomTone(team.cap_room))}
       {metric("Tax room", moneySignedCompact(team.tax_room), roomTone(team.tax_room))}
@@ -116,7 +116,7 @@ function TeamDetail({ team }: { team: LeagueCapTeam | null }) {
           <h3 className="text-ui font-bold text-ink">Exceptions</h3>
           <span className="text-meta text-ink-3">{team.exceptions?.operating_mode.replaceAll("_", " ") ?? "mode unavailable"}</span>
         </div>
-        <div className="mt-3 grid grid-cols-1 gap-x-5 gap-y-4 sm:grid-cols-2">
+        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
           {Object.entries(exceptions).map(([key, item]) => <div key={key}>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-ui font-bold text-ink">{exceptionShortLabel(key)}</span>
@@ -191,10 +191,9 @@ export default function LeagueCapView() {
     setSelectedTeam(team);
     setUrlTeam(team);
     if (window.innerWidth < 1280) window.setTimeout(() => {
-      const scroller = document.querySelector(".dime-content");
-      if (!(scroller instanceof HTMLElement) || !detailRef.current) return;
-      const top = detailRef.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - 16;
-      scroller.scrollTo({ top });
+      const detail = detailRef.current;
+      detail?.querySelector("h2")?.focus({ preventScroll: true });
+      detail?.scrollIntoView?.({ block: "start" });
     });
   };
   if (loading) return <LeagueCapLoading />;
@@ -205,16 +204,14 @@ export default function LeagueCapView() {
     detail="Dime couldn't reach the league-wide cap, apron and exception data right now. Retrying reloads the same screen."
     onRetry={() => void load()}
   />;
-  return <div className="grid grid-cols-1 gap-5">
-    <header className="flex flex-wrap items-end justify-between gap-4">
-      <div className="max-w-3xl">
-        <h1 className="font-head text-title font-bold tracking-tight text-ink">Cap, apron and exceptions</h1>
-        <p className="mt-2 text-meta leading-relaxed text-ink-2">{data.season} league-wide screening. {basisText(data.meta.basis)}. TPE inventory and exception usage ledgers are missing, so those states are disclosed rather than inferred.</p>
-      </div>
-      <div className="text-right text-meta leading-relaxed text-ink-3">
-        <div>{rows.length} teams, USD</div>
-        <div>{data.lines?.projected ? "Projected" : "Warehouse"} lines, {data.lines?.exact ? "exact line source" : "approximated"}</div>
-      </div>
+  return <div className="workspace-page grid grid-cols-1 gap-6">
+    <header className="max-w-3xl">
+      <h1 className="font-head text-title font-bold tracking-tight text-ink">Cap, apron and exceptions</h1>
+      <p className="mt-2 text-meta leading-relaxed text-ink-2">
+        {data.season} · {rows.length} teams · USD
+        {data.lines && <> · {data.lines.projected ? "Projected" : "Warehouse"} lines, {data.lines.exact ? "exact" : "approximated"}</>}
+      </p>
+      <p className="mt-2 text-meta leading-relaxed text-ink-2">{basisText(data.meta.basis)}. TPE inventory and exception usage ledgers are unavailable.</p>
     </header>
     {data.lines ? <div className="grid grid-cols-2 gap-x-4 gap-y-3 lg:grid-cols-4">
       {metric("Salary cap", moneyCompact(data.lines.cap))}
@@ -222,14 +219,11 @@ export default function LeagueCapView() {
       {metric("First apron", moneyCompact(data.lines.apron1))}
       {metric("Second apron", moneyCompact(data.lines.apron2))}
     </div> : null}
-    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(390px,0.85fr)]">
-      <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-surface">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-3">
-          <div>
-            <h2 className="font-head text-ui font-bold text-ink">League payroll order</h2>
-            <p className="mt-1 text-meta text-ink-3">Select a team for detail. Negative room means the team is over that line.</p>
-          </div>
-          <span className="text-meta text-ink-3">{rows.length} teams</span>
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(390px,0.85fr)]">
+      <section className="min-w-0 overflow-hidden rounded-card border border-line bg-surface">
+        <div className="p-3">
+          <h2 className="font-head text-ui font-bold text-ink">League payroll order</h2>
+          <p className="mt-1 text-meta text-ink-3">Select a team for detail. Negative room means the team is over that line.</p>
         </div>
         <div className="relative">
         <div ref={tableContinuation.ref} className="overflow-x-auto" tabIndex={0} aria-label="League cap explorer table">
@@ -238,8 +232,8 @@ export default function LeagueCapView() {
               <tr>
                 <th className="sticky left-0 z-20 border-r border-line bg-inset px-3 py-2 font-medium">Team</th>
                 <th className="px-3 py-2 text-right font-medium">Payroll</th>
-                <th className="px-3 py-2 text-right font-medium">Cap space</th>
-                <th className="px-3 py-2 text-right font-medium">Tax room</th>
+                <th className="whitespace-nowrap px-3 py-2 text-right font-medium">Cap space</th>
+                <th className="whitespace-nowrap px-3 py-2 text-right font-medium">Tax room</th>
                 <th className="px-3 py-2 font-medium">Status</th>
                 <th className="px-3 py-2 font-medium">MLE</th>
                 <th className="px-3 py-2 font-medium">TPE</th>
@@ -254,14 +248,14 @@ export default function LeagueCapView() {
                 const mle = mleKey ? exceptionShortLabel(mleKey) : "—";
                 return <tr key={row.team} onClick={() => choose(row.team)} className={`cursor-pointer border-t border-line bg-surface hover:bg-hover focus-within:bg-hover ${active ? "bg-inset" : ""}`}>
                   <td className="sticky left-0 z-10 border-r border-line bg-inherit px-3 py-1">
-                    <button type="button" onClick={event => { event.stopPropagation(); choose(row.team); }} className="min-h-11 font-bold md:min-h-8 text-ink underline decoration-transparent underline-offset-4 hover:decoration-accent focus-visible:decoration-accent">
+                    <button type="button" aria-pressed={active} onClick={event => { event.stopPropagation(); choose(row.team); }} className="min-h-11 font-bold md:min-h-8 text-ink underline decoration-transparent underline-offset-4 hover:decoration-accent focus-visible:decoration-accent">
                       {row.team}
                     </button>
                     <span className="ml-2 hidden text-meta text-ink-3 2xl:inline">{row.team_name}</span>
                   </td>
                   <td className="px-3 py-2 text-right text-ui tabular-nums text-ink">{moneyCompact(row.payroll)}</td>
-                  <td className={`px-3 py-2 text-right text-ui tabular-nums ${roomTone(row.cap_room)}`}>{moneySignedCompact(row.cap_room)}</td>
-                  <td className={`px-3 py-2 text-right text-ui tabular-nums ${roomTone(row.tax_room)}`}>{moneySignedCompact(row.tax_room)}</td>
+                  <td className={`whitespace-nowrap px-3 py-2 text-right text-ui tabular-nums ${roomTone(row.cap_room)}`}>{moneySignedCompact(row.cap_room)}</td>
+                  <td className={`whitespace-nowrap px-3 py-2 text-right text-ui tabular-nums ${roomTone(row.tax_room)}`}>{moneySignedCompact(row.tax_room)}</td>
                   <td className={`px-3 py-2 text-ui font-bold ${statusTone(row)}`}>{capStatusLabel(row.cap_status)}{row.component_status?.status === "partial" ? <span className="ml-1 font-normal text-ink-3">partial</span> : null}</td>
                   <td className="px-3 py-2 text-ui text-ink-2">{mle}</td>
                   <td className="px-3 py-2 text-ui text-ink-3">Missing</td>
@@ -279,7 +273,7 @@ export default function LeagueCapView() {
     <footer className="text-meta leading-relaxed text-ink-3">
       Cap lines from {humanizeProvenanceText(data.lines?.source || "an unavailable source")}. Expiring contracts from {humanizeProvenanceText(data.meta.expiring_source || "an unavailable source")}. This is a screening view; exact CBA legality requires reconciliation inputs not present in the warehouse.
       <QuietDetails label={<>Exact evidence references</>}>
-        <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+        <dl className="grid grid-cols-[150px_minmax(0,1fr)] gap-x-3 gap-y-2 text-meta leading-5">
           <dt className="text-ink-3">Payroll basis</dt><dd className="break-all text-ink-2">{data.meta.basis || "Not recorded"}</dd>
           <dt className="text-ink-3">Cap lines source</dt><dd className="break-all text-ink-2">{data.lines?.source || "Not recorded"}</dd>
           <dt className="text-ink-3">Expiring source</dt><dd className="break-all text-ink-2">{data.meta.expiring_source || "Not recorded"}</dd>

@@ -34,7 +34,7 @@ function CatalogError({ onRetry }: { onRetry: () => void }) {
 }
 
 function CatalogLoading() {
-  return <div className="grid flex-1 gap-4 p-5 sm:grid-cols-[288px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div>;
+  return <div className="grid flex-1 gap-4 p-6 sm:grid-cols-[288px_minmax(0,1fr)]" role="status" aria-label="Loading warehouse catalog"><div className="space-y-2">{Array.from({ length: 9 }, (_, index) => <Skeleton key={index} className="h-11" />)}</div><div className="space-y-3"><Skeleton className="h-8 w-2/5" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div></div>;
 }
 
 export default function WarehouseView() {
@@ -120,7 +120,7 @@ export default function WarehouseView() {
     <span className="text-meta tabular-nums text-ink-3">{catalog.tables.length} tables</span>
     <div className="relative w-full min-w-40 sm:w-60">
       <MagnifyingGlassIcon aria-hidden="true" width={14} height={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
-      <TextField type="search" aria-label="Search tables and columns" placeholder="Filter tables" value={query} onChange={event => setQuery(event.target.value)} className="pl-9" />
+      <TextField type="search" aria-label="Search tables and columns" placeholder="Filter tables" value={query} onChange={event => setQuery(event.target.value)} className="pl-8" />
     </div>
     <SegmentedControl options={LAYERS} value={layer} onChange={setLayer} label="Warehouse layer" labels={{ all: "All", silver: "Core", gold: "Derived" }} className="shrink-0" />
   </>) : null;

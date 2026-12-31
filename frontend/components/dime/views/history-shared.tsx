@@ -14,6 +14,7 @@ export type ArcSeason = {
   ast: number | null;
   fg_pct: number | null;
   fg3_pct: number | null;
+  ts_pct?: number | null;
   min: number | null;
   gp: number | null;
   raptor: number | null;
@@ -22,10 +23,26 @@ export type ArcSeason = {
 
 export type CareerResponse = {
   ok: boolean;
+  player_name?: string;
+  player_id?: number;
   rows?: ArcSeason[];
   error?: string;
   meta?: { player_id?: number; player?: string };
 };
+
+export function careerSeasonDetails(row: ArcSeason | undefined) {
+  if (!row) return {};
+  let source = row.source;
+  if (source === "hist") source = "silver_hist_player_seasons";
+  if (source === "current") source = row.ts_pct == null ? "silver_leaders_pts" : "silver_leaders_pts+silver_advanced";
+  return {
+    team: row.team_abbreviation, source,
+    stats: {
+      gp: row.gp, ppg: row.pts, rpg: row.reb, apg: row.ast,
+      ts_pct: row.ts_pct, fg_pct: row.fg_pct, fg3_pct: row.fg3_pct,
+    },
+  };
+}
 
 type CompDriver = { stat: string; target: number | null; comp: number | null };
 
@@ -176,10 +193,10 @@ export function Headshot({ id, name, size = 30, crop = "landscape", team, eager 
 }
 
 export const CHART_LEGIBILITY = [
-  "[&>figure]:px-2.5 [&>figure]:py-2",
+  "[&>figure]:px-2 [&>figure]:py-2",
   "[&_figcaption]:mb-2 [&_figcaption]:gap-x-3 [&_figcaption]:gap-y-1 [&_figcaption]:text-meta [&_figcaption]:font-normal [&_figcaption]:text-ink-3",
-  "[&_details]:mt-1.5",
-  "[&_details>summary]:gap-1 [&_details>summary]:px-1 [&_details>summary]:py-0.5 [&_details>summary]:font-medium [&_details>summary]:text-ink-3",
+  "[&_details]:mt-2",
+  "[&_details>summary]:gap-1 [&_details>summary]:px-1 [&_details>summary]:py-0 [&_details>summary]:font-medium [&_details>summary]:text-ink-3",
   "[&_.recharts-cartesian-axis-tick-value]:fill-ink-3 [&_.recharts-cartesian-axis-tick-value]:text-meta [&_.recharts-cartesian-axis-tick-value]:font-normal",
   "[&_.recharts-cartesian-grid_line]:[stroke:var(--grid-line)]",
   "[&_.recharts-reference-line-line]:[stroke-dasharray:3px_3px]",

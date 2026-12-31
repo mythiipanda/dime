@@ -118,3 +118,9 @@ test("answerContentEmpty treats whitespace-only structured blocks as empty", () 
   assert.equal(answerContentEmpty("", carry, []), true);
   assert.equal(answerContentEmpty("Answer", carry, []), false);
 });
+test("source references use a readable version in prose and retain the exact identifier in code", () => {
+  const table = "src_0123456789abcdef0123456789abcdef_v12";
+  const prose = "From the options ledger (" + table + ").";
+  const sql = "\n\n```sql\nSELECT * FROM (" + table + ");\n```";
+  assert.equal(normalizeAnswerText(prose + sql), "From the options ledger (version 12)." + sql);
+});

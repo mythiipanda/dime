@@ -233,12 +233,12 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
       initial={reduce ? false : { opacity: 0, scale: 0.97 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.18, ease: EASE_OUT }}
-      className="relative flex min-h-12 items-center gap-2.5 rounded-full bg-surface py-1.5 pr-11 pl-2"
+      className="relative flex min-h-12 items-center gap-3 rounded-full bg-surface py-1 pr-12 pl-2"
     >
       <CompareHeadshot id={pick.id} name={pick.name} team="" slotIndex={index} className="size-9 rounded-full" />
       <span className="min-w-0">
         <span className="block text-ui leading-tight font-medium wrap-anywhere text-ink">{pick.name}</span>
-        <span className="mt-0.5 block text-meta leading-none text-ink-2">{pick.season}</span>
+        <span className="mt-0 block text-meta leading-none text-ink-2">{pick.season}</span>
       </span>
       <button
         type="button"
@@ -246,7 +246,7 @@ function ComposerSlot({ pick, index, picksFull, activeSearch, onAddPick, onRemov
         data-compare-remove={pick.id}
         className="absolute right-1.5 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink any-pointer-coarse:size-11"
         onClick={() => onRemovePick(pick.id)}
-      ><XIcon size={14} aria-hidden="true" /></button>
+      ><XIcon size={16} aria-hidden="true" /></button>
     </motion.div>
   );
 }
@@ -345,23 +345,23 @@ export function CompareEmptyState({ picks, onAddPick, onRemovePick, onCompare, o
   const exampleCites = EXAMPLES.map(example => cites[example.key]).filter((cite): cite is Cite => Boolean(cite?.table));
   const exampleCite = exampleCites.length === EXAMPLES.length && new Set(exampleCites.map(cite => `${cite.table}:${cite.as_of ?? ""}`)).size === 1 ? exampleCites[0] : null;
   return (
-    <div className="flex w-full flex-1 flex-col px-4 py-6 sm:px-8 lg:px-10 lg:py-10">
+    <div className="flex w-full flex-1 flex-col px-4 py-6 sm:px-8 lg:px-12 lg:py-12">
       <div className="@container mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center">
         <section
           aria-labelledby="compare-composer-title"
-          className="grid w-full min-w-0 items-start gap-8 @min-[52rem]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @min-[52rem]:gap-14"
+          className="grid w-full min-w-0 items-start gap-8 @min-[52rem]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] @min-[52rem]:gap-12"
         >
           <div className="min-w-0">
             <div className="flex h-full flex-col">
               <header>
                 <h1 id="compare-composer-title" className="font-head text-title font-medium tracking-tight">Compare players</h1>
               </header>
-              <div className="mt-5 grid gap-3">
+              <div className="mt-6 grid gap-3">
                 {slotIndexes.map(renderSlot)}
               </div>
               {notice && <p role="status" className="pt-2 text-meta leading-snug text-ink-2">{notice}</p>}
               {canRevealSlot && <div className="pt-3"><AddSlotButton index={picks.length} onReveal={() => setRevealedSlot(picks.length)} /></div>}
-              <div className="pt-5">
+              <div className="pt-6">
                 {submitAttempted && !canCompare && (
                   <p role="alert" className="mb-2 text-meta leading-snug text-red">{validationLabel}</p>
                 )}
@@ -403,7 +403,7 @@ export function CompareEmptyState({ picks, onAddPick, onRemovePick, onCompare, o
         </section>
       </div>
       {exampleCite && (
-        <div className="mx-auto w-full max-w-5xl pt-5">
+        <div className="mx-auto w-full max-w-5xl pt-6">
           <ExampleSourceLine cite={exampleCite} />
         </div>
       )}

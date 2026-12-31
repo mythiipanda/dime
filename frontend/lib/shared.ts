@@ -38,7 +38,7 @@ export type SharedTradeObject = {
   payload: {
     legs: SharedTradeLeg[];
     season: string;
-    tpes?: { team: string; amount: number; kind?: string; origin_year?: number; exactness?: string }[];
+    tpes?: import("./trade-terms").TradeException[];
   };
   schema_version: number;
   updated_at: string;
@@ -53,7 +53,7 @@ type TradeLegTeamRow = {
   team: string;
   incoming?: number;
   outgoing?: number;
-  matching_ok?: boolean;
+  matching_ok?: boolean | null;
   match_rule?: string;
   allowed_incoming?: number;
   over_apron1?: boolean;
@@ -62,7 +62,7 @@ type TradeLegTeamRow = {
   issues?: string[];
 };
 
-export type TradeLegsEvaluation = {
+export type TradeLegsEvaluation = import("./trade-terms").TradeVerdict & {
   rows?: TradeLegTeamRow[];
   meta?: { disclaimer?: string; salary_date?: string };
   ok?: boolean;
@@ -592,7 +592,7 @@ export const loadSharedScenario = cache(async function loadSharedScenario(
           const response = await fetchImpl(`${backend}/api/trade/legs`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ legs: pin.payload.legs, season: pin.payload.season }),
+            body: JSON.stringify({ legs: pin.payload.legs, season: pin.payload.season, tpes: pin.payload.tpes }),
             cache: "no-store",
           });
           const body: unknown = await response.json().catch(() => null);

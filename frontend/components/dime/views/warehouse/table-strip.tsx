@@ -57,7 +57,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect, onBrowseAll, v
     el.scrollTop = Math.max(0, activeTop - (el.clientHeight - active.clientHeight) / 2);
   }, [selected, activeGroup?.label, tables.length, open]);
   if (!activeGroup) {
-    if (variant === "title" && selected) return <span className="block min-w-0 truncate px-0 py-0.5 text-ink">{displayNameFor(selected, tables)}</span>;
+    if (variant === "title" && selected) return <span className="block min-w-0 truncate px-0 py-0 text-ink">{displayNameFor(selected, tables)}</span>;
     return null;
   }
   const chooseTable = (name: string) => {
@@ -72,10 +72,10 @@ export function WarehouseTableStrip({ tables, selected, onSelect, onBrowseAll, v
   const showDomainControls = groups.length > 1;
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
-      {variant === "title" ? <button type="button" aria-label={`Warehouse table: ${title}`} title="Switch table" className="-ml-1.5 inline-flex max-w-[min(44rem,calc(100vw-7rem))] touch-manipulation items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left text-inherit transition-colors duration-150 hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      {variant === "title" ? <button type="button" aria-label={`Warehouse table: ${title}`} title="Switch table" className="-ml-2 inline-flex max-w-[min(44rem,calc(100vw-7rem))] touch-manipulation items-center gap-2 rounded-control px-2 py-0 text-left text-inherit transition-colors duration-150 hover:bg-hover/70 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <span className="min-w-0 truncate">{title}</span>
         <CaretDownIcon aria-hidden="true" className={`size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
-      </button> : <button type="button" aria-label={`Warehouse table: ${title}`} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control bg-field px-2.5 text-left text-ui text-ink shadow-hairline transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      </button> : <button type="button" aria-label={`Warehouse table: ${title}`} className="flex h-8 w-full touch-manipulation items-center gap-2 rounded-control bg-field px-2 text-left text-ui text-ink shadow-hairline transition-colors duration-150 hover:bg-hover/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <span className="min-w-0 truncate text-ui font-medium">{title}</span>
         <CaretDownIcon aria-hidden="true" className={`ml-auto size-3.5 shrink-0 text-ink-3 transition-transform duration-150 motion-reduce:transition-none${open ? " rotate-180" : ""}`} />
       </button>}
@@ -84,7 +84,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect, onBrowseAll, v
       {showDomainControls ? <div className="flex flex-wrap items-center gap-1" aria-label="Warehouse table domains">
         {groups.map(group => {
           const active = group.label === activeGroup.label;
-          return <button key={group.label || "all"} type="button" aria-pressed={active} onClick={() => setDomainChoice(group.label)} className={`flex h-7 touch-manipulation items-center gap-1.5 rounded-full px-2.5 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink shadow-hairline" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
+          return <button key={group.label || "all"} type="button" aria-pressed={active} onClick={() => setDomainChoice(group.label)} className={`flex h-7 touch-manipulation items-center gap-2 rounded-full px-2 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink shadow-hairline" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
             <span>{group.label || "All tables"}</span>
             <span className="tabular-nums text-ink-3">{group.tables.length}</span>
           </button>;
@@ -96,7 +96,7 @@ export function WarehouseTableStrip({ tables, selected, onSelect, onBrowseAll, v
           const displayName = tableDisplayName(table);
           const ambiguous = activeGroup.tables.some(other => other.name !== table.name && tableDisplayName(other) === displayName);
           return <li key={table.name}>
-            <button type="button" onClick={() => chooseTable(table.name)} aria-current={active ? "true" : undefined} title={`${layerLabel(table.layer)}, ${table.column_count} columns, ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center gap-1.5 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink ring-1 ring-line-strong" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
+            <button type="button" onClick={() => chooseTable(table.name)} aria-current={active ? "true" : undefined} title={`${layerLabel(table.layer)}, ${table.column_count} columns, ${freshnessLabel(table)}`} className={`flex h-8 w-full touch-manipulation items-center gap-2 rounded-control px-2 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${active ? "bg-surface text-ink ring-1 ring-line-strong" : "text-ink-2 hover:bg-hover/70 hover:text-ink"}`}>
               <span className="min-w-0 truncate text-meta font-semibold leading-snug">{displayName}</span>
               {ambiguous ? <span className="ml-auto shrink-0 text-meta font-normal text-ink-3">{layerLabel(table.layer)}</span> : null}
               {active ? <CheckIcon aria-hidden="true" className={`size-3.5 shrink-0 text-accent-ink${ambiguous ? "" : " ml-auto"}`} /> : null}

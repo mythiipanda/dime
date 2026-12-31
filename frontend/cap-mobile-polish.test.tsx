@@ -116,6 +116,17 @@ test("cap grid mobile scroll hint and pinned player column are present", async (
     const stickyCells = [...host.querySelectorAll("tbody td")].filter((td) => td.className.includes("sticky"));
     assert.ok(stickyCells.length > 0, "pinned player column cells exist");
     assert.ok(stickyCells.every((td) => td.className.includes("bg-page")), "pinned cells are opaque");
+    Object.defineProperty(region.querySelector("thead"), "offsetHeight", { value: 45 });
+    Object.defineProperty(region.querySelector("thead th"), "offsetWidth", { value: 156 });
+    await act(async () => { window.dispatchEvent(new window.Event("resize")); });
+    const { scrollPaddingTop, scrollPaddingLeft } = (region as HTMLElement).style;
+    assert.ok(parseInt(scrollPaddingTop, 10) >= 45);
+    assert.ok(parseInt(scrollPaddingLeft, 10) >= 156);
+    const action = region.querySelector<HTMLButtonElement>("tbody button")!;
+    let scroll: ScrollIntoViewOptions | boolean | undefined;
+    action.scrollIntoView = options => { scroll = options; };
+    await act(async () => action.focus());
+    assert.deepEqual(scroll, { block: "nearest", inline: "nearest" });
   } finally {
     await act(async () => root.unmount());
   }

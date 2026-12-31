@@ -5,7 +5,7 @@ import { ArrowLeftIcon, CopyIcon, DownloadIcon, PlusIcon, ArrowsClockwiseIcon, S
 import { OverflowMenu, OverflowMenuItem } from "./ds/OverflowMenu";
 import { resolveEntities, rerunSql, type PlayerHit } from "../lib/api";
 import { fillBoardCells, getBoardMetrics, seedTemplateRows } from "../lib/boards-api";
-import { boardShareToken, startBoardSync } from "../lib/board-objects";
+import { boardShareToken, mintPinObject, startBoardSync } from "../lib/board-objects";
 import { shareLink as objectShareLink, rotateObjectShare } from "../lib/objects-client";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { ContinuationFade, useScrollContinuation } from "./dime/scroll-continuation";
@@ -14,8 +14,8 @@ import { AskAction } from "./dime/AskAction";
 import { addColumn, addRow, boardCsv, boardPrompt, boardStatsSeason, boardTemplates, boardsArePersistent, duplicateBoard, getBoard, listBoards, newBoard, removeColumn, removeRow, reorderColumns, reorderRows, saveBoard, sortByColumn, metricPresentation, type Board, type BoardMetric, type BoardPresentation, type BoardTemplate } from "../lib/boards";
 import { capDraftObjectFor } from "../lib/cap-draft";
 import { measureColumnProfile } from "../lib/numeric-semantics";
-import { mintReport } from "../lib/report-client";
-import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "../lib/board-report";
+import { mintReport, type ReportSection } from "../lib/report-client";
+import { boardReportHtml, boardReportMarkdown, buildBoardReport, captureBoardPin, refreshBoardPins } from "../lib/board-report";
 import { BoardsTable, PlayerHeadshot, formatBoardValue } from "./BoardsTable";
 import { SavedBoards } from "./SavedBoards";
 import BoardPins from "./BoardPins";
@@ -176,8 +176,8 @@ function PreviewMetricHeader({ metric }: { metric: BoardMetric }) {
   const shortDirection = metric.higher_is_better ? "higher" : "lower";
   return <Popover>
     <PopoverTrigger asChild>
-      <Button size="sm" variant="quiet" className="group h-auto min-h-0 w-full justify-end whitespace-nowrap px-1 py-0.5 any-pointer-coarse:min-h-11 text-right text-meta font-normal leading-4 text-ink-3 hover:bg-transparent" aria-label={`${metric.label}, ${direction.toLowerCase()}. Open metric definition`}>
-        <span className="grid min-w-0 justify-items-end gap-0.5">
+      <Button size="sm" variant="quiet" className="group h-auto min-h-0 w-full justify-end whitespace-nowrap px-1 py-0 any-pointer-coarse:min-h-11 text-right text-meta font-normal leading-4 text-ink-3 hover:bg-transparent" aria-label={`${metric.label}, ${direction.toLowerCase()}. Open metric definition`}>
+        <span className="grid min-w-0 justify-items-end gap-0">
           <span className="max-w-full truncate font-medium text-ink-2 underline decoration-ink-3 decoration-dotted underline-offset-2 group-hover:text-ink">{header.short}</span>
           {header.gloss ? <span className="max-w-full truncate font-normal">{header.gloss}</span> : null}
           <span className="max-w-full truncate font-normal">{shortDirection}</span>
@@ -187,7 +187,7 @@ function PreviewMetricHeader({ metric }: { metric: BoardMetric }) {
     <PopoverContent side="bottom" align="end" aria-label={`${metric.label} definition`} className="w-80 bg-surface text-ink">
       <div className="min-w-0">
         <p className="text-ui font-medium text-ink">{metric.label}</p>
-        <p className="mt-0.5 text-meta text-ink-3">{direction}.</p>
+        <p className="mt-0 text-meta text-ink-3">{direction}.</p>
       </div>
       <p className="text-meta leading-relaxed text-ink-2">{metric.definition || "Definition not recorded."}</p>
     </PopoverContent>
@@ -198,13 +198,13 @@ function TemplatePreviewTable({ rows, columns, label }: { rows: TemplatePreviewR
   const { ref, edges } = useScrollContinuation();
   const signedByMetric = Object.fromEntries(columns.map(({ metric }) => [metric.id, measureColumnProfile(rows.map(row => row.values[metric.id] ?? null), metric.id, metric.label, true).signed]));
   const fullRows = rows.slice(0, 3);
-  const renderCells = (row: TemplatePreviewRow) => columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-1.5 pl-3 align-middle text-right tabular-nums " + (emphasis ? "ds-data-lg text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>);
-  const renderPlayerCell = (row: TemplatePreviewRow) => <th scope="row" className={"sticky left-0 z-10 max-w-0 border-r bg-surface py-1.5 pr-3 align-middle font-normal group-hover:bg-hover/50 " + (edges.right ? "border-line-soft" : "border-transparent")}>
-    <span className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+  const renderCells = (row: TemplatePreviewRow) => columns.map(({ metric, emphasis, format }) => <td key={metric.id} className={"whitespace-nowrap py-1 pl-3 align-middle text-right tabular-nums " + (emphasis ? "ds-data-lg text-ink" : "text-ui font-medium text-ink-2")}>{format ? format(row.values[metric.id] ?? null) : exemplarValue(exemplarStat(row, metric, signedByMetric[metric.id] ?? false))}</td>);
+  const renderPlayerCell = (row: TemplatePreviewRow) => <th scope="row" className={"sticky left-0 z-10 max-w-0 border-r bg-surface py-1 pr-3 align-middle font-normal group-hover:bg-hover/50 " + (edges.right ? "border-line-soft" : "border-transparent")}>
+    <span className="flex min-w-0 items-center gap-2 sm:gap-3">
       <PlayerHeadshot id={row.id} name={row.name} className="flex size-8 shrink-0" />
       <span className="min-w-0">
         <span className="block truncate text-body font-semibold leading-snug text-ink" title={row.name}>{row.name}</span>
-        <span className="mt-0.5 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span>
+        <span className="mt-0 flex items-center gap-1 truncate whitespace-nowrap text-meta tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span>
       </span>
     </span>
   </th>;
@@ -266,7 +266,7 @@ function TemplateCard({ template, metrics, onCreate, className = "" }: { templat
   const previewRows = preview.rows && costAdjusted && seedMetricId && template.cost_metric_id ? withValueIndex(preview.rows, seedMetricId, template.cost_metric_id) : preview.rows;
   const previewStatus = previewRows || !template.seed ? "" : preview.failed ? "Player rows could not be loaded." : "Loading player rows…";
   const qualification = templateQualification(template);
-  return <article aria-label={`${template.title} template`} className={"flex h-full w-full min-w-0 flex-col px-5 py-4 text-left " + className}>
+  return <article aria-label={`${template.title} template`} className={"flex h-full w-full min-w-0 flex-col px-4 py-4 text-left " + className}>
     <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2">
@@ -298,7 +298,7 @@ function AddPlayer({ board, onAdd }: { board: Board; onAdd: (player: PlayerHit) 
     }, 200);
     return () => { active = false; clearTimeout(timeout); };
   }, [query, attempt]);
-  return <span className="flex items-center gap-2"><Popover><PopoverTrigger asChild><Button size="sm" disabled={board.rows.length >= 50}><PlusIcon size={14} />Add player</Button></PopoverTrigger>
+  return <span className="flex items-center gap-2"><Popover><PopoverTrigger asChild><Button size="sm" disabled={board.rows.length >= 50}><PlusIcon size={16} />Add player</Button></PopoverTrigger>
     <PopoverContent align="start" aria-label="Add a player" className="w-80 bg-surface text-ink">
       <TextField ref={searchRef} autoFocus aria-label="Find a player" placeholder="Jayson Tatum" value={query} onChange={event => { setQuery(event.target.value); setHits([]); setLoading(event.target.value.trim().length >= 2); setFailed(false); }} />
       <div aria-live="polite" className="max-h-64 overflow-auto">{query.trim().length < 2 ? <p className="p-3 text-meta text-ink-3">Keep typing to search players.</p> : loading ? <p className="p-3 text-meta text-ink-3">Searching players…</p> : failed ? <div role="alert" className="flex items-center justify-between gap-3 p-3 text-meta text-ink-2"><span>Player search is unavailable.</span><Button size="sm" variant="quiet" onClick={() => { setFailed(false); setLoading(true); setAttempt(value => value + 1); }}>Retry</Button></div> : hits.length ? hits.map(hit => <Button key={hit.id} variant="quiet" className="w-full justify-start" disabled={board.rows.some(row => row.player_id === hit.id)} onClick={() => { onAdd(hit); setQuery(""); setHits([]); requestAnimationFrame(() => searchRef.current?.focus()); }}><span className="flex items-center gap-2"><PlayerHeadshot id={hit.id} name={hit.name} className="flex size-6" /><span>{hit.name}</span></span></Button>) : <p className="p-3 text-meta text-ink-3">No players match.</p>}</div>
@@ -310,7 +310,7 @@ function MetricPicker({ metrics, board, onAdd, catalogError, catalogLoading, onR
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const filtered = metrics.filter(metric => `${metric.label} ${metric.definition}`.toLowerCase().includes(query.toLowerCase()));
-  return <span className="flex items-center gap-2"><Dialog><DialogTrigger asChild><Button size="sm" disabled={board.columns.length >= 30}><PlusIcon size={14} />Add metric</Button></DialogTrigger>
+  return <span className="flex items-center gap-2"><Dialog><DialogTrigger asChild><Button size="sm" disabled={board.columns.length >= 30}><PlusIcon size={16} />Add metric</Button></DialogTrigger>
     <DialogContent className="max-w-lg p-6"><DialogDescription className="sr-only">Search and add metrics to this board.</DialogDescription><div className="flex items-start justify-between gap-4"><div><DialogTitle className="text-body font-bold">Choose a metric</DialogTitle></div><DialogClose asChild><Button size="icon" variant="quiet" aria-label="Close metric picker"><XIcon size={16} /></Button></DialogClose></div>
       {catalogError ? <div role="alert" className="my-4 flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 basis-52 text-ui text-red">{catalogError}</p><Button size="sm" onClick={onRetryCatalog}>Retry</Button></div> : catalogLoading ? <p role="status" className="my-8 text-center text-ui text-ink-3">Loading metrics…</p> : <>
       <TextField ref={searchRef} autoFocus className="my-4" aria-label="Search metrics" placeholder="Search metrics…" value={query} onChange={event => setQuery(event.target.value)} />
@@ -324,7 +324,7 @@ function EmptyBoardComposer({ board, seeding, template, onPopulate }: { board: B
   const lead = seeding ? "Building your starting pool" : !board.rows.length ? "Add players to start the board." : "Choose the metrics to compare.";
   return <div className="border-b border-line-soft py-6">
     <h2 className="font-head text-body font-bold text-ink">{lead}</h2>
-    {!seeding ? <div className="mt-5 grid gap-5 sm:grid-cols-2 sm:gap-0">
+    {!seeding ? <div className="mt-6 grid gap-6 sm:grid-cols-2 sm:gap-0">
       <section aria-label="Players" className="min-w-0 border-t border-line-soft pt-4 sm:pr-6">
         <h3 className="text-ui font-medium text-ink">Players</h3>
         <p className="mt-2 text-ui leading-snug text-ink-2">Search by name. Add up to 50 players.</p>
@@ -339,14 +339,14 @@ function EmptyBoardComposer({ board, seeding, template, onPopulate }: { board: B
 }
 
 function CustomBoardStrip({ creatingType, onCreateComparison, onCreateBlank }: { creatingType: ComparisonEntityType | null; onCreateComparison: (type: ComparisonEntityType) => void; onCreateBlank: () => void }) {
-  return <section aria-labelledby="custom-board-heading" className="mb-6 rounded-2xl border border-line-soft bg-surface px-4 py-4 sm:px-5">
+  return <section aria-labelledby="custom-board-heading" className="mb-6 rounded-card border border-line-soft bg-surface px-4 py-4 sm:px-4">
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <h2 id="custom-board-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Start a comparison</h2>
       <Button size="sm" variant="quiet" className="text-ink-2 hover:text-ink" onClick={onCreateBlank}>Blank player board</Button>
     </div>
     <div className="mt-4 grid gap-2 sm:grid-cols-3">
-      {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant={type === "player" ? "accent" : "secondary"} className="h-auto min-h-16 w-full justify-start whitespace-normal rounded-2xl px-4 py-3 text-left" loading={creatingType === type} disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
-        <span className="grid min-w-0 gap-0.5 text-left">
+      {comparisonTypes.map(({ type, meta, action }) => <Button key={type} variant={type === "player" ? "accent" : "secondary"} className="h-auto min-h-16 w-full justify-start whitespace-normal rounded-card px-4 py-3 text-left" loading={creatingType === type} disabled={creatingType !== null} onClick={() => onCreateComparison(type)}>
+        <span className="grid min-w-0 gap-0 text-left">
           <span className="text-ui font-semibold">{action}</span>
           <span className={"text-meta font-normal " + (type === "player" ? "text-page" : "text-ink-3")}>{meta}</span>
         </span>
@@ -357,8 +357,8 @@ function CustomBoardStrip({ creatingType, onCreateComparison, onCreateBlank }: {
 
 function TemplatesSection({ metrics, onCreate }: { metrics: BoardMetric[]; onCreate: (template: BoardTemplate) => void }) {
   return <section aria-labelledby="board-templates-heading" className="mb-2">
-    <div className="overflow-hidden rounded-2xl border border-line-soft bg-surface">
-      <div className="flex flex-wrap items-end justify-between gap-3 px-5 pt-4">
+    <div className="overflow-hidden rounded-card border border-line-soft bg-surface">
+      <div className="flex flex-wrap items-end justify-between gap-3 px-4 pt-4">
         <div className="min-w-0">
           <h2 id="board-templates-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Player templates</h2>
           <p className="mt-1 text-meta leading-4 text-ink-3">10-player pools, top three rows shown, {statsSeasonLabel}</p>
@@ -500,7 +500,7 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     setStaleValues(false);
     const current = latest.current;
     if (!current) return;
-    const sections: { kind: "pin"; object_id: string; note?: string; since?: string }[] = [];
+    const sections: ReportSection[] = [];
     let skipped = 0;
     for (const pin of current.pins ?? []) {
       const artifact = pin.artifact as { kind?: string; team?: string; season?: string; title?: string };
@@ -511,12 +511,13 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
           continue;
         }
       }
-      skipped += 1;
+      const objectId = pin.ref && !pin.refreshed_at ? await mintPinObject(pin) : null;
+      const section = objectId ? { kind: "pin" as const, object_id: objectId } : captureBoardPin(pin);
+      if (section) sections.push(section);
+      else skipped += 1;
     }
     if (sections.length === 0) {
-      setStaleValues(false); setError(skipped > 0
-        ? "None of this board's pins can be linked to a live cap scenario. Open the scenario in the cap sheet, then compile again."
-        : "This board has no pins yet. Save a scenario to the board before compiling a report.");
+      setError(skipped ? "None of this board’s pins can be included in a report." : "Save a pin to the board before compiling a report.");
       return;
     }
     const minted = await mintReport(`${current.title} report`, { season: current.season, sections });
@@ -567,14 +568,14 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
     const createComparison = (type: ComparisonEntityType) => void createComparisonWorkspace(type);
     return <div className="workspace-page workspace-page-compact">
       <div className="mx-auto w-full max-w-6xl">
-      <header className="mb-5">
+      <header className="mb-6">
         <div className="min-w-0 max-w-2xl">
           <h1 className="ds-page-title font-head text-title font-bold">Boards</h1>
           <p className="mt-1 text-ui leading-6 text-ink-2">Compare production, cost and efficiency across players, lineups and trades.</p>
         </div>
       </header>
-      {!workspaceLibraryReady ? <p role="status" className="mb-5 text-ui text-ink-3">Loading boards…</p> : !showEmptyWorkspaceLibrary ? <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div> : null}
-      {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 basis-60 text-body text-red">{notice}</p>{catalogError ? <Button size="sm" className="shrink-0" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button> : null}</div>}
+      {!workspaceLibraryReady ? <p role="status" className="mb-6 text-ui text-ink-3">Loading boards…</p> : !showEmptyWorkspaceLibrary ? <div className="flex flex-col [&>section:first-child]:mt-0 [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0"><ComparisonBoardsIndex onOpen={onOpen} /><SavedBoards onOpen={onOpen} /></div> : null}
+      {notice && <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3"><p className="min-w-0 flex-1 basis-60 text-body text-red">{notice}</p>{catalogError ? <Button size="sm" className="shrink-0" onClick={() => setCatalogAttempt(value => value + 1)}>Retry</Button> : null}</div>}
       <CustomBoardStrip creatingType={creatingComparison} onCreateComparison={createComparison} onCreateBlank={createBlank} />
       <TemplatesSection metrics={metrics} onCreate={create} />
       </div>
@@ -584,11 +585,11 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
   const playerControl = <AddPlayer board={board} onAdd={player => commit(addRow(board, { player_id: player.id, name: player.name, team: "" }))} />;
   const metricControl = <MetricPicker metrics={metrics} board={board} onAdd={id => commit(addColumn(board, id))} catalogError={catalogError} catalogLoading={catalogLoading} onRetryCatalog={() => setCatalogAttempt(value => value + 1)} />;
   return <div className="workspace-page workspace-page-compact">
-    <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeftIcon size={14} />All boards</Button>{!boardsArePersistent() && <SyncStatus state="session-only" />}</div>
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-3"><Button size="sm" variant="quiet" onClick={() => onOpen(null)}><ArrowLeftIcon size={16} />All boards</Button>{!boardsArePersistent() && <SyncStatus state="session-only" />}</div>
     <header className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
       <div className="min-w-0 flex-1 max-sm:w-full max-sm:flex-none">
         <textarea id="board-title" aria-label="Board title" value={titleDraft} maxLength={160} rows={1} ref={el => { if (!el) return; el.style.height = "0px"; el.style.height = `${el.scrollHeight}px`; }} onChange={event => { setTitleDraft(event.target.value.replace(/\n+/g, " ")); const el = event.target; requestAnimationFrame(() => { el.style.height = "0px"; el.style.height = `${el.scrollHeight}px`; }); }} onBlur={() => { const title = titleDraft.trim() || "Untitled board"; setTitleDraft(title); commit({ ...board, title }); }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }} className="ds-page-title font-head text-title font-bold w-full max-w-3xl resize-none overflow-hidden border-0 bg-transparent p-0 outline-none focus-visible:outline-2 focus-visible:outline-accent-ink" />
-        <p className="mt-0.5 text-meta text-ink-3">{board.rows.length} player{board.rows.length === 1 ? "" : "s"}, {board.columns.length} metric{board.columns.length === 1 ? "" : "s"}</p>
+        <p className="mt-0 text-meta text-ink-3">{board.rows.length} player{board.rows.length === 1 ? "" : "s"}, {board.columns.length} metric{board.columns.length === 1 ? "" : "s"}</p>
       </div>
       <div className="flex items-center gap-2"><span className="text-meta text-ink-3">Season</span><SegmentedControl label="Board season" options={[...new Set([board.season, boardStatsSeason, "2024-25", "2023-24"])]} value={board.season} onChange={season => { seedAbort.current?.abort(); setSeeding(false); setError(""); commit({ ...board, season, cells: {} }); }} /></div>
     </header>
@@ -598,9 +599,9 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         {" "}compiled from this board&apos;s pins.
       </p>
     )}
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1.5"><div className="flex flex-wrap gap-2">{playerControl}{metricControl}</div><div className="flex flex-wrap items-center gap-2"><AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title}, ${board.rows.length} players, ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} /><OverflowMenu label="Board actions">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}><ShareNetworkIcon size={14} />{share.phase === "minting" ? "Sharing…" : "Share"}</OverflowMenuItem>}<OverflowMenuItem onSelect={refresh} disabled={busy || seeding}><ArrowsClockwiseIcon size={14} />Refresh</OverflowMenuItem><OverflowMenuItem onSelect={() => exportCsv(board, metrics)}><DownloadIcon size={14} />Export CSV</OverflowMenuItem><OverflowMenuItem onSelect={() => void compileReport()}>Compile report</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(false)} disabled={exporting}>Report (.md)</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(true)} disabled={exporting}>Report (PDF)</OverflowMenuItem><OverflowMenuItem onSelect={() => duplicateBoardForOpen(board, onOpen)}><CopyIcon size={14} />Duplicate</OverflowMenuItem></OverflowMenu></div></div>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-y border-line-soft py-1"><div className="flex flex-wrap gap-2">{playerControl}{metricControl}</div><div className="flex flex-wrap items-center gap-2"><AskAction onAsk={onAsk} label="Ask Dime to analyze the board" text={boardPrompt(board, metrics)} context={{ kind: "board", summary: `${board.title}, ${board.rows.length} players, ${board.columns.length} metrics`, entities: { title: board.title, season: board.season, players: board.rows.map((row) => ({ player_id: row.player_id, name: row.name })), metrics: board.columns.map((column) => column.metric_id) } }} /><OverflowMenu label="Board actions">{((board.rows.length > 0 && board.columns.length > 0) || (board.pins ?? []).some(pin => !!pin.ref)) && share.phase !== "minted" && <OverflowMenuItem onSelect={mintBoardShare} disabled={share.phase === "minting"}><ShareNetworkIcon size={16} />{share.phase === "minting" ? "Sharing…" : "Share"}</OverflowMenuItem>}<OverflowMenuItem onSelect={refresh} disabled={busy || seeding}><ArrowsClockwiseIcon size={16} />Refresh</OverflowMenuItem><OverflowMenuItem onSelect={() => exportCsv(board, metrics)}><DownloadIcon size={16} />Export CSV</OverflowMenuItem><OverflowMenuItem onSelect={() => void compileReport()}>Compile report</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(false)} disabled={exporting}>Report (.md)</OverflowMenuItem><OverflowMenuItem onSelect={() => void exportReport(true)} disabled={exporting}>Report (PDF)</OverflowMenuItem><OverflowMenuItem onSelect={() => duplicateBoardForOpen(board, onOpen)}><CopyIcon size={16} />Duplicate</OverflowMenuItem></OverflowMenu></div></div>
     {share.phase === "minted" && (
-      <div className="mb-5 max-w-xl">
+      <div className="mb-6 max-w-xl">
         <MintedLink
           link={share.link}
           copied={share.copied}
@@ -611,8 +612,8 @@ export function BoardsPanel({ boardId, onOpen, onAsk }: { boardId: string | null
         />
       </div>
     )}
-    {share.phase === "error" && <p role="alert" className="mb-5 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
-    {notice && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{notice}{staleValues && board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
+    {share.phase === "error" && <p role="alert" className="mb-6 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
+    {notice && <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{notice}{staleValues && board.rows.length > 0 && " Cached values have not been refreshed."}</p><Button size="sm" onClick={() => catalogError ? setCatalogAttempt(value => value + 1) : refresh()}>Retry</Button></div>}
     {(busy || seeding) && <p role="status" className="mb-4 text-meta text-ink-3">{seeding ? "Finding the starting player pool…" : "Filling in current stats…"}</p>}
     {board.rows.length && board.columns.length ? <BoardsTable board={board} metrics={metrics} loading={busy} sort={sort} onSort={metric => { const best = sort?.id === metric.id ? !sort.best : true; setSort({ id: metric.id, best }); commit(sortByColumn(board, metric, best)); }} onRemoveRow={id => commit(removeRow(board, id))} onRemoveColumn={id => commit(removeColumn(board, id))} onMoveRow={(from, to) => { setSort(null); commit(reorderRows(board, from, to)); }} onMoveColumn={(from, to) => commit(reorderColumns(board, from, to))} /> : <EmptyBoardComposer board={board} seeding={seeding} template={template} onPopulate={() => { if (template) void populate(board, template); }} />}
     <BoardPins board={board} onCommit={commit} />

@@ -58,15 +58,15 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
   const verdictLabel = needsAttention ? "Needs attention" : "Evaluated";
   const verdictTone = !needsAttention ? "text-green" : redCount ? "text-red" : "text-orange";
   const checkDot = (check: ValidationCheckRow) => check.tone === "red" ? "bg-red" : check.tone === "orange" ? "bg-orange" : "bg-ink-3";
-  const checkRow = (check: ValidationCheckRow) => <li key={check.key} role={check.alert ? "alert" : undefined} className="flex gap-2 py-1.5">
-    <span aria-hidden="true" className={`mt-[5px] size-1.5 shrink-0 rounded-full ${checkDot(check)}`} />
+  const checkRow = (check: ValidationCheckRow) => <li key={check.key} role={check.alert ? "alert" : undefined} className="flex gap-2 py-1">
+    <span aria-hidden="true" className={`mt-1 size-1.5 shrink-0 rounded-full ${checkDot(check)}`} />
     <span className="min-w-0 text-meta leading-[1.45] text-ink-2">{check.text}</span>
   </li>;
   const headline = headlineText(stepLabel, stepKind);
   const sides = stepKind === "trade" ? tradeSides(headline) : null;
-  return <article className="rounded-2xl border border-line-soft bg-surface p-4">
+  return <article className="rounded-card border border-line-soft bg-surface p-4">
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-      <h3 className="flex min-w-0 w-full flex-wrap items-center gap-x-2.5 gap-y-1.5 leading-tight text-ink">
+      <h3 className="flex min-w-0 w-full flex-wrap items-center gap-x-3 gap-y-1 leading-tight text-ink">
         {sides ? <>
           <PlayerSide names={sides.outgoing} playerIds={playerIds} />
           <span className="shrink-0 text-meta font-semibold text-ink-3">for</span>
@@ -81,8 +81,8 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
           <p className={`flex items-center gap-2 text-ui font-semibold leading-tight ${verdictTone}`}><span aria-hidden="true" className="inline-block size-1.5 shrink-0 rounded-full bg-current" />{verdictLabel}</p>
           {(trade || step.kind === "trade") && <p className={`mt-1 text-meta font-semibold ${trade && !tradeClean ? "text-red" : trade ? "text-ink-2" : "text-ink-3"}`}>{baselineOutcome}</p>}
         </div>
-        {counts.length ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1">
-          {counts.map(entry => <span key={entry.label} className="flex items-baseline gap-1.5 whitespace-nowrap">
+        {counts.length ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1">
+          {counts.map(entry => <span key={entry.label} className="flex items-baseline gap-2 whitespace-nowrap">
             <span className={`text-ui font-bold tabular-nums leading-none ${entry.numeralTone}`}>{entry.count}</span>
             <span className="text-meta font-semibold text-ink-2">{entry.label}</span>
           </span>)}
@@ -93,7 +93,7 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
           {visibleChecks.map(checkRow)}
         </ul>
         {overflowChecks.length ? <details>
-          <summary className="cursor-pointer list-none py-1.5 text-meta font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">Show {overflowChecks.length} more</summary>
+          <summary className="cursor-pointer list-none py-1 text-meta font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">Show {overflowChecks.length} more</summary>
           <ul className="divide-y divide-line-soft border-y border-line-soft">
             {overflowChecks.map(checkRow)}
           </ul>
@@ -101,7 +101,7 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
       </> : null}
     </section>
     {seasons.length ? <ScenarioProjectionMatrix seasons={seasons} /> : <p className="mt-3 text-meta text-red">Multi-year projection unavailable for this step.</p>}
-    {trade && rows.length ? <details className="mt-3 border-t border-line-soft text-meta text-ink-3"><summary className="cursor-pointer py-2.5 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
+    {trade && rows.length ? <details className="mt-3 border-t border-line-soft text-meta text-ink-3"><summary className="cursor-pointer py-2 font-bold text-ink-2">Two-team legality detail</summary><div className="pb-3">
       <p className="leading-[1.45]">Baseline check: earlier scenario moves are not included in this two-team legality result. The ordered cap validation and projection do carry them.</p>
       {evaluationDate && <p className="mt-1">Evaluation date: {evaluationDate}</p>}
       <div className="mt-2 space-y-1">
@@ -115,6 +115,6 @@ export default function ScenarioEvaluationCard({ step, playerIds }: { step: Simu
     {truncatedSeasons.length ? <p className="mt-2 text-meta font-bold leading-[1.45] text-orange">Projection is partial: warehouse salary coverage omits {truncatedSeasons.join(", ")}.</p> : null}
     {malformedSeasonRows ? <p role="alert" className="mt-2 text-meta font-bold leading-[1.45] text-red">The projection returned incomplete season data; this step is not fully evaluated.</p> : null}
     {warnings.map(warning => <p key={warning} className="mt-2 text-meta leading-[1.45] text-orange">{warning}</p>)}
-    {disclosures.length ? <details className="mt-3 border-t border-line-soft text-meta text-ink-3"><summary className="cursor-pointer py-2.5 font-bold text-ink-2">Projection method disclosures</summary><ul className="mb-3 list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index} className="leading-[1.45]">{disclosure}</li>)}</ul></details> : null}
+    {disclosures.length ? <details className="mt-3 border-t border-line-soft text-meta text-ink-3"><summary className="cursor-pointer py-2 font-bold text-ink-2">Projection method disclosures</summary><ul className="mb-3 list-disc space-y-1 pl-4">{disclosures.map((disclosure, index) => <li key={index} className="leading-[1.45]">{disclosure}</li>)}</ul></details> : null}
   </article>;
 }

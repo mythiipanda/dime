@@ -46,12 +46,12 @@ function renderMetric(metric: MetricItem, i: number, hideUnit: boolean, mixed: b
   if (mixed) return <div key={`${metric.column}-${i}`} className="flex min-w-0 flex-wrap items-baseline justify-between gap-2 @sm:justify-start">
     <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
     <dd className="break-words text-right text-ui font-bold tabular-nums text-ink">{value}</dd>
-    {showUnit && <dd className="mt-0.5 basis-full break-words text-right text-meta text-ink-3 @sm:text-left">{unitPhrase(displayUnit(metric.unit, metric.value))}</dd>}
+    {showUnit && <dd className="mt-0 basis-full break-words text-right text-meta text-ink-3 @sm:text-left">{unitPhrase(displayUnit(metric.unit, metric.value))}</dd>}
   </div>;
   return <div key={`${metric.column}-${i}`} className="min-w-0">
     <dt className="break-words text-meta text-ink-2">{metric.label}</dt>
     <dd className="mt-1 break-words text-body font-bold tabular-nums tracking-tight text-ink">{value}</dd>
-    {showUnit && <dd className="mt-0.5 break-words text-meta text-ink-3">{unitPhrase(displayUnit(metric.unit, metric.value))}</dd>}
+    {showUnit && <dd className="mt-0 break-words text-meta text-ink-3">{unitPhrase(displayUnit(metric.unit, metric.value))}</dd>}
   </div>;
 }
 
@@ -68,7 +68,7 @@ export function CardSection({ section, sharedCitation, omitSeason, cardOrigin }:
       <h5 className="text-body font-bold text-ink">{section.label}</h5>
       <span className="flex items-baseline gap-2">{showOrigin && <span className="text-meta text-ink-3">{originLabel}</span>}{showCitation && <span className="text-meta text-ink-3">{citation}</span>}</span>
     </div>
-    {!mixed && fields.length > 0 && <dl className="mb-3 space-y-1.5">
+    {!mixed && fields.length > 0 && <dl className="mb-3 space-y-2">
       {fields.map((item, i) => <div key={`${item.column}-${i}`} className="flex flex-wrap items-baseline justify-between gap-2">
         <dt className="break-words text-meta text-ink-2">{item.label}</dt>
         <dd className="break-words text-ui font-bold text-ink">{item.value === null ? <span aria-label="Not available">-</span> : fieldDisplayValue(item.value)}</dd>
@@ -76,13 +76,13 @@ export function CardSection({ section, sharedCitation, omitSeason, cardOrigin }:
     </dl>}
     {!mixed && metrics.length > 0 && <dl className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
       {unitRuns(metrics).flatMap((run, r) => {
-        const shared = run.metrics.length > 1 && run.unit ? [<div key={`unit-${r}`} className="col-span-full -mb-2 text-meta text-ink-3">{unitPhrase(run.unit)}</div>] : [];
+        const shared = run.metrics.length > 1 && run.unit ? [<div key={`unit-${r}`} className="col-span-full -mb-2 text-meta text-ink-3"><dt className="sr-only">Unit</dt><dd>{unitPhrase(run.unit)}</dd></div>] : [];
         return [...shared, ...run.metrics.map((metric, i) => renderMetric(metric, i, run.metrics.length > 1 && Boolean(run.unit), false))];
       })}
     </dl>}
     {mixed && <div className="@container"><dl className="grid gap-x-6 gap-y-2 @xs:grid-cols-2 @xl:grid-cols-3">
       {unitRuns(metrics).flatMap((run, r) => {
-        const shared = run.metrics.length > 1 && run.unit ? [<div key={`unit-${r}`} className="col-span-full text-meta text-ink-3">{unitPhrase(run.unit)}</div>] : [];
+        const shared = run.metrics.length > 1 && run.unit ? [<div key={`unit-${r}`} className="col-span-full text-meta text-ink-3"><dt className="sr-only">Unit</dt><dd>{unitPhrase(run.unit)}</dd></div>] : [];
         return [...shared, ...run.metrics.map((metric, i) => renderMetric(metric, i, run.metrics.length > 1 && Boolean(run.unit), true))];
       })}
       {fields.map((item, i) => {
@@ -131,8 +131,8 @@ export function useInspectPopover() {
 }
 
 export function SourceValueRow({ label, column, children }: { label?: string; column: string; children: ReactNode }) {
-  return <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-    <dt className="min-w-0 flex-1 basis-40 break-words text-ink"><span className="block">{label ?? column}</span><span className="mt-0.5 block break-all text-ink-3">{column}</span></dt>
+  return <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0">
+    <dt className="min-w-0 flex-1 basis-40 break-words text-ink"><span className="block">{label ?? column}</span><span className="mt-0 block break-all text-ink-3">{column}</span></dt>
     <dd className="min-w-0 max-w-full break-words tabular-nums text-ink-2 [overflow-wrap:anywhere]">{children}</dd>
   </div>;
 }

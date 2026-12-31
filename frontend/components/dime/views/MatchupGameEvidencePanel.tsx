@@ -47,7 +47,7 @@ function plusMinus(value: number | null) {
 function TeamName({ team }: { team: string }) {
   const color = surfaceTeamColor(team);
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5">
+    <span className="inline-flex min-w-0 items-center gap-2">
       {color ? <span aria-hidden className="inline-block size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} /> : null}
       <span className="truncate">{team}</span>
     </span>
@@ -63,21 +63,21 @@ function QuarterFlow({ quarters, away, home }: { quarters: QuarterLine[]; away: 
         <table className="w-full min-w-[300px] border-collapse">
           <thead>
             <tr className="border-b border-line text-left text-ui text-ink-2">
-              <th scope="col" className="py-1.5 pl-1 pr-1.5 font-medium sm:pr-3">Team</th>
-              {quarters.map(q => <th key={q.period} scope="col" className="whitespace-nowrap px-1.5 py-1.5 text-right font-medium sm:px-3">{periodLabel(q.period)}</th>)}
-              <th scope="col" className="py-1.5 pl-1.5 pr-1 text-right font-medium sm:pl-3">Final</th>
+              <th scope="col" className="py-1 pl-1 pr-2 font-medium sm:pr-3">Team</th>
+              {quarters.map(q => <th key={q.period} scope="col" className="whitespace-nowrap px-2 py-1 text-right font-medium sm:px-3">{periodLabel(q.period)}</th>)}
+              <th scope="col" className="py-1 pl-2 pr-1 text-right font-medium sm:pl-3">Final</th>
             </tr>
           </thead>
           <tbody>
             {[{ team: away, key: "away" as const }, { team: home, key: "home" as const }].map(side => (
               <tr key={side.team} className="border-b border-line last:border-b-0">
-                <th scope="row" className="max-w-24 py-2 pl-1 pr-1.5 text-left font-bold text-ink sm:pr-3"><TeamName team={side.team} /></th>
+                <th scope="row" className="max-w-24 py-2 pl-1 pr-2 text-left font-bold text-ink sm:pr-3"><TeamName team={side.team} /></th>
                 {quarters.map(q => {
                   const value = side.key === "away" ? q.awayPoints : q.homePoints;
                   const other = side.key === "away" ? q.homePoints : q.awayPoints;
-                  return <td key={q.period} className={`px-1.5 py-2 text-right text-body tabular-nums sm:px-3 ${value > other ? "font-bold text-ink" : "text-ink-2"}`}>{value}</td>;
+                  return <td key={q.period} className={`px-2 py-2 text-right text-body tabular-nums sm:px-3 ${value > other ? "font-bold text-ink" : "text-ink-2"}`}>{value}</td>;
                 })}
-                <td className="py-2 pl-1.5 pr-1 text-right text-body font-bold tabular-nums text-ink sm:pl-3">
+                <td className="py-2 pl-2 pr-1 text-right text-body font-bold tabular-nums text-ink sm:pl-3">
                   {side.key === "away" ? quarters[quarters.length - 1].awayTotal : quarters[quarters.length - 1].homeTotal}
                 </td>
               </tr>
@@ -129,17 +129,17 @@ function TeamGameStats({ lines, away, home }: { lines: TeamGameLine[]; away: str
           </colgroup>
           <thead>
             <tr className="border-b border-line text-left text-ui text-ink-2">
-              <th scope="col" className="py-1.5 pl-1 pr-1.5 font-medium sm:pr-3">Metric</th>
-              <th scope="col" className="whitespace-nowrap px-1.5 py-1.5 text-right font-medium sm:px-3"><TeamName team={away} /></th>
-              <th scope="col" className="whitespace-nowrap py-1.5 pl-1.5 pr-1 text-right font-medium sm:pl-3"><TeamName team={home} /></th>
+              <th scope="col" className="py-1 pl-1 pr-2 font-medium sm:pr-3">Metric</th>
+              <th scope="col" className="whitespace-nowrap px-2 py-1 text-right font-medium sm:px-3"><TeamName team={away} /></th>
+              <th scope="col" className="whitespace-nowrap py-1 pl-2 pr-1 text-right font-medium sm:pl-3"><TeamName team={home} /></th>
             </tr>
           </thead>
           <tbody>
             {teamMetricRows(awayLine, homeLine).map(([label, awayValue, homeValue]) => (
               <tr key={label} className="border-b border-line last:border-b-0">
-                <th scope="row" className="py-2 pl-1 pr-1.5 text-left text-ui font-medium text-ink-2 sm:pr-3">{label}</th>
-                <td className="px-1.5 py-2 text-right text-body font-medium tabular-nums text-ink sm:px-3">{awayValue}</td>
-                <td className="py-2 pl-1.5 pr-1 text-right text-body font-medium tabular-nums text-ink sm:pl-3">{homeValue}</td>
+                <th scope="row" className="py-2 pl-1 pr-2 text-left text-ui font-medium text-ink-2 sm:pr-3">{label}</th>
+                <td className="px-2 py-2 text-right text-body font-medium tabular-nums text-ink sm:px-3">{awayValue}</td>
+                <td className="py-2 pl-2 pr-1 text-right text-body font-medium tabular-nums text-ink sm:pl-3">{homeValue}</td>
               </tr>
             ))}
           </tbody>
@@ -161,7 +161,7 @@ function BoxScoreLeaders({ players, away, home }: { players: PlayerGameLine[]; a
             <div key={team} className="min-w-0">
               <h5 className="text-ui font-bold text-ink"><TeamName team={team} /></h5>
               {rows.length ? (
-                <ul className="mt-1.5 space-y-1.5">
+                <ul className="mt-2 space-y-2">
                   {rows.map(player => (
                     <li key={`${player.team}-${player.name}`} className="min-w-0 text-ui leading-snug">
                       <span className="text-body font-semibold text-ink">{player.name}</span>
@@ -169,7 +169,7 @@ function BoxScoreLeaders({ players, away, home }: { players: PlayerGameLine[]; a
                     </li>
                   ))}
                 </ul>
-              ) : <p className="mt-1.5 text-meta text-ink-3">No player statistics returned.</p>}
+              ) : <p className="mt-2 text-meta text-ink-3">No player statistics returned.</p>}
             </div>
           );
         })}
@@ -293,8 +293,8 @@ function VerdictBand({ facts }: { facts: DecidingFact[] }) {
         {facts.map((fact, index) => (
           <div key={fact.label} className={`min-w-0 ${facts.length === 3 && index === 2 ? "col-span-2 sm:col-span-1" : ""}`}>
             <dt className="text-meta leading-snug text-ink-3">{fact.label}</dt>
-            <dd className="mt-0.5 text-body font-semibold leading-snug tabular-nums text-ink">{fact.value}</dd>
-            {fact.detail ? <dd className="mt-0.5 text-meta leading-snug tabular-nums text-ink-3">{fact.detail}</dd> : null}
+            <dd className="mt-0 text-body font-semibold leading-snug tabular-nums text-ink">{fact.value}</dd>
+            {fact.detail ? <dd className="mt-0 text-meta leading-snug tabular-nums text-ink-3">{fact.detail}</dd> : null}
           </div>
         ))}
       </dl>
@@ -323,9 +323,9 @@ function ExpectationComparisonTable({ rows, away, home }: { rows: ExpectationCom
           <tbody>
             {rows.map(row => (
               <tr key={row.label} className="border-b border-line last:border-b-0">
-                <th scope="row" className="py-2.5 pr-2 text-left text-body font-medium leading-snug text-ink-2 sm:pr-4">{row.label}</th>
-                <td className="whitespace-nowrap px-2 py-2.5 text-right text-body font-medium tabular-nums leading-snug text-ink-2">{row.season}</td>
-                <td className="whitespace-nowrap px-2 py-2.5 text-right text-body font-bold tabular-nums leading-snug text-ink">{row.final}</td>
+                <th scope="row" className="py-2 pr-2 text-left text-body font-medium leading-snug text-ink-2 sm:pr-4">{row.label}</th>
+                <td className="whitespace-nowrap px-2 py-2 text-right text-body font-medium tabular-nums leading-snug text-ink-2">{row.season}</td>
+                <td className="whitespace-nowrap px-2 py-2 text-right text-body font-bold tabular-nums leading-snug text-ink">{row.final}</td>
               </tr>
             ))}
           </tbody>
@@ -413,7 +413,7 @@ export function MatchupGameEvidencePanel({ game, evidence, loading }: { game: Ga
           {[0, 1, 2].map(index => (
             <div key={index} className={index === 2 ? "hidden sm:block" : ""}>
               <Skeleton className="h-2.5 w-16" />
-              <Skeleton className="mt-1.5 h-4 w-24" />
+              <Skeleton className="mt-2 h-4 w-24" />
             </div>
           ))}
         </div>
@@ -424,7 +424,7 @@ export function MatchupGameEvidencePanel({ game, evidence, loading }: { game: Ga
           {comparisons.length ? (
             <>
               <ExpectationComparisonTable rows={comparisons} away={game.away.abbr} home={game.home.abbr} />
-              <p className="mt-1.5 text-meta leading-snug text-ink-3">Shooting edges are percentage points.</p>
+              <p className="mt-2 text-meta leading-snug text-ink-3">Shooting edges are percentage points.</p>
             </>
           ) : null}
         </>
@@ -437,11 +437,11 @@ export function MatchupGameEvidencePanel({ game, evidence, loading }: { game: Ga
         />
       ) : null}
       {!loading && hasEvidence && evidence ? (
-        <div className="mt-5 border-t border-line pt-4">
+        <div className="mt-6 border-t border-line pt-4">
           <h4 className="text-ui font-bold leading-tight text-ink">Final-game detail</h4>
-          <div className={`mt-4 grid gap-x-8 gap-y-5 ${hasPlayerEvidence && hasTableEvidence ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(250px,0.65fr)]" : ""}`}>
+          <div className={`mt-4 grid gap-x-8 gap-y-6 ${hasPlayerEvidence && hasTableEvidence ? "xl:grid-cols-[minmax(0,1.35fr)_minmax(250px,0.65fr)]" : ""}`}>
             {hasTableEvidence ? (
-              <div className="min-w-0 space-y-5">
+              <div className="min-w-0 space-y-6">
                 <QuarterFlow quarters={evidence.quarters} away={game.away.abbr} home={game.home.abbr} />
                 <TeamGameStats lines={evidence.teamLines} away={game.away.abbr} home={game.home.abbr} />
               </div>

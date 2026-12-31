@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { DataBar } from "../../ds/DataBar";
 import type { ComparePlayer, SeasonLine } from "./compare-types";
-import { playerSlotColor, PlayerSlotDot, shortPlayerName } from "./compare-slots";
+import { comparisonLabels, playerSlotColor, PlayerSlotDot } from "./compare-slots";
 import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 export const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
@@ -78,6 +78,7 @@ function metricScaleLabel(domain: [number, number], fmtTick: (value: number) => 
 function PairedMetricBars({
   entries,
   playerNames,
+  labels,
   leaderIndex,
   tied,
   emphasis,
@@ -87,6 +88,7 @@ function PairedMetricBars({
 }: {
   entries: MetricEntry[];
   playerNames: string[];
+  labels: string[];
   leaderIndex: number | null;
   tied: boolean;
   emphasis?: boolean;
@@ -97,15 +99,15 @@ function PairedMetricBars({
   const numericValues = metricNumericValues(entries);
   const signed = domain[0] < 0;
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(3.5rem,4.5rem)_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-1.5 sm:grid-cols-[minmax(5rem,7rem)_minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(7rem,9rem)_minmax(0,1fr)_auto_auto]">
+    <div className="grid min-w-0 grid-cols-[minmax(3.5rem,6.5rem)_minmax(0,1fr)_auto_auto] items-center gap-2 sm:grid-cols-[minmax(5rem,7rem)_minmax(0,1fr)_auto_auto] xl:grid-cols-[minmax(7rem,9rem)_minmax(0,1fr)_auto_auto]">
       {entries.map((entry, index) => {
         const leader = leaderIndex != null && !tied && leaderIndex === index;
         const playerName = playerNames[index] ?? `Player ${index + 1}`;
         return (
           <Fragment key={index}>
-            <span className="flex min-w-0 items-center gap-1 whitespace-nowrap leading-none" title={playerName}>
+            <span className="flex min-w-0 items-center gap-1" title={playerName}>
               <PlayerSlotDot index={index} />
-              <span className={`truncate text-meta ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{shortPlayerName(playerName)}</span>
+              <span className={`wrap-anywhere text-meta leading-tight ${leader ? "font-bold text-ink-2" : "text-ink-3"}`}>{labels[index] ?? playerName}</span>
             </span>
             <DataBar
               value={numericValues[index]}
@@ -174,8 +176,9 @@ export function MetricCompareRows({
   valuesFor: (metric: MetricDef) => unknown[];
   showGroups: boolean;
 }) {
+  const labels = comparisonLabels(playerNames);
   return (
-    <div className="grid min-w-0 gap-x-10 sm:grid-cols-2">
+    <div className="grid min-w-0 gap-x-8 sm:grid-cols-2">
       {metricDefs.map((metric, metricIndex) => {
         const values = valuesFor(metric);
         const entries = entriesFor(metric);
@@ -192,13 +195,14 @@ export function MetricCompareRows({
               </div>
             )}
             <div className="min-w-0 px-1 py-2 transition-colors duration-150 hover:bg-hover/60">
-              <div className="mb-1.5 flex items-baseline justify-between gap-3">
+              <div className="mb-2 flex items-baseline justify-between gap-3">
                 <span className={`leading-tight ${metric.primary ? "font-bold text-ink" : "font-bold text-ink-2"}`}>{metric.label}</span>
                 <span className="text-meta tabular-nums leading-none text-ink-3">{scaleLabel}</span>
               </div>
               <PairedMetricBars
                 entries={entries}
                 playerNames={playerNames}
+                labels={labels}
                 leaderIndex={comparison?.leaderIndex ?? null}
                 tied={comparison?.tied ?? false}
                 emphasis={metric.primary}

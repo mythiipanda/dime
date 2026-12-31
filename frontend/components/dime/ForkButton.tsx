@@ -11,7 +11,6 @@ export function ForkButton({ readToken, kind, payload }: {
   payload: Record<string, unknown>;
 }) {
   const [state, setState] = useState<"idle" | "forking" | "error">("idle");
-  const label = kind === "cap_scenario" ? "Fork this scenario" : kind === "report" ? "Fork this report" : kind === "ranked_board" ? "Fork this board" : kind === "notebook" ? "Fork this notebook" : kind === "comparison_board" ? "Fork this comparison" : kind === "matchup_dossier" ? "Fork this matchup" : kind === "workflow_template" ? "Fork this template" : "Fork this trade";
   const click = async () => {
     if (state === "forking") return;
     setState("forking");
@@ -42,10 +41,10 @@ export function ForkButton({ readToken, kind, payload }: {
   return (
     <span className="inline-flex flex-col items-end gap-1">
       <Button variant="accent" size="sm" onClick={click} disabled={state === "forking"}>
-        {state === "forking" ? "Forking…" : label}
+        {state === "forking" ? "Copying…" : "Make a copy"}
       </Button>
       {state === "error" && (
-        <span className="text-meta text-red">The fork didn't go through. Your link is unaffected; try again.</span>
+        <span role="alert" className="text-meta text-red">Couldn’t save a copy. Try again.</span>
       )}
     </span>
   );

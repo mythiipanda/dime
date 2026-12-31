@@ -145,7 +145,7 @@ export function SavedWorkflowTemplates({ refreshToken, onInstantiate }: {
         const busy = busyId === template.object_id;
         const isRenaming = renaming?.object_id === template.object_id;
         const isConfirming = confirming === template.object_id;
-        return <li key={template.object_id} className="rounded-2xl border border-line-soft bg-surface p-4">
+        return <li key={template.object_id} className="rounded-card border border-line-soft bg-surface p-4">
           <h3 className="break-words text-meta font-medium text-ink">{template.title}</h3>
           {isRenaming ? <form className="mt-4 grid gap-3" onSubmit={saveRename}>
             <label className="grid gap-2 text-meta font-bold text-ink" htmlFor={`rename-template-${template.object_id}`}>Template name</label>

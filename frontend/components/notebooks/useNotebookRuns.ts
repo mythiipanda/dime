@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from "react";
+import { postChatStream } from "@/lib/api";
+import { askCellContext, updateCell, type Notebook, type NotebookCell } from "@/lib/notebooks";
+import { queryCell, type CellPatch, type WaitNotice } from "@/lib/notebook-query";
+import { useNotebookEditor } from "../useNotebookEditor";
+
+async function ask(book: Notebook, cell: NotebookCell, signal: AbortSignal, projectId?: string): Promise<CellPatch> {
+  if (!cell.source.trim()) return { error: "Enter a question before running the cell.", error_kind: "validation" };
+  try {
+    let answer = "";
+    let streamError = "";
+    await postChatStream(cell.source.trim(), null, {
+      onEvent: (type, data) => {
+        if (type === "final_answer") answer = (data as { text?: string })?.text ?? answer;
+        if (type === "failure" || type === "error") streamError = (data as { message?: string })?.message ?? "Dime couldn’t answer this question.";
+      },
+      onDone: () => {},
+      onError: message => { streamError = message; },
+    }, signal, projectId ? crypto.randomUUID() : null, { context: askCellContext(book, cell) });
+    if (streamError || !answer.trim()) throw new Error(streamError || "No answer was returned. Try the question again.");
+    return { result: { answer: answer.trim() }, error: undefined, error_kind: undefined, ran_at: new Date().toISOString() };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Ask cell failed.", error_kind: "execution" };
+  }
+}
+
+export function useNotebookRuns(notebookId: string, projectId?: string) {
+  const [running, setRunning] = useState<Record<string, boolean>>({});
+  const [execOrder, setExecOrder] = useState<Record<string, number>>({});
+  const counter = useRef(0);
+  const active = useRef(new Map<string, AbortController>());
+  const [refreshing, setRefreshing] = useState(false);
+  const runningCell = Object.values(running).some(Boolean);
+  const editor = useNotebookEditor(notebookId, runningCell);
+  const { notebook, mutate } = editor;
+
+  useEffect(() => {
+    const controllers = active.current;
+    return () => {
+      for (const controller of controllers.values()) controller.abort();
+      controllers.clear();
+    };
+  }, []);
+
+  function markExecution(id: string) {
+    const order = ++counter.current;
+    setExecOrder(current => ({ ...current, [id]: order }));
+  }
+
+  async function runCell(id: string, offset = 0) {
+    const cell = notebook?.cells.find(item => item.id === id);
+    if (!notebook || !cell || active.current.has(id)) return;
+    const controller = new AbortController();
+    active.current.set(id, controller);
+    if (offset === 0) markExecution(id);
+    setRunning(current => ({ ...current, [id]: true }));
+    try {
+      const patch = cell.kind === "sql" ? await queryCell(cell, offset, controller.signal) : await ask(notebook, cell, controller.signal, projectId);
+      if (controller.signal.aborted || active.current.get(id) !== controller) return;
+      mutate(current => current.cells.some(item => item.id === id && item.source === cell.source) ? updateCell(current, id, patch) : current, true);
+    } finally {
+      active.current.delete(id);
+      setRunning(current => ({ ...current, [id]: false }));
+    }
+  }
+
+  async function refreshAll(onWait: WaitNotice) {
+    if (!notebook || active.current.size) return;
+    const cells = notebook.cells.filter(cell => cell.kind === "sql" && cell.dashboard);
+    const controller = new AbortController();
+    for (const cell of cells) active.current.set(cell.id, controller);
+    setRefreshing(true);
+    setRunning(Object.fromEntries(cells.map(cell => [cell.id, true])));
+    const updates = new Map<string, CellPatch>();
+    try {
+      for (const cell of cells) {
+        const result = await queryCell(cell, cell.result?.offset ?? 0, controller.signal, onWait);
+        if (controller.signal.aborted) return;
+        updates.set(cell.id, result);
+      }
+      mutate(current => ({ ...current, cells: current.cells.map(cell => updates.has(cell.id) ? { ...cell, ...updates.get(cell.id) } : cell) }), true);
+    } finally {
+      active.current.clear();
+      setRefreshing(false);
+      setRunning({});
+    }
+  }
+
+  function cancel(id: string) {
+    active.current.get(id)?.abort();
+  }
+
+  return { editor, running, runningCell, refreshing, execOrder, runCell, cancel, refreshAll };
+}

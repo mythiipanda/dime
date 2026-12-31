@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boardReportHtml, boardReportMarkdown, buildBoardReport, refreshBoardPins } from "./board-report";
+import { boardReportHtml, boardReportMarkdown, buildBoardReport, captureBoardPin, refreshBoardPins } from "./board-report";
+import { buildScenarioArtifact } from "../components/dime/views/trades/trade-artifacts";
+import { buildReportExport } from "./report-export";
 import { newBoard, pinArtifact, type Board, type BoardCell, type BoardMetric } from "./boards";
 import type { DimeArtifact, TableArtifactPayload } from "./dime-stream";
 
@@ -41,6 +43,31 @@ test("shot chart pins export zone labels and percent on the 0-100 scale", () => 
   assert.match(md, /Rim: 120 attempts, 65\.8%, 79 makes, \+3\.1 pts vs league/);
   assert.match(md, /\(-220, 230\): 57 attempts, 35\.1%/);
   assert.ok(!/6580|3510/.test(md), md);
+});
+
+test("local board trade terms survive direct export and frozen report composition", () => {
+  const scenario = buildScenarioArtifact(
+    ["DAL", "NYK"], [{ players: ["Alex Example"], picks: ["2029|1|DAL|top%205||swap"] }, { players: ["Blake Example"], picks: [] }],
+    { state: "ok-legs", rows: [], legal: false, issues: ["Fictional Stepien restriction"], disclaimer: "", salary_date: "2025-12-31" },
+    "2025-26", [{ team: "NYK", amount: 3200000 }],
+  );
+  const b = pinArtifact(pinArtifact(newBoard(), scenario), memo);
+  const sections = b.pins!.map(pin => {
+    const section = captureBoardPin(pin);
+    assert.ok(section?.captured);
+    return section;
+  });
+  const frozen = buildReportExport({
+    kind: "report", title: "Capture", schema_version: 1, updated_at: b.updated_at, archived: false,
+    payload: { season: b.season, sections },
+  });
+  for (const doc of [buildBoardReport(b, []), frozen]) {
+    for (const text of [boardReportMarkdown(doc), boardReportHtml(doc)]) {
+      for (const term of ["DAL sends Alex Example", "2029 R1 swap (top 5) to NYK", "NYK sends Blake Example to DAL", "$3,200,000", "Fictional Stepien restriction", "Not legal as constructed", "get_trade_legality", "2025-12-31", "value"]) {
+        assert.ok(text.includes(term), term);
+      }
+    }
+  }
 });
 
 test("report escapes html and renders the same content for pdf", () => {

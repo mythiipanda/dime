@@ -126,13 +126,13 @@ export function WorkflowEditor({ initialTitle, initialPayload, busy, error, onSa
 
   return <form onSubmit={submit}>
     <Button size="xs" variant="quiet" onClick={onCancel} type="button"><ArrowLeftIcon width={14} height={14} />All workflows</Button>
-    <div className="mt-7 mb-8 max-w-2xl">
+    <div className="mt-6 mb-8 max-w-2xl">
       <h1 className="font-head text-title font-semibold tracking-tight text-ink">{initialPayload ? "Edit workflow" : "New workflow"}</h1>
       <p className="mt-2 text-body text-ink-2">Define the analysis once. Every run asks for the inputs you choose and delivers the sections you list, with warehouse sources and citations.</p>
     </div>
-    <div className="grid max-w-3xl gap-5">
-      <div className="rounded-2xl border border-line-soft bg-surface p-5">
-        <h2 className="mb-5 text-ui font-semibold text-ink">The analysis</h2>
+    <div className="grid max-w-3xl gap-6">
+      <div className="rounded-card border border-line-soft bg-surface p-6">
+        <h2 className="mb-6 text-ui font-semibold text-ink">The analysis</h2>
         <div className="grid gap-4">
           <label className="workflow-field"><span>Name</span>
             <TextField required maxLength={120} placeholder="Weekly injury impact scan" value={title} onChange={event => setTitle(event.target.value)} />
@@ -149,8 +149,8 @@ export function WorkflowEditor({ initialTitle, initialPayload, busy, error, onSa
           </label>
         </div>
       </div>
-      <div className="rounded-2xl border border-line-soft bg-surface p-5">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-card border border-line-soft bg-surface p-6">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-ui font-semibold text-ink">Inputs</h2>
           <Button size="xs" variant="secondary" type="button" onClick={addDraft} disabled={drafts.length >= 10}><PlusIcon width={14} height={14} />Add input</Button>
         </div>

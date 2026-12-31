@@ -18,10 +18,11 @@ import {
   type CapSheetResponse,
   type ScenarioMove,
 } from "@/lib/capsheet-fixture";
-import { type YearTotals } from "./cap-payroll";
+import { committedPartial, payrollPartial, type YearTotals } from "./cap-payroll";
 import { CapGrid } from "./cap-grid";
 import { CapOrientation, type ApronState } from "./cap-panels";
-import { ScenarioWorkspace } from "./cap-scenario";
+import { ScenarioWorkspace, scenarioContext } from "./cap-scenario";
+import { useToolSelection } from "@/components/shell/ToolAgent";
 import { useCapScenario, type CapScenarioView } from "./use-cap-scenario";
 const TEAMS = NBA_TEAM_ABBRS;
 
@@ -36,7 +37,7 @@ function teamDisplayName(abbr: string): string {
 const TEAM_OPTIONS = TEAMS.map((abbr) => ({
   value: abbr,
   label: (
-    <span className="flex min-w-0 items-center gap-2.5">
+    <span className="flex min-w-0 items-center gap-3">
       <TeamMark team={abbr} className="size-6" />
       <span className="whitespace-nowrap text-left leading-tight max-[370px]:whitespace-normal">{teamDisplayName(abbr)}</span>
     </span>
@@ -288,7 +289,7 @@ function UpdateStatus({
 }) {
   return (
     <div aria-live="polite" className="mt-3 text-meta">
-      {loading && <span role="status" className="inline-flex items-center gap-1.5 text-ink-3"><SpinnerGapIcon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />Updating to {teamDisplayName(team)}… The {shownTeam && shownTeam !== team ? `${teamDisplayName(shownTeam)} sheet` : "current sheet"} stays visible, dimmed, until the new one is ready.</span>}
+      {loading && <span role="status" className="inline-flex items-center gap-2 text-ink-3"><SpinnerGapIcon aria-hidden="true" className="size-3.5 animate-spin motion-reduce:animate-none" />Updating to {teamDisplayName(team)}… The {shownTeam && shownTeam !== team ? `${teamDisplayName(shownTeam)} sheet` : "current sheet"} stays visible, dimmed, until the new one is ready.</span>}
       {!loading && error && <span role="alert" className="text-red">{error} The last completed cap sheet is shown read-only. <button type="button" className="ml-2 rounded-control font-bold underline transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink" onClick={retry}>Try again</button></span>}
     </div>
   );
@@ -297,12 +298,12 @@ function UpdateStatus({
 function LoadingSkeleton() {
   return (
     <div className="mt-2" role="status" aria-label="Loading the cap sheet">
-      <div className="border-t border-line pt-5">
+      <div className="border-t border-line pt-6">
         <Skeleton className="h-7 w-44" />
-        <Skeleton className="mt-5 h-4 w-full" />
+        <Skeleton className="mt-6 h-4 w-full" />
         <Skeleton className="mt-2 h-3 w-2/3" />
       </div>
-      <div className="mt-5 border-t border-line-strong pt-4">
+      <div className="mt-6 border-t border-line-strong pt-4">
         <div className="mt-2 divide-y divide-line border-y border-line">
           {Array.from({ length: 12 }).map((_, i) => (
             <Skeleton key={i} className="h-[34px] rounded-none" />
@@ -379,7 +380,7 @@ function CapSheetWorkspace({
       inert={loading || error ? true : undefined}
       aria-busy={loading}
     >
-      <div className="border-t border-line pt-5">
+      <div className="border-t border-line pt-6">
         <CapOrientation
           sheet={sheet}
           totals={orientationTotals}
@@ -390,7 +391,7 @@ function CapSheetWorkspace({
           season={evaluationSeason}
         />
         <Checkbox
-          className="mt-3 min-h-11 gap-2.5 text-ui sm:min-h-8"
+          className="mt-3 min-h-11 gap-3 text-ui sm:min-h-8"
           checked={includePending}
           onCheckedChange={setIncludePending}
           label={vm.scenario ? "Include team options in the salary table" : "Include pending team options"}
@@ -404,7 +405,7 @@ function CapSheetWorkspace({
         />
       </div>
 
-      <section className="mt-5 min-w-0" aria-labelledby="cap-grid-title">
+      <section className="mt-6 min-w-0" aria-labelledby="cap-grid-title">
         <h2 id="cap-grid-title" className="sr-only">
           {sheet.team} payroll estimate by season
         </h2>
@@ -437,6 +438,20 @@ export default function CapSheetView({
   const vm = useCapScenario({ team, setTeam, sheet, seed, fixture });
   const { moves } = vm;
   const seasons = useMemo(() => seasonsFor(sheet), [sheet]);
+  const totals = sheet && !moves.length ? computeYearTotals(sheet, moves, includePending, sheet.season) : null;
+  useToolSelection(!sheet || loading || error || sheet.team !== team ? undefined : moves.length
+    ? scenarioContext(vm, sheet, team)
+    : {
+        kind: "cap_sheet",
+        summary: `${team} cap sheet, ${sheet.season}`,
+        entities: {
+          team, season: sheet.season, include_pending: includePending,
+          source: sheet.meta?.source, as_of: sheet.meta?.salary_date,
+          committed: totals?.committed, payroll: totals?.payroll,
+          committed_partial: committedPartial(totals), payroll_partial: payrollPartial(totals),
+          floor: totals?.base.dead_money_detail?.some(row => row.amount_unknown),
+        },
+      });
 
   const setMoves = vm.setMoves;
   const optionToggled = useCallback(
@@ -520,7 +535,7 @@ export default function CapSheetView({
               <Button
                 size="sm"
                 variant="quiet"
-                className="font-medium text-ink-2 hover:text-ink max-md:min-h-11 max-[360px]:px-1.5"
+                className="font-medium text-ink-2 hover:text-ink max-md:min-h-11 max-[360px]:px-2"
                 onClick={vm.loadFromBoard}
               >
                 <span>Load <span className="sr-only sm:not-sr-only">saved </span>scenario</span>
@@ -530,7 +545,7 @@ export default function CapSheetView({
               ref={signingTriggerRef}
               size="sm"
               variant="primary"
-              className="gap-1.5 max-md:min-h-11 max-[360px]:px-2"
+              className="gap-2 max-md:min-h-11 max-[360px]:px-2"
               aria-expanded={signingOpen}
               aria-controls={signingOpen ? "cap-signing-composer" : undefined}
               onClick={() => setSigningOpen((open) => !open)}

@@ -43,8 +43,11 @@ test("updatePinNote trims, caps and clears", () => {
   assert.equal((long[2] as { note?: string }).note?.length, 280);
 });
 
-test("composeReady requires at least one pin", () => {
+test("composeReady accepts a narrative report and rejects incomplete sections", () => {
   assert.equal(composeReady(pins), true);
-  assert.equal(composeReady([{ kind: "text", body: "x" }]), false, "text-only is not a report");
+  assert.equal(composeReady([{ kind: "text", body: "A narrative brief." }]), true);
+  assert.equal(composeReady([{ kind: "text", body: "  " }]), false);
+  assert.equal(composeReady([...pins, { kind: "text", body: "" }]), false);
+  assert.equal(composeReady([{ kind: "pin", object_id: "" }]), false);
   assert.equal(composeReady([]), false);
 });

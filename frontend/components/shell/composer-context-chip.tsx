@@ -10,11 +10,11 @@ export function ComposerContextChip({ summary, onRemove }: { summary: string; on
         {onRemove && (
           <button
             type="button"
-            aria-label="Remove the staged handoff from the draft"
-            title="Remove the staged handoff text and context from the draft"
+            aria-label="Remove context from draft"
+            title="Remove context and any suggested text from this draft"
             className="composer-context-remove"
             onClick={onRemove}
-          ><XIcon size={14} aria-hidden="true" /></button>
+          ><XIcon size={16} aria-hidden="true" /></button>
         )}
       </span>
     </div>

@@ -30,3 +30,16 @@ export function splitViewContext(wire: string): { context: ViewContext | null; t
     return { context: null, text: wire };
   }
 }
+
+export function boundedViewContext({ kind, summary, entities, refs }: ViewContext): ViewContext {
+  const safe = JSON.parse(JSON.stringify(entities, (key, value) =>
+    /^(owner|read)_?token$/i.test(key) ? undefined : value)) as Record<string, unknown>;
+  const context = { kind, summary: summary.slice(0, 2000), entities: safe, ...(refs?.object_id ? { refs: { object_id: refs.object_id } } : {}) };
+  for (const key of ["issues", "cap_hold_details", "stats", "rows", "projection", "evaluations", "groups", "moves", "legs", "tpes"]) {
+    if (serializeViewContext(context, "").length <= 8192) return context;
+    if (!(key in safe)) continue;
+    safe[`${key}_omitted`] = Array.isArray(safe[key]) ? safe[key].length : true;
+    delete safe[key];
+  }
+  return serializeViewContext(context, "").length <= 8192 ? context : { ...context, entities: { details_omitted: true } };
+}

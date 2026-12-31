@@ -5,6 +5,7 @@ export type NotebookCellKind = "sql" | "ask" | "markdown";
 type NotebookCellRow = (string | number | boolean | null)[];
 export type NotebookErrorKind = "read_only" | "validation" | "execution" | "cancelled" | "unavailable";
 export interface NotebookCellResult {
+  sources?: import("./api").SqlSource[];
   columns?: string[];
   rows?: NotebookCellRow[];
   ms?: number;
@@ -15,7 +16,15 @@ export interface NotebookCellResult {
   limit?: number;
   answer?: string;
 }
+export interface DashboardPin {
+  title: string;
+  display: "auto" | "table" | "bar" | "metric";
+  label_column?: string;
+  value_column?: string;
+  wide?: boolean;
+}
 export interface NotebookCell {
+  dashboard?: DashboardPin;
   id: string;
   kind: NotebookCellKind;
   source: string;
@@ -28,6 +37,7 @@ export interface NotebookCell {
 }
 export interface Notebook {
   id: string;
+  revision?: number;
   title: string;
   cells: NotebookCell[];
   created_at: string;
@@ -46,6 +56,10 @@ const cellValue = (value: unknown) => value === null || typeof value === "string
 function validResult(value: unknown, kind: NotebookCellKind): value is NotebookCellResult {
   if (kind === "markdown") return false;
   if (!object(value)) return false;
+  if (value.sources !== undefined && (kind !== "sql" || !Array.isArray(value.sources) || value.sources.length > 4 ||
+    !value.sources.every(source => object(source) && text(source.table) && text(source.title) &&
+      text(source.id) && /^[a-f0-9]{32}$/.test(source.id) && text(source.project_id) && date(source.updated_at)
+      && Number.isSafeInteger(source.row_count) && Number.isSafeInteger(source.revision) && Number(source.revision) > 0))) return false;
   if (value.ms !== undefined && !(typeof value.ms === "number" && Number.isFinite(value.ms))) return false;
   for (const key of ["capped", "bytes_capped"] as const) if (value[key] !== undefined && typeof value[key] !== "boolean") return false;
   for (const key of ["total_rows", "offset", "limit"] as const) if (value[key] !== undefined && !(typeof value[key] === "number" && Number.isInteger(value[key]) && value[key] >= 0)) return false;
@@ -63,6 +77,14 @@ function validResult(value: unknown, kind: NotebookCellKind): value is NotebookC
 
 export function validCell(value: unknown): value is NotebookCell {
   if (!object(value) || !text(value.id) || !value.id || (value.kind !== "sql" && value.kind !== "ask" && value.kind !== "markdown") || !text(value.source) || value.source.length > 8000) return false;
+  if (value.dashboard !== undefined) {
+    const pin = value.dashboard;
+    if (!object(pin) || !text(pin.title) || !pin.title.trim() || pin.title.length > 120 || !text(pin.display)
+      || !["auto", "table", "bar", "metric"].includes(pin.display)) return false;
+    for (const key of ["label_column", "value_column"])
+      if (pin[key] !== undefined && (!text(pin[key]) || pin[key].length > 120)) return false;
+    if (pin.wide !== undefined && typeof pin.wide !== "boolean") return false;
+  }
   if (value.error !== undefined && !text(value.error)) return false;
   if (value.error_kind !== undefined && !["read_only", "validation", "execution", "cancelled", "unavailable"].includes(String(value.error_kind))) return false;
   if (value.error_line !== undefined && !(typeof value.error_line === "number" && Number.isInteger(value.error_line) && value.error_line >= 1)) return false;
@@ -126,11 +148,11 @@ export function fitNotebookPayload(notebook: Notebook, byteLimit = 250000): { ce
   return fitted;
 }
 
-export function notebookFromPayload(input: { object_id: string; title: string; created_at: string; updated_at: string; payload?: unknown }): Notebook | null {
+export function notebookFromPayload(input: { object_id: string; revision?: number; title: string; created_at: string; updated_at: string; payload?: unknown }): Notebook | null {
   const rawCells = object(input.payload) ? input.payload.cells : null;
   if (!Array.isArray(rawCells) || !rawCells.every(validCell)) return null;
   const cells = rawCells;
-  const notebook = { id: input.object_id, title: input.title, cells, created_at: input.created_at, updated_at: input.updated_at };
+  const notebook = { id: input.object_id, ...(input.revision !== undefined ? { revision: input.revision } : {}), title: input.title, cells, created_at: input.created_at, updated_at: input.updated_at };
   return validNotebook(notebook) ? notebook : null;
 }
 
@@ -177,30 +199,46 @@ export function notebookContext(notebook: Notebook, beforeCellId: string): strin
   for (const [index, cell] of notebook.cells.entries()) {
     if (cell.id === beforeCellId) break;
     const label = `[${cellLabel(index, cell.kind)}]`;
+    if (cell.error) {
+      blocks.push(`${label}\n${cell.source}\nLast run failed: ${cell.error}`);
+      continue;
+    }
     if (cell.kind === "sql") {
       const result = cell.result;
       const rows = result ? sqlResultTable(result, MAX_CONTEXT_ROWS) : [];
-      const more = result?.rows && result.rows.length > rows.length ? ` (${result.rows.length - rows.length} more rows)` : "";
-      blocks.push(`${label}\nSQL:\n${cell.source}\nResult: ${result ? `${result.total_rows ?? (result.rows ?? []).length} rows, ${result.ms ?? "?"}ms${result.capped ? ", truncated" : ""}${more}\n${(result.columns ?? []).join(" | ")}\n${rows.map(row => row.map(v => v === null ? "NULL" : String(v)).join(" | ")).join("\n")}` : `not run${cell.error ? ` (error: ${cell.error})` : ""}`}`);
+      const start = result?.offset ?? 0;
+      const sources = result?.sources?.map(item => `${item.title} · v${item.revision} (${item.table})`) ?? [];
+      const sample = rows.length ? `rows ${start + 1}–${start + rows.length}` : "no rows on this page";
+      blocks.push([
+        label, "SQL:", cell.source, ...sources,
+        result ? `Result: ${sample} of ${result.total_rows ?? result.rows?.length ?? 0}` : "Result: not run",
+        result?.columns?.join(" | "), ...rows.map(row => row.map(v => v === null ? "NULL" : String(v)).join(" | ")),
+      ].filter(Boolean).join("\n"));
     } else if (cell.kind === "markdown") {
       blocks.push(`${label}\nNote: ${cell.source}`);
     } else {
-      blocks.push(`${label}\nQuestion: ${cell.source}\nAnswer: ${cell.result?.answer ?? `not run${cell.error ? ` (error: ${cell.error})` : ""}`}`);
+      blocks.push(`${label}\nQuestion: ${cell.source}\nAnswer: ${cell.result?.answer ?? "not run"}`);
     }
   }
   return blocks.join("\n\n");
 }
-export function askCellPrompt(notebook: Notebook, cell: NotebookCell): string {
-  const context = notebookContext(notebook, cell.id);
-  return [
-    context ? `You are answering a question inside an analyst notebook. Earlier cells provide context:\n\n${context}\n\n` : "You are answering a question inside an analyst notebook.\n\n",
-    `Question: ${cell.source}\nAnswer it; the warehouse is the source of record for any new data, and note when the notebook's earlier cells already contain what you need.`,
-  ].join("");
+
+export function askCellContext(notebook: Notebook, cell: NotebookCell) {
+  const prior = notebookContext(notebook, cell.id);
+  const entities = { notebook_id: notebook.id, revision: notebook.revision, cell_id: cell.id };
+  const truncated = JSON.stringify(prior).length > 7000;
+  let earlier = prior;
+  while (JSON.stringify(earlier).length > 7000) earlier = earlier.slice(Math.ceil(earlier.length / 4));
+  return {
+    kind: "notebook_cell",
+    summary: notebook.title.trim() || "Untitled notebook",
+    entities: { ...entities, earlier_cells: earlier, truncated },
+  };
 }
 
 export function sqlCellChart(result: NotebookCellResult): { series: ChartSeriesPayload[]; xLabels: string[] } | null {
   const columns = result.columns ?? [], rows = result.rows ?? [];
-  if (!columns.length || !rows.length) return null;
+  if (!columns.length || rows.length < 2) return null;
   const meanAbs = (index: number) => {
     const values = rows.map(row => row[index]).filter(value => typeof value === "number") as number[];
     return values.length ? values.reduce((sum, value) => sum + Math.abs(value), 0) / values.length : 0;
@@ -224,6 +262,7 @@ export function sqlCellChart(result: NotebookCellResult): { series: ChartSeriesP
 }
 
 export function cellArtifact(notebook: Notebook, cell: NotebookCell, index: number): DimeArtifact | null {
+  if (cell.error) return null;
   if (cell.kind === "sql" && cell.result?.columns) {
     const artifact: TableArtifactPayload = {
       kind: "table",
@@ -257,9 +296,13 @@ export function notebookArtifact(notebook: Notebook): DimeArtifact {
 
 const day = (iso?: string) => iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "never";
 export function notebookMarkdown(notebook: Notebook): string {
-  const lines: string[] = [`# ${notebook.title}`, "", `Notebook · ${notebook.cells.length} cells · updated ${day(notebook.updated_at)}`, ""];
+  const lines: string[] = [`# ${notebook.title}`, "", `Notebook · ${notebook.cells.length} ${notebook.cells.length === 1 ? "cell" : "cells"} · updated ${day(notebook.updated_at)}`, ""];
   notebook.cells.forEach((cell, index) => {
     lines.push(`## ${cellLabel(index, cell.kind)}`, "");
+    if (cell.dashboard) lines.push(`On dashboard · ${cell.dashboard.title}`, "");
+    if (cell.error && cell.result) lines.push(`**Last run failed. Showing the previous result.** ${cell.error}`, "");
+    for (const origin of cell.result?.sources ?? [])
+      lines.push(`${origin.title} · version ${origin.revision} · ${origin.table}`, "");
     if (cell.kind === "sql") {
       lines.push("```sql", cell.source, "```", "");
       const result = cell.result;

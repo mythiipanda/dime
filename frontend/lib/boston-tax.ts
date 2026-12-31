@@ -30,6 +30,7 @@ export const bostonTax = {
   season: "2026-27",
   payroll: millions(payroll),
   tax: millions(tax),
+  taxDollars: tax,
   gap: millions(tax - payroll),
   share: payroll / tax,
   optionCost: millions(pending),
@@ -41,7 +42,7 @@ export const bostonTax = {
   note: `The estimate excludes ${millions(pending)} in pending team options. Counting all three leaves ${millions(tax - payroll - pending)} below the tax line, before other adjustments.`,
   source: "Basketball Reference contracts and NBA tax threshold. Listed salaries only, not a final tax calculation.",
   rows: [
-    ...salaries.map(([player, salary]) => ({ player, salary: dollars(salary) })),
-    ...options.map(([player, salary]) => ({ player, salary: dollars(salary), option: true })),
+    ...salaries.map(([player, salary]) => ({ player, salary: dollars(salary), amount: salary, option: false })),
+    ...options.map(([player, salary]) => ({ player, salary: dollars(salary), amount: salary, option: true })),
   ],
 };

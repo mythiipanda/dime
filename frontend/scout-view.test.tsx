@@ -338,7 +338,7 @@ test("scout hero renders honest plus-minus units, percentage factors, and demote
     assert.doesNotMatch(injurySection, /1 out, 2 earlier/, "no concatenated injury count copy anywhere on the surface");
     assert.doesNotMatch(injurySection, /0 current/, "injury copy never leads with a zero count");
     const injuryHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Injury report");
-    assert.ok(injuryHeading?.closest("section")?.querySelector(":scope > div.mt-5"), "active injury material keeps the expanded report");
+    assert.match(injuryHeading?.closest("section")?.querySelector('[aria-label="Current injuries"]')?.textContent ?? "", /Mitchell Robinson/);
     const details = host.querySelector("details");
     assert.ok(details && !details.open, "stale entries render collapsed");
     assert.ok(details?.textContent?.includes("Stale Guard"), "demoted entries remain inspectable");
@@ -413,7 +413,7 @@ test("scout compacts an empty injury report below the shot and factor evidence",
     assert.ok(text.indexOf("Four factors") < text.indexOf("Injury report"), "the compact injury state yields to factor evidence");
     const injuryHeading = Array.from(host.querySelectorAll("h2")).find((heading) => heading.textContent === "Injury report");
     assert.ok(injuryHeading, "the compact injury state keeps a named heading");
-    assert.equal(injuryHeading?.closest("section")?.querySelector(":scope > div.mt-5"), null, "the compact injury state does not use the premium section body");
+    assert.equal(injuryHeading?.closest("section")?.querySelector('[aria-label="Current injuries"]'), null, "older reports don’t count as active injuries");
     const details = host.querySelector("details");
     assert.ok(details && !details.open, "stale short-term entries stay collapsed inside the compact state");
     assert.ok(details?.textContent?.includes("Stale Guard"), "the earlier injury remains inspectable");

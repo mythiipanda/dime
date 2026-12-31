@@ -257,7 +257,7 @@ export function useTooltipPosition({
           offset(sideOffset ?? (currentCursor ? 12 : 8)),
           flip({ padding: 8 }),
           shift({ padding: 8 }),
-          ...(arrowElement ? [arrowMiddleware({ element: arrowElement, padding: 10 })] : []),
+          ...(arrowElement ? [arrowMiddleware({ element: arrowElement, padding: 8 })] : []),
 
           ...(virtual ? [] : [hide({ strategy: "referenceHidden" })]),
         ],

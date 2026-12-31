@@ -70,7 +70,7 @@ export function ShotsExplorer({ season, seasons = [], initialPlayer = "" }: { se
   const resultOpponent = result.opponent || "";
   const dataNote = result.meta?.data_note || "";
   return (
-    <section className="mt-7 pt-5" aria-label="Spatial shot analytics">
+    <section className="mt-6 pt-6" aria-label="Spatial shot analytics">
       <h3 className="text-body font-bold">Spatial shot analytics</h3>
       <p className="mt-2 text-meta text-ink-3">
         Warehouse-backed zone accuracy, attempts and same-season league deltas for one player or team.
@@ -120,7 +120,7 @@ export function ShotsExplorer({ season, seasons = [], initialPlayer = "" }: { se
         <div className="rounded-xl border border-line bg-surface">
           <div className="px-4 py-3">
             <h4 className="text-ui font-bold text-ink">{subjectName}</h4>
-            <p className="mt-0.5 text-meta text-ink-3">
+            <p className="mt-0 text-meta text-ink-3">
               {resultSeason}, {result.playoffs ? "playoffs" : "regular season"}{resultOpponent ? `, vs ${resultOpponent}` : ""}, {zones.reduce((sum, zone) => sum + zone.att, 0)} attempts
             </p>
           </div>

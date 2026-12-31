@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
+import type { ViewContext } from "./lib/view-context";
 import {
   capScenarioFixture,
   capSheetFixture,
@@ -185,12 +186,15 @@ async function mountCapSheet(
   }
   const { default: CapSheetView } =
     await import("./components/dime/views/CapSheetView");
+  const { SelectionContext } = await import("./components/shell/ToolAgent");
+  const selections: (ViewContext | undefined)[] = [];
   const host = dom.window.document.getElementById("root")!;
   const root = createRoot(host);
-  await act(async () => root.render(<CapSheetView seed={options.seed ?? null} />));
+  await act(async () => root.render(<SelectionContext.Provider value={selection => selections.push(selection)}><CapSheetView seed={options.seed ?? null} /></SelectionContext.Provider>));
   await flush();
   return {
     host,
+    selections,
     scenarioRequests,
     objectRequests,
     cleanup: async () => {
@@ -305,6 +309,11 @@ test("same-season option-only scenarios derive the future option season", async 
     const request = mounted.scenarioRequests.at(-1)!;
     assert.equal(request.season, "2029-30");
     assert.equal(request.moves?.length, 2);
+    const selected = mounted.selections.at(-1);
+    assert.equal(selected?.kind, "cap_scenario");
+    assert.equal(selected?.entities.season, "2029-30");
+    assert.deepEqual(selected?.entities.moves, request.moves);
+    assert.equal(selected?.entities.payroll_after, capScenarioFixture.pay_after);
     assert.ok(
       request.moves?.every(
         (move) => move.kind === "option_decision" && move.season === "2029-30",
@@ -826,9 +835,9 @@ test("cap orientation integrates an uncertainty-aware threshold instrument and l
     assert.deepEqual(payrollCallouts, ["$198.0M", "Over the tax"], "the payroll figure and exact verdict pair at display scale");
     assert.match(text, /Payroll floor\s+2026-27/, "the supporting measure binds the floor qualifier to the season");
     assert.doesNotMatch(text, /salary inputs incomplete/, "the orientation subtitle does not restate the input caveat");
-    assert.match(text, /Exact apron team salary is over the line\. The estimate is below it\./, "the reconciliation note names the exact-salary basis without restating the measured gap");
-    assert.match(text, /\$2\.4M room/, "the payroll-to-tax gap renders at the measured interval");
-    assert.doesNotMatch(text, /Estimated \$2\.4M room/, "the measured interval inherits the estimate framing instead of repeating it");
+    assert.match(text, /The payroll shown is below the line\. Apron team salary exceeds it\./, "the reconciliation note names the exact-salary basis without restating the measured gap");
+    assert.match(text, /\$2\.4M below/, "the payroll-to-tax gap reports the distance below the line");
+    assert.doesNotMatch(text, /\$2\.4M room/, "a payroll floor does not imply available room when the reported salary exceeds the threshold");
     assert.equal((text.match(/\$2\.4M/g) ?? []).length, 1, "the measured gap renders once");
     assert.doesNotMatch(text, /\$11\.0M room|\$23\.7M room/, "non-binding apron margins no longer compete with the binding gap");
     const needle = [...instrument.querySelectorAll("span")].filter(

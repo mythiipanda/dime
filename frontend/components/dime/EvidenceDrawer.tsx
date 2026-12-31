@@ -6,7 +6,7 @@ import { XIcon } from "@phosphor-icons/react";
 import type { PiSource } from "@/lib/evidence";
 import { columnSnapDelta } from "@/lib/citation-return";
 import { capabilityLabel } from "@/lib/evidence";
-import { citationDetails } from "@/lib/citation-details";
+import { citationDetails, evidenceValue } from "@/lib/citation-details";
 import { humanizeSourceName } from "@/lib/provenance";
 
 export interface EvidenceRequest {
@@ -14,6 +14,7 @@ export interface EvidenceRequest {
   row: number;
   columns: string[];
   figureKey?: string;
+  figure?: string;
 }
 
 interface EvidenceDrawerHandle {
@@ -38,12 +39,6 @@ function metaText(data: unknown, ...keys: string[]): string {
     }
   }
   return "";
-}
-
-function cellText(value: unknown): string {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
 }
 
 function useRevealTargetCell(
@@ -94,9 +89,10 @@ function useRevealTargetCell(
   }, [rowRef, cellRef, sourceRef, target]);
 }
 
-function headlineTitle(headline: { identity: string; value: string; unit: string } | null, fallback: string): string {
+function headlineTitle(headline: { identity: string; value: string; unit: string } | null, fallback: string, clicked?: string): string {
   if (!headline) return fallback;
-  const figure = headline.unit ? `${headline.value} ${headline.unit}` : headline.value;
+  const exactDollars = !headline.unit && clicked === "$" + headline.value;
+  const figure = exactDollars ? clicked : headline.unit ? `${headline.value} ${headline.unit}` : headline.value;
   return [headline.identity, figure].filter(part => part.trim()).join(", ");
 }
 
@@ -117,10 +113,15 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
   const season = metaText(source.data, "season", "as_of");
   const origin = metaText(source.data, "source", "origin");
   const detail = target !== null ? citationDetails(source, { ref: source.ref, row: target, columns }) : null;
-  const fallbackTitle = source.label ? humanizeSourceName(source.label) : capabilityLabel(source.tool);
-  const title = headlineTitle(detail?.headline ?? null, fallbackTitle);
+  const project = source.tool === "query_project_source";
+  const fallbackTitle = project && source.label !== source.tool ? source.label
+    : source.label ? humanizeSourceName(source.label) : capabilityLabel(source.tool);
+  const title = headlineTitle(detail?.headline ?? null, fallbackTitle, request.figure);
   const position = target !== null ? `Row ${target + 1} of ${rows.length}` : rows.length === 1 ? "1 row" : `${rows.length} rows`;
   const queryInputs = Object.entries(source.args);
+  const summaryInputs = queryInputs.filter(([name]) => name.toLowerCase() !== "sql");
+  const numeric = new Set(headers.filter(key => rows.some(item => typeof item[key] === "number") &&
+    rows.every(item => item[key] == null || typeof item[key] === "number")));
   return (
     <div className="evidence-drawer-body">
       <div className="evidence-drawer-head">
@@ -129,17 +130,17 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
           <DialogPrimitive.Description className="evidence-drawer-subtitle">
             {[
               detail?.headline ? fallbackTitle : null,
-              capabilityLabel(source.tool),
+              project ? null : capabilityLabel(source.tool),
               position,
               season || null,
               origin || null,
             ].filter(Boolean).join(", ")}
           </DialogPrimitive.Description>
-          {queryInputs.length > 0 && (
+          {summaryInputs.length > 0 && (
             <p className="evidence-drawer-query">
               <span className="evidence-drawer-query-label">Query inputs</span>
               {", "}
-              {queryInputs.map(([key, value]) => `${key}: ${queryInputText(value)}`).join(", ")}
+              {summaryInputs.map(([key, value]) => `${key}: ${queryInputText(value)}`).join(", ")}
             </p>
           )}
         </div>
@@ -154,7 +155,7 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
             <thead>
               <tr>
                 {headers.map(column => (
-                  <th key={column} scope="col" className={anchored.has(column) ? "evidence-col-anchored" : undefined}>
+                  <th key={column} scope="col" data-numeric={numeric.has(column) || undefined} className={anchored.has(column) ? "evidence-col-anchored" : undefined}>
                     {column}{source.units[column] ? ` (${source.units[column]})` : ""}
                   </th>
                 ))}
@@ -177,9 +178,10 @@ function EvidenceDrawerBody({ request }: { request: EvidenceRequest }) {
                         ref={isTarget && column === targetColumn ? cellRef : undefined}
                         className={isTarget && anchored.has(column) ? "evidence-cell-anchored" : undefined}
                         data-col={column}
+                        data-numeric={numeric.has(column) || undefined}
                         data-evidence-cell={isTarget && anchored.has(column) ? "target" : undefined}
                       >
-                        {cellText(entry[column])}
+                        {evidenceValue(column, entry[column])}
                       </td>
                     ))}
                   </tr>

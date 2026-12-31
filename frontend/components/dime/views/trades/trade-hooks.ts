@@ -4,6 +4,7 @@ import type { SyncStatusState } from "@/components/ds/SyncStatus";
 import { initialTeamParam } from "@/lib/open-in-view";
 import { apiPath, resolvePlayers } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
+import { tradeIssues, tradeVerdict, isTradeExceptions } from "@/lib/trade-terms";
 import { syncTradeDraft, loadLastTradeDraft } from "@/lib/trade-draft";
 import { fetchWarehouseBasis } from "@/lib/cap-draft";
 import type {
@@ -17,9 +18,9 @@ import type {
   TpeRow,
   TradeCapLines,
 } from "./trade-types";
-import { emptyPackage, normalizePlayerName, TRADE_SEASON } from "./trade-utils";
-import { parsePickId } from "./pick-utils";
-import { hydrateLegs, seedPartner } from "./hydrate";
+import { emptyPackage, normalizePlayerName } from "./trade-utils";
+import { hydrateLegs, seedPartner, tradeLegs } from "./hydrate";
+import type { TradeDraft } from "./trade-decision";
 
 type TradeSeed = import("@/lib/workbench-navigation").TradeConstructionSeed;
 
@@ -99,21 +100,27 @@ function assetPlayers(value: unknown) {
   });
 }
 
-export function useTeamAssets(teams: string[]) {
+export function useTeamAssets(teams: string[], season: string) {
   const [assets, setAssets] = useState<Record<string, Assets>>({});
+  const activeSeason = useRef(season);
+  useEffect(() => {
+    activeSeason.current = season;
+    setAssets({});
+  }, [season]);
   const loadAssets = useCallback((abbr: string) => {
     setAssets((previous) => {
       const existing = previous[abbr];
       if (existing && existing.state !== "error") return previous;
       return { ...previous, [abbr]: { state: "loading" } };
     });
-    const seasonQuery = `team=${abbr}&season=${TRADE_SEASON}`;
+    const seasonQuery = new URLSearchParams({ team: abbr, season });
     const capSheet = fetch(`${BACKEND}${apiPath(`/cap/sheet?${seasonQuery}`)}`)
       .then((response) => response.json())
       .catch(() => null);
     fetch(`${BACKEND}${apiPath(`/trade/assets?${seasonQuery}`)}`)
       .then((response) => response.json())
       .then((data) => {
+        if (activeSeason.current !== season) return;
         if (!data || data.ok !== true || !Array.isArray(data.players) || !Array.isArray(data.picks)) {
           setAssets((previous) => ({
             ...previous,
@@ -131,11 +138,12 @@ export function useTeamAssets(teams: string[]) {
             players: assetPlayers(data.players),
             picks: Array.isArray(data.picks) ? data.picks : [],
             source: data.meta?.source ?? "salary_records",
-            season: data.season ?? TRADE_SEASON,
+            season: data.season ?? season,
           },
         }));
         void capSheet.then((sheet) => {
-          const contracts = contractSummaries(sheet, TRADE_SEASON);
+          if (activeSeason.current !== season) return;
+          const contracts = contractSummaries(sheet, season);
           if (contracts.size === 0) return;
           setAssets((previous) => {
             const current = previous[abbr];
@@ -153,13 +161,14 @@ export function useTeamAssets(teams: string[]) {
           });
         });
       })
-      .catch(() =>
+      .catch(() => {
+        if (activeSeason.current !== season) return;
         setAssets((previous) => ({
           ...previous,
           [abbr]: { state: "error", error: "Trade assets are unavailable right now. Check your connection." },
-        })),
-      );
-  }, []);
+        }));
+      });
+  }, [season]);
   useEffect(() => {
     teams.forEach(loadAssets);
   }, [teams, loadAssets]);
@@ -169,6 +178,7 @@ export function useTeamAssets(teams: string[]) {
 function useSuggestFillers(
   pkgs: Package[],
   teams: string[],
+  season: string,
   setFillers: (next: FillersState) => void,
 ) {
   return useCallback(
@@ -185,6 +195,7 @@ function useSuggestFillers(
         body: JSON.stringify({
           player: other[0],
           teams: target,
+          season,
           max_packages: 3,
         }),
     })
@@ -224,17 +235,18 @@ function useSuggestFillers(
           }),
         );
     },
-    [pkgs, teams, setFillers],
+    [pkgs, teams, season, setFillers],
   );
 }
 
-export function useTradeConstruction() {
+export function useTradeConstruction(season: string, restored?: TradeDraft) {
   const [teams, setTeams] = useState<string[]>(() => {
+    if (restored) return restored.teams;
     const seeded = initialTeamParam();
     if (!seeded) return ["DAL", "NYK"];
     return [seeded, seedPartner(seeded)];
   });
-  const [pkgs, setPkgs] = useState<Package[]>([emptyPackage(), emptyPackage()]);
+  const [pkgs, setPkgs] = useState<Package[]>(restored?.pkgs ?? [emptyPackage(), emptyPackage()]);
   const [fillers, setFillers] = useState<FillersState>({ state: "idle" });
 
   const setPkgAt = useCallback(
@@ -313,7 +325,7 @@ export function useTradeConstruction() {
     [teams.length],
   );
 
-  const suggestFillers = useSuggestFillers(pkgs, teams, setFillers);
+  const suggestFillers = useSuggestFillers(pkgs, teams, season, setFillers);
 
   return {
     teams,
@@ -321,6 +333,7 @@ export function useTradeConstruction() {
     pkgs,
     setPkgs,
     fillers,
+    setFillers,
     addPlayer,
     addPick,
     removeItem,
@@ -335,6 +348,8 @@ export function useSeedHydration(
   seed: TradeSeed | null | undefined,
   setTeams: (teams: string[]) => void,
   setPkgs: (pkgs: Package[]) => void,
+  setSeason: (season: string) => void,
+  setInventory: (inventory: TpeRow[]) => void,
   setCheck: (check: CheckState) => void,
   setSnapshot: (snapshot: null) => void,
   setLoadNote: (note: null) => void,
@@ -345,6 +360,8 @@ export function useSeedHydration(
     if (hydrated.teams.length < 2) return;
     setTeams(hydrated.teams);
     setPkgs(hydrated.pkgs);
+    setSeason(seed.season);
+    setInventory(seed.tpes ?? []);
     setCheck({ state: "idle" });
     setSnapshot(null);
     setLoadNote(null);
@@ -352,20 +369,24 @@ export function useSeedHydration(
 }
 
 export function useDraftRestore(
+  scope: string | null,
+  requestedTeam: string | null,
   seed: TradeSeed | null | undefined,
   setTeams: (teams: string[]) => void,
   setPkgs: (
     next: Package[] | ((current: Package[]) => Package[]),
   ) => void,
   setBasisNote: (note: string) => void,
+  setSeason: (season: string) => void,
+  setInventory: (inventory: TpeRow[]) => void,
 ) {
   useEffect(() => {
-    if (seed?.legs?.length) return;
+    if (scope === null || seed?.legs?.length) return;
     let active = true;
-    void loadLastTradeDraft().then((restored) => {
+    void loadLastTradeDraft(scope).then((restored) => {
       if (!active || !restored) return;
-      const hydrated = hydrateLegs(restored.legs as never);
-      if (hydrated.teams.length < 2) return;
+      const hydrated = hydrateLegs(restored.legs);
+      if (hydrated.teams.length < 2 || (requestedTeam && hydrated.teams[0] !== requestedTeam)) return;
       if (restored.basis?.warehouse_revision) {
         void fetchWarehouseBasis().then((current) => {
           if (current && current !== restored.basis?.warehouse_revision)
@@ -380,19 +401,23 @@ export function useDraftRestore(
         );
         if (hasWork) return current;
         setTeams(hydrated.teams);
+        setSeason(restored.season);
+        setInventory(isTradeExceptions(restored.tpes) ? restored.tpes : []);
         return hydrated.pkgs;
       });
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [scope, requestedTeam, seed]);
 }
 
 export function useDraftSync(
+  scope: string | null,
   teams: string[],
   pkgs: Package[],
   inventory: TpeRow[],
+  season: string,
 ) {
   const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
   const syncSeq = useRef(0);
@@ -400,27 +425,22 @@ export function useDraftSync(
     const populated = pkgs.filter(
       (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
     ).length;
-    if (populated === 0 || teams.length < 2) return;
+    if (scope === null || populated === 0 || teams.length < 2) return;
     setDraftSyncState("session-only");
     const handle = setTimeout(() => {
       const seq = ++syncSeq.current;
       setDraftSyncState("syncing");
-      const legs = teams.map((team, index) => ({
-        from: team,
-        to: teams[(index + 1) % teams.length],
-        players: pkgs[index]?.players ?? [],
-        picks: (pkgs[index]?.picks ?? []).map(parsePickId),
-      }));
       void syncTradeDraft(
-        legs,
-        TRADE_SEASON,
+        tradeLegs(teams, pkgs),
+        season,
         inventory.length ? inventory : undefined,
+        scope,
       ).then((ok) => {
         if (syncSeq.current === seq) setDraftSyncState(ok ? "synced" : "save-failed");
       });
     }, 700);
     return () => clearTimeout(handle);
-  }, [teams, pkgs, inventory]);
+  }, [scope, teams, pkgs, inventory, season]);
   return draftSyncState;
 }
 
@@ -453,23 +473,21 @@ function carriedEvaluationFrame(check: CheckState) {
   };
 }
 
-export function useTradeCheck(
-  pkgs: Package[],
-  teams: string[],
-  multi: boolean,
-  inventory: TpeRow[],
-) {
+const noTrade: TradeDraft = { teams: [], pkgs: [], inventory: [], season: "" };
+
+export function useTradeCheck({ pkgs, teams, inventory, season }: TradeDraft = noTrade) {
+  const useLegs = teams.length > 2 || inventory.length > 0 || pkgs.some(pkg => pkg.picks.length || (pkg.destinations?.length ?? 0) > 1);
   const [check, setCheck] = useState<CheckState>({ state: "idle" });
   const checkSeq = useRef(0);
   useEffect(() => {
-    const populated = pkgs.filter((pkg) => pkg.players.length > 0).length;
-    if (populated < 2) {
+    const seq = ++checkSeq.current;
+    const populated = pkgs.filter((pkg) => pkg.players.length || pkg.picks.length).length;
+    if (!populated || (populated < 2 && !useLegs)) {
       setCheck((previous) => ({ state: "idle", ...carriedEvaluationFrame(previous) }));
       return;
     }
-    const seq = ++checkSeq.current;
     setCheck((previous) => ({ state: "loading", ...carriedEvaluationFrame(previous) }));
-    if (!multi && inventory.length === 0) {
+    if (!useLegs) {
       fetch(`${BACKEND}${apiPath("/trade/check")}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -478,7 +496,7 @@ export function useTradeCheck(
           players_a: pkgs[0].players,
           team_b: teams[1],
           players_b: pkgs[1].players,
-          season: TRADE_SEASON,
+          season,
         }),
       })
         .then((response) =>
@@ -498,7 +516,7 @@ export function useTradeCheck(
             setCheck({ state: "error", error: "The salary check returned an unexpected result.", ...evaluationFrame(data.meta) });
             return;
           }
-          setCheck({ state: "ok", rows, ...evaluationFrame(data.meta) });
+          setCheck({ state: "ok", rows: { ...rows, legal: tradeVerdict(rows), issues: rows.issues ?? [] }, checkedAt: new Date().toISOString(), ...evaluationFrame(data.meta) });
         })
         .catch(() => {
           if (checkSeq.current === seq)
@@ -506,18 +524,12 @@ export function useTradeCheck(
         });
       return;
     }
-    const legs = teams.map((team, index) => ({
-      from: team,
-      to: teams[(index + 1) % teams.length],
-      players: pkgs[index].players.join(", "),
-      picks: pkgs[index].picks.map(parsePickId),
-    }));
     fetch(`${BACKEND}${apiPath("/trade/legs")}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        legs,
-        season: TRADE_SEASON,
+        legs: tradeLegs(teams, pkgs),
+        season,
         tpes: inventory.length ? inventory : undefined,
       }),
     })
@@ -538,16 +550,13 @@ export function useTradeCheck(
           return;
         }
         const rows = data.rows;
-        const legal =
-          rows.length === 0 || rows.some((row) => row.matching_ok == null)
-            ? null
-            : rows.every((row) => row.matching_ok === true);
-        const issues = rows.flatMap((row) => row.issues ?? []);
         setCheck({
           state: "ok-legs",
+          checkedAt: new Date().toISOString(),
           rows,
-          legal,
-          issues,
+          checks: data.checks,
+          legal: rows.length ? tradeVerdict(data) : null,
+          issues: tradeIssues(data),
           disclaimer: data.meta?.disclaimer ?? "",
           salary_date: data.meta?.salary_date,
           ...evaluationFrame(data.meta),
@@ -557,6 +566,6 @@ export function useTradeCheck(
         if (checkSeq.current === seq)
           setCheck({ state: "error", error: "The salary check is unavailable right now. Check your connection and try again." });
       });
-  }, [pkgs, teams, multi, inventory]);
-  return [check, setCheck] as const;
+  }, [pkgs, teams, useLegs, inventory, season]);
+  return [check, setCheck, useLegs] as const;
 }

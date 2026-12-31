@@ -1,4 +1,5 @@
 import { BACKEND, ModelsResponse } from "./chat";
+import { selectedProjectId } from "./project-selection";
 export function apiPath(p: string): string {
   return `/api${p}`;
 }
@@ -33,7 +34,18 @@ export function getModels(): Promise<ModelsResponse> {
   return request;
 }
 
+export interface SqlSource {
+  table: string;
+  id: string;
+  revision: number;
+  project_id: string;
+  title: string;
+  row_count: number;
+  updated_at: string;
+}
+
 export interface SqlRerunRows {
+  sources?: SqlSource[];
   columns: string[];
   rows: Record<string, unknown>[];
   ms: number;
@@ -46,19 +58,19 @@ export interface SqlRerunRows {
 }
 
 export class SqlExecutionError extends Error {
-  constructor(message: string, readonly kind = "execution", readonly line?: number, readonly column?: number, readonly engineType?: string) { super(message); }
+  constructor(message: string, readonly kind = "execution", readonly line?: number, readonly column?: number, readonly engineType?: string, readonly retryAfter?: number) { super(message); }
 }
 
 export async function rerunSql(sql: string, page?: { offset: number; limit: number }, signal?: AbortSignal): Promise<SqlRerunRows> {
   const res = await fetch(`${BACKEND}${apiPath("/sql/rerun")}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-dime-owner": getClientId() },
     body: JSON.stringify({ sql, ...(page ? { offset: page.offset, limit: page.limit } : {}) }),
     signal,
   });
-  if (!res.ok) throw new SqlExecutionError(`Query failed with status ${res.status}.`);
-  const data = (await res.json()) as {
+  const data = (await res.json().catch(() => null)) as {
     ok?: boolean;
+    detail?: unknown;
     rows?: SqlRerunRows;
     error?: string;
     error_kind?: string;
@@ -66,7 +78,16 @@ export async function rerunSql(sql: string, page?: { offset: number; limit: numb
     error_column?: number;
     error_type?: string;
   };
-  if (data && data.ok === false) throw new SqlExecutionError(data.error || "Query failed.", data.error_kind, data.error_line, data.error_column, data.error_type);
+  if (!res.ok || !data || data.ok === false) {
+    if (res.status === 429) {
+      const wait = Number(res.headers.get("retry-after"));
+      const delay = Number.isSafeInteger(wait) && wait > 0 ? wait : undefined;
+      const when = delay ? `in ${delay} ${delay === 1 ? "second" : "seconds"}` : "shortly";
+      throw new SqlExecutionError(`Query limit reached. Try again ${when}.`, "unavailable", undefined, undefined, undefined, delay);
+    }
+    const message = data?.error || (typeof data?.detail === "string" ? data.detail : `Query failed with status ${res.status}.`);
+    throw new SqlExecutionError(message, data?.error_kind, data?.error_line, data?.error_column, data?.error_type);
+  }
   return (data.rows ?? { columns: [], rows: [], ms: 0, capped: false }) as SqlRerunRows;
 }
 
@@ -198,6 +219,7 @@ export async function postChatStream(
         model,
         thread,
         client: getClientId(),
+        project_id: thread ? selectedProjectId() : undefined,
         ...(options?.diagnostics ? { diagnostics: true } : null),
         ...(options?.context ? { context: options.context } : null),
       }),

@@ -16,6 +16,7 @@ export const SOURCE_WORD_LABELS: Record<string, string> = {
 const SOURCE_LABELS: Record<string, string> = {
   "basketball_reference": "Basketball Reference",
   "cap_sheet_rows": "cap-sheet ledger",
+  "imports-only": "imported sources",
   "configured-runtime": "current warehouse snapshot",
   "configured_runtime": "current warehouse snapshot",
   "netrating": "net rating",

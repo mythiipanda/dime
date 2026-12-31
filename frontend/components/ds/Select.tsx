@@ -97,7 +97,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
   return <Popover open={open} onOpenChange={setOpen}>
     <PopoverTrigger asChild>
       <button ref={ref} type="button" aria-haspopup="listbox" aria-expanded={open} {...props} onKeyDown={triggerKeyDown} className={cn("ds-field flex items-center justify-between gap-3 text-left font-medium", className)}>
-        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
           {prefix ? <span className="shrink-0 font-normal text-ink-3">{prefix}</span> : null}
           <span className="min-w-0 truncate">{selected?.label ?? placeholder}</span>
         </span>
@@ -108,12 +108,12 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
       align="start"
       sideOffset={6}
       onOpenAutoFocus={event => { event.preventDefault(); focusSelected(); }}
-      className={cn("w-[var(--radix-popper-trigger-width)] min-w-40 max-w-[calc(100vw-2rem)] gap-0.5 rounded-2xl border-line bg-surface p-2 text-ink shadow-overlay", contentClassName)}
+      className={cn("w-[var(--radix-popper-trigger-width)] min-w-40 max-w-[calc(100vw-2rem)] gap-0 rounded-card border-line bg-surface p-2 text-ink shadow-overlay", contentClassName)}
     >
-      <div ref={listRef} role="listbox" aria-label={props["aria-label"]} onKeyDown={listKeyDown} className="flex max-h-72 flex-col gap-0.5 overflow-y-auto">
+      <div ref={listRef} role="listbox" aria-label={props["aria-label"]} onKeyDown={listKeyDown} className="flex max-h-72 flex-col gap-0 overflow-y-auto">
         {options.map(option => {
           const active = option.value === value;
-          return <button key={option.value} type="button" role="option" aria-selected={active} tabIndex={-1} onClick={() => choose(option.value)} className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-ui font-medium text-ink outline-none transition-colors duration-[var(--motion-fast)] hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none">
+          return <button key={option.value} type="button" role="option" aria-selected={active} tabIndex={-1} onClick={() => choose(option.value)} className="flex w-full items-center justify-between gap-3 rounded-control px-3 py-2 text-left text-ui font-medium text-ink outline-none transition-colors duration-[var(--motion-fast)] hover:bg-hover focus:bg-hover focus-visible:outline-2 focus-visible:outline-accent motion-reduce:transition-none">
             <span className="min-w-0 truncate">{option.label}</span>
             <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">{active ? <CheckIcon className="size-3.5 text-ink" /> : null}</span>
           </button>;

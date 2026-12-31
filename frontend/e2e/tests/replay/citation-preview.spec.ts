@@ -174,11 +174,7 @@ test("desktop without touch keeps the source details toggle compact", async ({ b
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: false });
   const page = await context.newPage();
   try {
-    await installBackendStub(page);
-    await installTheme(page, "light");
-    await page.goto("/ask?replay=generative");
-    await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.locator(".citation-chip").first()).toBeVisible({ timeout: 10_000 });
+    await openGenerative(page, 1440, 900);
     expect(await page.evaluate(() => window.matchMedia("(pointer: coarse)").matches), "the mouse desktop is not a coarse pointer").toBe(false);
     const chip = page.getByRole("button", { name: "Source 1: Rowan Example, impact 6.4 points per 100." }).first();
     await chip.scrollIntoViewIfNeeded();

@@ -53,13 +53,13 @@ function CopyTableName({ name }: { name: string }) {
 
 function WarehouseObjectIdentity({ summary, tables, onSelect, onBack, controls }: { summary: WarehouseTableSummary | null; tables: WarehouseTableSummary[]; onSelect: (name: string) => void; onBack: (() => void) | null; controls: ReactNode }) {
   if (!summary) {
-    return <div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1.5">
+    return <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
       <h1 className="ds-page-title min-w-0 font-head"><WarehouseTableStrip variant="title" tables={tables} selected={null} onSelect={onSelect} /></h1>
-      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-2.5 gap-y-1.5">{controls}</div>
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 gap-y-1">{controls}</div>
     </div>;
   }
   const domain = tableDomainLabel(summary);
-  return <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+  return <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
     <div className="group flex min-w-0 shrink-0 flex-col">
       <span className="text-meta leading-4 text-ink-3">{domain}</span>
       <div className="flex min-w-0 items-center gap-1">
@@ -179,16 +179,16 @@ export function WarehouseDetailPanel({ selectedSummary, detailState, season, onS
       return next.length ? next : null;
     });
   }, [defaultSorting]);
-  if (!selectedSummary) return <div className="border-b border-line px-4 py-2 lg:px-5">
+  if (!selectedSummary) return <div className="border-b border-line px-4 py-2 lg:px-4">
     <WarehouseObjectIdentity summary={null} tables={tables} onSelect={onSelect} onBack={null} controls={controls} />
   </div>;
   return <>
-    <div className="border-b border-line py-1.5 sm:px-4 lg:px-5">
+    <div className="border-b border-line py-1 sm:px-4 lg:px-4">
       <WarehouseObjectIdentity summary={selectedSummary} tables={tables} onSelect={onSelect} onBack={onBack} controls={controls} />
       {(selectedSummary.name === "silver_shots" || selectedSummary.name === "silver_zone_splits") && detail ? <div className="mt-4"><ShotsExplorer key={`${selectedSummary.name}:${shotPlayer}`} season={season || detail.seasons[0] || ""} seasons={detail.seasons} initialPlayer={shotPlayer} /></div> : null}
       {detailState.status !== "ready" ? <DetailStatus state={detailState} /> : null}
     </div>
-    {detail ? <div className="py-1 sm:px-4 lg:px-5">
+    {detail ? <div className="py-1 sm:px-4 lg:px-4">
       <SampleSection key={detail.table} detail={detail} season={season} onSeasonChange={onSeasonChange} query={query} onQueryChange={onQueryChange} schemaColumns={schemaColumns} schemaHasNotes={schemaHasNotes} sampleColumns={sampleColumns} sampleNoise={sampleNoise} sampleShape={sampleShape} showAllColumns={showAllColumns} showTechnical={showTechnical} onToggleAllColumns={() => setShowAllColumns(value => !value)} onToggleTechnical={() => setShowTechnical(value => !value)} variantCount={sampleResult.variantCount} showVariants={showVariants} onToggleVariants={() => setShowVariants(value => !value)} settled={settled} sorting={sorting} onSortingChange={onSortingChange} stabilizedDefault={userSorting == null} />
     </div> : null}
   </>;

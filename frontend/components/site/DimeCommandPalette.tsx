@@ -291,7 +291,7 @@ export default function DimeCommandPalette({
           loop
           status={entitiesLoading || notebooksLoading ? "loading" : entitiesError || notebooksError ? "error" : "idle"}
         >
-          <div className="flex h-12 items-center gap-2 px-3.5">
+          <div className="flex h-12 items-center gap-2 px-4">
             <MagnifyingGlassIcon width={16} height={16} aria-hidden="true" className="shrink-0 text-ink-3" />
             <CommandInput
               ref={inputRef}
@@ -314,7 +314,7 @@ export default function DimeCommandPalette({
               <button type="button" className="shrink-0 rounded-full border border-line px-2 py-1 text-meta font-bold text-ink-2 hover:bg-field [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:px-3" onClick={() => setNotebookAttempt((current) => current + 1)}>Try again</button>
             </div> : null}
           </div>}
-          <CommandList aria-label="Players, teams, views and actions" className="max-h-[46dvh] min-h-[116px] overflow-y-auto overscroll-contain p-1.5">
+          <CommandList aria-label="Players, teams, views and actions" className="max-h-[46dvh] min-h-[116px] overflow-y-auto overscroll-contain p-2">
             {results.length === 0 && !entitiesLoading && !entitiesError && !notebooksLoading && !notebooksError && (
               <CommandEmpty className="flex flex-col items-center justify-center gap-1 px-4 py-8">
                 <span className="text-ui font-bold text-ink">No matches</span>
@@ -322,7 +322,7 @@ export default function DimeCommandPalette({
               </CommandEmpty>
             )}
             {grouped.map(group => <CommandGroup key={group.name}>
-              <CommandGroupLabel className="px-2.5 pb-0.5 pt-1.5 text-meta font-bold text-ink-3">{group.name}</CommandGroupLabel>
+              <CommandGroupLabel className="px-2 pb-0 pt-1 text-meta font-bold text-ink-3">{group.name}</CommandGroupLabel>
               {group.items.map(({ entry, index }) => <CommandItem
                 value={entry.id}
                 label={entry.label}
@@ -332,7 +332,7 @@ export default function DimeCommandPalette({
                 key={entry.id}
                 render={<button type="button" />}
                 tabIndex={-1}
-                className={state => `flex min-h-[40px] w-full touch-manipulation select-none items-center gap-2.5 rounded-lg px-2.5 text-left text-ui transition-[background-color,color] duration-100 [@media(pointer:coarse)]:min-h-[44px] ${
+                className={state => `flex min-h-[40px] w-full touch-manipulation select-none items-center gap-3 rounded-control px-2 text-left text-ui transition-[background-color,color] duration-100 [@media(pointer:coarse)]:min-h-[44px] ${
                   state.highlighted ? "bg-hover-2 text-ink" : "text-ink-2"
                 }`}
               >
@@ -344,7 +344,7 @@ export default function DimeCommandPalette({
           </CommandList>
           <CommandStatus className="sr-only">{results.length} {results.length === 1 ? "result" : "results"}</CommandStatus>
         </Command>
-        <div className="flex items-center gap-3 px-3.5 py-2 text-meta text-ink-3">
+        <div className="flex items-center gap-3 px-4 py-2 text-meta text-ink-3">
           <span>Arrow keys or Ctrl+N/P navigate</span>
           <span>Enter open</span>
           <span>Esc close</span>

@@ -206,7 +206,7 @@ function ScatterTooltip({ active, payload, xLabel, yLabel }: { active?: boolean;
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
-  return <div style={{ ...tooltipStyle, border: "1px solid var(--line)", padding: "8px 10px" }}>
+  return <div style={{ ...tooltipStyle, border: "1px solid var(--line)", padding: "8px 12px" }}>
     <div style={{ fontWeight: 700 }}>{point.label}</div>
     <div>{xLabel}: {formatTick(point.x)}</div>
     <div>{yLabel}: {formatTick(point.y)}</div>

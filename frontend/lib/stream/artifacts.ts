@@ -2,6 +2,7 @@ import { mergeProvenance, parseProvenance, provenanceSource } from "./provenance
 import { memoCitationText } from "./memo-citations";
 import { resolveHistogram } from "./histogram";
 import { finiteNumber } from "./values";
+import { isTradeExceptions } from "../trade-terms";
 import type {
   ChartArtifactPayload,
   ChartSeriesPayload,
@@ -558,11 +559,14 @@ function parseHardCapLines(raw: unknown): TradeVerdictHardCapLinePayload[] | nul
     if (!rawLine || typeof rawLine !== "object") return null;
     const entry = rawLine as Record<string, unknown>;
     const amount = finiteNumber(entry.amount);
-    const room = finiteNumber(entry.room);
-    if (typeof entry.apron !== "string" || !entry.apron || amount === undefined || room === undefined || typeof entry.violated !== "boolean") return null;
+    const room = entry.room === null ? null : finiteNumber(entry.room);
+    const bound = finiteNumber(entry.room_upper_bound);
+    if (typeof entry.apron !== "string" || !entry.apron || amount === undefined || room === undefined) return null;
+    if ((room === null || entry.room_upper_bound !== undefined) && bound === undefined) return null;
+    if (entry.violated !== null && typeof entry.violated !== "boolean") return null;
     const causes = parseExactStringList(entry.causes);
     if (causes === null) return null;
-    lines.push({ apron: entry.apron, amount, room, violated: entry.violated, ...(causes?.length ? { causes } : {}) });
+    lines.push({ apron: entry.apron, amount, room, violated: entry.violated, ...(bound !== undefined ? { room_upper_bound: bound } : {}), ...(causes?.length ? { causes } : {}) });
   }
   return lines;
 }
@@ -615,13 +619,21 @@ function parseVerdictTeam(raw: unknown): TradeVerdictTeamPayload | null {
   const playersIn = entry.playersIn.filter((p): p is string => typeof p === "string");
   if (playersOut.length !== entry.playersOut.length || playersIn.length !== entry.playersIn.length) return null;
   const team: TradeVerdictTeamPayload = { team: entry.team, playersOut, playersIn };
-  const numericKeys = ["outgoing", "outgoingMatching", "incoming", "payrollBefore", "payrollAfter", "allowedIncoming", "matchingMargin", "capRoomAfter", "taxRoomAfter", "apron1Room", "apron2Room"] as const;
+  const numericKeys = ["outgoing", "outgoingMatching", "incoming", "payrollBefore", "allowedIncoming"] as const;
   for (const key of numericKeys) {
     if (entry[key] === undefined) continue;
     const value = finiteNumber(entry[key]);
     if (value === undefined) return null;
     team[key] = value;
   }
+  const partialKeys = ["payrollAfter", "payrollAfterKnown", "payrollAfterUpperBound", "matchingMargin", "capRoomAfter", "capRoomAfterUpperBound", "taxRoomAfter", "taxRoomAfterUpperBound", "apron1Room", "apron1RoomUpperBound", "apron2Room", "apron2RoomUpperBound"] as const;
+  for (const key of partialKeys) {
+    if (entry[key] === undefined) continue;
+    const value = entry[key] === null ? null : finiteNumber(entry[key]);
+    if (value === undefined) return null;
+    team[key] = value;
+  }
+  if (entry.matchingFailed === null) team.matchingFailed = null;
   for (const key of ["playersOutDetail", "playersInDetail"] as const) {
     const rows = parsePlayerSalaryRows(entry[key]);
     if (rows === null) return null;
@@ -680,7 +692,8 @@ function tradeConstructionOf(entry: Record<string, unknown>): import("@/lib/work
     if (Array.isArray(leg.picks)) out.picks = leg.picks.filter(p => p && typeof p === "object") as Record<string, unknown>[];
     legs.push(out);
   }
-  return { legs, season: raw.season };
+  if (raw.tpes !== undefined && !isTradeExceptions(raw.tpes)) return undefined;
+  return { legs, season: raw.season, ...(raw.tpes ? { tpes: raw.tpes } : {}) };
 }
 
 function capConstructionOf(entry: Record<string, unknown>): import("@/lib/workbench-navigation").CapScenarioSeed | undefined {
@@ -692,7 +705,7 @@ function capConstructionOf(entry: Record<string, unknown>): import("@/lib/workbe
 }
 
 function resolveTradeVerdict(entry: Record<string, unknown>, title: string, provenance: DimeProvenance | undefined): TradeVerdictArtifactPayload | null {
-  if (typeof entry.legal !== "boolean") return null;
+  if (entry.legal !== null && typeof entry.legal !== "boolean") return null;
   if (typeof entry.sourceRef !== "string" || !entry.sourceRef) return null;
   if (!Array.isArray(entry.teams) || entry.teams.length === 0) return null;
   const teams: TradeVerdictTeamPayload[] = [];

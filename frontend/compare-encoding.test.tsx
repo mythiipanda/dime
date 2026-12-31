@@ -21,7 +21,7 @@ test("compare bars share one baseline and encode the honest ratio", async () => 
       rows={[{ label: "Points/game", a: 24.6, b: 23.5, fmt: (v) => v.toFixed(1) }]}
     />
   ));
-  const track = host.querySelector(".relative.mt-1\\.5");
+  const track = host.querySelector(".relative[aria-hidden=true]");
   assert.ok(track, "a single shared track renders per row");
   const bars = [...track!.querySelectorAll(":scope > div")];
   assert.equal(bars.length, 2, "exactly two overlaid bars, not split lanes");
@@ -49,7 +49,7 @@ test("sign-bearing rows diverge from a visible zero line, negative bars grow lef
   ));
   const span = 523 - -482;
   const zero = (-(-482) / span) * 100;
-  const track = host.querySelector(".relative.mt-1\\.5");
+  const track = host.querySelector(".relative[aria-hidden=true]");
   assert.ok(track, "track renders");
   const zeroLineEl = track!.querySelector(".w-px") as HTMLElement | null;
   assert.ok(zeroLineEl, "zero line renders");

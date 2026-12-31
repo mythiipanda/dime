@@ -119,7 +119,7 @@ export function DataBarScale({
     .map((tick, index) => ({ tick, index, position: positionInDomain(tick.value, domain) }))
     .filter(({ position }) => position > 0 && position < 100);
   return (
-    <span aria-hidden className={cn("relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1.5 text-meta tabular-nums leading-none text-ink-3", zeroLabelVisible && staggerZero && "pb-3", className)}>
+    <span aria-hidden className={cn("relative flex items-start justify-between gap-2 overflow-hidden whitespace-nowrap pt-1 text-meta tabular-nums leading-none text-ink-3", zeroLabelVisible && staggerZero && "pb-3", className)}>
       <span className="absolute inset-x-0 top-0 h-px bg-line" />
       {tickPositions.map((position) => (
         <span key={position} className={cn("absolute top-0 h-[3px] w-px bg-line-strong", position === 0 ? null : position === 100 ? "-translate-x-full" : "-translate-x-1/2")} style={{ left: `${position}%` }} />
@@ -270,7 +270,7 @@ export function DataBarLegend({
   if (!validDomain(domain)) return null;
   const scaleFormat = format ?? defaultScaleFormat;
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-meta tabular-nums leading-none text-ink-3", className)}>
+    <span className={cn("inline-flex items-center gap-2 text-meta tabular-nums leading-none text-ink-3", className)}>
       <span aria-hidden className="relative inline-block h-1 w-8 overflow-hidden bg-inset">
         <span className={cn("absolute inset-y-0 left-0 w-3/5 opacity-60", toneClasses[tone])} />
       </span>
@@ -306,7 +306,7 @@ export function DataBarComparison({
   className?: string;
 }) {
   return (
-    <span className={cn("grid min-w-0 grid-cols-[minmax(2.5rem,7rem)_minmax(0,1fr)_max-content] items-center gap-x-2 gap-y-1.5", className)}>
+    <span className={cn("grid min-w-0 grid-cols-[minmax(2.5rem,7rem)_minmax(0,1fr)_max-content] items-center gap-x-2 gap-y-1", className)}>
       {series.map((entry, index) => {
         const tone = entry.tone ?? (index === 0 ? "accent" : entry.team ? "team" : "ink");
         return (

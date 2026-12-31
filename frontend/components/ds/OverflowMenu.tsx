@@ -24,7 +24,7 @@ export function OverflowMenu({ label = "More actions", align = "end", trigger, t
       <PopoverTrigger asChild>
         <Button size={size} variant={variant} aria-label={label} className={cn(triggerClassName, variant === "quiet" ? "text-ink-2" : undefined)}>{trigger ?? <DotsThreeIcon size={16} aria-hidden="true" />}</Button>
       </PopoverTrigger>
-<PopoverContent align={align} aria-label={label} className={cn("z-[70] w-56 gap-0.5 p-1.5", contentClassName)}>
+<PopoverContent align={align} aria-label={label} className={cn("z-[70] w-56 gap-0 p-2", contentClassName)}>
         <CloseContext.Provider value={() => setOpen(false)}>{children}</CloseContext.Provider>
       </PopoverContent>
     </Popover>

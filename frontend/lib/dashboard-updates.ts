@@ -1,0 +1,71 @@
+import type { SqlSource } from "./api";
+import type { SourceSummary } from "./integrations";
+import { queryCell, type WaitNotice } from "./notebook-query";
+import type { DashboardPin, Notebook, NotebookCell } from "./notebooks";
+
+export type Tile = NotebookCell & { dashboard: DashboardPin };
+
+type SourceChange = { from: SqlSource; to: SourceSummary };
+export type UpdatePlan = { cell: Tile; changes: SourceChange[] };
+export type TilePreview = UpdatePlan & { next: Tile };
+
+export function affectedTiles(cells: Tile[], sources: SourceSummary[]): UpdatePlan[] {
+  const latest = new Map(sources.map(source => [source.id, source]));
+  return cells.flatMap(cell => {
+    if (cell.kind !== "sql") return [];
+    const changes = (cell.result?.sources ?? []).flatMap(from => {
+      const to = latest.get(from.id);
+      return to && to.project_id === from.project_id && to.revision > from.revision ? [{ from, to }] : [];
+    });
+    return changes.length ? [{ cell, changes }] : [];
+  });
+}
+
+function nextQuery({ cell, changes }: UpdatePlan) {
+  const pinned = new Map<string, string>();
+  for (const { from, to } of changes) {
+    if (cell.result?.sources?.filter(other => other.id === from.id).length !== 1)
+      throw new Error("This query compares versions of one source. Choose the versions in the notebook.");
+    if (from.table === `src_${from.id}`) continue;
+    if (from.table !== `src_${from.id}_v${from.revision}` || !Number.isSafeInteger(to.revision))
+      throw new Error("Check the source table in the notebook and run the query again.");
+    pinned.set(from.table, `src_${from.id}_v${to.revision}`);
+  }
+  if (!pinned.size) return cell.source;
+  if (/\$(?:\w*)\$|\/\*|\bE'/i.test(cell.source))
+    throw new Error("This query uses complex SQL quoting. Update its source version in the notebook.");
+  return cell.source.replace(/--[^\n\r]*|'(?:''|[^'])*'|"(?:""|[^"])*"|[\p{L}\p{N}_$]+/gu, token => {
+    const quoted = token.startsWith('"');
+    const next = pinned.get((quoted ? token.slice(1, -1) : token).toLowerCase());
+    return next ? quoted ? `"${next}"` : next : token;
+  });
+}
+
+export async function previewUpdates(plan: UpdatePlan[], signal: AbortSignal, onWait?: WaitNotice) {
+  const previews: TilePreview[] = [];
+  for (const item of plan) {
+    signal.throwIfAborted();
+    const next = { ...item.cell, source: nextQuery(item) };
+    const patch = await queryCell(next, item.cell.result?.offset ?? 0, signal, onWait);
+    signal.throwIfAborted();
+    if (patch.error) throw new Error(`“${item.cell.dashboard.title}” couldn’t run. ${patch.error}`);
+    for (const source of item.cell.result?.sources ?? []) {
+      const version = item.changes.find(change => change.from.table === source.table)?.to.revision ?? source.revision;
+      if (!patch.result?.sources?.some(row => row.id === source.id && row.revision === version && row.project_id === source.project_id))
+        throw new Error("The source versions changed while the preview was running. Check for updates and try again.");
+    }
+    previews.push({ ...item, next: { ...next, ...patch } });
+  }
+  return previews;
+}
+
+export function applyUpdates(book: Notebook, previews: TilePreview[]): Notebook {
+  const updates = new Map(previews.map(preview => [preview.cell.id, preview]));
+  if (previews.some(({ cell }) => !book.cells.includes(cell))) return book;
+  return { ...book, cells: book.cells.map(cell => updates.get(cell.id)?.next ?? cell) };
+}
+
+export function sameResults({ cell, next }: TilePreview) {
+  const values = ({ result }: Tile) => [result?.columns, result?.rows, result?.total_rows, result?.capped, result?.bytes_capped];
+  return JSON.stringify(values(cell)) === JSON.stringify(values(next));
+}

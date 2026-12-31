@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     return [
+      { source: "/project", destination: "/" },
+      { source: "/dashboards", destination: "/" },
+      { source: "/sources", destination: "/" },
       { source: "/ask", destination: "/" },
       { source: "/boards", destination: "/" },
       { source: "/notebooks", destination: "/" },

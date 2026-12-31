@@ -169,20 +169,25 @@ test("durations fold into the summary line in compact form", async () => {
   ];
   const { host, root } = await renderChips(tools, false);
   try {
-    host.remove();
-  } finally {
-    await act(async () => root.unmount());
-  }
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-  const host2 = document.createElement("div");
-  document.body.append(host2);
-  const root2 = createRoot(host2);
-  await act(async () => root2.render(<ToolChips busy={false} tools={tools} startedAt={undefined} durationMs={7000} />));
-  try {
-    const trigger = chipTrigger(host2)!;
+    assert.match(chipTrigger(host)!.textContent ?? "", /2 lookups/);
+    await act(async () => root.render(<ToolChips busy={false} tools={tools} durationMs={7000} />));
+    const trigger = chipTrigger(host)!;
     assert.match(trigger.textContent ?? "", /2 lookups, 7s/, "count and compact duration on one line");
   } finally {
-    await act(async () => root2.unmount());
-    host2.remove();
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+test("the live clock announces minutes and seconds with matching units", async t => {
+  const start = Date.now();
+  t.mock.method(Date, "now", () => start + 61_000);
+  const { host, root } = await renderChips([], false);
+  try {
+    await act(async () => root.render(<ToolChips busy tools={[]} startedAt={start} />));
+    const clock = host.querySelector('[aria-label="1 minute 1 second elapsed"]');
+    assert.equal(clock?.textContent, "1:01");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
   }
 });

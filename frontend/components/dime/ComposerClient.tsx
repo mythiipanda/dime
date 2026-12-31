@@ -73,7 +73,7 @@ export function ComposerClient() {
     let cancelled = false;
     const pins = state.payload.sections
       .map((section, index) => ({ section, index }))
-      .filter((entry): entry is { section: ReportSection & { kind: "pin" }; index: number } => entry.section.kind === "pin" && Boolean(entry.section.since));
+      .filter((entry): entry is { section: ReportSection & { kind: "pin" }; index: number } => entry.section.kind === "pin" && !entry.section.captured);
     void Promise.all(pins.map(async ({ section, index }) => {
       const object = await fetchOwnedObject(section.object_id);
       const stale = Boolean(object?.updated_at && section.since && object.updated_at > section.since);
@@ -138,10 +138,10 @@ export function ComposerClient() {
   }
 
   if (state.phase === "loading")
-    return <main className="mx-auto max-w-[760px] px-5 py-10 text-ui text-ink-3">Loading the report…</main>;
+    return <main className="mx-auto max-w-[760px] px-4 py-12 text-ui text-ink-3">Loading the report…</main>;
   if (state.phase === "error")
     return (
-      <main className="mx-auto max-w-[760px] px-5 py-10">
+      <main className="mx-auto max-w-[760px] px-4 py-12">
         <h1 className="text-body font-bold text-ink">This report can&apos;t be composed here</h1>
         <p className="mt-2 text-ui leading-[1.6] text-ink-2">{state.reason}</p>
         <a href="/" className="mt-4 inline-block text-ui text-ink-3 underline decoration-line underline-offset-2 hover:text-ink">Back to the workbench</a>
@@ -151,7 +151,7 @@ export function ComposerClient() {
   const { payload } = state;
   const sections = payload.sections;
   return (
-    <main className="mx-auto max-w-[760px] px-5 py-10">
+    <main className="mx-auto max-w-[760px] px-4 py-12">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <a href="/" className="text-meta text-ink-3 transition-colors hover:text-ink">Back to the workbench</a>
         <span className="text-meta font-medium text-ink-3">Compose report</span>
@@ -159,11 +159,11 @@ export function ComposerClient() {
 
       {skipped > 0 && (
         <p className="mt-4 rounded-control bg-surface px-4 py-3 text-meta leading-[1.55] text-ink-2 shadow-hairline">
-          {skipped} board pin{skipped === 1 ? "" : "s"} could not be linked to a live workbench object and {skipped === 1 ? "is" : "are"} not in this report. Re-open the scenario in the cap sheet so it exists as a live object, then add it here.
+          {skipped} board pin{skipped === 1 ? "" : "s"} could not be included in this report. Check the original board before sharing.
         </p>
       )}
       <div className="mt-6">
-        <label htmlFor="report-title" className="mb-1.5 block text-meta font-medium text-ink-3">Report title</label>
+        <label htmlFor="report-title" className="mb-2 block text-meta font-medium text-ink-3">Report title</label>
         <input
           id="report-title"
           className="w-full max-w-xl border-0 bg-transparent p-0 font-head text-[19px] font-semibold leading-tight tracking-[-0.015em] text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent-ink"
@@ -182,10 +182,10 @@ export function ComposerClient() {
       </div>
 
       <div className="mt-4">
-        <label htmlFor="report-intro" className="mb-1.5 block text-meta font-medium text-ink-3">Introduction</label>
+        <label htmlFor="report-intro" className="mb-2 block text-meta font-medium text-ink-3">Introduction</label>
         <textarea
           id="report-intro"
-          className="w-full resize-y rounded-lg border border-line-soft bg-transparent px-2.5 py-1.5 text-ui leading-[19px] text-ink-2 outline-none focus-visible:border-line"
+          className="w-full resize-y rounded-control border border-line-soft bg-transparent px-2 py-1 text-ui leading-[19px] text-ink-2 outline-none focus-visible:border-line"
           rows={3}
           maxLength={2000}
           placeholder="The framing a recipient reads first."
@@ -201,15 +201,15 @@ export function ComposerClient() {
         <Button variant="accent" size="sm" disabled={!composeReady(sections) || share.phase === "minting"} onClick={shareReport}>
           {share.phase === "minting" ? "Sharing…" : share.phase === "minted" ? "Share updated" : "Share report"}
         </Button>
-        {!composeReady(sections) && <span className="text-meta text-ink-3">A report needs at least one pinned object before it can be shared.</span>}
+        {!composeReady(sections) && <span className="text-meta text-ink-3">{sections.length ? "Complete or remove empty sections before sharing." : "Add a section before sharing."}</span>}
         {share.phase === "minted" && (
           <span className="flex items-center gap-2">
-            <input readOnly className="w-[300px] max-w-full rounded-lg border border-line-soft bg-transparent px-2 py-1 text-meta text-ink-2" value={share.link} onFocus={(event) => event.target.select()} />
+            <input readOnly className="w-[300px] max-w-full rounded-control border border-line-soft bg-transparent px-2 py-1 text-meta text-ink-2" value={share.link} onFocus={(event) => event.target.select()} />
             <Button variant="quiet" size="sm" onClick={() => copyToClipboard(share.link, () => setShare((current) => current.phase === "minted" ? { ...current, copied: true } : current))}>
               {share.copied ? "Copied" : "Copy"}
             </Button>
             <Button variant="quiet" size="sm" title="Retire this link and mint a new one" disabled={Boolean(share.rotating)} onClick={() => void rotateReportLink()}>
-              <ArrowsClockwiseIcon size={14} aria-hidden="true" />{share.rotating ? "Rotating…" : "Rotate"}
+              <ArrowsClockwiseIcon size={16} aria-hidden="true" />{share.rotating ? "Rotating…" : "Rotate"}
             </Button>
           </span>
         )}

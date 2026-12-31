@@ -9,7 +9,7 @@ export interface FigureLink {
   columns: string[];
 }
 
-const FIGURE_TOKEN = /(?<![\w$.,-])\$?\d[\d,]*(?:\.\d+)?(?:[MBKmbk](?![\w]))?%?(?![\w%.-])/g;
+const FIGURE_TOKEN = /(?<![\w$.,-])\$?\d+(?:,\d{3})*(?:\.\d+)?(?:[MBKmbk](?!\w))?%?(?![\w%-]|[.,]\d)/g;
 
 const SUFFIX_SCALE: Record<string, number> = { m: 1e6, b: 1e9, k: 1e3 };
 

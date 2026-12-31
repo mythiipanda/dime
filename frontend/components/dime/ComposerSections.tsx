@@ -17,16 +17,16 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
   return (
     <div className="mt-6">
       {sections.map((section, index) => (
-        <section key={index} aria-label={section.kind === "pin" ? `Pinned object section ${index + 1}` : `Text section ${index + 1}`} className="group border-t border-line py-5 first:border-t-0 first:pt-0">
+        <section key={index} aria-label={section.kind === "pin" ? `Pinned object section ${index + 1}` : `Text section ${index + 1}`} className="group border-t border-line py-4 first:border-t-0 first:pt-0">
           <div className="flex items-center justify-between gap-3">
             <span className="text-meta font-medium text-ink-3">
               {section.kind === "pin" ? "Pinned object" : "Text"}
               {section.kind === "text" && section.authored === "agent" ? ", drafted by the analyst" : ""}
             </span>
             <span className="flex items-center gap-1">
-              <Button variant="quiet" size="icon" aria-label="Move section up" disabled={index === 0} onClick={() => commit({ ...payload, sections: moveSection(sections, index, -1) })}><ArrowUpIcon size={14} aria-hidden="true" /></Button>
-              <Button variant="quiet" size="icon" aria-label="Move section down" disabled={index === sections.length - 1} onClick={() => commit({ ...payload, sections: moveSection(sections, index, 1) })}><ArrowDownIcon size={14} aria-hidden="true" /></Button>
-              <Button variant="quiet" size="icon" aria-label="Remove section" onClick={() => commit({ ...payload, sections: removeSection(sections, index) })}><TrashIcon size={14} aria-hidden="true" /></Button>
+              <Button variant="quiet" size="icon" aria-label="Move section up" disabled={index === 0} onClick={() => commit({ ...payload, sections: moveSection(sections, index, -1) })}><ArrowUpIcon size={16} aria-hidden="true" /></Button>
+              <Button variant="quiet" size="icon" aria-label="Move section down" disabled={index === sections.length - 1} onClick={() => commit({ ...payload, sections: moveSection(sections, index, 1) })}><ArrowDownIcon size={16} aria-hidden="true" /></Button>
+              <Button variant="quiet" size="icon" aria-label="Remove section" onClick={() => commit({ ...payload, sections: removeSection(sections, index) })}><TrashIcon size={16} aria-hidden="true" /></Button>
             </span>
           </div>
           {section.kind === "pin" ? (
@@ -36,14 +36,14 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
                 <p className="mt-1 text-meta leading-[1.5] text-ink-3">Frozen capture from {new Date(section.captured.captured_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. The original belongs to the author, so this section always shows what you evaluated.</p>
               )}
               <input
-                className="mt-2 w-full rounded-lg border border-line bg-field px-2.5 py-1.5 text-meta text-ink-2"
+                className="mt-2 w-full rounded-control border border-line bg-field px-2 py-1 text-meta text-ink-2"
                 placeholder="A note the recipient reads with this section"
                 maxLength={280}
                 value={section.note ?? ""}
                 onChange={(event) => commit({ ...payload, sections: updatePinNote(sections, index, event.target.value) })}
               />
               {stalePins[index] && (
-                <p className="mt-1.5 text-meta leading-[1.5] text-ink-3">The source has been edited since this section was added. Sharing captures its current state.</p>
+                <p className="mt-2 text-meta leading-[1.5] text-ink-3">The source has been edited since this section was added. Sharing captures its current state.</p>
               )}
             </div>
           ) : (
@@ -56,7 +56,7 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
                 onChange={(event) => commit({ ...payload, sections: updateTextSection(sections, index, { heading: event.target.value }) })}
               />
               <textarea
-                className="w-full resize-y rounded-lg border border-line-soft bg-transparent px-2.5 py-1.5 text-ui leading-[19px] text-ink-2 outline-none placeholder:text-ink-3 focus-visible:border-line"
+                className="w-full resize-y rounded-control border border-line-soft bg-transparent px-2 py-1 text-ui leading-[19px] text-ink-2 outline-none placeholder:text-ink-3 focus-visible:border-line"
                 rows={3}
                 maxLength={4000}
                 placeholder="Narrative the recipient reads as prose."
@@ -67,7 +67,7 @@ export function ComposerSections({ sections, payload, pinTitles, stalePins, comm
           )}
           <div className="mt-2">
             <Button variant="quiet" size="sm" onClick={() => commit({ ...payload, sections: insertTextSection(sections, index + 1) })}>
-              <PlusIcon size={14} aria-hidden="true" />Add text below
+              <PlusIcon size={16} aria-hidden="true" />Add text below
             </Button>
           </div>
         </section>

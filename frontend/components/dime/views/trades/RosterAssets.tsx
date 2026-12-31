@@ -36,13 +36,13 @@ const SORT_LABELS = {
 } as const;
 
 const rosterColumnGrid =
-  "grid grid-cols-[minmax(0,1fr)_4.75rem_2.25rem] items-center gap-1.5 @min-[26rem]:grid-cols-[minmax(0,1fr)_7rem_5rem_2.25rem] @min-[26rem]:gap-2";
+  "grid grid-cols-[minmax(0,1fr)_4.75rem_2.25rem] items-center gap-2 @min-[26rem]:grid-cols-[minmax(0,1fr)_7rem_5rem_2.25rem] @min-[26rem]:gap-2";
 const rosterColumnGridMirrored =
-  "grid grid-cols-[2.25rem_4.75rem_minmax(0,1fr)] items-center gap-1.5 @min-[26rem]:grid-cols-[2.25rem_5rem_7rem_minmax(0,1fr)] @min-[26rem]:gap-2";
+  "grid grid-cols-[2.25rem_4.75rem_minmax(0,1fr)] items-center gap-2 @min-[26rem]:grid-cols-[2.25rem_5rem_7rem_minmax(0,1fr)] @min-[26rem]:gap-2";
 const rosterColumnGridCompact =
-  "grid grid-cols-[minmax(0,1fr)_4.75rem_2.25rem] items-center gap-1.5 sm:grid-cols-[minmax(0,1fr)_5rem_2.25rem] sm:gap-2";
+  "grid grid-cols-[minmax(0,1fr)_4.75rem_2.25rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_2.25rem] sm:gap-2";
 const rosterColumnGridCompactMirrored =
-  "grid grid-cols-[2.25rem_4.75rem_minmax(0,1fr)] items-center gap-1.5 sm:grid-cols-[2.25rem_5rem_minmax(0,1fr)] sm:gap-2";
+  "grid grid-cols-[2.25rem_4.75rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[2.25rem_5rem_minmax(0,1fr)] sm:gap-2";
 
 function rosterGridClass(showContract: boolean, mirrored: boolean) {
   if (showContract) return mirrored ? rosterColumnGridMirrored : rosterColumnGrid;
@@ -201,7 +201,7 @@ function PickGroupChip({
       type="button"
       data-pick-chip
       data-round={first.round}
-      className="inline-flex h-8 shrink-0 cursor-grab items-center gap-1.5 whitespace-nowrap rounded-control bg-material-panel px-2 leading-none text-ink-2 transition-colors hover:bg-material-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent active:cursor-grabbing any-pointer-coarse:min-h-11"
+      className="inline-flex h-8 shrink-0 cursor-grab items-center gap-2 whitespace-nowrap rounded-control bg-material-panel px-2 leading-none text-ink-2 transition-colors hover:bg-material-raised focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent active:cursor-grabbing any-pointer-coarse:min-h-11"
       style={picked ? pickedChipStyle : undefined}
       aria-pressed={picked}
       aria-label={label}
@@ -214,7 +214,7 @@ function PickGroupChip({
     >
       <span className="text-ui font-bold tabular-nums text-ink">{first.year}</span>
       {suffix ? (
-        <span className="shrink-0 text-meta text-ink-3">
+        <span className={`shrink-0 text-meta ${picked ? "text-ink" : "text-ink-3"}`}>
           {suffix}
         </span>
       ) : null}
@@ -335,7 +335,7 @@ export function TeamDraftCapitalControl({
       aria-expanded={open}
       aria-label={`${open ? "Hide" : "Show"} ${abbr} draft capital, ${summary.full}`}
       title={summary.full}
-      className={`flex h-8 max-w-36 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-control border px-2 text-ui font-medium leading-none transition-[background-color,border-color,color,box-shadow] duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11 ${
+      className={`flex h-8 max-w-36 shrink-0 items-center gap-2 whitespace-nowrap rounded-control border px-2 text-ui font-medium leading-none transition-[background-color,border-color,color,box-shadow] duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11 ${
         open
           ? "border-material-line-strong bg-material-inset text-ink shadow-inset-field"
           : "border-material-line bg-material-inset text-ink-2 hover:border-material-line-strong hover:bg-material-raised hover:text-ink"
@@ -452,7 +452,7 @@ function TeamPlayerControls({
           placeholder="Filter players"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="h-9 rounded-control px-2.5 text-ui"
+          className="h-9 rounded-control px-2 text-ui"
         />
         <SegmentedControl
           label={`Sort ${abbr} players`}

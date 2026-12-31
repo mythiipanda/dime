@@ -31,6 +31,16 @@ test("validated object listings reject shapeless and malformed success payloads"
   }
 });
 
+test("Library can request mixed object kinds while rejecting malformed entries", async () => {
+  const objects = [object, { ...object, object_id: "obj-2", kind: "report" }];
+  await withFetch({ objects }, async () => {
+    assert.deepEqual(await listValidatedObjects(undefined, "load failed"), objects);
+  });
+  await withFetch({ objects: [{ ...object, kind: null }] }, async () => {
+    await assert.rejects(() => listValidatedObjects(undefined, "load failed"), /load failed/);
+  });
+});
+
 test("validated object listings reject http failures", async () => {
   await withFetch({ objects: [] }, async () => {
     await assert.rejects(() => listValidatedObjects("notebook", "load failed"), /load failed/);

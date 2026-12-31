@@ -361,10 +361,10 @@ test("Ask explains supported provider keys and prevents form and keyboard sends 
   const props = { value: "Question", onChange() {}, onSend() { sent++; }, onStop() {}, busy: false, models: [], model: null, onModelChange() {}, onRetry() {}, providers: ["gemini", "nvidia", "openrouter", "mistral", "cerebras"] };
   await mount(<PromptBar {...props} />, async () => Response.json({}), async (host, dom) => {
     assert.match(host.textContent!, /until a model provider is connected/);
-    assert.match(host.textContent!, /Ask your administrator/);
+    assert.match(host.textContent!, /follow the setup guide/);
     assert.doesNotMatch(host.textContent!, /backend\/\.env/);
     assert.doesNotMatch(host.textContent!, /GEMINI_API_KEY/);
-    assert.match(host.querySelector("a")!.href, /README.md#quickstart/);
+    assert.match(host.querySelector("a")!.href, /dime#connect-a-model/);
     assert.equal(host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')!.disabled, true);
     await act(async () => { host.querySelector("textarea")!.focus(); host.querySelector("form")!.dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true })); host.querySelector("textarea")!.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
     assert.equal(sent, 0);
@@ -443,22 +443,24 @@ test("Trades hydrates a seeded construction into the interactive builder and eva
     season: "2026-27",
   };
   let legsPosted: unknown = null;
-  await mount(<TradesView seed={seed} />, async input => {
+  await mount(<TradesView seed={seed} />, async (input, init) => {
     const url = String(input);
     if (url.includes("/trade/assets")) {
       const abbr = new URL(url).searchParams.get("team");
       return Response.json({ ok: true, team: abbr, season: "2026-27", players: [{ name: "Klay Thompson", salary: 16.6 }, { name: "Kyle Kuzma", salary: 15.0 }], picks: [], meta: { source: "salary_records", season: "2026-27" } });
     }
-    if (url.includes("/trade/check")) {
-      legsPosted = true;
-      return Response.json({ ok: true, rows: { team_a: { team: "DAL", legal: true }, team_b: { team: "MIL", legal: true }, legal: true, issues: [] } });
+    if (url.includes("/trade/legs")) {
+      legsPosted = JSON.parse(String(init?.body)).legs;
+      return Response.json({ ok: true, rows: [{ team: "DAL", matching_ok: true }, { team: "MIL", matching_ok: true }], legal: false, issues: ["Stepien rule"] });
     }
     return Response.json({ ok: false, error: "unexpected" }, { status: 422 });
   }, async host => {
     await act(async () => new Promise(resolve => setTimeout(resolve, 120)));
     assert.match(host.textContent!, /Klay Thompson/, "seeded player appears in the builder");
     assert.match(host.textContent!, /Kyle Kuzma/, "second-side player appears");
-    assert.ok(legsPosted, "hydration triggers legality evaluation — recompute on load");
+    assert.deepEqual(legsPosted, [seed.legs[0], { ...seed.legs[1], picks: [] }]);
+    assert.match(host.textContent!, /Not legal/);
+    assert.match(host.textContent!, /Stepien rule/);
   });
 });
 
@@ -1261,7 +1263,7 @@ test("Draft view renders prospect board, free agents, cap room and fit with prov
     assert.ok(fitTeam, "fit team picker uses the design-system listbox trigger");
     assert.equal(host.querySelector("select#draft-team"), null);
     assert.match(fitTeam.className, /\bw-fit\b/);
-    assert.match(fitTeam.className, /\bgap-1\.5\b/);
+    assert.match(fitTeam.className, /\bgap-2\b/);
     const ppgHeader = [...host.querySelectorAll("th")].find(column => column.textContent === "PPG");
     assert.doesNotMatch(ppgHeader?.className ?? "", /\bw-36\b/);
     const fitRegion = host.querySelector<HTMLElement>('[aria-label="New York Knicks fit targets"]')!;

@@ -29,11 +29,13 @@ import { PlayerAssetRow, PlayerChip } from "./scenario-players";
 import { nearestPayrollLineText, PayrollDistribution, PayrollHeader, PayrollRow, PayrollScaleBar, PayrollSection } from "./scenario-payroll";
 import { faTypeLabel } from "@/lib/contract-labels";
 import { projectionSeasons } from "@/lib/scenario-step-results";
+import { useToolSelection } from "@/components/shell/ToolAgent";
+import { boundedViewContext } from "@/lib/view-context";
 
 const BASE_SEASON = "2026-27";
 const EXCEPTIONS = ["cap_room", "ntmle", "tmle", "bae", "room_exception", "minimum", "bird"] as const;
 const MOVE_TYPES: readonly MoveType[] = ["trade", "signing", "extension", "waive"];
-const scenarioQuietFieldClass = "ds-field h-10 w-full border-line bg-material-inset px-3.5 text-ui font-medium text-ink shadow-none";
+const scenarioQuietFieldClass = "ds-field h-10 w-full border-line bg-material-inset px-4 text-ui font-medium text-ink shadow-none";
 const scenarioSearchClass = "[&_.bg-field]:h-10 [&_.bg-field]:min-w-0 [&_.bg-field]:border-line [&_.bg-field]:bg-material-inset [&_.bg-field]:shadow-none [&_.bg-field]:px-4 [&_input]:h-10 [&_input]:min-w-0 [&_input]:w-full [&_input]:text-ui [&_input]:font-medium";
 const scenarioSearchInputClass = "focus-visible:outline-none!";
 
@@ -114,12 +116,12 @@ function validateMoveDraft(moveType: MoveType, partner: string, team: string, ou
 }
 
 function FieldLabel({ children }: { children: ReactNode }) {
-  return <span className="mb-1.5 flex items-center gap-1.5 text-meta font-semibold text-ink-2">{children}</span>;
+  return <span className="mb-2 flex items-center gap-2 text-meta font-semibold text-ink-2">{children}</span>;
 }
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
-  return <span id={id} role="alert" className="mt-1.5 block text-meta leading-snug text-red">{message}</span>;
+  return <span id={id} role="alert" className="mt-2 block text-meta leading-snug text-red">{message}</span>;
 }
 
 function TradeLane({ teamFieldLabel, directionFirst = false, teamSelect, names, playerIds, onRemove, searchId, searchKey, placeholder, invalid, onPick, error, errorId }: {
@@ -146,7 +148,7 @@ function TradeLane({ teamFieldLabel, directionFirst = false, teamSelect, names, 
     </div>
     <div className="pt-3">
       <FieldLabel>Players</FieldLabel>
-      {populated ? <div className="mb-2 flex flex-col gap-0.5 [&_button]:size-8 any-pointer-coarse:[&_button]:size-11">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div> : null}
+      {populated ? <div className="mb-2 flex flex-col gap-0 [&_button]:size-8 any-pointer-coarse:[&_button]:size-11">{names.map(name => <PlayerAssetRow key={name} name={name} id={playerIds[name]} onRemove={() => onRemove(name)} />)}</div> : null}
       <div className={scenarioSearchClass}>{searchControl}</div>
     </div>
     <FieldError id={errorId} message={error} />
@@ -155,7 +157,7 @@ function TradeLane({ teamFieldLabel, directionFirst = false, teamSelect, names, 
 
 function ExchangeControl({ onSwap }: { onSwap: () => void }) {
   return <div className="flex items-center justify-center py-1 sm:block sm:py-0">
-    <span aria-hidden="true" className="invisible mb-1.5 hidden select-none text-meta font-semibold sm:block">Swap</span>
+    <span aria-hidden="true" className="invisible mb-2 hidden select-none text-meta font-semibold sm:block">Swap</span>
     <div className="flex justify-center">
       <Tooltip side="top" content="Swap teams">
         <Button variant="quiet" size="icon" aria-label="Swap teams" onClick={onSwap} className="size-9 rounded-full border border-line-soft text-ink-2 shadow-none hover:text-ink any-pointer-coarse:size-11"><ArrowsLeftRightIcon width={16} height={16} aria-hidden="true" className="rotate-90 sm:rotate-0" /></Button>
@@ -165,7 +167,7 @@ function ExchangeControl({ onSwap }: { onSwap: () => void }) {
 }
 
 function LaneTeamSelect({ value, label, onValueChange, excluded, id, invalid = false, describedBy }: { value: string; label: string; onValueChange: (value: string) => void; excluded?: string; id?: string; invalid?: boolean; describedBy?: string }) {
-  return <Select aria-label={label} id={id} value={value} onValueChange={onValueChange} options={NBA_TEAM_ABBRS.filter(code => code !== excluded).map(teamOption)} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-10 w-full max-w-full min-w-0 gap-1.5 rounded-control border-line bg-material-inset px-3 py-0 text-ui font-semibold text-ink shadow-none hover:bg-hover" contentClassName="w-64" />;
+  return <Select aria-label={label} id={id} value={value} onValueChange={onValueChange} options={NBA_TEAM_ABBRS.filter(code => code !== excluded).map(teamOption)} aria-invalid={invalid || undefined} aria-describedby={describedBy} className="h-10 w-full max-w-full min-w-0 gap-2 rounded-control border-line bg-material-inset px-3 py-0 text-ui font-semibold text-ink shadow-none hover:bg-hover" contentClassName="w-64" />;
 }
 
 function ScenarioFact({ label, value, detail, tone = "text-ink" }: { label: string; value: ReactNode; detail?: string; tone?: string }) {
@@ -173,7 +175,7 @@ function ScenarioFact({ label, value, detail, tone = "text-ink" }: { label: stri
     <dt className="text-meta font-semibold text-ink-3">{label}</dt>
     <dd className="mt-2">
       <span className={`block ds-data-hero ${tone}`}>{value}</span>
-      {detail ? <span className="mt-1.5 block text-meta font-medium leading-tight text-ink-3">{detail}</span> : null}
+      {detail ? <span className="mt-2 block text-meta font-medium leading-tight text-ink-3">{detail}</span> : null}
     </dd>
   </div>;
 }
@@ -239,13 +241,13 @@ function TrajectoryPreview({ seasons }: { seasons: ProjectionSeason[] }) {
       </thead>
       <tbody>
         {seasons.map((season, index) => <tr key={`${season.season}-${index}`}>
-          <th scope="row" className="border-t border-line py-2.5 pr-2 text-left align-top">
+          <th scope="row" className="border-t border-line py-2 pr-2 text-left align-top">
             <span className="block whitespace-nowrap text-ui font-semibold tabular-nums text-ink">{season.season}</span>
           </th>
-          <td className="border-t border-line px-1 py-2.5 text-right align-top ds-data-cell font-semibold text-ink whitespace-nowrap sm:px-2">{formatMoneyCompact(season.pay_after)}</td>
-          <td className="border-t border-line px-1 py-2.5 text-right align-top sm:px-2"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.tax} /></td>
-          <td className="border-t border-line px-1 py-2.5 text-right align-top sm:px-2"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.apron1} /></td>
-          <td className="border-t border-line py-2.5 pl-1 text-right align-top text-ui tabular-nums text-ink-2 whitespace-nowrap sm:pl-2">{Number.isFinite(season.roster_after) ? season.roster_after : "–"}</td>
+          <td className="border-t border-line px-1 py-2 text-right align-top ds-data-cell font-semibold text-ink whitespace-nowrap sm:px-2">{formatMoneyCompact(season.pay_after)}</td>
+          <td className="border-t border-line px-1 py-2 text-right align-top sm:px-2"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.tax} /></td>
+          <td className="border-t border-line px-1 py-2 text-right align-top sm:px-2"><TrajectoryMarginCell payroll={season.pay_after} line={season.lines?.apron1} /></td>
+          <td className="border-t border-line py-2 pl-1 text-right align-top text-ui tabular-nums text-ink-2 whitespace-nowrap sm:pl-2">{Number.isFinite(season.roster_after) ? season.roster_after : "–"}</td>
         </tr>)}
       </tbody>
     </table>
@@ -262,8 +264,8 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
     scale ? null : marginText,
   ].filter((fact): fact is string => Boolean(fact));
   const hasBaselineDetail = scale != null || distribution != null || trajectory.length > 0 || rosterLedger != null;
-  return <aside className="bg-material-inset px-5 pb-6 pt-3.5 sm:px-8 xl:px-10" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+  return <aside className="bg-material-inset px-4 pb-6 pt-4 sm:px-8 xl:px-12" aria-label={`Cap position before moves, ${teamDisplayName(team)}`}>
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
       <div className="flex min-w-0 items-center gap-2">
         <TeamDot team={team} />
         <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
@@ -272,8 +274,8 @@ function RestingBaselineStrip({ team, basePayroll, baseLines, baseRoster, season
       {baselineStatus === "unavailable" ? <p role="status" className="text-meta font-medium leading-snug text-ink-2">Baseline payroll is unavailable. Moves can still be drafted.</p> : null}
       {baselineStatus === "ready" && facts.length ? <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-meta font-medium leading-snug text-ink-2">{facts.map(fact => <span key={fact} className="whitespace-nowrap">{fact}{" "}</span>)}</p> : null}
     </div>
-    {hasBaselineDetail ? <div className="mt-5 border-t border-line-soft pt-5">
-      <div className={`grid min-w-0 gap-x-10 gap-y-6 ${(scale || distribution) && (trajectory.length || rosterLedger) ? "lg:grid-cols-2" : ""}`}>
+    {hasBaselineDetail ? <div className="mt-6 border-t border-line-soft pt-6">
+      <div className={`grid min-w-0 gap-x-12 gap-y-6 ${(scale || distribution) && (trajectory.length || rosterLedger) ? "lg:grid-cols-2" : ""}`}>
         {scale || distribution ? <div className="min-w-0 space-y-6">
           {scale ? <section aria-label="Cap lines before moves" className="min-w-0">{scale}</section> : null}
           {distribution ? <div className="min-w-0">{distribution}</div> : null}
@@ -316,7 +318,7 @@ function RecentScenarioRow({ object }: { object: ObjectMetadata }) {
   const parsed = parseScenarioTitle(object.title ?? "");
   const updated = scenarioUpdatedLabel(object.updated_at ?? "");
   return <li>
-    <a href={`/?tab=scenarios&object=${encodeURIComponent(object.object_id)}`} className="group flex min-w-0 items-center gap-x-2.5 px-1 py-2.5 outline-none">
+    <a href={`/?tab=scenarios&object=${encodeURIComponent(object.object_id)}`} className="group flex min-w-0 items-center gap-x-3 px-1 py-2 outline-none">
       {parsed ? <TeamDot team={parsed.abbr} /> : null}
       <span className="min-w-0 flex-1 truncate text-ui font-medium text-ink underline-offset-4 group-hover:underline group-focus-visible:underline">
         {parsed ? `${teamDisplayName(parsed.abbr)}, ${parsed.season}` : object.title}
@@ -330,7 +332,7 @@ function RecentScenarioRail({ objects }: { objects: ObjectMetadata[] }) {
   if (!objects.length) return null;
   return <section aria-label="Your scenarios" className="mt-8">
     <h2 className="px-1 text-meta font-semibold text-ink-3">Your scenarios</h2>
-    <ul className="mt-1.5 divide-y divide-line-soft border-y border-line-soft">
+    <ul className="mt-2 divide-y divide-line-soft border-y border-line-soft">
       {objects.map(object => <RecentScenarioRow key={object.object_id} object={object} />)}
     </ul>
   </section>;
@@ -341,7 +343,7 @@ function SaveStatus({ state, hasObject, onRetry }: { state: SaveState; hasObject
   const label = state === "saving" ? "Saving…" : state === "error" ? "Save failed" : saved ? "Saved" : "Draft";
   const live = state === "saving" || state === "error" || saved;
   return <span className="flex items-center gap-2 whitespace-nowrap text-meta text-ink-3">
-    <span role="status" className="flex items-center gap-1.5">
+    <span role="status" className="flex items-center gap-2">
       {live ? <span aria-hidden="true" className={`inline-block size-1.5 rounded-full ${state === "error" ? "bg-red" : "bg-accent"}`} /> : null}
       {label}
     </span>
@@ -771,19 +773,34 @@ export default function ScenarioSimulatorView() {
   const finalStepSeasons = finalStep ? projectionSeasons(finalStep) : [];
   const outcomeSeason = finalStepSeasons.find(season => season.season === BASE_SEASON) ?? finalStepSeasons[0] ?? null;
   const outcomePayroll = outcomeSeason && Number.isFinite(outcomeSeason.pay_after) ? outcomeSeason.pay_after : null;
+  const evaluated = simulationState === "idle" && simulation?.ok && moves.length && (!simulation.team || simulation.team === team);
+  useToolSelection(!hydrated || loadError ? undefined : boundedViewContext({
+    kind: "scenario_simulator",
+    summary: `${team} scenario, ${BASE_SEASON}, ${unitCount} move${unitCount === 1 ? "" : "s"}`,
+    entities: {
+      team, season: BASE_SEASON, moves, groups, evaluation_date: evaluationDate,
+      ...(evaluated ? {
+        payroll_after: outcomePayroll, outcome_season: outcomeSeason?.season,
+        evaluations: simulation.steps.map(step => ({
+          kind: step.kind, move_indices: step.move_indices, issues: step.validation?.errors,
+          ...(step.trade_legality ? { legal: step.trade_legality.legal ?? null, trade_issues: step.trade_legality.issues } : {}),
+        })),
+      } : {}),
+    },
+  }));
   const outcomeDelta = outcomePayroll != null && basePayroll != null && outcomeSeason?.season === BASE_SEASON ? outcomePayroll - basePayroll : null;
   const outcomeTaxMargin = marginFact(outcomePayroll, outcomeSeason?.lines?.tax, "Room to tax", "Over the tax", "tax line");
   const outcomeApronMargin = marginFact(outcomePayroll, outcomeSeason?.lines?.apron1, "Room to apron 1", "Over apron 1", "apron 1");
   const outcomeSummaryPanel = moves.length && outcomeSeason ? <Panel title="Sequence outcome" description="Cumulative cap position after the ordered moves" className="border-line-strong">
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-6">
       <ScenarioFact label="Payroll" value={outcomePayroll != null ? formatMoneyCompact(outcomePayroll) : "–"} detail={outcomeSeason.season} tone={outcomePayroll != null ? "text-ink" : "text-ink-3"} />
       <ScenarioFact label="Change" value={outcomeDelta != null ? signedMoneyFixed(outcomeDelta) : "–"} detail={outcomeDelta != null ? outcomeDelta >= 0 ? "added payroll" : "reduced payroll" : undefined} tone={outcomeDelta != null ? "text-ink" : "text-ink-3"} />
       <ScenarioFact label={outcomeTaxMargin?.label ?? "Room to tax"} value={outcomeTaxMargin?.value ?? "–"} detail={outcomeTaxMargin?.detail} tone={marginTone(outcomeTaxMargin)} />
       <ScenarioFact label={outcomeApronMargin?.label ?? "Room to apron 1"} value={outcomeApronMargin?.value ?? "–"} detail={outcomeApronMargin?.detail} tone={marginTone(outcomeApronMargin)} />
     </dl>
   </Panel> : null;
-  const payrollPanel = payrollBreakdown && moves.length > 0 ? <details className="group rounded-2xl border border-line-soft bg-surface">
-    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
+  const payrollPanel = payrollBreakdown && moves.length > 0 ? <details className="group rounded-card border border-line-soft bg-surface">
+    <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0 px-4 py-2 [&::-webkit-details-marker]:hidden">
       <CaretDownIcon width={14} height={14} aria-hidden="true" className="-rotate-90 text-ink-3 transition-transform duration-150 group-open:rotate-0" />
       <span className="text-ui font-semibold text-ink-2">Baseline payroll</span>
       <span className="text-meta text-ink-3">{teamDisplayName(team)}, {BASE_SEASON}{basePayroll != null ? `, ${formatMoneyCompact(basePayroll)} before moves` : ""}</span>
@@ -796,10 +813,10 @@ export default function ScenarioSimulatorView() {
   const sequenceActive = moves.length > 0;
   const builderFields = (
   <div className="space-y-4">
-            <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3 border-b border-line-soft pb-3.5">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-line-soft pb-4">
               <div>
                 <FieldLabel>Move type</FieldLabel>
-                <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="w-fit max-w-full [&_button]:min-h-9 [&_button]:px-3.5 [&_button]:text-ui" />
+                <SegmentedControl options={MOVE_TYPES} value={moveType} onChange={next => { setMoveType(next); setFieldErrors({}); setFormError(null); }} label="Move type" labels={{ trade: "Trade", signing: "Sign", extension: "Extend", waive: "Waive" }} className="w-fit max-w-full [&_button]:min-h-9 [&_button]:px-4 [&_button]:text-ui" />
               </div>
               <QuietDetails subtle className="mt-0" label={<>Evaluation date{" "}<span className="ml-1 text-ink-3">{evaluationDateSummary(evaluationDate)}</span></>}>
                 <label className="block"><span className="sr-only">Evaluation date</span><DateField aria-label="Evaluation date" className={scenarioQuietFieldClass} value={evaluationDate} onChange={event => setEvaluationDate(event.target.value || todayInputValue())} /></label>
@@ -816,7 +833,7 @@ export default function ScenarioSimulatorView() {
               <label className="block"><FieldLabel>Team</FieldLabel><Select aria-label="Team" className={scenarioQuietFieldClass} value={team} onValueChange={changeTeam} options={NBA_TEAM_ABBRS.map(teamOption)} /></label>
               <div>
                 <FieldLabel>Player</FieldLabel>
-                {player ? <div className="mb-1.5 flex flex-wrap gap-1.5 [&_button]:grid [&_button]:size-8 [&_button]:place-items-center any-pointer-coarse:[&_button]:size-11"><PlayerChip name={player} id={playerIds[player]} onRemove={() => { focusPlayerSearchOnEmpty.current = true; setPlayer(""); }} /></div> : null}
+                {player ? <div className="mb-2 flex flex-wrap gap-2 [&_button]:grid [&_button]:size-8 [&_button]:place-items-center any-pointer-coarse:[&_button]:size-11"><PlayerChip name={player} id={playerIds[player]} onRemove={() => { focusPlayerSearchOnEmpty.current = true; setPlayer(""); }} /></div> : null}
                 {!player ? <div className={scenarioSearchClass}><PlayerSearch id="scenario-player-search" wide placeholder="Search a player…" triggerClassName={fieldErrors.player ? "border-red!" : undefined} inputClassName={scenarioSearchInputClass} onPick={picked => { rememberPlayer(picked); focusAfterPlayerPick.current = true; setPlayer(picked.full_name); clearFieldError("player"); }} /></div> : null}
                 <FieldError id="scenario-player-error" message={fieldErrors.player} />
               </div>
@@ -830,10 +847,10 @@ export default function ScenarioSimulatorView() {
               </div> : null}
               {player && moveType === "waive" ? <label className="group flex items-center gap-2 text-meta font-medium text-ink-2"><Checkbox checked={stretch} onChange={event => setStretch(event.target.checked)} />Use stretch provision when eligible</label> : null}
             </>}
-            <div className="border-t border-line-soft pt-3.5">
-              {formError && <p role="alert" className="mb-2 rounded-control bg-red/10 px-2 py-1.5 text-meta leading-[1.45] text-red">{formError}</p>}
+            <div className="border-t border-line-soft pt-4">
+              {formError && <p role="alert" className="mb-2 rounded-control bg-red/10 px-2 py-1 text-meta leading-[1.45] text-red">{formError}</p>}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                {canAdd ? <Button variant="accent" data-scenario-add-move className="h-10 px-5 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
+                {canAdd ? <Button variant="accent" data-scenario-add-move className="h-10 px-4 text-ui font-semibold" onClick={addMove}>Add move</Button> : <span className="text-meta font-semibold text-ink-3">Sequence full</span>}
               </div>
             </div>
           </div>
@@ -843,10 +860,10 @@ export default function ScenarioSimulatorView() {
     return <div className="workspace-page flex min-h-full flex-col">
       {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
       <section aria-labelledby="scenario-resting-title" className="mx-auto w-full max-w-[72rem] min-w-0 shrink-0 overflow-hidden rounded-3xl bg-material-panel shadow-material-raised">
-        <div className="px-5 py-5 sm:px-8 xl:px-10">
-          <div className="mb-5">
+        <div className="px-4 py-4 sm:px-8 xl:px-12">
+          <div className="mb-6">
             <h1 id="scenario-resting-title" className="ds-page-title font-head">New scenario</h1>
-            <p className="mt-1.5 text-ui leading-relaxed text-ink-2">Up to three moves in order. Legality, roster, and payroll update after each.</p>
+            <p className="mt-2 text-ui leading-relaxed text-ink-2">Up to three moves in order. Legality, roster, and payroll update after each.</p>
           </div>
           {builderFields}
         </div>
@@ -857,7 +874,7 @@ export default function ScenarioSimulatorView() {
       </div>
     </div>;
   }
-  return <div className="mx-auto w-full max-w-[1180px] px-4 py-5">
+  return <div className="mx-auto w-full max-w-[1180px] px-4 py-4">
     <PageHeader title="Multi-move scenario simulator" actions={hasDraft ? <div className="flex items-center gap-3 pb-1"><SaveStatus state={saveState} hasObject={objectId != null} onRetry={() => setSaveRetry(current => current + 1)} /><ShareAction blocked={shareBlocked} muted={!objectId || saveState === "saving"} working={share.phase === "working"} hint={shareHint} onShare={makeShare} /></div> : undefined} />
     {loadError && <p role="alert" className="mb-3 rounded-control bg-red/10 px-3 py-2 text-meta text-red">{loadError}</p>}
     {share.phase === "ready" && <div className="mb-3"><MintedLink link={share.link} copied={share.copied} onCopy={link => copyToClipboard(link, () => setShare(current => current.phase === "ready" ? { ...current, copied: true } : current))} note="Snapshot link" /></div>}
@@ -867,7 +884,7 @@ export default function ScenarioSimulatorView() {
         {moves.length ? <Panel title="Ordered moves">
           <div className="space-y-2"><ScenarioMoveList moves={moves} groups={groups} labels={{ describe: describeMove }} onChange={next => { applyMoves(next); if (!next.length) restoreBuilderFocus.current = true; }} reorderable numbered /></div>
         </Panel> : null}
-        {formCollapsed ? <div className="flex items-center gap-2.5 rounded-2xl border border-line-soft bg-surface px-4 py-2.5">
+        {formCollapsed ? <div className="flex items-center gap-3 rounded-card border border-line-soft bg-surface px-4 py-2">
           <TeamDot team={team} />
           <span className="truncate text-ui font-semibold text-ink">{teamDisplayName(team)}</span>
           <span className="shrink-0 text-meta text-ink-3">{BASE_SEASON}</span>

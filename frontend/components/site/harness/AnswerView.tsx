@@ -110,7 +110,7 @@ function issueDiagnostics({ failureMessage, payloadNoise, omitted, tools, durati
 
 function IssueFrame({ tone, role, sentence, detail, diagnostics, onRetry, onEditQuestion }: { tone: "error" | "warning"; role: "alert" | "note"; sentence: string; detail?: string | null; diagnostics: { label: string; detail: string }[]; onRetry?: () => void; onEditQuestion?: () => void }) {
   return (
-    <div role={role} data-tone={tone} className="turn-issue my-4 w-full rounded-lg border px-4 py-3 text-meta">
+    <div role={role} data-tone={tone} className="turn-issue my-4 w-full rounded-control border px-4 py-3 text-meta">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
           <p className="text-ui leading-relaxed text-ink">{sentence}</p>
@@ -283,14 +283,14 @@ export function AnswerVerification({
       )}
       {disclosure.gaps.length > 0 && (
         <div className="mt-2 flex gap-2 pt-2">
-          <span className="mt-px shrink-0 text-orange">
-            <WarningIcon size={14} aria-hidden="true" />
+          <span className=" shrink-0 text-orange">
+            <WarningIcon size={16} aria-hidden="true" />
           </span>
           <div className="min-w-0">
             <div className="text-meta font-bold text-ink">
               What this answer could not confirm
             </div>
-            <ul className="mt-0.5 flex flex-col gap-0.5">
+            <ul className="mt-0 flex flex-col gap-0">
               {disclosure.gaps.map((gap, i) => (
                 <li
                   key={i}

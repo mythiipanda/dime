@@ -66,7 +66,7 @@ export function CompositionBar({
           };
           return (
             <span key={segment.key} className="absolute inset-y-0" style={style}>
-              {segment.width >= 11 ? <span className={cn("flex h-full items-center overflow-hidden px-1.5 text-ui font-bold leading-none text-ink", inlineLabelClassName)}><span className="truncate">{segment.shortLabel ?? segment.label}</span></span> : null}
+              {segment.width >= 11 ? <span className={cn("flex h-full items-center overflow-hidden px-2 text-ui font-bold leading-none text-ink", inlineLabelClassName)}><span className="truncate">{segment.shortLabel ?? segment.label}</span></span> : null}
             </span>
           );
         })}
@@ -82,9 +82,9 @@ export function CompositionBar({
         </div>
       ) : null}
       {showLegend ? (
-        <ol className="mt-2 flex flex-wrap gap-x-3 gap-y-1.5 text-ui leading-none text-ink-2">
+        <ol className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-ui leading-none text-ink-2">
           {placed.map(segment => (
-            <li key={segment.key} className="inline-flex min-w-0 items-center gap-1.5">
+            <li key={segment.key} className="inline-flex min-w-0 items-center gap-2">
               <span aria-hidden className="inline-block size-2.5 shrink-0" style={{ backgroundColor: segmentTint(color, segment.index), boxShadow: "0 0 0 1px var(--material-line)" }} />
               <span className="whitespace-nowrap">{segment.label}</span>
               <span className="tabular-nums text-ink-3">{shareLabel(segment.value, total)}</span>

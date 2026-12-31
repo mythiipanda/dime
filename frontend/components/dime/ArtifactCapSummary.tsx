@@ -19,11 +19,11 @@ function RoomRow({ label, before, after }: { label: string; before?: number; aft
   return (
     <div className="min-w-0">
       <dt className="text-meta text-ink-3">{label}</dt>
-      <dd className={`mt-1 flex flex-wrap items-center gap-1.5 tabular-nums text-body font-bold ${after !== undefined && after < 0 ? "text-red" : "text-ink"}`}>
+      <dd className={`mt-1 flex flex-wrap items-center gap-2 tabular-nums text-body font-bold ${after !== undefined && after < 0 ? "text-red" : "text-ink"}`}>
         {before !== undefined && before !== after ? (
           <>
             <span className="text-ink-3">{money(before)}</span>
-            <ArrowRightIcon size={14} aria-hidden="true" className="text-ink-3" />
+            <ArrowRightIcon size={16} aria-hidden="true" className="text-ink-3" />
           </>
         ) : null}
         {money(after)}
@@ -53,13 +53,13 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
         ) : null}
       </div>
       {flags.length > 0 && <p className="mb-3 text-meta text-ink-3">{flags.join(", ")}</p>}
-      <div className="mb-5">
+      <div className="mb-6">
         <p className="text-meta text-ink-3">Payroll</p>
         <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1 tabular-nums">
           <span className="text-body font-bold text-ink">{money(artifact.payrollBefore)}</span>
           {artifact.payrollAfter !== artifact.payrollBefore && (
             <>
-              <ArrowRightIcon size={14} aria-hidden="true" className="self-center text-ink-3" />
+              <ArrowRightIcon size={16} aria-hidden="true" className="self-center text-ink-3" />
               <span className="text-body font-bold text-ink">{money(artifact.payrollAfter)}</span>
               <span className={`text-ui ${delta !== 0 ? "font-medium text-ink" : "text-ink-3"}`}>{signedMoney(delta)}</span>
             </>
@@ -73,17 +73,17 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
         <RoomRow label="Room under second apron" after={artifact.roomApron2} />
       </dl>
       {artifact.issues && artifact.issues.length > 0 && (
-        <ul className="mt-4 space-y-1.5 pt-3">
+        <ul className="mt-4 space-y-2 pt-3">
           {artifact.issues.map((issue, index) => (
             <li key={index} className="flex items-start gap-2 text-ui leading-relaxed text-ink">
-              <WarningIcon size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-red" />
+              <WarningIcon size={16} aria-hidden="true" className="mt-0 shrink-0 text-red" />
               <span className="min-w-0 break-words">{issue}</span>
             </li>
           ))}
         </ul>
       )}
       {artifact.steps && artifact.steps.length > 0 && (
-        <ol className="mt-4 space-y-1.5 pt-3">
+        <ol className="mt-4 space-y-2 pt-3">
           {artifact.steps.map((step, index) => (
             <li key={index} className="flex flex-wrap items-baseline gap-x-2 text-ui">
               <span className="min-w-0 flex-1 break-words text-ink">{step.detail}</span>
@@ -98,7 +98,7 @@ export default function ArtifactCapSummary({ artifact }: { artifact: CapSummaryA
         </ol>
       )}
       {artifact.restrictions && artifact.restrictions.length > 0 && (
-        <dl className="mt-4 space-y-1.5 pt-3">
+        <dl className="mt-4 space-y-2 pt-3">
           {artifact.restrictions.map((restriction, index) => (
             <div key={index} className="flex flex-wrap items-baseline gap-x-2 text-meta">
               <dt className="min-w-0 break-words font-bold text-ink-2 [overflow-wrap:anywhere]">{restriction.threshold}</dt>

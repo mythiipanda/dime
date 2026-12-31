@@ -3,6 +3,7 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/inter";
 import "./globals.css";
 import "./dime.css";
+import "./workspace.css";
 import "./system.css";
 
 

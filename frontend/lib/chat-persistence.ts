@@ -1,6 +1,8 @@
 import { appendCachedRun, getClientId, getRuns, rememberCachedThread, type RunInfo } from "./api";
 import { BACKEND } from "./chat";
 import { DimeStream, type StreamSnapshot } from "./dime-stream";
+import { projectSourceLabel } from "./evidence";
+import { toolLabelFor } from "./stream/labels";
 import { splitViewContext } from "./view-context";
 import { answerContentEmpty, cleanseAnswerText } from "./stream/sanitize";
 
@@ -147,7 +149,16 @@ export async function loadChatRuns(thread: string): Promise<{ question: string; 
   const runs = await getRuns(thread);
   const marks = loadSupersededTurns(thread);
   const hydrated = await Promise.all(runs.map(async (run: PersistedRun) => {
-    if (run.snapshot) return { question: run.question, snapshot: run.snapshot, ...(runIsInFlight(run) ? { inFlight: true } : {}) };
+    if (run.snapshot) {
+      const snapshot = run.snapshot;
+      for (const source of snapshot.carry?.sources ?? []) {
+        source.label = projectSourceLabel(source) || source.label;
+      }
+      for (const tool of snapshot.tools ?? []) {
+        if (tool.label === toolLabelFor("tool", tool.status)) tool.label = toolLabelFor(tool.name, tool.status);
+      }
+      return { question: run.question, snapshot, ...(runIsInFlight(run) ? { inFlight: true } : {}) };
+    }
     let carry: unknown;
     if (run.id) {
       try {

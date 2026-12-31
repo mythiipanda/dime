@@ -13,7 +13,7 @@ import { formatSignedNumber } from "@/lib/numeric-semantics";
 
 const SEASON_OPTIONS = SEASONS.map((season) => ({ value: season, label: season }));
 const CATEGORY_OPTIONS = CATEGORIES.map(([id, label]) => ({ value: id, label }));
-const leaderboardSelectClass = "h-8 w-auto min-w-0 max-w-full gap-1.5 px-2.5 text-meta font-medium max-md:h-11";
+const leaderboardSelectClass = "h-8 w-auto min-w-0 max-w-full gap-2 px-2 text-meta font-medium max-md:h-11";
 
 function humanizeHistorySource(source: string): string {
   return humanizeSourceName(source.replace(/^warehouse:/, ""));
@@ -38,10 +38,10 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
     "Leaderboard unavailable",
   );
   return (
-    <section className="mt-5 rounded-2xl bg-surface p-4 shadow-hairline sm:p-5">
+    <section className="mt-6 rounded-card bg-surface p-4 shadow-hairline sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-ui font-bold text-ink">Era leaderboard</h3>
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex items-center gap-2">
           <Select
             value={leaderSeason}
             onValueChange={setManualSeason}
@@ -66,7 +66,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
       )}
 
       {leadersLoading && (
-        <div role="status" aria-label="Loading leaderboard" className="mt-2 grid grid-cols-1 gap-x-10 gap-y-2 border-t border-line/60 pt-2 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
+        <div role="status" aria-label="Loading leaderboard" className="mt-2 grid grid-cols-1 gap-x-12 gap-y-2 border-t border-line/60 pt-2 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
           {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-5" />)}
         </div>
       )}
@@ -77,11 +77,11 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
         <DataState tone="absent" label="No players for this season and category" className="mt-2" />
       )}
       {!leadersLoading && !leadersError && leaders?.rows && leaders.rows.length > 0 && (
-        <div className="mt-2 grid grid-cols-1 gap-x-10 border-t border-line/60 pt-1 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
+        <div className="mt-2 grid grid-cols-1 gap-x-12 border-t border-line/60 pt-1 sm:grid-cols-2 xl:grid-cols-3 xl:gap-x-12">
           {leaders.rows.map((row) => {
             const isSubject = playerId != null && row.player_id === playerId;
             return (
-              <div key={row.rank} className={`relative flex items-center gap-2 border-b border-line/40 py-1.5 text-ui ${isSubject ? "bg-accent-tint -mx-1.5 rounded px-1.5" : ""}`}>
+              <div key={row.rank} className={`relative flex items-center gap-2 border-b border-line/40 py-1 text-ui ${isSubject ? "bg-accent-tint -mx-2 rounded px-2" : ""}`}>
                 <span className="relative w-5 shrink-0 text-meta font-medium tabular-nums text-ink-2">{row.rank}</span>
                 <Headshot id={row.player_id} name={row.player} size={22} />
                 <span className={`relative min-w-0 flex-1 truncate text-ink ${isSubject ? "font-semibold" : "font-medium"}`}>{row.player}</span>
@@ -96,7 +96,7 @@ export function EraLeaderboard({ player, playerId, tieSeason }: {
         <div className="mt-2 text-meta leading-[1.6] text-ink-3">
           {humanizeHistorySource(leaders.meta.source)}{typeof leaders.meta.pool === "number" ? `, ${leaders.meta.pool} players` : ""}
           <QuietDetails label={<>Exact leaderboard method</>}>
-            <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+            <dl className="grid grid-cols-[104px_minmax(0,1fr)] gap-x-3 gap-y-1 text-meta leading-5">
               <dt className="text-ink-3">Exact source</dt><dd className="break-all text-ink-2">{leaders.meta.source}</dd>
               <dt className="text-ink-3">Normalization</dt><dd className="break-all text-ink-2">{leaders.meta.normalization}</dd>
             </dl>

@@ -1,10 +1,20 @@
 import dynamic from "next/dynamic";
+import { useRef } from "react";
+import { toast } from "sonner";
+import type { SourceSnapshot } from "@/lib/integrations";
+import type { ThreadInfo } from "@/lib/api";
+import { openRecent, openWorkLocation } from "@/lib/open-work";
+import { shellNavigation } from "@/lib/shell-navigation";
+import { ProjectHome, ImportStarts } from "./ProjectHome";
+import type { ProjectIndex } from "./useProjects";
 import { Skeleton } from "../ds/Skeleton";
 import { ChatView } from "./ChatView";
 import { ViewErrorBoundary } from "./ViewErrorBoundary";
 import type { ShellTab } from "../../lib/shell-navigation";
 import type { CapScenarioSeed, TradeConstructionSeed } from "../../lib/workbench-navigation";
 import type { ViewContext } from "../../lib/view-context";
+
+const needsWarehouse = new Set<ShellTab>(["compare", "scout", "trades", "cap", "league", "draft", "today", "planner", "scenarios", "history", "matchups", "awards", "data"]);
 
 function RouteLoading() {
   return <div className="workspace-page" role="status" aria-label="Loading view">
@@ -28,6 +38,7 @@ function ToolRouteLoading() {
   </div>;
 }
 
+const SourcesPanel = dynamic(() => import("../sources/SourcesPanel").then(module => module.SourcesPanel), { loading: RouteLoading });
 const HomeView = dynamic(() => import("./WorkspaceViews").then(module => module.HomeView), { loading: RouteLoading });
 const LibraryView = dynamic(() => import("./WorkspaceViews").then(module => module.LibraryView), { loading: RouteLoading });
 const DataView = dynamic(() => import("./WorkspaceViews").then(module => module.DataView), { loading: RouteLoading });
@@ -47,6 +58,11 @@ const HistoryView = dynamic(() => import("../dime/views/HistoryView"), { loading
 const AwardsView = dynamic(() => import("../dime/views/AwardsView"), { loading: ToolRouteLoading });
 
 type ShellContentProps = {
+  index: ProjectIndex;
+  selection?: ViewContext;
+  threads: ThreadInfo[];
+  agentOpen: boolean;
+  closeAgent: () => void;
   tab: ShellTab;
   thread: string;
   locationKey: string;
@@ -72,11 +88,30 @@ type ShellContentProps = {
 
 export function ShellContent(props: ShellContentProps) {
   const { tab, thread, locationKey, viewKey, newChat, replay, isFreshThread, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed, runWorkflow, boardId, openBoard, askBoard, notebookId, openNotebook, navigate, pick, tradeSeed, capSeed } = props;
-  return (
-    <div className="dime-content">
-      <ViewErrorBoundary resetKey={`${tab}:${thread}:${locationKey}`} onHome={newChat}>
-        {tab === "chat" && thread && (
-          <ChatView
+  const { index, threads, agentOpen, closeAgent } = props;
+  const opening = useRef(false);
+  const sourceNotebook = async (source: SourceSnapshot) => {
+    if (opening.current) return;
+    opening.current = true;
+    try {
+      const { createStoredNotebook } = await import("@/lib/notebook-store");
+      const book = await createStoredNotebook(source.title.slice(0, 160), [{
+        kind: "sql", id: crypto.randomUUID(), source: `SELECT * FROM src_${source.id}_v${source.revision}`,
+        dashboard: { display: "table", title: source.title.slice(0, 120) }
+      }]);
+      openNotebook(book.id);
+    } catch {
+      toast.error("Couldn’t open a notebook for this source. Try again.");
+    } finally {
+      opening.current = false;
+    }
+  };
+  const selection = props.selection;
+  const showingChat = tab === "chat" || tab === "project";
+  const label = shellNavigation.find(item => item.id === tab)?.label ?? "Dime";
+  const project = index.current;
+  const localData = index.importsOnly && project && needsWarehouse.has(tab) && !new URLSearchParams(locationKey).has("fixture");
+  const chat = thread && (showingChat || agentOpen) ? <ChatView
             key={`${thread}-${replay ?? "live"}`}
             thread={replay ? `replay:${replay}:${thread}` : thread}
             replay={replay}
@@ -85,15 +120,35 @@ export function ShellContent(props: ShellContentProps) {
             onRunStart={replay ? undefined : onRunStart}
             workflowRequest={workflowRequest?.thread === thread ? workflowRequest : null}
             onWorkflowConsumed={onWorkflowConsumed}
-          />
-        )}
+            projectIndex={index}
+            besideTool={showingChat ? undefined : { onClose: closeAgent, onExpand: () => navigate("chat") }}
+            selection={showingChat ? undefined : selection}
+            renderStart={tab === "project" ? composer =>
+              <ProjectHome index={index} threads={threads} composer={composer} navigate={navigate} open={openRecent} />
+              : undefined}
+          /> : null;
+  return (
+    <div className="workspace-split">
+      <div className="dime-content" key={showingChat ? "conversation" : "tool"}>
+      <ViewErrorBoundary resetKey={`${tab}:${thread}:${locationKey}`} onHome={newChat}>
+        {localData ? <div className="project-home">
+          <h1>{label}</h1>
+          <p className="text-body text-ink-2">This tool needs the NBA warehouse. Your server is set up for imported files and notes.</p>
+          <ImportStarts projectId={project.id} />
+          <a className="text-accent-ink hover:underline" href="https://github.com/mythiipanda/dime#run-against-the-warehouse" target="_blank" rel="noreferrer">NBA warehouse setup</a>
+        </div> : <>
+        {showingChat && chat}
+        {tab === "sources" && (project ? <SourcesPanel projectId={project.id} sourceId={new URLSearchParams(locationKey).get("source")} onOpen={id => openWorkLocation("sources", "source", id)} onNotebook={sourceNotebook} onChange={index.reload} /> : index.error ? <p role="alert" className="workspace-page">{index.error}</p> : <RouteLoading />)}
         {tab === "workflows" && <WorkflowsPanel onRun={runWorkflow} />}
         {tab === "boards" && <BoardsPanel boardId={boardId} onOpen={openBoard} onAsk={askBoard} />}
-        {tab === "notebooks" && <NotebooksPanel notebookId={notebookId} onOpen={(id) => openNotebook(id)} />}
+        {(tab === "notebooks" || tab === "dashboards") && <NotebooksPanel
+          importsOnly={index.importsOnly} projectId={project?.id} projects={index.projects} notebookId={notebookId} dashboard={tab === "dashboards"}
+          onOpen={id => openWorkLocation(tab, "nb", id)} onSwitch={id => openWorkLocation(tab === "notebooks" ? "dashboards" : "notebooks", "nb", id)}
+        />}
         {tab === "today" && <HomeView onAsk={() => navigate("workflows")} onMorningAsk={askBoard} />}
-        {tab === "briefs" && <LibraryView onThread={pick} onBoard={openBoard} onAsk={newChat} />}
+        {tab === "briefs" && <LibraryView index={index} onThread={pick} onBoard={openBoard} onAsk={newChat} />}
         {tab === "data" && <DataView />}
-        {tab === "trades" && <div className="tools-view"><TradesView key={viewKey} seed={tradeSeed} /></div>}
+        {tab === "trades" && <div className="tools-view"><TradesView key={`${viewKey}-${project?.id ?? "loading"}`} projectId={project?.id ?? null} seed={tradeSeed} /></div>}
         {tab === "compare" && <div className="tools-view"><CompareView key={viewKey} onOpenBoard={openBoard} /></div>}
         {tab === "draft" && <div className="tools-view"><DraftView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "matchups" && <div className="tools-view"><MatchupsView key={viewKey} onAsk={askBoard} /></div>}
@@ -104,7 +159,10 @@ export function ShellContent(props: ShellContentProps) {
         {tab === "scenarios" && <div className="tools-view"><ScenarioSimulatorView key={viewKey} /></div>}
         {tab === "history" && <div className="tools-view"><HistoryView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "awards" && <div className="tools-view"><AwardsView onAsk={askBoard} /></div>}
+        </>}
       </ViewErrorBoundary>
+      </div>
+      {!showingChat && agentOpen && <ViewErrorBoundary resetKey={thread} onHome={closeAgent}>{chat}</ViewErrorBoundary>}
     </div>
   );
 }

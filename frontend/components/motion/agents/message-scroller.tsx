@@ -149,7 +149,7 @@ function ScrollerViewport({
           ? "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           : "[scrollbar-gutter:stable]",
         viewportClassName,
-        navigation === "rail" && railOverflowing && "pr-10",
+        navigation === "rail" && railOverflowing && "pr-12",
       )}
     >
       <div

@@ -5,7 +5,7 @@ import { SPRING_LAYOUT } from "@/lib/ease";
 import { cn } from "@/lib/utils";
 
 export const MENU_ITEM_CLASS =
-  "relative isolate flex w-full select-none items-center rounded-lg px-3 py-1.5 text-left text-sm outline-none";
+  "relative isolate flex w-full select-none items-center rounded-control px-3 py-1 text-left text-sm outline-none";
 
 export interface MenuItemHighlightProps {
 
@@ -27,7 +27,7 @@ export function MenuItemHighlight({
       aria-hidden="true"
       layoutId={layoutId}
       className={cn(
-        "absolute inset-0 -z-10 rounded-lg",
+        "absolute inset-0 -z-10 rounded-control",
         tone === "destructive" ? "bg-destructive/10" : "bg-foreground/[0.07]",
       )}
       transition={reduce || instant ? { duration: 0 } : SPRING_LAYOUT}

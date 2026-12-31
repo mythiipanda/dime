@@ -29,7 +29,7 @@ export default function ArtifactMemo({ artifact }: { artifact: MemoArtifactPaylo
     <div className="flex flex-col gap-3">
       {(artifact.sections ?? []).map((section, i) => <section key={i} className="min-w-0">
         <h4 className="break-words text-body font-bold tracking-tight text-ink">{section.heading}</h4>
-        <p className="mt-1.5 whitespace-pre-wrap break-words text-ui leading-relaxed text-ink-2">{section.body}</p>
+        <p className="mt-2 whitespace-pre-wrap break-words text-ui leading-relaxed text-ink-2">{section.body}</p>
         {memoCitationText(section.anchors) && (
           <p title={memoCitationRaw(section.anchors)} className="mt-1 break-words text-meta text-ink-3 [overflow-wrap:anywhere]">
             {memoCitationText(section.anchors)}

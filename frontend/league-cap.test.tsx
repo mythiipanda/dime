@@ -186,11 +186,16 @@ test("League cap explorer renders honest detail and hands team context to the tr
     assert.match(host.querySelector("tbody td")!.className, /sticky/);
     assert.match(host.querySelector("tbody td")!.className, /bg-inherit/);
     assert.match(host.querySelector("tbody tr")!.className, /bg-surface/);
-    await act(async () =>
-      [...host.querySelectorAll("button")]
-        .find((button) => button.textContent === "BOS")!
-        .click(),
-    );
+    const bos = [...host.querySelectorAll("button")].find(button => button.textContent === "BOS")!;
+    const cells = bos.closest("tr")!.cells;
+    assert.match(cells[2].textContent!, /^−\$/);
+    assert.ok(cells[2].classList.contains("whitespace-nowrap"));
+    assert.ok(cells[3].classList.contains("whitespace-nowrap"));
+    bos.focus();
+    await act(async () => bos.click());
+    await new Promise<void>(resolve => dom.window.setTimeout(resolve));
+    assert.equal(dom.window.document.activeElement, host.querySelector("aside h2"));
+    assert.equal(bos.getAttribute("aria-pressed"), "true");
     assert.match(host.textContent!, /TPE inventory unavailable/);
     assert.match(host.textContent!, /Example Wing/);
     assert.match(host.textContent!, /Partial payroll composition/);
@@ -198,10 +203,9 @@ test("League cap explorer renders honest detail and hands team context to the tr
       button.textContent?.includes("Open in Trade machine"),
     )!;
     await act(async () => handoff.click());
-    assert.equal(
-      new URL(dom.window.location.href).searchParams.get("tab"),
-      "trades",
-    );
+    const destination = new URL(dom.window.location.href);
+    assert.equal(destination.pathname, "/trades");
+    assert.equal(destination.searchParams.has("tab"), false);
     assert.equal(
       new URL(dom.window.location.href).searchParams.get("team"),
       "BOS",

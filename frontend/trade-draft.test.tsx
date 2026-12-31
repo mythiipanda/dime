@@ -88,3 +88,30 @@ test("edits update the same object in place — one live document per constructi
     globalThis.fetch = previousFetch;
   }
 });
+
+test("trade autosave does not cross projects or clients or fall back to an old unscoped draft", async () => {
+  freshDom();
+  const { adoptTradeDraft, loadLastTradeDraft, loadTradeDraft } = await import("./lib/trade-draft");
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ object_id: "obj-fixture", payload: { legs, season: "2026-27" }, archived: false });
+  try {
+    const project = "a".repeat(32);
+    window.localStorage.setItem("dime_trade_last", "legacy");
+    window.localStorage.setItem("dime_trade_draft:legacy", "obj-fixture");
+    window.localStorage.setItem("dime_object_token:obj-fixture", "fixture");
+    window.localStorage.setItem("dime_client", "anon:first");
+    window.history.replaceState({}, "", "/trades?project=" + project);
+    assert.equal(await loadLastTradeDraft(), null);
+    adoptTradeDraft(legs, "2026-27", "obj-fixture");
+    assert.equal((await loadLastTradeDraft())?.objectId, "obj-fixture");
+    window.history.replaceState({}, "", "/trades?project=" + "b".repeat(32));
+    assert.equal(await loadLastTradeDraft(), null);
+    assert.equal(await loadTradeDraft(legs, "2026-27"), null);
+    window.history.replaceState({}, "", "/trades?project=" + project);
+    window.localStorage.setItem("dime_client", "anon:second");
+    assert.equal(await loadLastTradeDraft(), null);
+    assert.equal(window.localStorage.getItem("dime_trade_last"), "legacy");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});

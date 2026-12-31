@@ -107,7 +107,7 @@ export function Citation({
       aria-label={label ?? t("viewCitation", { index })}
       className={cn(
 
-        "mx-0.5 inline-flex min-w-4 -translate-y-0.5 items-center justify-center rounded-full bg-foreground/[0.07] px-1 py-0.5 text-meta font-medium leading-none text-muted-foreground no-underline outline-none transition-colors hover:bg-foreground/[0.12] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+        "mx-0 inline-flex min-w-4 -translate-y-0.5 items-center justify-center rounded-full bg-foreground/[0.07] px-1 py-0 text-meta font-medium leading-none text-muted-foreground no-underline outline-none transition-colors hover:bg-foreground/[0.12] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
         className,
       )}
     >
@@ -192,7 +192,7 @@ function CitationRow({
   const content = (
     <>
       <CitationFavicon url={citation.url} icon={citation.icon} />
-      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0">
         <span className="truncate text-sm font-medium text-foreground/80 transition-colors group-hover/citation:text-foreground">
           {citation.title}
         </span>
@@ -202,7 +202,7 @@ function CitationRow({
           </span>
         ) : null}
       </span>
-      <span className="flex shrink-0 items-center gap-1.5">
+      <span className="flex shrink-0 items-center gap-2">
         <span className="grid size-5 place-items-center rounded-full bg-foreground/[0.05] text-meta font-medium tabular-nums text-muted-foreground">
           {index}
         </span>
@@ -214,7 +214,7 @@ function CitationRow({
   );
 
   const className = cn(
-    "group/citation flex scroll-my-3 items-center gap-2 rounded-lg px-1.5 py-1 outline-none transition-colors duration-200 hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring target:bg-foreground/[0.07]",
+    "group/citation flex scroll-my-3 items-center gap-2 rounded-control px-2 py-1 outline-none transition-colors duration-200 hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring target:bg-foreground/[0.07]",
     highlighted && "bg-foreground/[0.07] hover:bg-foreground/[0.07]",
   );
   const id = citationTargetId(idPrefix, citation.id);
@@ -248,7 +248,7 @@ export function CitationList({
     idPrefix ?? `citation-list-${baseId.replace(/:/g, "")}`;
 
   return (
-    <div className={cn("grid gap-0.5", className)}>
+    <div className={cn("grid gap-0", className)}>
       <AnimatePresence mode="popLayout">
         {citations.map((citation, index) => (
           <motion.div
@@ -358,7 +358,7 @@ export function Citations({
       >
         <BookOpenTextIcon className="size-4" />
         <span className="font-medium">{title ?? t("title")}</span>
-        <span className="rounded-full bg-foreground/[0.06] px-1.5 py-0.5 text-meta font-medium tabular-nums">
+        <span className="rounded-full bg-foreground/[0.06] px-2 py-0 text-meta font-medium tabular-nums">
           {citations.length}
         </span>
         <motion.span

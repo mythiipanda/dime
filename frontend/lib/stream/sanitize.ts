@@ -262,5 +262,8 @@ export function answerContentEmpty(text: string, carry: VerificationCarry | null
 
 export function normalizeAnswerText(text: string): string {
   if (!text) return text;
-  return cleanseAnswerText(text).text;
+  return cleanseAnswerText(text).text.replace(
+    /```[\s\S]*?(?:```|$)|`[^`\n]*`|(?<=\s)\(`?src_[a-f0-9]{32}_v(\d+)`?\)/g,
+    (raw, version) => version ? `(version ${version})` : raw,
+  );
 }

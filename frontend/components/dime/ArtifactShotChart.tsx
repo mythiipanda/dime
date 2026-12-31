@@ -245,20 +245,20 @@ export function shotZoneName(zone: ShotZone, index = 0) {
 export function ShotChartLegend() {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-3">
-      <span className="flex items-center gap-1.5">
+      <span className="flex items-center gap-2">
         <HexSwatch size={11} fill="color-mix(in oklch, var(--accent) 80%, var(--ink-3))" />
         above league
       </span>
-      <span className="flex items-center gap-1.5">
+      <span className="flex items-center gap-2">
         <HexSwatch size={11} fill="color-mix(in oklch, var(--orange) 80%, var(--ink-3))" />
         below league
       </span>
-      <span className="flex items-center gap-1.5">
+      <span className="flex items-center gap-2">
         <HexSwatch size={11} fill="var(--ink-3)" />
         even
       </span>
-      <span className="flex items-center gap-1.5">
-        <span className="flex items-end gap-0.5" aria-hidden>
+      <span className="flex items-center gap-2">
+        <span className="flex items-end gap-0" aria-hidden>
           <HexSwatch size={6} fill="var(--ink-3)" />
           <HexSwatch size={12} fill="var(--ink-3)" />
         </span>
@@ -386,12 +386,12 @@ export default function ArtifactShotChart({
           <caption className="sr-only">Shot zone accuracy, volume share and league comparison</caption>
           <thead>
             <tr className="text-left text-ink-3">
-              <th className="py-1.5 pr-3 font-bold">Zone</th>
-              <th className="py-1.5 pr-3 text-right font-bold">Shots</th>
-              <th className="py-1.5 pr-3 text-right font-bold">Share</th>
-              <th className="py-1.5 pr-3 text-right font-bold">FG%</th>
-              {visible.some(z => typeof z.league_pct === "number") && <th className="py-1.5 pr-3 text-right font-bold">League</th>}
-              {visible.some(z => typeof z.delta === "number") && <th className="py-1.5 text-right font-bold">Delta</th>}
+              <th className="py-1 pr-3 font-bold">Zone</th>
+              <th className="py-1 pr-3 text-right font-bold">Shots</th>
+              <th className="py-1 pr-3 text-right font-bold">Share</th>
+              <th className="py-1 pr-3 text-right font-bold">FG%</th>
+              {visible.some(z => typeof z.league_pct === "number") && <th className="py-1 pr-3 text-right font-bold">League</th>}
+              {visible.some(z => typeof z.delta === "number") && <th className="py-1 text-right font-bold">Delta</th>}
             </tr>
           </thead>
           <tbody>
@@ -399,12 +399,12 @@ export default function ArtifactShotChart({
               const originalIndex = mapped.indexOf(z);
               return (
                 <tr key={`${zoneName(z, originalIndex)}-row-${i}`}>
-                  <td className="py-1.5 pr-3 text-ink">{zoneName(z, originalIndex)}</td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{z.makes !== undefined ? `${formatCount(z.makes)}/${formatCount(z.att)}` : formatCount(z.att)}</td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{(100 * z.att / totalAtt).toFixed(1)}%</td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{z.pct.toFixed(1)}%</td>
-                  {visible.some(zone => typeof zone.league_pct === "number") && <td className="py-1.5 pr-3 text-right tabular-nums text-ink-2">{typeof z.league_pct === "number" ? `${z.league_pct.toFixed(1)}%` : "—"}</td>}
-                  {visible.some(zone => typeof zone.delta === "number") && <td className={`py-1.5 text-right tabular-nums ${typeof z.delta === "number" && Math.abs(z.delta) >= 2 ? "font-medium text-ink" : "text-ink-2"}`}>
+                  <td className="py-1 pr-3 text-ink">{zoneName(z, originalIndex)}</td>
+                  <td className="py-1 pr-3 text-right tabular-nums text-ink-2">{z.makes !== undefined ? `${formatCount(z.makes)}/${formatCount(z.att)}` : formatCount(z.att)}</td>
+                  <td className="py-1 pr-3 text-right tabular-nums text-ink-2">{(100 * z.att / totalAtt).toFixed(1)}%</td>
+                  <td className="py-1 pr-3 text-right tabular-nums text-ink-2">{z.pct.toFixed(1)}%</td>
+                  {visible.some(zone => typeof zone.league_pct === "number") && <td className="py-1 pr-3 text-right tabular-nums text-ink-2">{typeof z.league_pct === "number" ? `${z.league_pct.toFixed(1)}%` : "—"}</td>}
+                  {visible.some(zone => typeof zone.delta === "number") && <td className={`py-1 text-right tabular-nums ${typeof z.delta === "number" && Math.abs(z.delta) >= 2 ? "font-medium text-ink" : "text-ink-2"}`}>
                     {typeof z.delta === "number" ? `${signedDelta(z.delta)} pp` : "—"}
                   </td>}
                 </tr>

@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { apiPath, getThreads } from "./api";
+import { loadChatRuns } from "./chat-persistence";
 
 test("points at the v2 router", () => {
   assert.equal(apiPath("/today"), "/api/today");
@@ -823,5 +824,54 @@ test("undoing an archive restore keeps the thread visible across run writes", as
     assert.equal(active[0].archived, undefined);
   } finally {
     delete (globalThis as Record<string, unknown>).fetch;
+  }
+});
+
+test("SQL reruns use the browser owner and preserve source revisions and typed failures", async () => {
+  const { rerunSql, SqlExecutionError } = await import("./api");
+  const previous = globalThis.fetch;
+  const previousWindow = globalThis.window;
+  const storage = installLocalStorage();
+  storage.set("dime_client", "anon:fixture-analyst");
+  (globalThis as Record<string, unknown>).window = { localStorage: globalThis.localStorage, crypto: globalThis.crypto };
+  const id = "a".repeat(32);
+  const ref = { table: "src_" + id, id, revision: 2, project_id: "p1", title: "Fictional grades", row_count: 2, updated_at: new Date().toISOString() };
+  const sql = "select count(*) n from " + ref.table;
+  try {
+    globalThis.fetch = async (_url, init) => {
+      assert.equal(new Headers(init?.headers).get("x-dime-owner"), "anon:fixture-analyst");
+      assert.deepEqual(JSON.parse(String(init?.body)), { sql, offset: 0, limit: 25 });
+      return Response.json({ ok: true, rows: { columns: ["n"], rows: [{ n: 2 }], sources: [ref] } });
+    };
+    const result = await rerunSql(sql, { offset: 0, limit: 25 });
+    assert.deepEqual(result.sources, [ref]);
+    globalThis.fetch = async () => Response.json({ ok: false, error: "Unknown table", error_kind: "validation" }, { status: 422 });
+    await assert.rejects(rerunSql(sql), error => error instanceof SqlExecutionError && error.kind === "validation" && error.message === "Unknown table");
+  } finally {
+    globalThis.fetch = previous;
+    if (previousWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else globalThis.window = previousWindow;
+  }
+});
+test("reopened chats use the captured revision and current tool labels offline", async () => {
+  installLocalStorage();
+  const previous = globalThis.fetch;
+  const cached = {
+    ...run("Read my contracts", "2026-09-27T20:00:00Z"),
+    snapshot: {
+      text: "The contract amount is in the ledger.",
+      carry: { sources: [{ label: "query_project_source", tool: "query_project_source",
+        data: { sources: [{ title: "Contract ledger", revision: 3 }] } }] },
+      tools: [{ name: "query_project_source", status: "ok", label: "Looked up data" }],
+    },
+  };
+  appendCachedRun("ledger-chat", cached);
+  try {
+    globalThis.fetch = async () => { throw new Error("offline"); };
+    const [turn] = await loadChatRuns("ledger-chat");
+    assert.equal(turn.snapshot.carry?.sources?.[0]?.label, "Contract ledger · v3");
+    assert.equal(turn.snapshot.tools[0]?.label, "Queried project data");
+  } finally {
+    globalThis.fetch = previous;
   }
 });

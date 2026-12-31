@@ -12,9 +12,9 @@ export function SharedWorkflowTemplateView({ object, token }: { object: SharedWo
         <h1 className="ds-page-title font-head">{object.title}</h1>
         <p className="mt-1 text-ui text-ink-3">{workflow?.title ?? object.payload.workflow_id}, shared {sharedDate(object.updated_at)}</p>
       </div>
-      <section className="mt-6 rounded-2xl bg-surface p-5 shadow-hairline">
+      <section className="mt-6 rounded-card bg-surface p-6 shadow-hairline">
         {workflow ? <p className="text-ui leading-relaxed text-ink-2">{workflow.summary}</p> : <p className="text-ui leading-relaxed text-ink-2">This template uses a workflow that is not available in this version of Dime. The saved configuration is preserved.</p>}
-        <dl className="mt-5 grid gap-3">
+        <dl className="mt-6 grid gap-3">
           {rows.length === 0 ? <p className="text-ui text-ink-3">This template does not have any saved values.</p> : rows.map(row => (
             <div key={row.label} className="grid gap-1 border-t border-line pt-3 first:border-t-0 first:pt-0">
               <dt className="text-meta font-bold text-ink-3">{row.label}</dt>

@@ -11,6 +11,7 @@ import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import type { ChartSeries } from "@/components/dime/ArtifactChart";
 import ArtifactCompare from "@/components/dime/ArtifactCompare";
 import ArtifactTradeVerdict from "@/components/dime/ArtifactTradeVerdict";
+import { tradeVerdictLabel } from "@/lib/trade-terms";
 import ArtifactCapSummary from "@/components/dime/ArtifactCapSummary";
 import ArtifactShell from "@/components/dime/ArtifactShell";
 import ArtifactShotChart from "@/components/dime/ArtifactShotChart";
@@ -195,7 +196,7 @@ function ProvenanceFields({ provenance }: { provenance: DimeProvenance }) {
       <ProvenanceRow label="As of">{provenance.asOf ?? "Not declared by the source"}</ProvenanceRow>
       <ProvenanceRow label="Live sources">
         {hasSources ? (
-          <span className="flex flex-col gap-0.5">
+          <span className="flex flex-col gap-0">
             {provenance.liveSources.map((url) => (
               <a
                 key={url}
@@ -227,7 +228,7 @@ export function ProvenancePanel({ provenance, source }: { provenance: DimeProven
     : [{ label: "", provenance }];
   return (
     <QuietDetails subtle className="mx-4 mt-0 mb-1" label="Provenance">
-      <dl className="mt-2 flex flex-col gap-2.5 text-meta leading-relaxed">
+      <dl className="mt-2 flex flex-col gap-3 text-meta leading-relaxed">
         {source ? <ProvenanceRow label="Source text">{source}</ProvenanceRow> : null}
         {evidence.map((entry, i) => (
           <div key={i} className="flex flex-col gap-1">
@@ -251,7 +252,7 @@ function escapeCsvCell(val: unknown): string {
 
 export function artifactToCopyText(artifact: DimeArtifact): string {
   if (artifact.kind === "trade_verdict") {
-    const lines = [`Verdict,${artifact.legal ? "Legal" : "Illegal"}`];
+    const lines = [`Verdict,${tradeVerdictLabel(artifact)}`];
     if (artifact.capLines) {
       lines.push(["Cap Lines", artifact.capLines.cap, artifact.capLines.tax, artifact.capLines.apron1, artifact.capLines.apron2, artifact.capLines.season ?? "", artifact.capLines.source ?? ""].map(escapeCsvCell).join(","));
     }
@@ -278,14 +279,14 @@ export function artifactToCopyText(artifact: DimeArtifact): string {
         inAssets,
         team.incoming,
         team.payrollBefore,
-        team.payrollAfter,
+        team.payrollAfter ?? (team.payrollAfterKnown != null ? `at least ${team.payrollAfterKnown}` : ""),
         team.allowedIncoming,
         team.matchingMargin,
         team.matchRule,
         team.hardCap,
       ].map(escapeCsvCell).join(","));
       for (const line of team.hardCapLines ?? []) {
-        lines.push(["Hard Cap", team.team, line.apron, line.amount, line.room, line.violated ? "violated" : "within line", (line.causes ?? []).join("; ")].map(escapeCsvCell).join(","));
+        lines.push(["Hard Cap", team.team, line.apron, line.amount, line.room ?? `at most ${line.room_upper_bound}`, line.violated === null ? "unknown" : line.violated ? "violated" : "within line", (line.causes ?? []).join("; ")].map(escapeCsvCell).join(","));
       }
     }
     for (const issue of artifact.issues ?? []) lines.push(["Issue", issue].map(escapeCsvCell).join(","));
@@ -468,7 +469,7 @@ export function ArtifactShimmer() {
       <header className="flex flex-wrap items-start justify-between gap-2 px-4 py-3">
         <Skeleton className="h-4 w-2/5" />
       </header>
-      <div className="flex flex-col gap-2.5 px-4 pb-4">
+      <div className="flex flex-col gap-3 px-4 pb-4">
         <Skeleton className="h-3 w-full" />
         <Skeleton className="h-3 w-11/12" />
         <Skeleton className="h-3 w-3/5" />
@@ -683,7 +684,7 @@ export function ArtifactRail({ entries, mode, liveWorking, onClose, onNavigate }
         <span className="rail-title">Artifacts</span>
         <span className="flex items-center gap-1">
           <button type="button" className="icon-button" aria-label="Close artifact panel" title="Close artifact panel (Esc)" onClick={onClose}>
-            <XIcon size={14} aria-hidden="true" />
+            <XIcon size={16} aria-hidden="true" />
           </button>
         </span>
       </div>

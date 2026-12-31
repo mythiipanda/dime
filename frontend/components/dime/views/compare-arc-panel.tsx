@@ -22,9 +22,9 @@ export function CompareArcPanel({ players }: { players: ComparePlayer[] }) {
   return (
     <div className="min-w-0">
       <span className="sr-only">Points per game by age</span>
-      <div className="mb-2 flex flex-wrap gap-x-5 gap-y-1.5 text-meta">
+      <div className="mb-2 flex flex-wrap gap-x-6 gap-y-1 text-meta">
         {arcSeries.map((series, index) => (
-          <span key={series.key} className="flex min-w-0 items-center gap-1.5">
+          <span key={series.key} className="flex min-w-0 items-center gap-2">
             <span aria-hidden="true" className="inline-block h-[3px] w-4 shrink-0" style={{ backgroundColor: playerSlotColor(index) }} />
             <span className="min-w-0 truncate font-bold text-ink">{series.name}</span>
           </span>

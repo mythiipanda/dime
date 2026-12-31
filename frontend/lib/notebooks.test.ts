@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addCell, askCellPrompt, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, sqlCellChart, updateCell, validNotebook, type Notebook, type NotebookCell } from "./notebooks";
+import { addCell, askCellContext, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, sqlCellChart, updateCell, validNotebook, type Notebook, type NotebookCell } from "./notebooks";
 import type { TableArtifactPayload, MemoArtifactPayload } from "./stream/types";
 
 const sqlCell: NotebookCell = { id: "cell-1", kind: "sql", source: "SELECT PLAYER, PTS FROM t", result: { columns: ["PLAYER", "PTS"], rows: [["Shai", 31.4], ["Jokic", 29.0]], ms: 42, capped: false, total_rows: 2, offset: 0, limit: 25 }, ran_at: "2026-11-19T01:00:00Z" };
@@ -62,9 +62,30 @@ test("context serializes prior cells only, ask prompt embeds it", () => {
   assert.match(context, /Question: Who leads\?/);
   assert.match(context, /Shai leads on 31\.4/);
   assert.doesNotMatch(context, /SELECT 1/);
-  const prompt = askCellPrompt(nb(), { ...askCell, id: "cell-3", source: "why?" });
-  assert.match(prompt, /SELECT PLAYER, PTS FROM t/);
-  assert.match(prompt, /Question: why\?/);
+  const prompt = askCellContext(nb(), { ...askCell, id: "cell-3", source: "why?" });
+  assert.match(prompt.entities.earlier_cells, /SELECT PLAYER, PTS FROM t/);
+  assert.equal(prompt.kind, "notebook_cell");
+  assert.equal(prompt.entities.notebook_id, nb().id);
+  assert.ok(!prompt.entities.earlier_cells.includes("why?"));
+});
+
+test("a failed refresh keeps the previous result for review without feeding it back as fresh evidence", () => {
+  const book = nb();
+  book.cells = [sqlCell, askCell].map(cell => ({ ...cell, error: "Source unavailable" }));
+  const context = notebookContext(book, "next");
+  assert.match(context, /Last run failed: Source unavailable/);
+  assert.doesNotMatch(context, /31\.4/);
+  assert.equal(cellArtifact(book, book.cells[0], 0), null);
+  assert.match(notebookMarkdown(book), /Last run failed\. Showing the previous result\./);
+});
+
+test("long earlier notes fit the context envelope without losing the notebook reference", () => {
+  const book = nb();
+  book.cells = [{ kind: "markdown", id: "x", source: '"'.repeat(8000) }, askCell];
+  const context = askCellContext(book, askCell);
+  assert.ok(context.entities.truncated);
+  assert.equal(context.entities.notebook_id, book.id);
+  assert.ok(JSON.stringify(context).length < 8100);
 });
 
 test("sqlCellChart picks numeric columns with a label column", () => {
@@ -93,6 +114,7 @@ test("sqlCellChart drops magnitude-incompatible numeric columns", () => {
     rows: [["Shai", 31.4, 0.32, 21], ["Jokic", 29.0, 0.28, 20]],
     ms: 10, capped: false, total_rows: 2, offset: 0, limit: 25,
   };
+  assert.equal(sqlCellChart({ columns: ["USD millions"], rows: [[190.9]] }), null);
   const chart = sqlCellChart(mixed)!;
   assert.deepEqual(chart.series.map(series => series.name), ["PPG", "GP"]);
   const farApart = {

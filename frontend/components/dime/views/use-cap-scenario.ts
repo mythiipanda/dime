@@ -25,7 +25,7 @@ import type { CapScenarioSeed } from "@/lib/workbench-navigation";
 
 const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
-export const DEFAULT_SCENARIO_SEASON = "2026-27";
+const DEFAULT_SCENARIO_SEASON = "2026-27";
 
 type ShareState =
   | { phase: "idle" }

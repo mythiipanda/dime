@@ -27,3 +27,8 @@ export function shortPlayerName(name: string) {
   if (parts.length > 1 && last && GENERATIONAL_SUFFIXES.has(last.toLowerCase())) return `${parts.at(-2)} ${last}`;
   return last ?? name;
 }
+
+export function comparisonLabels(names: string[]) {
+  const labels = names.map(shortPlayerName);
+  return labels.map((label, index) => labels.indexOf(label) === labels.lastIndexOf(label) ? label : names[index]);
+}

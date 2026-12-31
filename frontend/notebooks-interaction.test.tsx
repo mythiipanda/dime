@@ -18,7 +18,7 @@ function installObjectFetch() {
     requests.push({ path, method, body });
     if (path === "/api/objects" && method === "POST") {
       const id = `obj-${records.size + 1}`;
-      records.set(id, { object_id: id, kind: body.kind, title: body.title, payload: body.payload, schema_version: 1, created_at: now(), updated_at: now(), archived: false, read_token: `read-${id}` });
+      records.set(id, { object_id: id, kind: body.kind, title: body.title, payload: body.payload, schema_version: 1, revision: 1, created_at: now(), updated_at: now(), archived: false, read_token: `read-${id}` });
       return Response.json({ object_id: id, read_token: `read-${id}`, owner_token: `owner-${id}` });
     }
     if (path === "/api/objects" && method === "GET") {
@@ -30,8 +30,10 @@ function installObjectFetch() {
       const record = records.get(objectMatch[1]);
       if (!record) return Response.json({ detail: "missing" }, { status: 404 });
       if (method === "PATCH") {
-        Object.assign(record, body, { updated_at: now() });
-        return Response.json({ ok: true });
+        if (body.expected_revision !== undefined && body.expected_revision !== record.revision)
+          return Response.json({ revision: record.revision }, { status: 409 });
+        Object.assign(record, body, { updated_at: now(), revision: Number(record.revision) + 1 });
+        return Response.json(record);
       }
       return Response.json(record);
     }
@@ -55,22 +57,24 @@ function installObjectFetch() {
     }
     return Response.json({ ok: true });
   };
-  return () => { globalThis.fetch = previous; };
+  return { records, restoreFetch: () => { globalThis.fetch = previous; } };
 }
 
 async function mount() {
   const dom = testDom;
   dom.window.document.body.innerHTML = "<div id='root'></div>";
   dom.window.localStorage.clear();
+  dom.window.sessionStorage.clear();
   Object.assign(globalThis, { localStorage: dom.window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(dom.window.HTMLElement.prototype, { scrollIntoView() {} });
-  const restoreFetch = installObjectFetch();
+  const { records, restoreFetch } = installObjectFetch();
   const { NotebooksPanel } = await import("./components/NotebooksPanel");
   function Harness() { const [id, setId] = useState<string | null>(null); return <NotebooksPanel notebookId={id} onOpen={setId} />; }
   const root = createRoot(dom.window.document.getElementById("root")!);
   await act(async () => { root.render(<Harness />); await new Promise(resolve => setTimeout(resolve, 40)); });
   return {
     host: dom.window.document.getElementById("root")!,
+    records,
     cleanup: async () => { await act(async () => { root.unmount(); }); restoreFetch(); },
   };
 }
@@ -133,6 +137,9 @@ test("Ctrl+Enter runs an ask cell without advancing", async () => {
   await press(editor, "Enter", { ctrlKey: true });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
   assert.match(mounted.host.textContent ?? "", /A confident fictional answer/);
+  const turn = requests.find(request => request.path === "/api/v2/chat/stream")?.body;
+  assert.equal(turn?.q, "How good is the Wolves defense?");
+  assert.equal((turn?.context as { kind?: string }).kind, "notebook_cell");
   assert.equal(mounted.host.querySelectorAll("section[id^='nbcell-']").length, sectionsBefore, "Ctrl+Enter must not add or advance to another cell");
   await mounted.cleanup();
 });
@@ -163,4 +170,102 @@ test("deleting a running cell aborts its query and removes it cleanly", async ()
   assert.doesNotMatch(mounted.host.textContent ?? "", /Showing rows/, "the aborted query must not resurrect output for a deleted cell");
   assert.equal(mounted.host.querySelectorAll("section[id^='nbcell-']").length, 0, "the deleted cell must not reappear when the query settles");
   await mounted.cleanup();
+});
+
+test("edits typed during a save advance only from the acknowledged revision", async () => {
+  requests.length = 0;
+  const mounted = await mount();
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    const title = mounted.host.querySelector<HTMLTextAreaElement>("[aria-label='Notebook title']")!;
+    const serve = globalThis.fetch;
+    let waiting = false;
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === "PATCH") {
+        waiting = true;
+        await paused;
+      }
+      return serve(input, init);
+    };
+    await type(title, "First title");
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)); });
+    assert.ok(waiting);
+    await type(title, "Second title");
+    await act(async () => { release(); });
+    assert.equal(title.value, "Second title");
+    assert.equal(mounted.records.get("obj-1")?.title, "Second title");
+    assert.deepEqual(requests.filter(item => item.method === "PATCH").map(item => item.body.expected_revision), [1, 2]);
+    assert.equal(testDom.window.sessionStorage.getItem("dime_notebook_draft:obj-1"), null);
+  } finally {
+    release();
+    await mounted.cleanup();
+  }
+  assert.equal(requests.filter(item => item.method === "PATCH").length, 2, "cleanup should not save the same draft twice");
+});
+
+test("an agent run refreshes clean work, while a stale draft stays available to save as a copy", async () => {
+  requests.length = 0;
+  const mounted = await mount();
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    const title = mounted.host.querySelector<HTMLTextAreaElement>("[aria-label='Notebook title']")!;
+    const record = mounted.records.get("obj-1")!;
+    Object.assign(record, { title: "Agent change", revision: 2 });
+    await act(async () => { window.dispatchEvent(new Event("dime:work-changed")); });
+    assert.equal(title.value, "Agent change");
+    await type(title, "My draft");
+    Object.assign(record, { title: "Newer change", revision: 3 });
+    await act(async () => {
+      window.dispatchEvent(new Event("dime:work-changed"));
+      await new Promise(resolve => setTimeout(resolve, 500));
+    });
+    assert.equal(title.value, "My draft");
+    assert.match(mounted.host.textContent ?? "", /A newer version was saved/);
+    await type(title, "My final draft");
+    await click(button(mounted.host, "Save as copy"));
+    assert.equal(mounted.records.get("obj-2")?.title, "My final draft (copy)");
+    assert.equal(record.title, "Newer change");
+    assert.equal(requests.filter(item => item.method === "PATCH").length, 1);
+    assert.equal(testDom.window.sessionStorage.getItem("dime_notebook_draft:obj-1"), null);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("history previews an attributed snapshot and restores from the displayed revision", async () => {
+  const mounted = await mount();
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    const record = mounted.records.get("obj-1")!;
+    const current = { object_id: record.object_id, title: record.title, revision: 1, seq: 3, actor: "user", trigger: "edit", captured_at: now() };
+    const earlier = { ...current, title: "Earlier plan", revision: null, seq: 2, actor: "agent", trigger: "edit" };
+    const payload = { cells: [{ id: "note", kind: "markdown", source: "Earlier reasoning" }] };
+    const serve = globalThis.fetch;
+    const restores: unknown[] = [];
+    globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith("/versions")) return Response.json({ revision: 1, versions: [current, earlier] });
+      if (path.endsWith("/versions/2")) return Response.json({ ...earlier, payload });
+      if (path.endsWith("/versions/2/restore")) {
+        restores.push(JSON.parse(String(init?.body)));
+        Object.assign(record, { revision: 2, title: earlier.title, payload });
+        return Response.json(record);
+      }
+      return serve(input, init);
+    };
+    await click(button(mounted.host, "History"));
+    const dialog = testDom.window.document.querySelector("[role='dialog']")!;
+    assert.match(dialog.textContent ?? "", /Dime/);
+    await click(button(dialog, "Version 2"));
+    assert.match(dialog.textContent ?? "", /Earlier reasoning/);
+    assert.equal(restores.length, 0);
+    await click(button(dialog, "Restore this version"));
+    assert.deepEqual(restores, [{ expected_revision: 1 }]);
+    assert.equal(mounted.host.querySelector<HTMLTextAreaElement>("[aria-label='Notebook title']")?.value, "Earlier plan");
+    assert.match(mounted.host.textContent ?? "", /Earlier reasoning/);
+  } finally {
+    await mounted.cleanup();
+  }
 });

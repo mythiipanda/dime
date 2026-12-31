@@ -16,7 +16,7 @@ export function LegMatchingCard({
 }: LegMatchingCardProps) {
   return (
     <div className="px-4 py-2 text-meta">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0">
         <span className="text-meta text-ink-3">matching</span>
         {leg.outgoing != null && (
           <span className="ds-data-sm text-ink-2">out {money(leg.outgoing / 1_000_000)}</span>
@@ -35,7 +35,7 @@ export function LegMatchingCard({
         </span>
       </div>
       {leg.match_rule && (
-        <div className="mt-0.5 text-meta text-ink-2">
+        <div className="mt-0 text-meta text-ink-2">
           {leg.match_rule}
         </div>
       )}

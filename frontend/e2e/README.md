@@ -9,9 +9,10 @@ model provider, warehouse, or backend write path.
 
 `npm run test:browser:integration` is the pull-request backend contract tier.
 It boots the analyst backend against a synthetic warehouse and the Next
-frontend, then runs only the persistence and share contracts in
-`frontend/e2e/tests/integration`. It is intentionally small; rendering coverage belongs
-to the replay tier.
+frontend. Tests in `frontend/e2e/tests/integration` cover cap persistence,
+read-only shares and the project workflow from a contract upload through
+dashboard edits, source updates, notebook restore and offline exports.
+No model key is required.
 
 `npm run test:browser:regression` is the nightly warehouse-backed real-data
 tier. It runs replay, integration, and the warehouse regression specs against a

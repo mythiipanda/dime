@@ -27,7 +27,7 @@ export function SourceLine({ table, asOf, extra, className = "", subtle = false 
         className="mt-0"
         label={<span className="font-normal text-ink-2">{label}{fresh ? `, as of ${fresh}` : ""}{detail ? `, ${detail}` : ""}<span className="sr-only">. Inspect exact source</span></span>}
       >
-        <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+        <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-meta leading-5">
           <dt className="text-ink-3">Exact source</dt>
           <dd className="break-all text-ink-2">{table}</dd>
           {asOf ? <><dt className="text-ink-3">Source time</dt><dd className="break-all text-ink-2">{asOf}</dd></> : null}

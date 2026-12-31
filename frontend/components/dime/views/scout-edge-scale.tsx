@@ -51,10 +51,10 @@ type EdgeScalePoint = {
 function EdgeScaleLabel({ point }: { point: EdgeScalePoint }) {
   return (
     <span
-      className={cx("absolute whitespace-nowrap leading-5", point.placement === "above" ? "top-0" : "top-[3.5rem]", scaleAnchorClass(point.position))}
-      style={{ left: `${point.position}%` }}
+      className={cx("absolute -translate-x-1/2 whitespace-nowrap leading-5", point.placement === "above" ? "top-0" : "top-[3.5rem]")}
+      style={{ left: `clamp(3.5rem, ${point.position}%, calc(100% - 3.5rem))` }}
     >
-      <span className="inline-flex items-center gap-1.5 text-ui font-bold text-ink">
+      <span className="inline-flex items-center gap-2 text-ui font-bold text-ink">
         <TeamColorDot abbrev={point.side.abbrev} />
         {point.side.abbrev}
         <span className="tabular-nums">{formatSigned(point.value)}</span>
@@ -97,7 +97,7 @@ export function EdgeScale({ a, b }: { a: PackTeam; b: PackTeam }) {
   const ariaLabel = `Net rating comparison on a league-wide scale from ${formatSignedNumber(domain[0], 0)} to ${formatSignedNumber(domain[1], 0)} points per 100 possessions. Zero is league average. ${a.abbrev} ${formatSigned(aValue)}, ${b.abbrev} ${formatSigned(bValue)}. ${outcome}`;
   return (
     <div className="w-full min-w-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+      <div className="space-y-0">
         <h3 className="text-meta font-bold leading-5 text-ink-3">Team net rating</h3>
         <p className="text-meta leading-5 text-ink-3">Points per 100 possessions, 0 is league average</p>
       </div>

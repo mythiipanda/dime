@@ -690,3 +690,12 @@ test("parsePiSources preserves plain-text tool errors and keeps JSON success", (
     []
   );
 });
+test("project queries identify the exact revisions of the selected sources", () => {
+  const text = JSON.stringify({ sources: [
+    { title: "Contracts", revision: 2 },
+    { title: "Offers", revision: 1 },
+    { title: null, revision: "unknown" },
+  ] });
+  const [source] = parsePiSources([{ ref: "s", tool: "query_project_source", response: { content: [{ type: "text", text }] } }]);
+  assert.equal(source.label, "Contracts · v2, Offers · v1");
+});

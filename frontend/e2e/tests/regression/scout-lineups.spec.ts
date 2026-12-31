@@ -21,7 +21,8 @@ test("scout dossier exposes warehouse-backed top lineups", async ({ page }, test
   await expect(page.locator("#scout-team")).toHaveValue("BOS");
   await expect(page.locator("#scout-opponent")).toHaveValue("NYK");
   await expect(page.getByText("Top lineups")).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText(expected ?? "").first()).toBeVisible({ timeout: 30_000 });
+  const lineup = expected?.split(/\s+-\s+/).join(" – ");
+  await expect(page.getByRole("rowheader", { name: lineup, exact: true }).first()).toBeVisible({ timeout: 30_000 });
   await settle(page);
   await evidenceShot(page, testInfo, "scout-lineups");
 });

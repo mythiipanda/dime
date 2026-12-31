@@ -11,13 +11,15 @@ import { toolLabelFor } from "@/lib/stream/labels";
 import { RecordsTable } from "@/components/ds/RecordsTable";
 import { EvidenceFootnote } from "@/components/ds/EvidenceFootnote";
 import { ForkButton } from "@/components/dime/ForkButton";
-import { OpenInDimeButton } from "@/components/dime/OpenInDimeButton";
+import { Button } from "@/components/ds/Button";
 import { ReportExportActions } from "@/components/dime/ReportExportActions";
+import { reportArtifact, reportSourceLine, reportTradeResult } from "@/lib/report-artifact";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import type { ProjectionResponse } from "@/lib/planner";
 import { exactnessNote } from "@/lib/contract-labels";
 import { sharedDate } from "@/lib/shared-date";
-import { formatMoneyCompact } from "@/lib/money";
+import { isTradeExceptions, sharedTradeVerdict, tradeIssues, tradePickLabel } from "@/lib/trade-terms";
+import { exactMoney, formatMoneyCompact } from "@/lib/money";
 
 function money(value: number | null | undefined): string {
   return formatMoneyCompact(value);
@@ -40,7 +42,7 @@ function sharedExceptionLabel(exception: string): string {
 
 export function SharedFrame({ children, label, fork, disclosure, narrow }: { children: ReactNode; label?: string; fork?: { readToken: string; kind: "cap_scenario" | "trade_scenario" | "report" | "ranked_board" | "notebook" | "comparison_board" | "matchup_dossier" | "workflow_template"; payload: Record<string, unknown> }; disclosure?: ReactNode; narrow?: boolean }) {
   return (
-    <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-5 py-10 sm:px-8">
+    <main className="share-frame mx-auto flex min-h-screen w-full max-w-[1060px] flex-col px-4 py-12 sm:px-8">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <a href="/" className="text-body font-bold tracking-tight text-ink">Dime</a>
         <span className="text-meta text-ink-3">{label ?? "shared cap scenario"}</span>
@@ -48,26 +50,18 @@ export function SharedFrame({ children, label, fork, disclosure, narrow }: { chi
         {disclosure}
       </header>
       <div>{children}</div>
-      <section className={`mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl bg-surface px-5 py-4 shadow-hairline${narrow ? " mx-auto w-full max-w-[560px]" : ""}`}>
-        {fork ? (
-          <>
-            <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
-              Copy this {fork.kind === "cap_scenario" ? "scenario" : fork.kind === "report" ? "report" : fork.kind === "ranked_board" ? "board" : fork.kind === "notebook" ? "notebook" : fork.kind === "comparison_board" ? "comparison" : fork.kind === "matchup_dossier" ? "matchup dossier" : fork.kind === "workflow_template" ? "workflow template" : "trade"} into your own workspace and take it from here. Your copy stays independent; nothing is sent back to the original analysis. <a href="/" className="underline decoration-line underline-offset-2 hover:text-ink">Or explore the workbench</a>.
-            </p>
-            <ForkButton readToken={fork.readToken} kind={fork.kind} payload={fork.payload} />
-          </>
-        ) : (
-          <>
-            <p className="max-w-[420px] text-ui leading-[1.55] text-ink-2">
-              Explore the full analysis in the workbench. Ask follow-up questions, adjust the moves, run the scenarios yourself.
-            </p>
-            <OpenInDimeButton />
-          </>
-        )}
-      </section>
-      <footer className="mt-6 pt-4 text-meta leading-[1.6] text-ink-3">
-        <p>dime is an AI analyst workbench for NBA data.</p>
-      </footer>
+      {fork ? (
+        <section className="mt-12 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-card bg-surface p-4 shadow-hairline">
+          <p className="max-w-[420px] text-ui text-ink-2">Save a copy to your workspace. Your edits won’t affect the original.</p>
+          <ForkButton {...fork} />
+        </section>
+      ) : (
+        <div className={narrow ? "mx-auto mt-4 w-full max-w-[560px]" : "mt-8"}>
+          <Button asChild variant="secondary" size="sm">
+            <a href="/">Go to workspace</a>
+          </Button>
+        </div>
+      )}
     </main>
   );
 }
@@ -91,7 +85,7 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
     },
     unsupported: {
       title: "This shared item can't be opened yet",
-      body: "The link resolves, but this kind of shared item is not supported by this version of Dime.",
+      body: "This version of Dime can’t display the item. Ask the sender for an export.",
     },
     unavailable: {
       title: `This ${noun} can't be loaded right now`,
@@ -101,7 +95,7 @@ export function SharedScenarioNotice({ tone, kind }: { tone: "archived" | "not_f
   const { title, body } = copy[tone];
   return (
     <SharedFrame label={`shared ${noun}`} narrow>
-      <section className="mx-auto mt-[18vh] max-w-[560px] rounded-2xl bg-surface p-8 shadow-hairline">
+      <section className="mx-auto mt-12 max-w-[560px] rounded-card bg-surface p-8 shadow-hairline">
         <h1 className="text-body font-bold text-ink">{title}</h1>
         <p className="mt-2 text-ui leading-[1.6] text-ink-2">{body}</p>
       </section>
@@ -146,9 +140,9 @@ export function SharedScenarioView({
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
-          <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+          <section className="rounded-card bg-surface p-4 shadow-hairline">
             <h2 className="text-ui font-bold text-ink">Moves</h2>
-            <div className="mt-2 space-y-1.5">
+            <div className="mt-2 space-y-2">
               <ReadOnlyMoveList moves={moves} groups={groupsMeta} />
             </div>
             {evaluation === null && (
@@ -169,7 +163,7 @@ export function SharedScenarioView({
           </section>
 
           {seasons.map((season) => (
-            <section key={season.season} className="rounded-2xl bg-surface p-4 shadow-hairline">
+            <section key={season.season} className="rounded-card bg-surface p-4 shadow-hairline">
               <div className="flex items-baseline justify-between gap-3">
                 <h2 className="text-ui font-bold text-ink">{season.season}</h2>
                 <span className=" text-meta tabular-nums text-ink">
@@ -221,7 +215,7 @@ export function SharedScenarioView({
                       <span className="min-w-0 text-ink-2">
                         {effect.detail}
                         {exactnessNote(effect.exactness) && (
-                          <span className="ml-1.5 text-meta text-ink-3">{" "}{exactnessNote(effect.exactness)}</span>
+                          <span className="ml-2 text-meta text-ink-3">{" "}{exactnessNote(effect.exactness)}</span>
                         )}
                       </span>
                       <span className="shrink-0 text-meta tabular-nums text-ink-3">
@@ -237,8 +231,8 @@ export function SharedScenarioView({
                     <div key={ex.exception} className="flex items-baseline justify-between gap-3 text-meta">
                       <span className="text-ink-2">
                         {sharedExceptionLabel(ex.exception)}
-                        {ex.hard_caps && <span className="ml-1.5 text-meta font-semibold text-red">hard-caps</span>}
-                        {ex.unavailable && <span className="ml-1.5 text-meta text-ink-3">unavailable</span>}
+                        {ex.hard_caps && <span className="ml-2 text-meta font-semibold text-red">hard-caps</span>}
+                        {ex.unavailable && <span className="ml-2 text-meta text-ink-3">unavailable</span>}
                       </span>
                       <span className=" text-meta tabular-nums text-ink-3">
                         {ex.used > 0 ? `${money(ex.used)} used, ` : ""}{money(ex.remaining)} left
@@ -248,12 +242,12 @@ export function SharedScenarioView({
                 </div>
               )}
               {((season as { trade_exceptions?: { amount: number; kind: string; exactness: string; status: string; note: string }[] }).trade_exceptions ?? []).length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5 pt-2">
+                <div className="mt-2 flex flex-wrap gap-2 pt-2">
                   {((season as { trade_exceptions?: { amount: number; kind: string; exactness: string; status: string; note: string }[] }).trade_exceptions ?? []).map((tpe, i) => (
                     <span
                       key={i}
                       title={tpe.note}
-                      className={`rounded px-1.5 py-0.5 text-meta ${tpe.status === "active" ? "bg-field text-ink-2" : "bg-field/50 text-ink-3 line-through"}`}
+                      className={`rounded px-2 py-0 text-meta ${tpe.status === "active" ? "bg-field text-ink-2" : "bg-field/50 text-ink-3 line-through"}`}
                     >
                       TPE {money(tpe.amount)}{exactnessNote(tpe.exactness) ? `, ${exactnessNote(tpe.exactness)}` : ""}
                     </span>
@@ -280,9 +274,9 @@ export function SharedScenarioView({
 
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           {baseSeason && !evaluationFailed && (
-            <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+            <section className="rounded-card bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Apron state after moves</h2>
-              <div className="mt-2 space-y-1.5 text-meta">
+              <div className="mt-2 space-y-2 text-meta">
                 {([
                   ["tax", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.tax],
                   ["first apron", baseSeason.lines != null && baseSeason.pay_after > baseSeason.lines.apron1],
@@ -299,11 +293,11 @@ export function SharedScenarioView({
             </section>
           )}
           {(evaluation?.disclosures?.length ?? 0) > 0 && (
-            <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+            <section className="rounded-card bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Method disclosures</h2>
-              <ul className="mt-2 space-y-2.5">
+              <ul className="mt-2 space-y-3">
                 {(evaluation?.disclosures ?? []).map((disclosure, i) => (
-                  <li key={i} className="relative pl-3.5 text-meta leading-[1.6] text-ink-3">
+                  <li key={i} className="relative pl-4 text-meta leading-[1.6] text-ink-3">
                     <span aria-hidden="true" className="absolute left-0 top-[7px] h-px w-2 bg-line-strong" />
                     {disclosure}
                   </li>
@@ -311,7 +305,7 @@ export function SharedScenarioView({
               </ul>
             </section>
           )}
-          <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+          <section className="rounded-card bg-surface p-4 shadow-hairline">
             <h2 className="text-ui font-bold text-ink">About this link</h2>
             <p className="mt-2 text-meta leading-[1.6] text-ink-3">
               Evaluated live against the current warehouse snapshot when you opened it. Numbers recompute at open time and can move as the data moves. This is a read-only view; the scenario can't be edited here.
@@ -327,15 +321,9 @@ function legPlayers(players: string | string[] | undefined): string {
   return Array.isArray(players) ? players.join(", ") : players;
 }
 
-function legPick(pick: Record<string, unknown>): string {
-  const year = typeof pick.year === "number" || typeof pick.year === "string" ? String(pick.year) : "";
-  const round = typeof pick.round === "number" || typeof pick.round === "string" ? `R${pick.round}` : "";
-  return [year, round].filter(Boolean).join(" ") || "pick";
-}
-
 function describeLeg(leg: SharedTradeLeg): string {
   const players = legPlayers(leg.players);
-  const picks = (leg.picks ?? []).map(legPick);
+  const picks = (leg.picks ?? []).map(tradePickLabel);
   const parts = [players, ...picks].filter(Boolean);
   return parts.length > 0 ? parts.join(", ") : "no assets";
 }
@@ -351,8 +339,7 @@ export function SharedTradeView({
 }) {
   const legs = object.payload.legs;
   const rows = evaluation?.rows ?? [];
-  const legal = rows.length > 0 && rows.every((row) => row.matching_ok !== false);
-  const issues = rows.flatMap((row) => (row.issues ?? []).map((issue) => ({ team: row.team, issue })));
+  const issues = evaluation ? tradeIssues(evaluation) : [];
   const evaluationFailed = evaluation !== null && (evaluation.ok === false || typeof evaluation.error === "string");
 
   return (
@@ -366,12 +353,12 @@ export function SharedTradeView({
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="space-y-4">
-          <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+          <section className="rounded-card bg-surface p-4 shadow-hairline">
             <h2 className="text-ui font-bold text-ink">Trade legs</h2>
             <ol className="mt-2 space-y-2">
               {legs.map((leg, i) => (
                 <li key={i} className="text-ui">
-                  <span className="mr-1.5 text-meta text-ink-3">{i + 1}.</span>
+                  <span className="mr-2 text-meta text-ink-3">{i + 1}.</span>
                   <span className="text-ink-2">
                     <span className="font-bold text-ink">{leg.from}</span>
                     <span className="text-ink-3"> sends </span>
@@ -382,14 +369,17 @@ export function SharedTradeView({
                 </li>
               ))}
             </ol>
-            {evaluation === null && (
+            {object.payload.tpes?.map((tpe, index) => (
+              <p key={index} className="mt-2 text-ui text-ink-2">{tpe.team} uses a {money(tpe.amount)} trade exception.</p>
+            ))}
+            {(evaluation === null || (!evaluationFailed && rows.length === 0)) && (
               <p className="mt-3 pt-2 text-meta leading-[1.55] text-ink-3">
                 This construction could not be evaluated live. The stored legs are shown as shared, without a legality verdict.
               </p>
             )}
             {evaluation !== null && !evaluationFailed && rows.length > 0 && (
               <p className="mt-3 pt-2 text-ui font-bold text-ink">
-                {legal ? "Legal under current salary-matching rules" : "Not legal as constructed"}
+                {sharedTradeVerdict(evaluation)}
                 <span className="ml-2 font-sans text-meta font-normal text-ink-3">evaluated live in {object.payload.season}</span>
               </p>
             )}
@@ -401,7 +391,7 @@ export function SharedTradeView({
           </section>
 
           {rows.length > 0 && (
-            <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+            <section className="rounded-card bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Salary matching by team</h2>
               <div className="mt-2 space-y-3">
                 {rows.map((row) => (
@@ -409,16 +399,16 @@ export function SharedTradeView({
                     <div className="flex items-baseline justify-between">
                       <span className="text-ui font-bold text-ink">{row.team}</span>
                       <span className={` text-meta ${row.matching_ok === false ? "text-red" : "text-ink-3"}`}>
-                        {row.matching_ok === false ? "fails" : "matches"}
+                        {row.matching_ok === true ? "matches" : row.matching_ok === false ? "fails" : "unknown"}
                       </span>
                     </div>
-                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-meta tabular-nums text-ink-2">
+                    <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0 text-meta tabular-nums text-ink-2">
                       <span>out {money(row.outgoing)}</span>
                       <span>in {money(row.incoming)}</span>
                       {row.allowed_incoming != null && <span className="text-ink-3">max in {money(row.allowed_incoming)}</span>}
                     </div>
                     {row.match_rule && (
-                      <p className="mt-0.5 text-meta leading-[1.45] text-ink-3">{row.match_rule}</p>
+                      <p className="mt-0 text-meta leading-[1.45] text-ink-3">{row.match_rule}</p>
                     )}
                   </div>
                 ))}
@@ -427,12 +417,12 @@ export function SharedTradeView({
           )}
 
           {issues.length > 0 && (
-            <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+            <section className="rounded-card bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Legality issues</h2>
               <div className="mt-2 space-y-1">
                 {issues.map((entry, i) => (
                   <p key={i} className="text-meta leading-[1.55] text-ink-2">
-                    <span className="font-bold">{entry.team}:</span> {entry.issue}
+                    {entry}
                   </p>
                 ))}
               </div>
@@ -442,13 +432,13 @@ export function SharedTradeView({
 
         <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
           {rows.length > 0 && (
-            <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+            <section className="rounded-card bg-surface p-4 shadow-hairline">
               <h2 className="text-ui font-bold text-ink">Apron state</h2>
               <div className="mt-2 space-y-2">
                 {rows.map((row) => (
                   <div key={row.team}>
                     <span className="text-meta font-bold text-ink-2">{row.team}</span>
-                    <div className="mt-0.5 space-y-0.5 text-meta">
+                    <div className="mt-0 space-y-0 text-meta">
                       {([
                         ["first apron", row.over_apron1],
                         ["second apron", row.over_apron2],
@@ -473,11 +463,11 @@ export function SharedTradeView({
             </section>
           )}
           {evaluation?.meta?.disclaimer && (
-            <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+            <section className="rounded-card bg-surface p-4 shadow-hairline">
               <p className="text-meta leading-[1.6] text-ink-3">{evaluation.meta.disclaimer}</p>
             </section>
           )}
-          <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+          <section className="rounded-card bg-surface p-4 shadow-hairline">
             <h2 className="text-ui font-bold text-ink">About this link</h2>
             <p className="mt-2 text-meta leading-[1.6] text-ink-3">
               Evaluated live against the current warehouse snapshot when you opened it. The verdict recomputes at open time and can move as rosters move. This is a read-only view; the construction can't be edited here.
@@ -518,14 +508,14 @@ export function SharedThreadView({
 
       <div className="mt-6 space-y-4">
         {ordered.length === 0 && (
-          <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+          <section className="rounded-card bg-surface p-4 shadow-hairline">
             <p className="text-ui leading-[1.6] text-ink-2">
               This thread had no analyses to show at the time it was shared.
             </p>
           </section>
         )}
         {ordered.map((entry, i) => (
-          <section key={i} className="rounded-2xl bg-surface p-4 shadow-hairline">
+          <section key={i} className="rounded-card bg-surface p-4 shadow-hairline">
             <h2 className="text-ui font-bold leading-[1.45] text-ink">{entry.question}</h2>
             <p className="mt-2 whitespace-pre-wrap text-ui leading-[1.65] text-ink-2">{entry.answer}</p>
             {entry.tables.length > 0 && (
@@ -538,7 +528,7 @@ export function SharedThreadView({
           </section>
         ))}
 
-        <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+        <section className="rounded-card bg-surface p-4 shadow-hairline">
           <h2 className="text-ui font-bold text-ink">About this link</h2>
           <p className="mt-2 text-meta leading-[1.6] text-ink-3">
             This is a snapshot of the thread as it existed when the owner shared it; anything added to the conversation afterwards is not visible here. This is a read-only view; the thread can't be continued or edited here.
@@ -586,7 +576,7 @@ export function SharedArtifactView({
 
       <div className="mt-6 space-y-4">
         {unavailable || !artifact || !resolvedArtifact ? (
-          <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+          <section className="rounded-card bg-surface p-4 shadow-hairline">
             <h2 className="text-ui font-bold text-ink">This artifact can&apos;t be resolved</h2>
             <p className="mt-2 text-meta leading-[1.6] text-ink-3">
               The link itself is valid, but the captured artifact payload is unavailable or is not renderable by this version of the workbench. Nothing is substituted or recomputed in its place.
@@ -594,16 +584,16 @@ export function SharedArtifactView({
           </section>
         ) : (
           <>
-            <section className="rounded-2xl bg-surface shadow-hairline">
+            <section className="rounded-card bg-surface shadow-hairline">
               <ArtifactBody artifact={resolvedArtifact} />
             </section>
 
-            <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+            <section className="rounded-card bg-surface p-4 shadow-hairline">
               <ProvenancePanel provenance={resolvedArtifact.provenance ?? undeclaredProvenance()} source={resolvedArtifact.source} />
             </section>
 
             {evidence.length > 0 && (
-              <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+              <section className="rounded-card bg-surface p-4 shadow-hairline">
                 <h2 className="text-ui font-bold text-ink">Pinned evidence</h2>
                 <div className="mt-2 space-y-2">
                   {evidence.map((ev, i) => {
@@ -631,7 +621,7 @@ export function SharedArtifactView({
           </>
         )}
 
-        <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+        <section className="rounded-card bg-surface p-4 shadow-hairline">
           <h2 className="text-ui font-bold text-ink">About this link</h2>
           <p className="mt-2 text-meta leading-[1.6] text-ink-3">
             This artifact preserves the payload available when the share link was created. {evidence.some(ev => Array.isArray(ev.rows) && ev.rows.length > 0) ? "The pinned evidence above shows the source rows preserved with it." : "No source rows were preserved with it, so the capture-time payload is the complete available lineage."} Where the warehouse has been refreshed since, the numbers still reflect this capture-time snapshot; they are not recomputed here. This is a read-only view.
@@ -672,17 +662,44 @@ function numericValueColumns(rows: unknown[], columnCount: number): boolean[] {
   });
 }
 
+function ReportArtifactCapture({ payload }: { payload: Record<string, unknown> }) {
+  const { artifact, evidence } = reportArtifact(payload);
+  return (
+    <div className="mt-2 min-w-0">
+      {artifact ? (
+        <>
+          <ArtifactBody artifact={artifact} />
+          {artifact.provenance && <ProvenancePanel provenance={artifact.provenance} source={artifact.source} />}
+          {"sourceRef" in artifact && !evidence.length && (
+            <EvidenceFootnote text={`Source · ${artifact.sourceRef}`} />
+          )}
+        </>
+      ) : <p className="text-ui text-ink-3">The captured artifact is unavailable.</p>}
+      {evidence.map((source, index) => {
+        const line = reportSourceLine(source);
+        if (!source.rows?.length) return <EvidenceFootnote key={index} text={line} />;
+        return (
+          <details key={index} className="mt-2">
+            <summary className="cursor-pointer break-words text-meta text-ink-3 underline decoration-line underline-offset-2 hover:text-ink-2">{line}</summary>
+            <RecordsTable rows={source.rows} title={`Pinned evidence ${index + 1}`} />
+          </details>
+        );
+      })}
+    </div>
+  );
+}
+
 function ReportPinSection({ section }: { section: Extract<SharedReportSection, { kind: "pin" }> }) {
   if (section.status === "missing" || (!section.captured && section.status !== "archived")) {
     return (
-      <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+      <section className="rounded-card bg-surface p-4 shadow-hairline">
         <p className="text-ui leading-[1.6] text-ink-3">This section referenced material that no longer exists. The rest of the document is unaffected.</p>
       </section>
     );
   }
   if (section.status === "archived") {
     return (
-      <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+      <section className="rounded-card bg-surface p-4 shadow-hairline">
         <p className="text-ui leading-[1.6] text-ink-3">This section&apos;s source material was archived by its owner after the report was composed.</p>
       </section>
     );
@@ -694,12 +711,13 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
   const tableRows = captured.kind === "table" && Array.isArray(captured.payload.rows) ? captured.payload.rows : [];
   const numericTableColumns = numericValueColumns(tableRows, tableColumns.length);
   return (
-    <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+    <section className="rounded-card bg-surface p-4 shadow-hairline">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-ui font-bold text-ink">{captured.title}</h2>
         <span className=" text-meta text-ink-3">{reportPinSummary(captured)}</span>
       </div>
-      {section.note && <p className="mt-1.5 text-ui leading-[1.6] text-ink-2">{section.note}</p>}
+      {section.note && <p className="mt-2 text-ui leading-[1.6] text-ink-2">{section.note}</p>}
+      {captured.kind === "artifact_ref" && <ReportArtifactCapture payload={captured.payload} />}
       {moves.length > 0 && (
         <ul className="mt-2 space-y-1">
           {moves.map((move, i) => (
@@ -707,11 +725,14 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
           ))}
         </ul>
       )}
+      {captured.kind === "cap_scenario" && typeof captured.payload.pay_after === "number" && (
+        <p className="mt-2 text-ui text-ink-2">Post-scenario payroll {exactMoney(captured.payload.pay_after)}</p>
+      )}
       {legs.length > 0 && (
-        <ol className="mt-2 space-y-1.5">
+        <ol className="mt-2 space-y-2">
           {legs.map((leg, i) => (
             <li key={i} className="text-ui leading-[1.55]">
-              <span className="mr-1.5 text-meta text-ink-3">{i + 1}.</span>
+              <span className="mr-2 text-meta text-ink-3">{i + 1}.</span>
               <span className="text-ink-2">
                 <span className="font-bold text-ink">{leg.from}</span>
                 <span className="text-ink-3"> sends </span>
@@ -723,13 +744,19 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
           ))}
         </ol>
       )}
+      {captured.kind === "trade_scenario" && isTradeExceptions(captured.payload.tpes) && captured.payload.tpes.map((tpe, index) => (
+        <p key={index} className="mt-2 text-ui text-ink-2">{tpe.team} uses a {exactMoney(tpe.amount)} trade exception.</p>
+      ))}
+      {captured.kind === "trade_scenario" && reportTradeResult(captured.payload).map((line, index) => (
+        <p key={index} className="mt-2 text-ui text-ink-2">{line}</p>
+      ))}
       {captured.kind === "table" && Array.isArray(captured.payload.columns) && Array.isArray(captured.payload.rows) && (
-        <div className="mt-2.5 overflow-x-auto rounded-control border border-line">
+        <div className="mt-3 overflow-x-auto rounded-control border border-line">
           <table className="w-full text-meta">
             <thead>
               <tr>
                 {tableColumns.map((column, i) => (
-                  <th key={i} className={`border-b border-line bg-inset px-3 py-1.5 font-bold text-ink-2 ${numericTableColumns[i] ? "text-right" : "text-left"}`}>{String(column)}</th>
+                  <th key={i} className={`border-b border-line bg-inset px-3 py-1 font-bold text-ink-2 ${numericTableColumns[i] ? "text-right" : "text-left"}`}>{String(column)}</th>
                 ))}
               </tr>
             </thead>
@@ -737,18 +764,18 @@ function ReportPinSection({ section }: { section: Extract<SharedReportSection, {
               {tableRows.slice(0, 25).map((row, ri) => (
                 <tr key={ri}>
                   {(Array.isArray(row) ? row : [row]).map((value, ci) => (
-                    <td key={ci} className={`border-b border-line px-3 py-1.5 text-ink last:border-b-0 ${numericTableColumns[ci] ? "text-right tabular-nums" : "text-left"}`}>{value === null || value === undefined ? "—" : String(value)}</td>
+                    <td key={ci} className={`border-b border-line px-3 py-1 text-ink last:border-b-0 ${numericTableColumns[ci] ? "text-right tabular-nums" : "text-left"}`}>{value === null || value === undefined ? "—" : String(value)}</td>
                   ))}
                 </tr>
               ))}
             </tbody>
           </table>
           {tableRows.length > 25 && (
-            <p className="px-3 py-1.5 text-meta text-ink-3">{tableRows.length - 25} more rows captured</p>
+            <p className="px-3 py-1 text-meta text-ink-3">{tableRows.length - 25} more rows captured</p>
           )}
         </div>
       )}
-      <p className="mt-2.5 text-meta leading-[1.5] text-ink-3">Captured {sharedDate(captured.captured_at)}</p>
+      <p className="mt-3 text-meta leading-[1.5] text-ink-3">Captured {sharedDate(captured.captured_at)}</p>
     </section>
   );
 }
@@ -777,9 +804,9 @@ export function SharedReportView({
       </div>
       <div className="mt-6 space-y-4">
         {sections.map((section, i) => section.kind === "text" ? (
-          <section key={i} className="rounded-2xl bg-surface p-4 shadow-hairline">
+          <section key={i} className="rounded-card bg-surface p-4 shadow-hairline">
             {section.heading && <h2 className="text-ui font-bold text-ink">{section.heading}</h2>}
-            <p className="mt-1.5 whitespace-pre-line text-ui leading-[1.65] text-ink-2">{section.body}</p>
+            <p className="mt-2 whitespace-pre-line text-ui leading-[1.65] text-ink-2">{section.body}</p>
             {section.authored === "agent" && (
               <p className="mt-2 text-meta leading-[1.5] text-ink-3">Drafted by the analyst.</p>
             )}

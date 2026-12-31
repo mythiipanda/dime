@@ -31,7 +31,7 @@ export function PayrollCard({
           allowed in {money(payroll.allowed)}
         </span>
       </div>
-      <div className="mt-0.5 text-meta text-ink-3">{payroll.rule}</div>
+      <div className="mt-0 text-meta text-ink-3">{payroll.rule}</div>
       {payroll.tpeCreation && (
         <ExceptionCreation
           copy={payroll.tpeCreation.copy}

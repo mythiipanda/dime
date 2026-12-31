@@ -65,7 +65,7 @@ export function FactorsComparison({ factors, team }: { factors: NonNullable<Scou
   const domain: DataBarDomain = [-limit, limit];
   return (
     <div role="group" aria-label={`Four factors${team ? ` for ${team}` : ""} on defense and offense, with the gap between the two`}>
-      <div className="grid gap-y-2.5">
+      <div className="grid gap-y-3">
         <div className={cn("grid items-end gap-x-2 sm:gap-x-3", FACTOR_GRID)}>
           <span className="text-meta font-bold leading-none text-ink-3">Factor</span>
           <span className="text-right text-meta font-bold leading-none text-ink-3">Defense</span>

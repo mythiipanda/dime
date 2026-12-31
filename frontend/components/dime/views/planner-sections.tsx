@@ -48,7 +48,7 @@ function SigningForm({ onAdd, onClose, autoFocus = true }: { onAdd: (move: Scena
     onClose?.();
   };
   return (
-    <div id="signing-form" className="mt-3 grid gap-2.5 border-t border-line/70 pt-3">
+    <div id="signing-form" className="mt-3 grid gap-3 border-t border-line/70 pt-3">
       <label className="min-w-0">
         <span className="mb-1 block text-meta font-semibold text-ink-2">Player</span>
         <TextField ref={nameRef} value={signName} onChange={(event) => setSignName(event.target.value)} placeholder="Free agent name" className="w-full" />
@@ -73,7 +73,7 @@ function SigningForm({ onAdd, onClose, autoFocus = true }: { onAdd: (move: Scena
           ))}
         </select>
       </label>
-      <div className="flex flex-wrap justify-end gap-1.5 pt-0.5">
+      <div className="flex flex-wrap justify-end gap-2 pt-0">
         {onClose && (
           <Button variant="quiet" size="sm" onClick={onClose}>
             Cancel
@@ -104,7 +104,7 @@ export function ExtensionPanel({ target, onAdd, onCancel }: { target: string; on
     onCancel();
   };
   return (
-    <div className="mt-4 rounded-2xl bg-surface p-4 shadow-hairline">
+    <div className="mt-4 rounded-card bg-surface p-4 shadow-hairline">
       <p className="font-head text-base font-semibold tracking-tight text-ink">Extend {target}</p>
       <div className="mt-3 grid gap-3 sm:grid-cols-[9rem_5.5rem_auto_auto] sm:items-end sm:justify-start">
         <label>
@@ -246,7 +246,7 @@ function LedgerAmount({ value, option, amountClassName = "" }: { value: number |
 
 function PayrollCell({ cell }: { cell: GridRow["cells"][number] }) {
   return (
-    <td className={`py-1.5 pl-[var(--table-cell-x)] pr-[var(--table-cell-x)] text-right ${cell ? "text-ink" : "text-ink-3"}`}>
+    <td className={`py-1 pl-[var(--table-cell-x)] pr-[var(--table-cell-x)] text-right ${cell ? "text-ink" : "text-ink-3"}`}>
       <LedgerAmount value={cell?.salary ?? null} option={cell?.option} />
     </td>
   );
@@ -298,13 +298,13 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
                   {formatSeasonLabel(block.season)}
                 </th>
               ))}
-              <th scope="col" className={`ds-table-header sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-page px-2.5 py-2 text-right`}>Total</th>
+              <th scope="col" className={`ds-table-header sticky top-0 z-20 w-24 border-b border-l ${edgeLine} bg-page px-2 py-2 text-right`}>Total</th>
             </tr>
           </thead>
         <tbody>
           {displayRows.map((row) => (
             <tr key={row.player} className="group border-b border-line/80 transition-colors last:border-0 hover:bg-surface-2/50">
-              <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-page px-3 py-1.5 h-11 text-left font-medium text-ink transition-colors group-hover:bg-surface-2`}>
+              <th scope="row" className={`sticky left-0 z-10 border-r ${edgeLine} bg-page px-3 py-1 h-11 text-left font-medium text-ink transition-colors group-hover:bg-surface-2`}>
                 <span className="relative flex min-w-0 items-baseline pr-8 any-pointer-coarse:pr-12">
                   <span className="min-w-0 truncate">{row.player}</span>
                   {row.context && <span className="ml-2 shrink-0 text-meta font-normal tabular-nums text-ink-3">{row.context}</span>}
@@ -327,7 +327,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
               {row.cells.map((cell, i) => (
                 <PayrollCell key={i} cell={cell} />
               ))}
-              <td className={`ds-data-cell border-l ${edgeLine} bg-page px-2.5 py-1.5 text-right font-semibold text-ink-2 transition-colors group-hover:bg-surface-2`}>
+              <td className={`ds-data-cell border-l ${edgeLine} bg-page px-2 py-1 text-right font-semibold text-ink-2 transition-colors group-hover:bg-surface-2`}>
                 {formatLedgerAmount(row.cells.reduce((sum, cell) => sum + (cell?.salary ?? 0), 0))}
               </td>
             </tr>
@@ -348,7 +348,7 @@ export function PayrollGrid({ team, seasons, rows, editing, onAddMove, onExtend 
                 <LedgerAmount value={block.pay_after} amountClassName="font-bold" />
               </td>
             ))}
-            <td style={{ borderTopColor: "var(--line-strong)" }} className={`ds-data-cell border-l border-t ${edgeLine} bg-surface-2 px-2.5 py-2 text-right font-bold text-ink`}>
+            <td style={{ borderTopColor: "var(--line-strong)" }} className={`ds-data-cell border-l border-t ${edgeLine} bg-surface-2 px-2 py-2 text-right font-bold text-ink`}>
               {formatLedgerAmount(displaySeasons.reduce((sum, block) => sum + block.pay_after, 0))}
             </td>
           </tr>
@@ -404,13 +404,13 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
   return (
     <section aria-labelledby="planner-scenario-title" className="min-w-0">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 items-baseline gap-2.5">
+        <div className="flex min-w-0 items-baseline gap-3">
           <h3 id="planner-scenario-title" className="text-ui font-semibold text-ink">Scenario</h3>
           {moves.length > 0 && <p className="shrink-0 text-meta tabular-nums text-ink-3">{moves.length} {moves.length === 1 ? "move" : "moves"}</p>}
         </div>
       </div>
       {editing && (
-        <div className="mt-2.5">
+        <div className="mt-3">
           <Button ref={signingTriggerRef} size="sm" variant="secondary" aria-expanded={signingOpen} aria-controls="signing-form" onClick={() => setSigningToggled(!signingOpen)}>
             Sign a free agent
           </Button>
@@ -418,7 +418,7 @@ export function ScenarioMovesPanel({ moves, groups, editing, team, onChange, sha
         </div>
       )}
       {moves.length > 0 && (
-        <div className="mt-2 space-y-1.5">
+        <div className="mt-2 space-y-2">
           <ScenarioMoveList moves={moves} groups={groups} labels={{ describe: moveLabel }} onChange={onChange} reorderable={editing} numbered />
         </div>
       )}
@@ -505,11 +505,11 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
         </colgroup>
         <thead>
           <tr>
-            <th scope="col" className="pb-1.5 pr-2 text-left font-semibold leading-4 text-ink-3">
+            <th scope="col" className="pb-1 pr-2 text-left font-semibold leading-4 text-ink-3">
               <span className="sr-only">Mechanism</span>
             </th>
             {visible.map((block) => (
-              <th key={block.season} scope="col" aria-label={block.season} className="pb-1.5 pl-1.5 text-right font-semibold leading-4 text-ink-3">
+              <th key={block.season} scope="col" aria-label={block.season} className="pb-1 pl-2 text-right font-semibold leading-4 text-ink-3">
                 <span aria-hidden="true">{formatSeasonLabel(block.season, fit.compact)}</span>
               </th>
             ))}
@@ -518,23 +518,23 @@ export function ExceptionsTable({ seasons }: { seasons: ProjectionSeason[] }) {
         <tbody>
           {mechanisms.map((name) => (
             <tr key={name} className="border-t border-line/70">
-              <th scope="row" className="py-1.5 pr-2 text-left align-top font-medium leading-4 text-ink-2">{exceptionRowLabel(name)}</th>
+              <th scope="row" className="py-1 pr-2 text-left align-top font-medium leading-4 text-ink-2">{exceptionRowLabel(name)}</th>
               {visible.map((block) => {
                 const row = (block.exceptions ?? []).find((entry) => entry.exception === name);
-                if (!row) return <td key={block.season} className="py-1.5 pl-1.5 text-right align-top leading-4 text-ink-3">—</td>;
+                if (!row) return <td key={block.season} className="py-1 pl-2 text-right align-top leading-4 text-ink-3">—</td>;
                 const status = exceptionCellStatus(row);
                 return (
-                  <td key={block.season} className="py-1.5 pl-1.5 text-right align-top leading-4">
+                  <td key={block.season} className="py-1 pl-2 text-right align-top leading-4">
                     <span className={`whitespace-nowrap font-medium tabular-nums ${row.unavailable ? "text-ink-3" : "text-ink"}`}>
                       {formatExceptionMillions(row.remaining)}
                     </span>
                     {row.used > 0 && showUsed && (
-                      <span className="mt-0.5 block whitespace-nowrap text-meta leading-3 text-ink-3">
+                      <span className="mt-0 block whitespace-nowrap text-meta leading-3 text-ink-3">
                         {formatExceptionMillions(row.used)} used
                       </span>
                     )}
                     {status && (
-                      <span className="mt-0.5 block text-meta font-semibold leading-3" style={{ color: status.color }}>
+                      <span className="mt-0 block text-meta font-semibold leading-3" style={{ color: status.color }}>
                         {status.label}
                       </span>
                     )}
@@ -655,11 +655,11 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
         </colgroup>
         <thead>
           <tr>
-            <th scope="col" className="pb-1.5 pr-2 text-left font-semibold leading-4 text-ink-3">
+            <th scope="col" className="pb-1 pr-2 text-left font-semibold leading-4 text-ink-3">
               <span className="sr-only">Player</span>
             </th>
             {withHolds.map((block) => (
-              <th key={block.season} scope="col" aria-label={block.season} className="pb-1.5 pl-1.5 text-right font-semibold leading-4 text-ink-3">
+              <th key={block.season} scope="col" aria-label={block.season} className="pb-1 pl-2 text-right font-semibold leading-4 text-ink-3">
                 <span aria-hidden="true">{formatSeasonLabel(block.season, fit.compact)}</span>
               </th>
             ))}
@@ -672,10 +672,10 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
               .filter((entry): entry is { cell: NonNullable<CapHoldCell>; season: string } => entry.cell?.amount != null);
             return (
               <tr key={row.player} className="group border-t border-line/70 transition-colors hover:bg-surface-2/40 motion-reduce:transition-none">
-                <th scope="row" className="py-1.5 pr-2 text-left align-top font-medium leading-4 text-ink-2">
+                <th scope="row" className="py-1 pr-2 text-left align-top font-medium leading-4 text-ink-2">
                   <span className="relative block min-w-0">
                     <span className="block min-w-0 break-words text-ink">{row.player}</span>
-                    {row.faTypes.length > 0 && <span className="mt-0.5 block min-w-0 break-words font-normal leading-3 text-ink-3">{row.faTypes.join(", ")}</span>}
+                    {row.faTypes.length > 0 && <span className="mt-0 block min-w-0 break-words font-normal leading-3 text-ink-3">{row.faTypes.join(", ")}</span>}
                     {renounceable.length > 0 && (
                       <span className={`absolute -right-2 top-0 ${QUIET_ROW_ACTION}`}>
                         <OverflowMenu label={`Renounce cap holds for ${row.player}`} size="icon">
@@ -693,7 +693,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
                   </span>
                 </th>
                 {row.cells.map((cell, index) => (
-                  <td key={withHolds[index].season} className={`py-1.5 pl-1.5 text-right align-top leading-4 ${cell ? "text-ink" : "text-ink-3"}`}>
+                  <td key={withHolds[index].season} className={`py-1 pl-2 text-right align-top leading-4 ${cell ? "text-ink" : "text-ink-3"}`}>
                     <span className="whitespace-nowrap font-medium tabular-nums"><CapHoldAmount cell={cell} /></span>
                   </td>
                 ))}
@@ -703,9 +703,9 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
         </tbody>
         <tfoot>
           <tr className="border-t border-line-strong">
-            <th scope="row" className="py-1.5 pr-2 text-left align-top font-semibold leading-4 text-ink-2">Total</th>
+            <th scope="row" className="py-1 pr-2 text-left align-top font-semibold leading-4 text-ink-2">Total</th>
             {withHolds.map((block) => (
-              <td key={block.season} className="py-1.5 pl-1.5 text-right align-top font-semibold leading-4 text-ink">
+              <td key={block.season} className="py-1 pl-2 text-right align-top font-semibold leading-4 text-ink">
                 <span className="whitespace-nowrap tabular-nums">{capHoldTotalLabel(block.cap_holds)}</span>
               </td>
             ))}
@@ -714,7 +714,7 @@ export function CapHoldsSection({ seasons, editing, onAddMove }: { seasons: Proj
       </table>
       </div>
       {(hasUnknownAmount || totalsNote) && (
-        <div className="mt-1.5 space-y-1 text-meta text-ink-3">
+        <div className="mt-2 space-y-1 text-meta text-ink-3">
           {hasUnknownAmount && <p>† amount unknown</p>}
           {totalsNote && <p>{totalsNote}</p>}
         </div>

@@ -393,6 +393,41 @@ test("trade_verdict resolver accepts evaluator-shaped payloads and rejects malfo
   ]) assert.deepEqual(asResolvedArtifacts([malformed]), []);
 });
 
+test("a partial trade payroll stays unknown in the card, clipboard and report", async () => {
+  const { default: ArtifactTradeVerdict } = await import("./components/dime/ArtifactTradeVerdict");
+  const { artifactBlocks } = await import("./lib/export-document");
+  const partial = {
+    kind: "trade_verdict", title: "Fictional scenario", sourceRef: "sample", legal: null, issues: ["Payroll incomplete"],
+    teams: [{
+      team: "DAL", playersOut: ["Alex Example"], playersIn: ["Blake Example"],
+      payrollAfter: null, payrollAfterKnown: 110000000, payrollAfterUpperBound: null,
+      capRoomAfter: null, capRoomAfterUpperBound: 50000000, matchingFailed: null, matchingMargin: null,
+      hardCapLines: [{ apron: "first apron", amount: 205000000, room: null, room_upper_bound: 95000000, violated: null }],
+    }],
+  };
+  const [artifact] = asResolvedArtifacts([partial]);
+  assert.equal(artifact.kind, "trade_verdict");
+  if (artifact.kind !== "trade_verdict") throw new Error("trade artifact missing");
+  assert.equal(artifact.legal, null);
+  assert.equal(artifact.teams[0].capRoomAfter, null);
+  assert.equal(artifact.teams[0].capRoomAfterUpperBound, 50000000);
+  const html = renderToStaticMarkup(<ArtifactTradeVerdict artifact={artifact} />);
+  assert.match(html, /Unknown/);
+  assert.match(html, /Payroll incomplete/);
+  assert.match(html, /at least \$110,000,000/);
+  assert.match(html, /at most \$95,000,000/);
+  assert.doesNotMatch(html, /Illegal|exactly at the line|\$0\b/);
+  const csv = artifactToCopyText(artifact);
+  assert.match(csv, /^Verdict,Unknown/);
+  assert.match(csv, /at most 95000000,unknown/);
+  assert.doesNotMatch(csv, /within line|Illegal/);
+  const report = artifactBlocks(artifact)[0].lines!.join("\n");
+  assert.match(report, /Legality cannot be fully determined/);
+  assert.match(report, /at least \$110,000,000/);
+  assert.match(report, /at most \$95,000,000/);
+  assert.deepEqual(asResolvedArtifacts([{ ...partial, teams: [{ ...partial.teams[0], payrollAfterKnown: "110M" }] }]), []);
+});
+
 test("trade_verdict markup renders the verdict, salary math, issues and evaluator framing", async () => {
   const { default: ArtifactTradeVerdict } = await import("./components/dime/ArtifactTradeVerdict");
   const worstcase = (await import("./lib/worstcase-fixture")).worstcaseFixtures.find(a => a.kind === "trade_verdict");

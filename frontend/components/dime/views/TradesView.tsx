@@ -2,15 +2,18 @@
 import { mintGroupId } from "@/lib/move-groups";
 import { writeCapHandoff, navigateToCap } from "@/lib/cap-handoff";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowsLeftRightIcon, FolderOpenIcon, PlusIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import PinButton from "../PinButton";
 import { sendToAsk } from "@/lib/ask-handoff";
+import { useToolSelection } from "@/components/shell/ToolAgent";
+import { boundedViewContext } from "@/lib/view-context";
+import { tradeDraftScope } from "@/lib/trade-draft";
+import { initialTeamParam } from "@/lib/open-in-view";
 import type {
-  LegTeamRows,
   ManualEntry,
   ScenarioSnapshot,
   TpeRow,
@@ -36,30 +39,34 @@ import {
   findSavedScenario,
 } from "./trades/trade-artifacts";
 import { TradeComposer } from "./trades/TradeComposer";
+import { TradeDecision } from "./trades/TradeDecision";
+import type { TradeDraft } from "./trades/trade-decision";
+import { readTradeSession, writeTradeSession } from "./trades/trade-session";
 import { TradeFillers } from "./trades/TradeFillers";
 import { VerdictBanner } from "./trades/VerdictBanner";
 
 export { parsePickId, pickIdLabel, pickKey };
 
-export function legsLegal(rows: LegTeamRows[]): boolean | null {
-  if (rows.length === 0 || rows.some((row) => row.matching_ok == null))
-    return null;
-  return rows.every((row) => row.matching_ok === true);
-}
-
 type TradeSeed = import("@/lib/workbench-navigation").TradeConstructionSeed;
 
 export default function TradesView({
   seed,
+  projectId,
 }: {
   seed?: TradeSeed | null;
+  projectId?: string | null;
 }) {
+  const [scope] = useState(() => tradeDraftScope(projectId));
+  const [requestedTeam] = useState(initialTeamParam);
+  const [session] = useState(() => seed?.legs.length ? null : readTradeSession(scope, requestedTeam));
+  const [season, setSeason] = useState(seed?.season ?? session?.current.season ?? TRADE_SEASON);
   const {
     teams,
     setTeams,
     pkgs,
     setPkgs,
     fillers,
+    setFillers,
     addPlayer,
     addPick,
     removeItem,
@@ -67,27 +74,32 @@ export default function TradesView({
     addTeam,
     removeTeam,
     suggestFillers,
-  } = useTradeConstruction();
-  const { assets, loadAssets } = useTeamAssets(teams);
-  const [inventory, setInventory] = useState<TpeRow[]>([]);
+  } = useTradeConstruction(season, session?.current);
+  const { assets, loadAssets } = useTeamAssets(teams, season);
+  const [inventory, setInventory] = useState<TpeRow[]>(session?.current.inventory ?? []);
   const multi = teams.length > 2;
-  const [check, setCheck] = useTradeCheck(pkgs, teams, multi, inventory);
+  const draft = useMemo(() => ({ teams, pkgs, season, inventory }), [teams, pkgs, season, inventory]);
+  const [check, setCheck, useLegs] = useTradeCheck(draft);
   const [snapshot, setSnapshot] = useState<ScenarioSnapshot | null>(null);
   const [manualEntry, setManualEntry] = useState<ManualEntry | null>(null);
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
   const playerIds = usePlayerIds(assets);
-  const draftSyncState = useDraftSync(teams, pkgs, inventory);
+  const draftSyncState = useDraftSync(scope, teams, pkgs, inventory, season);
 
   useEffect(() => {
+    if (scope === null) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get("team") === teams[0]) return;
     url.searchParams.set("team", teams[0]);
     window.history.replaceState(null, "", url);
-  }, [teams]);
+  }, [scope, teams]);
 
-  useSeedHydration(seed, setTeams, setPkgs, setCheck, setSnapshot, setLoadNote);
-  useDraftRestore(seed, setTeams, setPkgs, setBasisNote);
+  useSeedHydration(seed, setTeams, setPkgs, setSeason, setInventory, setCheck, setSnapshot, setLoadNote);
+  useDraftRestore(session ? null : scope, requestedTeam, seed, setTeams, setPkgs, setBasisNote, setSeason, setInventory);
+  useEffect(() => {
+    if (seed?.legs.length) writeTradeSession(scope, null);
+  }, [scope, seed]);
 
   const onAssetDrag = useCallback((event: React.DragEvent, name: string) => {
     event.dataTransfer.setData("text/plain", name);
@@ -129,21 +141,26 @@ export default function TradesView({
     [addPlayer, addPick, assets, teams],
   );
 
+  function restoreTrade(draft: TradeDraft, verdict: boolean | null) {
+    setTeams(draft.teams.slice());
+    setPkgs(draft.pkgs);
+    setSeason(draft.season);
+    setInventory(draft.inventory);
+    setCheck({ state: "idle" });
+    setFillers({ state: "idle" });
+    setManualEntry(null);
+    setLoadNote(null);
+    setBasisNote("");
+    setSnapshot({ teams: draft.teams, packages: draft.pkgs, season: draft.season, verdict });
+  }
+
   function loadScenario() {
     const saved = findSavedScenario();
     if (!saved) {
       setLoadNote("No saved trade scenarios on your boards");
       return;
     }
-    setTeams(saved.teams);
-    setPkgs(saved.packages);
-    setSnapshot({
-      teams: saved.teams.slice(),
-      packages: saved.packages,
-      season: saved.season,
-      verdict: saved.verdict,
-    });
-    if (saved.tpes) setInventory(saved.tpes);
+    restoreTrade({ teams: saved.teams, pkgs: saved.packages, season: saved.season, inventory: saved.tpes ?? [] }, saved.verdict);
     setLoadNote(`Loaded “${saved.title}” from “${saved.boardTitle}”`);
   }
 
@@ -153,7 +170,7 @@ export default function TradesView({
     if (!built) return;
     writeCapHandoff({
       team: built.team,
-      season: TRADE_SEASON,
+      season,
       moves: built.moves,
       source: `${teams.join(" ↔ ")}, ${pkgs.reduce((total, pkg) => total + pkg.players.length, 0)} players in the trade`,
       groups: {
@@ -179,26 +196,18 @@ export default function TradesView({
   const hasWork = pkgs.some(
     (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
   );
+  const tradeContext = boundedViewContext(buildTradeContext(teams, pkgs, check, season, inventory));
+  useToolSelection(tradeContext);
   return (
-    <div className="flex min-h-full w-full flex-col px-3 py-3 max-lg:flex-none! max-lg:pb-8 sm:px-5 sm:py-5 lg:h-full lg:min-h-0">
-      <section className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col overflow-hidden rounded-2xl border border-line bg-page lg:min-h-0" aria-labelledby="trade-builder-title">
-        <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-line px-3 py-3 sm:px-5 lg:px-6">
+    <div className="flex min-h-full w-full flex-col px-3 py-3 max-lg:flex-none! max-lg:pb-8 sm:px-4 sm:py-4 lg:h-full lg:min-h-0">
+      <section className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col overflow-hidden rounded-card border border-line bg-page lg:min-h-0" aria-labelledby="trade-builder-title">
+        <header className="relative flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 border-b border-line px-3 py-3 sm:px-4 lg:px-6">
           <div className="flex min-w-0 flex-col gap-x-3 gap-y-1 sm:flex-row sm:items-baseline">
             <h1 id="trade-builder-title" className="font-head text-xl leading-tight font-medium tracking-tight text-ink sm:text-title">Trade builder</h1>
-            <div className="text-meta leading-none text-ink-3">{TRADE_SEASON}</div>
+            <div className="text-meta leading-none text-ink-3">{season}</div>
           </div>
-          <div className="flex max-w-full flex-wrap items-center justify-end gap-y-1.5 sm:gap-x-1.5">
+          <div className="flex max-w-full flex-wrap items-center justify-end gap-y-1 sm:gap-x-2">
             {hasWork && draftSyncState !== "session-only" && <SyncStatus state={draftSyncState} className="px-1" />}
-            {hasWork && (
-              <div className="flex items-center gap-0.5">
-                <span title="Pin trade table">
-                  <PinButton artifact={buildPinArtifact(teams, pkgs, assets, check, multi)} />
-                </span>
-                <span title="Pin reloadable scenario">
-                  <PinButton artifact={buildScenarioArtifact(teams, pkgs, check)} />
-                </span>
-              </div>
-            )}
             {teams.length === 2 && (
               <Button
                 variant="quiet"
@@ -208,7 +217,7 @@ export default function TradesView({
                 aria-label="Swap teams"
                 className="max-sm:w-8 max-sm:px-0 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
               >
-                <ArrowsLeftRightIcon size={14} aria-hidden="true" />
+                <ArrowsLeftRightIcon size={20} aria-hidden="true" />
                 <span className="max-sm:sr-only">Swap teams</span>
               </Button>
             )}
@@ -221,17 +230,21 @@ export default function TradesView({
                 aria-label="Add team"
                 className="max-sm:w-8 max-sm:px-0 any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11"
               >
-                <PlusIcon size={14} aria-hidden="true" />
+                <PlusIcon size={20} aria-hidden="true" />
                 <span className="max-sm:sr-only">Add team</span>
               </Button>
             )}
             <OverflowMenu label="Trade builder actions" size="icon">
+              {hasWork && <>
+                <PinButton label="Pin trade table" artifact={buildPinArtifact(teams, pkgs, assets, check, useLegs, season, inventory)} />
+                <PinButton label="Pin editable scenario" artifact={buildScenarioArtifact(teams, pkgs, check, season, inventory)} />
+              </>}
               <OverflowMenuItem onSelect={loadScenario}>
-                <FolderOpenIcon size={14} aria-hidden="true" />
+                <FolderOpenIcon size={16} aria-hidden="true" />
                 Load saved
               </OverflowMenuItem>
             </OverflowMenu>
-            {pkgs.filter((pkg) => pkg.players.length > 0).length >= 2 && (
+            {pkgs.filter((pkg) => pkg.players.length || pkg.picks.length).length >= 2 && (
               <Button
                 variant="secondary"
                 size="xs"
@@ -239,9 +252,9 @@ export default function TradesView({
                 title="Stage this trade as an editable question in your Ask chat"
                 onClick={() =>
                   sendToAsk({
-                    text: buildAskText(teams, pkgs, check),
+                    text: buildAskText(teams, pkgs, check, season, inventory),
                     source: "trade builder",
-                    context: buildTradeContext(teams, pkgs, check),
+                    context: tradeContext,
                   })
                 }
               >
@@ -251,8 +264,17 @@ export default function TradesView({
           </div>
         </header>
 
+        <TradeDecision
+          scope={scope}
+          session={session}
+          draft={draft}
+          assets={assets}
+          check={check}
+          onEdit={trade => restoreTrade(trade.draft, trade.verdict)}
+        />
+
         {(loadNote || basisNote) && (
-          <div className="shrink-0 space-y-1 border-b border-material-line px-5 py-2 sm:px-7 lg:px-8">
+          <div className="shrink-0 space-y-1 border-b border-material-line px-4 py-2 sm:px-6 lg:px-8">
             {loadNote && <div className="text-meta text-ink-2">{loadNote}</div>}
             {basisNote && <p className="text-meta leading-[1.45] text-ink-3">{basisNote}</p>}
           </div>

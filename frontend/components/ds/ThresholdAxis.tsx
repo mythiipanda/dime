@@ -14,7 +14,7 @@ type ThresholdLine = {
 
 export const THRESHOLD_LINES: readonly ThresholdLine[] = [
   { key: "cap", name: "cap", fullName: "salary cap", color: "var(--ink-2)" },
-  { key: "tax", name: "tax", fullName: "luxury tax", color: "var(--accent)" },
+  { key: "tax", name: "tax", fullName: "luxury tax", color: "var(--accent-ink)" },
   { key: "apron1", name: "apron 1", fullName: "first apron", color: "var(--orange)" },
   { key: "apron2", name: "apron 2", fullName: "second apron", color: "var(--red)" },
 ];
@@ -300,9 +300,9 @@ export function ThresholdTickLabels({
 }) {
   if (ticks.length === 0) return null;
   return (
-    <span className={cn("mt-2 flex select-none flex-wrap items-center gap-x-4 gap-y-1.5", className)} title={title}>
+    <span className={cn("mt-2 flex select-none flex-wrap items-center gap-x-4 gap-y-1", className)} title={title}>
       {[...ticks].sort((a, b) => a.value - b.value).map((tick) => (
-        <span key={tick.key} className="inline-flex items-center gap-1.5 whitespace-nowrap text-meta tabular-nums leading-none">
+        <span key={tick.key} className="inline-flex items-center gap-2 whitespace-nowrap text-meta tabular-nums leading-none">
           <span aria-hidden="true" className="h-2.5 w-[2px] shrink-0 rounded-full" style={{ backgroundColor: tick.color }} />
           <span><span className="font-semibold text-ink-2">{tick.name}</span> <span className="text-ink-3">{format(tick.value)}</span></span>
         </span>

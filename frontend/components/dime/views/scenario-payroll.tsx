@@ -82,8 +82,8 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
     "--payroll-needle-dark": fill ? liftTeamColor(fill) : "var(--ink)",
   } as CSSProperties;
   const segments = zoneSegments(ordered, lo, hi, pos);
-  return <div className="mt-1.5 max-w-[36rem]">
-    <div data-payroll-margin className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+  return <div className="mt-2 max-w-[36rem]">
+    <div data-payroll-margin className="flex flex-wrap items-baseline gap-x-3 gap-y-0">
       <span className="ds-data-hero tabular-nums text-ink">{formatMoneyCompact(payroll)}</span>
       {nearestText ? <span className="text-ui font-medium tabular-nums text-ink-2">{nearestText}</span> : null}
     </div>
@@ -94,7 +94,7 @@ export function PayrollScaleBar({ payroll, lines, team }: { payroll: number; lin
       {ordered.map(tick => <span key={tick.key} aria-hidden="true" className="absolute top-1/2 h-[13px] w-[3px] -translate-x-1/2 -translate-y-1/2 outline outline-1 outline-surface" style={{ left: `${pos(tick.value)}%`, backgroundColor: tick.color }} />)}
       <span aria-hidden="true" data-payroll-needle className="absolute inset-y-0 w-[5px] -translate-x-1/2 bg-[var(--payroll-needle)] outline outline-1 outline-surface dark:bg-[var(--payroll-needle-dark)]" style={needleStyle} />
     </div>
-    <ThresholdPositionedLabels className="mt-1.5" ticks={ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }))} positionOf={pos} format={formatMoneyCompact} spacious />
+    <ThresholdPositionedLabels className="mt-2" ticks={ordered.map(tick => ({ ...tick, name: sentenceTickName(tick.name) }))} positionOf={pos} format={formatMoneyCompact} spacious />
   </div>;
 }
 
@@ -106,7 +106,7 @@ function capShare(amount: number | null, cap: number | null): string {
 }
 
 export function PayrollHeader() {
-  return <div className={`${payrollGrid} border-b border-line pb-1.5`} aria-hidden="true">
+  return <div className={`${payrollGrid} border-b border-line pb-1`} aria-hidden="true">
     <span className="text-meta font-semibold text-ink-3">Player</span>
     <span className="text-right text-meta font-semibold text-ink-3">Salary</span>
     <span className="text-right text-meta font-semibold text-ink-3">Cap %</span>
@@ -114,7 +114,7 @@ export function PayrollHeader() {
 }
 
 export function PayrollSection({ label }: { label: string }) {
-  return <div className="border-b border-line-soft pb-1 pt-2.5"><span className="text-meta font-semibold text-ink-3">{label}</span></div>;
+  return <div className="border-b border-line-soft pb-1 pt-2"><span className="text-meta font-semibold text-ink-3">{label}</span></div>;
 }
 
 export function PayrollRow({ name, amount, cap, note, muted = false }: { name: string; amount: number | null; cap: number | null; note?: string; muted?: boolean }) {
@@ -136,18 +136,18 @@ export function PayrollDistribution({ players, payroll, limit = 5, showHeading =
   const scaleEnd = Math.min(100, Math.max(20, Math.ceil(largestShare / 5) * 5));
   const scaleEndAmount = payroll * (scaleEnd / 100);
   return <section aria-label="Payroll concentration">
-    {showHeading ? <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+    {showHeading ? <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0">
       <h3 className="text-ui font-semibold text-ink">Payroll concentration</h3>
       <span className="text-meta text-ink-3">team payroll before moves</span>
     </div> : null}
-    <ul className="grid w-full grid-cols-[minmax(4.5rem,8rem)_minmax(4rem,1fr)_max-content] items-center gap-x-2.5 gap-y-2 sm:grid-cols-[minmax(5rem,9.5rem)_minmax(7rem,1fr)_max-content] sm:gap-x-3">
+    <ul className="grid w-full grid-cols-[minmax(4.5rem,8rem)_minmax(4rem,1fr)_max-content] items-center gap-x-3 gap-y-2 sm:grid-cols-[minmax(5rem,9.5rem)_minmax(7rem,1fr)_max-content] sm:gap-x-3">
       {rows.map(row => {
         const share = (row.amount / payroll) * 100;
         const money = formatMoneyCompact(row.amount);
         return <li key={row.key} className="contents">
           <span className={`min-w-0 truncate text-meta ${row.aggregate ? "text-ink-3" : "font-medium text-ink"}`}>{row.name}</span>
           <DataBar value={row.amount} domain={[0, scaleEndAmount]} tone="ink" barClassName={row.aggregate ? "opacity-30" : undefined} labelPosition="hidden" className="w-full min-w-0" trackClassName="h-1.5 bg-inset shadow-hairline" ariaLabel={`${row.name} ${share.toFixed(1)} percent of team payroll, ${money} of ${formatMoneyCompact(payroll)}`} />
-          <span className="grid shrink-0 justify-items-end gap-0.5 whitespace-nowrap leading-none">
+          <span className="grid shrink-0 justify-items-end gap-0 whitespace-nowrap leading-none">
             <span className={`text-meta tabular-nums ${row.aggregate ? "text-ink-3" : "font-semibold text-ink"}`}>{share.toFixed(1)}%</span>
             <span className="text-meta tabular-nums text-ink-3">{money}</span>
           </span>

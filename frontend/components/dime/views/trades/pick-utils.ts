@@ -1,18 +1,19 @@
 import type { Pick } from "./trade-types";
 
-export const pickKey = (pick: Pick) =>
+export const pickKey = (pick: Omit<Pick, "summary">) =>
   [
     pick.year,
     pick.round,
     pick.orig,
     pick.protection ?? "",
     pick.conditional ? "conditional" : "",
+    ...(pick.swap ? ["swap"] : []),
   ]
     .map((part) => encodeURIComponent(String(part)))
     .join("|");
 
-export const pickLabel = (pick: Pick) =>
-  `${pick.year} R${pick.round}${pick.orig ? ` (via ${pick.orig})` : ""}${pick.protection ? `, ${pick.protection.toLowerCase()}` : ""}${pick.conditional ? ", conditional" : ""}`;
+export const pickLabel = (pick: Omit<Pick, "summary">) =>
+  `${pick.year} R${pick.round}${pick.swap ? " swap" : ""}${pick.orig ? ` (via ${pick.orig})` : ""}${pick.protection ? `, ${pick.protection.toLowerCase()}` : ""}${pick.conditional ? ", conditional" : ""}`;
 
 function pickParts(id: string): {
   year: number;
@@ -20,9 +21,10 @@ function pickParts(id: string): {
   orig: string;
   protection: string;
   conditional: boolean;
+  swap?: boolean;
 } {
   if (id.includes("|")) {
-    const [year, round, orig, protection, conditional] = id
+    const [year, round, orig, protection, conditional, swap] = id
       .split("|")
       .map((part) => decodeURIComponent(part));
     return {
@@ -31,6 +33,7 @@ function pickParts(id: string): {
       orig: orig ?? "",
       protection: protection ?? "",
       conditional: conditional === "conditional",
+      swap: swap === "swap",
     };
   }
   const [year, round, orig] = id.split("-");
@@ -44,8 +47,7 @@ function pickParts(id: string): {
 }
 
 export function pickIdLabel(id: string): string {
-  const pick = pickParts(id);
-  return `${pick.year} R${pick.round}${pick.orig ? ` (via ${pick.orig})` : ""}${pick.protection ? `, ${pick.protection.toLowerCase()}` : ""}${pick.conditional ? ", conditional" : ""}`;
+  return pickLabel(pickParts(id));
 }
 
 export function parsePickId(id: string): Record<string, unknown> {
@@ -53,6 +55,7 @@ export function parsePickId(id: string): Record<string, unknown> {
   return {
     year: pick.year,
     round: pick.round,
+    ...(pick.swap ? { swap: true } : {}),
     ...(pick.protection ? { protection: pick.protection } : {}),
   };
 }

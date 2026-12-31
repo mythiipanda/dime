@@ -158,7 +158,7 @@ export function MessageGroup({
       data-slot="message-group"
       className={cn(
         "flex w-full flex-col",
-        spacing === "compact" ? "gap-1.5" : "gap-4",
+        spacing === "compact" ? "gap-2" : "gap-4",
 
         "[&>[data-from=user]+[data-from=user]_[data-slot=message-bubble-content]]:rounded-se-md",
         "[&>[data-from=assistant]+[data-from=assistant]_[data-slot=message-bubble-content]]:rounded-ss-md",
@@ -198,7 +198,7 @@ export function MessageContent({ className, ...props }: MessageContentProps) {
     <div
       data-slot="message-content"
       className={cn(
-        "flex min-w-0 flex-1 flex-col gap-1.5",
+        "flex min-w-0 flex-1 flex-col gap-2",
         from === "user" ? "items-end" : "items-start",
         className,
       )}
@@ -228,7 +228,7 @@ export function MessageMarker({ className, ...props }: MessageMarkerProps) {
     <div
       data-slot="message-marker"
       className={cn(
-        "mx-auto flex w-fit max-w-[88%] items-center gap-1.5 rounded-full bg-muted/70 px-2.5 py-1 text-center text-xs text-muted-foreground",
+        "mx-auto flex w-fit max-w-[88%] items-center gap-2 rounded-full bg-muted/70 px-2 py-1 text-center text-xs text-muted-foreground",
         className,
       )}
       {...props}

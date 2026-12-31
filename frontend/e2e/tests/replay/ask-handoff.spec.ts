@@ -28,7 +28,7 @@ test("compare send-to-ask stages an editable draft in the active chat and never 
   expect(caret.end).toBe(caret.length);
   await page.waitForTimeout(2_000);
   expect(await composer.inputValue()).toMatch(/^Compare .+ vs .+/);
-  const chip = page.getByRole("button", { name: /remove the staged handoff/i });
+  const chip = page.getByRole("button", { name: "Remove context from draft", exact: true });
   await expect(chip).toBeVisible();
   await chip.click();
   await expect(composer).toHaveValue("");

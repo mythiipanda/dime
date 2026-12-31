@@ -79,7 +79,7 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
   const date = asOf ? compactDate(asOf) : null;
   if (!date) return null;
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-meta font-normal leading-5 tabular-nums text-ink-3">
+    <span className="inline-flex max-w-full items-center gap-2 whitespace-nowrap text-meta font-normal leading-5 tabular-nums text-ink-3">
       {stale ? <ClockIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
       {stale ? `Older data, ${date}` : `Data as of ${date}`}
     </span>
@@ -89,14 +89,14 @@ export function FreshnessNote({ asOf, stale }: { asOf?: string; stale?: boolean 
 function SectionShell({ title, asOf, stale, failure, children, className }: { title: string; asOf?: string; stale?: boolean; failure?: SectionFailure | null; children: ReactNode; className?: string }) {
   return (
     <section className={cx("min-w-0", className)}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-line pb-2">
         <h2 className="min-w-0 font-head text-xl font-semibold leading-7 tracking-tight text-ink">{title}</h2>
         <FreshnessNote asOf={asOf} stale={stale} />
       </div>
       {failure ? (
-        <DataState tone={failure.tone} label={failure.message} className="mt-5" />
+        <DataState tone={failure.tone} label={failure.message} className="mt-6" />
       ) : (
-        <div className="mt-5">{children}</div>
+        <div className="mt-6">{children}</div>
       )}
     </section>
   );
@@ -188,11 +188,11 @@ function EdgeHero({ a, b }: { a: PackTeam; b: PackTeam }) {
   if (!edge) return null;
   if (edge.tied || !edge.leader?.abbrev) {
     return (
-      <p className="mt-1.5 font-head text-2xl font-bold leading-8 tracking-tight text-ink">
+      <p className="mt-2 font-head text-2xl font-bold leading-8 tracking-tight text-ink">
         <span className="block">Net ratings even{" "}</span>
         <span className="mt-1 block">
           <span className="tabular-nums">0.0</span>{" "}
-          <span className="text-ui font-semibold leading-5 tracking-normal text-ink-2">points per 100 possessions</span>
+          <span className="block text-meta font-medium leading-5 tracking-normal text-ink-2">points per 100 possessions</span>
         </span>
       </p>
     );
@@ -200,18 +200,18 @@ function EdgeHero({ a, b }: { a: PackTeam; b: PackTeam }) {
   const trailing = edge.leader === a ? b : a;
   const raw = teamColor(edge.leader.abbrev);
   const style = {
-    "--edge-ink": surfaceTeamColor(edge.leader.abbrev) ?? "var(--ink)",
+    "--edge-ink": `color-mix(in srgb, ${surfaceTeamColor(edge.leader.abbrev) ?? "var(--ink)"} 65%, var(--ink))`,
     "--edge-ink-dark": raw ? `color-mix(in srgb, ${liftTeamColor(raw)} 82%, var(--ink))` : "var(--ink)",
   } as CSSProperties;
   return (
-    <p className="mt-1.5 font-head text-2xl font-bold leading-8 tracking-tight text-ink">
+    <p className="mt-2 font-head text-2xl font-bold leading-8 tracking-tight text-ink">
       <span className="block">
-        <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+        <span className="inline-flex items-baseline gap-2 whitespace-nowrap">
           <TeamColorDot abbrev={edge.leader.abbrev} className="size-2.5 self-center" />
           {edge.leader.abbrev}
         </span>{" "}
         leads{" "}
-        <span className="ml-1 inline-flex items-baseline gap-1.5 whitespace-nowrap">
+        <span className="ml-1 inline-flex items-baseline gap-2 whitespace-nowrap">
           <TeamColorDot abbrev={trailing.abbrev} className="size-2.5 self-center" />
           {trailing.abbrev}
         </span>{" "}
@@ -219,7 +219,7 @@ function EdgeHero({ a, b }: { a: PackTeam; b: PackTeam }) {
       <span className="mt-1 block">
         by{" "}
         <span className="whitespace-nowrap tabular-nums text-[var(--edge-ink)] dark:text-[var(--edge-ink-dark)]" style={style}>{edge.delta.toFixed(1)}</span>{" "}
-        <span className="text-ui font-semibold leading-5 tracking-normal text-ink-2">points per 100 possessions</span>
+        <span className="block text-meta font-medium leading-5 tracking-normal text-ink-2">points per 100 possessions</span>
       </span>
     </p>
   );
@@ -241,10 +241,10 @@ function lineupUnits(a: PackTeam, b: PackTeam) {
 
 function LineupEvidence({ units }: { units: TopUnitStats[] }) {
   return (
-    <dl className="mt-2.5 space-y-1.5">
+    <dl className="mt-3 space-y-2">
       {units.map((unit) => (
         <div key={unit.abbrev} className="flex items-baseline justify-between gap-3">
-          <dt className="inline-flex items-center gap-1.5 text-ui font-bold leading-5 text-ink">
+          <dt className="inline-flex items-center gap-2 text-ui font-bold leading-5 text-ink">
             <TeamColorDot abbrev={unit.abbrev} />
             {unit.abbrev}
           </dt>
@@ -271,7 +271,7 @@ function BarColumnHeader({ domain, signed = false, format, label, unit, gridClas
         <DataBarScale domain={domain} signed={signed} format={format} showMidpoint={signed} className="pt-1" />
         <span aria-hidden="true" />
       </span>
-      <span className="mt-1.5 block whitespace-nowrap text-right">
+      <span className="mt-2 block whitespace-nowrap text-right">
         {label}
         {unit ? <span className="font-normal"> {unit}</span> : null}
       </span>
@@ -396,7 +396,7 @@ function RotationTable({ tiers }: { tiers: ScoutModel["rotationTiers"] }) {
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((current) => !current)}
-          className="mt-2 flex items-center gap-1.5 rounded-control py-1.5 pr-3 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+          className="mt-2 flex items-center gap-2 rounded-control py-1 pr-3 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
         >
           <CaretDownIcon className={cx("size-3.5 transition-transform duration-150", expanded && "rotate-180")} aria-hidden="true" />
           {expanded ? "Show fewer" : tiered ? `Show bench and fringe (${hiddenCount})` : `${hiddenCount} more`}
@@ -553,7 +553,7 @@ function ShotProfile({ zones, team }: { zones: ShotZone[]; team?: string }) {
               </td>
               <td className={tableNumeric}>
                 <span className="block font-bold leading-5 text-ink">{pointsPerShot == null ? "-" : pointsPerShot.toFixed(2)}</span>
-                <span className="mt-0.5 block whitespace-nowrap text-meta font-normal leading-4 text-ink-2">{[
+                <span className="mt-0 block whitespace-nowrap text-meta font-normal leading-4 text-ink-2">{[
                   Number.isFinite(zone.fg_pct) ? `FG ${pct1(zone.fg_pct)}` : null,
                   Number.isFinite(zone.fga) ? `${zone.fga.toLocaleString()} FGA` : null,
                 ].filter(Boolean).join(", ") || "-"}</span>
@@ -592,7 +592,7 @@ function InjuryDetail({ detail }: { detail: string }) {
           type="button"
           aria-expanded={expanded}
           onClick={() => setExpanded((current) => !current)}
-          className="ml-1.5 font-bold text-ink-2 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+          className="ml-2 font-bold text-ink-2 transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
         >
           {expanded ? "Show less" : "Read more"}
         </button>
@@ -657,7 +657,7 @@ function isEphemeralStatus(injury: Record<string, unknown>): boolean {
   return EPHEMERAL_INJURY_STATUSES.has(normalized) || normalized.startsWith("day");
 }
 
-function prepareInjuries(injuries: ScoutModel["injuries"]) {
+export function prepareInjuries(injuries: ScoutModel["injuries"]) {
   const byPlayer = new Map<string, Record<string, unknown>>();
   for (const injury of injuries) {
     const key = String(injury.player ?? "").trim().toLowerCase() || `row-${byPlayer.size}`;
@@ -700,7 +700,7 @@ function InjuryList({ injuries }: { injuries: ScoutModel["injuries"] }) {
       {active.length === 0 ? (
         <p className="text-ui leading-6 text-ink-3">No current injuries are listed in the latest report.</p>
       ) : (
-        <div className="divide-y divide-line">
+        <div role="group" aria-label="Current injuries" className="divide-y divide-line">
           {active.slice(0, 6).map((injury, index) => (
             <InjuryEntry key={`${String(injury.player ?? index)}-${index}`} injury={injury} />
           ))}
@@ -731,7 +731,7 @@ function CompactInjuryStatus({ injuries, asOf, stale }: { injuries: ScoutModel["
         <FreshnessNote asOf={asOf} stale={stale} />
       </div>
       {earlier.length > 0 ? (
-        <QuietDetails className="mt-1.5" label={`${earlier.length} earlier short-term ${earlier.length === 1 ? "entry" : "entries"}`}>
+        <QuietDetails className="mt-2" label={`${earlier.length} earlier short-term ${earlier.length === 1 ? "entry" : "entries"}`}>
           <div className="divide-y divide-line">
             {earlier.map((injury, index) => (
               <InjuryEntry key={`compact-stale-${String(injury.player ?? index)}-${index}`} injury={injury} />
@@ -773,12 +773,12 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="xs" variant="quiet" className="whitespace-nowrap px-0 text-ink-2">Sources</Button>
+        <Button size="xs" variant="quiet" className="whitespace-nowrap text-accent-ink hover:underline any-pointer-coarse:min-h-11">Sources</Button>
       </PopoverTrigger>
       <PopoverContent align="start" aria-label="Sources for opponent prep" className="w-96 max-w-[92vw] bg-surface text-ink">
         <h3 className="text-ui font-bold text-ink">Sources</h3>
         {sources.length > 0 ? (
-          <dl className="mt-2 grid grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+          <dl className="mt-2 grid grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-meta leading-5">
             {sources.map((source, index) => {
               const date = source.as_of ? compactDate(source.as_of) : null;
               const note = cleanSourceNote(source.note);
@@ -793,7 +793,7 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
         )}
         {technical ? (
           <QuietDetails className="mt-2" label="Technical details">
-            <dl className="grid grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-meta leading-5">
+            <dl className="grid grid-cols-[minmax(5.5rem,auto)_minmax(0,1fr)] gap-x-3 gap-y-1 text-meta leading-5">
               {provenance.warehouse_id ? <><dt className="text-ink-3">Warehouse</dt><dd className="break-words text-ink-2">{provenance.warehouse_id}</dd></> : null}
               {sources.map((source, index) => source.table || source.note ? <div key={`technical-${source.section}-${source.table}-${index}`} className="contents">
                 <dt className="text-ink-3">{sourceLabel(source.section, index)}</dt>
@@ -810,29 +810,27 @@ function ExactSourcesPopover({ provenance }: { provenance: Dossier["provenance"]
 function EdgeAnalysis({ a, b, provenance }: { a: PackTeam; b: PackTeam; provenance: Dossier["provenance"] }) {
   const units = lineupUnits(a, b);
   const hasUnits = units.length > 0;
-  const layoutClass = hasUnits
-    ? "lg:grid-cols-[minmax(13rem,0.8fr)_minmax(24rem,1.5fr)_minmax(14rem,0.85fr)]"
-    : "lg:grid-cols-[minmax(15rem,0.75fr)_minmax(28rem,1.75fr)]";
   return (
-    <div className={cx("grid w-full min-w-0 items-start gap-x-6 gap-y-5 lg:items-stretch", layoutClass)}>
-      <div className="min-w-0 lg:flex lg:flex-col lg:justify-center">
+    <div className={cx("grid w-full min-w-0 gap-x-6 gap-y-6 @lg:grid-cols-[minmax(14rem,1fr)_minmax(0,1.8fr)]",
+      hasUnits && "@4xl:grid-cols-[minmax(14rem,1fr)_minmax(0,1.55fr)_minmax(15rem,1.05fr)]")}>
+      <div className="min-w-0">
         <div className="flex items-center gap-3">
-          <h2 className="text-ui font-bold leading-5 text-ink-3">Net edge</h2>
+          <h2 className="text-meta font-bold leading-5 text-ink-3">Net edge</h2>
           {!hasUnits && provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
         </div>
         <EdgeHero a={a} b={b} />
       </div>
-      <div className="min-w-0 lg:flex lg:flex-col lg:justify-center lg:border-l lg:border-line lg:pl-6">
+      <div className="min-w-0 @lg:border-l @lg:border-line @lg:pl-6">
         <EdgeScale a={a} b={b} />
       </div>
       {hasUnits ? (
-        <aside aria-label="Most-used lineup evidence" className="min-w-0 lg:flex lg:flex-col lg:justify-center lg:border-l lg:border-line lg:pl-6">
-          <div className="flex items-start justify-between gap-3">
-            <div>
+        <aside aria-label="Most-used lineup evidence" className="min-w-0 @lg:col-span-2 @lg:grid @lg:grid-cols-2 @lg:items-center @lg:gap-6 @lg:border-t @lg:border-line @lg:pt-3 @4xl:col-span-1 @4xl:block @4xl:border-t-0 @4xl:border-l @4xl:pt-0 @4xl:pl-6">
+          <div>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
               <h3 className="text-meta font-bold leading-5 text-ink-3">Most-used lineups</h3>
-              <p className="mt-0.5 text-meta leading-4 text-ink-3">Team margin per 48 minutes</p>
+              {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
             </div>
-            {provenance ? <ExactSourcesPopover provenance={provenance} /> : null}
+            <p className="mt-0 text-meta leading-5 text-ink-3">Team margin per 48 minutes</p>
           </div>
           <LineupEvidence units={units} />
         </aside>
@@ -847,7 +845,7 @@ export function EdgeSection({ data }: { data: Dossier }) {
   const quantitative = a?.abbrev && b?.abbrev && a.net_rating != null && b.net_rating != null;
   if (!quantitative && !data.edge) return null;
   return (
-    <section className="mt-5 w-full border-y border-line py-4">
+    <section className="@container mt-6 w-full border-y border-line py-4">
       {quantitative ? (
         <EdgeAnalysis a={a} b={b} provenance={data.provenance} />
       ) : (
@@ -872,7 +870,7 @@ export function TeamSelect({ id, label, value, onChange }: { id: string; label?:
         aria-label={label}
         value={value}
         onChange={event => onChange(event.target.value)}
-        className="h-10 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface pr-8 pl-10 text-base font-medium text-ink transition-colors hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink md:text-ui"
+        className="h-10 cursor-pointer appearance-none rounded-full border border-line-strong bg-surface pr-8 pl-12 text-base font-medium text-ink transition-colors hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink md:text-ui"
       >
         {NBA_TEAM_ABBRS.map((team) => <option key={team} value={team}>{team}</option>)}
       </select>
@@ -896,8 +894,8 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
   const injuriesActive = prepareInjuries(model.injuries).active.length > 0;
   const injuryExpanded = injuryFailure != null || injuriesActive;
   return (
-    <div className="mt-6 grid items-start gap-x-8 gap-y-12 xl:grid-cols-12">
-      <div className="grid items-start gap-y-12 xl:col-span-6 xl:border-r xl:border-line xl:pr-8">
+    <div className="mt-6 grid items-start gap-x-8 gap-y-12 @4xl:grid-cols-12">
+      <div className="grid min-w-0 items-start gap-y-12 @4xl:col-span-6 @4xl:border-r @4xl:border-line @4xl:pr-8">
         <SectionShell title="Rotation shape" {...freshness("rotation")} failure={sectionFailure(sections.rotation, model.rotationPlayers.length === 0)}>
           <RotationTable key={shownOpponent} tiers={model.rotationTiers} />
         </SectionShell>
@@ -913,7 +911,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         </SectionShell>
       </div>
 
-      <div className="grid items-start gap-y-12 xl:col-span-6">
+      <div className="grid min-w-0 items-start gap-y-12 @4xl:col-span-6">
         {injuryExpanded ? (
           <SectionShell title="Injury report" {...injuryFreshness} failure={injuryFailure}>
             <InjuryList injuries={model.injuries} />
@@ -931,7 +929,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         {!injuryExpanded ? <CompactInjuryStatus injuries={model.injuries} {...injuryFreshness} /> : null}
       </div>
 
-      <SectionShell className="xl:col-span-6" title="Recent form" {...freshness("recent_form")} failure={sectionFailure(sections.recent_form, !model.form)}>
+      <SectionShell className="@4xl:col-span-6" title="Recent form" {...freshness("recent_form")} failure={sectionFailure(sections.recent_form, !model.form)}>
         {model.form && (
           <>
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -944,7 +942,7 @@ export function DossierSections({ model, shownTeam, shownOpponent }: { model: Sc
         )}
       </SectionShell>
 
-      <SectionShell className="xl:col-span-6" title="Season series" {...freshness("head_to_head")} failure={sectionFailure(sections.head_to_head, !model.h2h)}>
+      <SectionShell className="@4xl:col-span-6" title="Season series" {...freshness("head_to_head")} failure={sectionFailure(sections.head_to_head, !model.h2h)}>
         {model.h2h && (
           <>
             <div className="mb-3 text-body font-bold text-ink">{shownOpponent} {model.h2h.record ?? "-"} against {shownTeam}</div>

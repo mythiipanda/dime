@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
-import { CaretDownIcon, CommandIcon, KeyboardIcon, SquaresFourIcon, SidebarSimpleIcon, NotePencilIcon, PushPinIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, CommandIcon, KeyboardIcon, ToolboxIcon, SquaresFourIcon, SidebarSimpleIcon, NotePencilIcon, PushPinIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { EASE_OUT } from "@/lib/ease";
 import { Button } from "@/components/ds/Button";
@@ -108,7 +108,7 @@ function SidebarToolFamily({ family, activeNav, open, onToggle, onNavigate }: { 
   const id = familyId(family.title);
   return <div className="sidebar-tool-family">
     <MotionButton variant="ghost" className="sidebar-row sidebar-family-toggle" aria-expanded={open} aria-controls={open ? id : undefined} data-active={activeItem != null || undefined} onClick={onToggle}>
-      <SquaresFourIcon size={18} aria-hidden="true" />
+      <ToolboxIcon size={20} aria-hidden="true" />
       <span className="sidebar-family-label flex-1">{family.title}</span>
       <CaretDownIcon className="sidebar-tools-caret" width={14} height={14} />
     </MotionButton>
@@ -297,7 +297,7 @@ function SidebarConversationRow({ row, meta, active, streaming, pinned, rename, 
         </span>
         {stampNode}
       </button>}
-      {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><PushPinIcon size={14} weight={pinned ? "fill" : "regular"} aria-hidden="true" /></button>}
+      {onTogglePin && <button type="button" className="sidebar-pin-toggle" aria-label={pinned ? `Unpin conversation` : `Pin conversation`} aria-pressed={pinned} data-pinned={pinned || undefined} onClick={() => onTogglePin(recent.id)}><PushPinIcon size={16} weight={pinned ? "fill" : "regular"} aria-hidden="true" /></button>}
       {(onStartRename || onArchive) && <div className="sidebar-row-menu"><OverflowMenu label={`Actions for ${recent.label}`} align="end" size="icon" contentClassName="z-[70]">
         {onStartRename && <OverflowMenuItem onSelect={() => onStartRename(recent)}>Rename</OverflowMenuItem>}
         {onArchive && <OverflowMenuItem onSelect={() => onArchive(recent.id)}>Archive</OverflowMenuItem>}
@@ -367,7 +367,7 @@ function useSidebarServerSearch(search: string): [ServerSearch | null, Dispatch<
 
 function SidebarSearch({ value, onChange, inputRef }: { value: string; onChange: (value: string) => void; inputRef: RefObject<HTMLInputElement | null> }) {
   return <div className="sidebar-search">
-    <label htmlFor="sidebar-search"><MagnifyingGlassIcon size={18} aria-hidden="true" /><span className="sr-only">Search chats</span></label>
+    <label htmlFor="sidebar-search"><MagnifyingGlassIcon size={20} aria-hidden="true" /><span className="sr-only">Search chats</span></label>
     <input id="sidebar-search" ref={inputRef} type="text" inputMode="search" aria-label="Search chats" placeholder="Search chats" value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={event => {
@@ -379,7 +379,7 @@ function SidebarSearch({ value, onChange, inputRef }: { value: string; onChange:
     {value && <button type="button" aria-label="Clear search" className="sidebar-clear-search" onClick={() => {
       onChange("");
       inputRef.current?.focus();
-    }}><XIcon size={14} aria-hidden="true" /></button>}
+    }}><XIcon size={16} aria-hidden="true" /></button>}
   </div>;
 }
 
@@ -575,16 +575,16 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
         <span className="sr-only">{workspace}</span>
       </div>
       <div className="flex">
-        {collapsed && <SidebarDockButton label="New chat" onClick={onNewChat}><NotePencilIcon size={17} /></SidebarDockButton>}
+        {collapsed && <SidebarDockButton label="New chat" onClick={onNewChat}><NotePencilIcon size={16} /></SidebarDockButton>}
         <SidebarDockButton label={collapseLabel} onClick={toggleSidebar}>
-          {mobileOpen ? <XIcon size={18} /> : <SidebarSimpleIcon size={18} />}
+          {mobileOpen ? <XIcon size={20} /> : <SidebarSimpleIcon size={20} />}
         </SidebarDockButton>
       </div>
     </div>
     <nav className="sidebar-nav-shell" aria-label="Main navigation">
       {!collapsed && <div className="sidebar-fixed-actions">
-        <MotionButton variant="ghost" className="sidebar-row" onClick={onNewChat} aria-current={activeNav === "chat" && !recents.some(item => item.id === activeThread) ? "page" : undefined}>
-          <NotePencilIcon size={18} aria-hidden="true" />New chat
+        <MotionButton variant="ghost" className="sidebar-row" onClick={onNewChat}>
+          <NotePencilIcon size={20} aria-hidden="true" />New chat
         </MotionButton>
         <SidebarSearch value={chatSearch} onChange={setChatSearch} inputRef={searchInputRef} />
       </div>}
@@ -593,7 +593,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
           {collapsed ? <>
             {activeItem && <SidebarDestination item={activeItem} active collapsed onNavigate={onNavigate} />}
             <Popover open={viewsOpen} onOpenChange={setViewsOpen}>
-              <Tooltip side="right" align="center" sideOffset={10} content="All views"><PopoverTrigger asChild><MotionButton variant="ghost" className="sidebar-row sidebar-views-toggle" aria-label="All views" aria-expanded={viewsOpen}><SquaresFourIcon width={18} height={18} /></MotionButton></PopoverTrigger></Tooltip>
+              <Tooltip side="right" align="center" sideOffset={10} content="All views"><PopoverTrigger asChild><MotionButton variant="ghost" className="sidebar-row sidebar-views-toggle" aria-label="All views" aria-expanded={viewsOpen}><SquaresFourIcon width={20} height={20} /></MotionButton></PopoverTrigger></Tooltip>
               <PopoverContent side="right" align="start" sideOffset={10} className="sidebar-tools-popover" aria-label="All views">
                 <SidebarMenuSection title="Workspace" items={primaryItems} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />
                 {families.map((family) => <SidebarMenuSection key={family.title} title={family.title} items={family.items} activeNav={activeNav} onNavigate={(id) => { setViewsOpen(false); onNavigate(id); }} />)}
@@ -601,7 +601,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
             </Popover>
           </> : <>
             {!chatSearch.trim() && <>
-              <ToolMenuItems items={primaryItems.filter(item => item.id !== "chat" || activeNav !== "chat")} activeNav={activeNav} onNavigate={onNavigate} />
+              <ToolMenuItems items={primaryItems} activeNav={activeNav === "chat" && recents.some(item => item.id === activeThread) ? "" : activeNav} onNavigate={onNavigate} />
               {families.map(family => (
                 <SidebarToolFamily key={family.title} family={family} activeNav={activeNav}
                   open={familyOpen(family)}
@@ -612,7 +612,7 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
                   }} />
               ))}
             </>}
-            <SidebarConversations recents={recents} activeThread={activeThread} working={working} pinned={pinned} mobileOpen={mobileOpen} search={chatSearch} onSearchChange={setChatSearch} searchInputRef={searchInputRef} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
+            <SidebarConversations recents={recents} activeThread={activeNav === "chat" ? activeThread : null} working={working} pinned={pinned} mobileOpen={mobileOpen} search={chatSearch} onSearchChange={setChatSearch} searchInputRef={searchInputRef} onPick={onPick} onTogglePin={onTogglePin} onRename={onRename} onArchive={onArchive} />
           </>}
         </div>
       </div>
@@ -620,11 +620,11 @@ export function SidebarNav({ workspace, items, activeNav, recents, activeThread,
     <div className="sidebar-utility">
       <div className="sidebar-dock">
         {onCommand && (collapsed
-          ? <SidebarDockButton label="Open command menu" onClick={onCommand}><CommandIcon size={18} /></SidebarDockButton>
-          : <MotionButton variant="ghost" className="sidebar-row sidebar-command" aria-label="Open command menu" onClick={onCommand}>
-              <KeyboardIcon size={18} aria-hidden="true" />
-              Commands
-              <kbd aria-hidden="true">{mac ? "⌘ K" : "Ctrl K"}</kbd>
+          ? <SidebarDockButton label="Open command menu" onClick={onCommand}><CommandIcon size={20} /></SidebarDockButton>
+          : <MotionButton variant="ghost" className="sidebar-row sidebar-command" aria-label="Open command menu" aria-keyshortcuts="Control+K Meta+K" onClick={onCommand}>
+              <KeyboardIcon size={20} aria-hidden="true" />
+              Command menu
+              <kbd aria-hidden="true" data-keys={mac ? "⌘ K" : "Ctrl K"} />
             </MotionButton>)}
         {utilities.map(utility => <SidebarDockButton key={utility.id} label={utility.label} onClick={utility.onSelect}>{utility.icon}</SidebarDockButton>)}
       </div>

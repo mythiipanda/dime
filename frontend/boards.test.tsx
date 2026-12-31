@@ -349,7 +349,7 @@ test("Library opens local boards even when server research fails", async () => {
     globalThis.fetch = async () => Response.json({ detail: "offline" }, { status: 503 });
     const opened: string[] = [];
     const { LibraryView } = await import("./components/shell/WorkspaceViews");
-    await act(async () => m.root.render(<LibraryView onThread={() => {}} onBoard={id => opened.push(id)} />));
+    await act(async () => m.root.render(<LibraryView index={{ current: undefined, projects: [], error: "Projects unavailable.", reload() {} }} onThread={() => {}} onBoard={id => opened.push(id)} />));
     assert.match(m.host.textContent!, /Blank board/);
     await click(button(m.host, "Blank board"));
     assert.deepEqual(opened, [saved.id]);

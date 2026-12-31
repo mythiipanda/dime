@@ -8,38 +8,45 @@ import type {
   ScenarioSnapshot,
   TpeRow,
 } from "./trade-types";
-import { emptyPackage, TRADE_SEASON } from "./trade-utils";
-import { pickIdLabel } from "./pick-utils";
+import { TRADE_SEASON } from "./trade-utils";
+import { tradePickLabel } from "@/lib/trade-terms";
+import { tradeLegs } from "./hydrate";
 import { checkIssues, legalVerdict } from "./check-utils";
 
-function packageSummary(pkg: Package): string {
-  const names = pkg.players.slice();
-  if (pkg.picks.length > 0)
-    names.push(
-      `${pkg.picks.length} pick${pkg.picks.length === 1 ? "" : "s"}`,
-    );
-  return names.length ? names.join(", ") : "nothing";
+function tradeResults(check: CheckState) {
+  if (check.state !== "ok" && check.state !== "ok-legs") return {};
+  const asOf = check.state === "ok" ? check.rows.salary_date : check.salary_date;
+  const rows = check.state === "ok"
+    ? [check.rows.team_a, check.rows.team_b].map((side, index) => ({
+        team: side.team, outgoing: side.out, incoming: index ? check.rows.team_a.out : check.rows.team_b.out,
+        allowed_incoming: side.allowed_in, payroll_after: side.payroll_after, payroll_after_known: side.payroll_after_known,
+      }))
+    : check.rows.map(({ team, outgoing, incoming, allowed_incoming, payroll_after, payroll_after_known, tpe_used }) => ({
+        team, outgoing, incoming, allowed_incoming, payroll_after, payroll_after_known, tpe_used,
+      }));
+  return {
+    legal: legalVerdict(check), issues: checkIssues(check),
+    ...(asOf ? { as_of: asOf } : {}),
+    ...(rows.length ? { rows, source: check.state === "ok" ? "get_trade_check" : "get_trade_legality" } : {}),
+  };
 }
 
 export function buildTradeContext(
   teams: string[],
   pkgs: Package[],
   check: CheckState,
+  season: string,
+  tpes: TpeRow[],
 ): import("@/lib/view-context").ViewContext {
-  const legal = legalVerdict(check);
-  const issues = checkIssues(check);
   return {
     kind: "trade",
-    summary: `${teams.join(" ↔ ")} trade, ${TRADE_SEASON}`,
+    summary: `${teams.join(" ↔ ")} trade, ${season}`,
     entities: {
       teams,
-      season: TRADE_SEASON,
-      packages: teams.map((abbr, index) => ({
-        team: abbr,
-        players: (pkgs[index] ?? emptyPackage()).players,
-        picks: (pkgs[index] ?? emptyPackage()).picks,
-      })),
-      ...(legal !== null ? { legal, issues } : {}),
+      season,
+      legs: tradeLegs(teams, pkgs),
+      ...(tpes.length ? { tpes } : {}),
+      ...tradeResults(check),
     },
   };
 }
@@ -48,29 +55,19 @@ export function buildAskText(
   teams: string[],
   pkgs: Package[],
   check: CheckState,
+  season = TRADE_SEASON,
+  tpes: TpeRow[] = [],
 ): string {
-  const parts = teams.map(
-    (team, index) => `${team} sends ${packageSummary(pkgs[index] ?? emptyPackage())}`,
-  );
-  let verdict = "not checked";
-  let issues = "";
-  if (check.state === "ok") {
-    verdict = check.rows.legal ? "legal" : "not legal";
-    issues =
-      check.rows.issues.length > 0
-        ? ` Issues: ${check.rows.issues.join(" ").replace(/[.!?]+$/, "")}.`
-        : "";
-  } else if (check.state === "ok-legs") {
-    verdict =
-      check.legal === null
-        ? "legality unresolved"
-        : check.legal
-          ? "legal"
-          : "not legal";
-    issues =
-      check.issues.length > 0 ? ` Issues: ${check.issues.join(" ").replace(/[.!?]+$/, "")}.` : "";
-  }
-  return `Evaluate this proposed ${teams.length}-team trade for ${TRADE_SEASON}: ${parts.join("; ")}. Salary check says: ${verdict}.${issues} Grade the basketball fit and value for every side.`;
+  const parts = tradeLegs(teams, pkgs).map(leg => {
+    const assets = [...leg.players, ...leg.picks.map(tradePickLabel)];
+    return `${leg.from} sends ${assets.join(", ") || "nothing"} to ${leg.to}`;
+  });
+  for (const tpe of tpes) parts.push(`${tpe.team} uses a $${tpe.amount.toLocaleString("en-US")} trade exception`);
+  const legal = legalVerdict(check);
+  const verdict = check.state !== "ok" && check.state !== "ok-legs" ? "not checked"
+    : legal === null ? "legality unresolved" : legal ? "legal" : "not legal";
+  const issues = checkIssues(check).join(" ").replace(/[.!?]+$/, "");
+  return `Evaluate this proposed ${teams.length}-team trade for ${season}: ${parts.join("; ")}. Trade check says: ${verdict}.${issues ? ` Issues: ${issues}.` : ""} Grade the basketball fit and value for every side.`;
 }
 
 export function buildPinArtifact(
@@ -78,27 +75,30 @@ export function buildPinArtifact(
   pkgs: Package[],
   assets: Record<string, Assets>,
   check: CheckState,
-  multi: boolean,
+  useLegs: boolean,
+  season: string,
+  tpes: TpeRow[],
 ): DimeArtifact {
   const rows: (string | number)[][] = [];
-  teams.forEach((abbr, index) => {
-    const pkg = pkgs[index] ?? emptyPackage();
-    const roster = assets[abbr];
-    for (const name of pkg.players) {
+  for (const leg of tradeLegs(teams, pkgs)) {
+    const roster = assets[leg.from];
+    const direction = `${leg.from} → ${leg.to}`;
+    for (const name of leg.players) {
       const salary =
         roster?.state === "ready"
           ? roster.players.find((player) => player.name === name)?.salary
           : undefined;
-      rows.push([`${abbr} sends`, name, salary ?? "", "player"]);
+      rows.push([direction, name, salary ?? "", "player"]);
     }
-    for (const id of pkg.picks)
+    for (const pick of leg.picks)
       rows.push([
-        `${abbr} sends`,
-        pickIdLabel(id),
+        direction,
+        tradePickLabel(pick),
         "",
         "draft pick (not in salary match)",
       ]);
-  });
+  }
+  for (const tpe of tpes) rows.push([tpe.team, "Trade exception", tpe.amount / 1_000_000, tpe.kind ?? "ordinary"]);
   const legal = legalVerdict(check);
   const issueText = checkIssues(check).join(" ");
   rows.push([
@@ -109,7 +109,7 @@ export function buildPinArtifact(
   ]);
   return {
     kind: "table",
-    title: `${teams.join(" ↔ ")} trade, ${TRADE_SEASON}`,
+    title: `${teams.join(" ↔ ")} trade, ${season}`,
     columns: [
       { key: "side", label: "side" },
       { key: "asset", label: "asset" },
@@ -120,8 +120,8 @@ export function buildPinArtifact(
     provenance: {
       origin: "warehouse",
       liveSources: [],
-      capability: multi ? "get_trade_legality" : "get_trade_check",
-      season: TRADE_SEASON,
+      capability: useLegs ? "get_trade_legality" : "get_trade_check",
+      season,
       asOf:
         check.state === "ok"
           ? check.rows.salary_date
@@ -136,18 +136,26 @@ export function buildScenarioArtifact(
   teams: string[],
   pkgs: Package[],
   check: CheckState,
+  season = TRADE_SEASON,
+  tpes: TpeRow[] = [],
 ): DimeArtifact {
   const legal = legalVerdict(check);
   return {
     kind: "trade_scenario",
-    title: `${teams.join(" ↔ ")} scenario, ${TRADE_SEASON}`,
+    title: `${teams.join(" ↔ ")} scenario, ${season}`,
     teams: teams.slice(),
-    packages: pkgs.map((pkg) => ({
-      players: pkg.players.slice(),
-      picks: pkg.picks.slice(),
-    })),
-    season: TRADE_SEASON,
+    packages: pkgs,
+    season,
+    ...(tpes.length ? { tpes } : {}),
     verdict: legal,
+    issues: checkIssues(check),
+    ...(check.state === "ok" || check.state === "ok-legs" ? {
+      provenance: {
+        origin: "warehouse", liveSources: [], season,
+        capability: check.state === "ok-legs" ? "get_trade_legality" : "get_trade_check",
+        asOf: check.state === "ok-legs" ? check.salary_date : check.rows.salary_date,
+      },
+    } : {}),
   } as unknown as DimeArtifact;
 }
 
@@ -180,6 +188,7 @@ export function findSavedScenario(): SavedScenario | null {
       packages: artifact.packages.map((pkg) => ({
         players: (pkg.players ?? []).slice(),
         picks: (pkg.picks ?? []).slice(),
+        destinations: pkg.destinations,
       })),
       season: artifact.season,
       verdict: artifact.verdict ?? null,
@@ -207,8 +216,8 @@ export function buildCapMoves(
 ): { team: string; moves: ScenarioMove[]; partners: string } | null {
   const team = teams[teamIndex];
   const outgoing = pkgs[teamIndex]?.players ?? [];
-  const incomingIndex = (teamIndex + teams.length - 1) % teams.length;
-  const incoming = pkgs[incomingIndex]?.players ?? [];
+  const incoming = tradeLegs(teams, pkgs).filter(leg => leg.to === team)
+    .flatMap(leg => leg.players.map(name => ({ name, owner: teams.indexOf(leg.from) })));
   if (!outgoing.length && !incoming.length) return null;
   const salaryOf = (name: string, ownerIndex: number): number | undefined => {
     const roster = assets[teams[ownerIndex]];
@@ -226,8 +235,8 @@ export function buildCapMoves(
         ...(amount ? { amount } : {}),
       };
     }),
-    ...incoming.map((name) => {
-      const amount = salaryOf(name, incomingIndex);
+    ...incoming.map(({ name, owner }) => {
+      const amount = salaryOf(name, owner);
       return {
         kind: "trade_in" as const,
         player: name,

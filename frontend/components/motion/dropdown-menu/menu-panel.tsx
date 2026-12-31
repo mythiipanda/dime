@@ -170,7 +170,7 @@ function PanelSurface({
         visibility: placement ? undefined : "hidden",
       }}
       className={cn(
-        "fixed z-[100] min-w-48 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-background p-2 text-foreground shadow-overlay outline-none",
+        "fixed z-[100] min-w-48 overflow-y-auto overscroll-contain rounded-card border border-border bg-background p-2 text-foreground shadow-overlay outline-none",
         submenu && "z-[101]",
         className,
       )}

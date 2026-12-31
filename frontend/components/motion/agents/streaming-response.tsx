@@ -205,7 +205,7 @@ function SourcesToggle({
       aria-expanded={currentSourcesOpen}
       aria-controls={sourcesContentId}
       onClick={() => setSourcesOpen(!currentSourcesOpen)}
-      className="group ml-1 inline-flex min-h-7 items-center gap-2 rounded-full px-1.5 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className="group ml-1 inline-flex min-h-7 items-center gap-2 rounded-full px-2 text-xs text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
     >
       <CitationStack citations={sources} />
       <span className="tabular-nums">
@@ -252,7 +252,7 @@ function ActionsBar(props: ActionsBarProps) {
       transition={{ duration: reduce ? 0.12 : 0.22, ease: EASE_OUT }}
       className="mt-3"
     >
-      <div className={cn("flex items-center gap-0.5", actionsClassName)}>
+      <div className={cn("flex items-center gap-0", actionsClassName)}>
         {canCopy ? (
           <CopyAction t={t} copied={copied} handleCopy={handleCopy} />
         ) : null}
@@ -288,7 +288,7 @@ function ActionsBar(props: ActionsBarProps) {
           <CitationList
             citations={sources}
             idPrefix={resolvedSourcePrefix}
-            className="mt-2 rounded-2xl border border-border p-2"
+            className="mt-2 rounded-card border border-border p-2"
           />
         </AgentDisclosure>
       ) : null}
@@ -360,7 +360,7 @@ export function StreamingResponse({
       <div
         aria-live={announce ? "polite" : "off"}
         className={cn(
-          "text-sm leading-6 text-foreground/90 [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[0.9em] [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_p+p]:mt-3 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-control [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/45 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5",
+          "text-sm leading-6 text-foreground/90 [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4 [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-0 [&_code]:font-mono [&_code]:text-[0.9em] [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-4 [&_p+p]:mt-3 [&_pre]:my-3 [&_pre]:overflow-x-auto [&_pre]:rounded-control [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/45 [&_pre]:p-3 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_ul]:my-3 [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-4",
           contentClassName,
         )}
       >

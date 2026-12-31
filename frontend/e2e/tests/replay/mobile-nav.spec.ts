@@ -111,11 +111,12 @@ test("tapping a saved chat closes both layers and focuses the destination 390px"
     await route.fulfill({
       status: 200,
       contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" },
       body: JSON.stringify({ threads: [{ id: "saved-one", title: "Lakers cap", updated: "2026-12-12T10:10:00Z", turns: 3 }] }),
     });
   });
-  await page.goto("/ask?replay=generative");
-  await expect(page.getByText("Generative answer fixture").first()).toBeVisible({ timeout: 20_000 });
+  await page.goto("/ask?thread=empty");
+  await expect(page.getByRole("textbox", { name: "Message Dime" })).toBeVisible({ timeout: 20_000 });
 
   await page.getByRole("button", { name: "Open navigation" }).click();
   const drawer = page.locator(".nav-drawer");

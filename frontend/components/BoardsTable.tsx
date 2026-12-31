@@ -67,7 +67,7 @@ function MetricHeaderFacts({ metric, label, unitLabel }: { metric: BoardMetric; 
     <PopoverContent side="bottom" align="end" aria-label={`${label} definition`} className="w-80 bg-surface text-ink">
       <div className="min-w-0">
         <p className="text-ui font-medium text-ink">{label}</p>
-        <p className="mt-0.5 text-meta text-ink-3">{direction}.</p>
+        <p className="mt-0 text-meta text-ink-3">{direction}.</p>
       </div>
       <p className="text-meta leading-relaxed text-ink-2">{metric.definition || "Definition not recorded."}</p>
     </PopoverContent>
@@ -121,7 +121,7 @@ function BoardValue({ cell, metric, column, player, best = false, scale, signed 
         {c.salary_vintage && <><dt className="text-ink-3">Vintage</dt><dd>{c.salary_vintage.season} salary</dd></>}
       </dl>
       <p className="text-meta leading-relaxed text-ink-2">{metric?.definition || "Metric catalog unavailable. Showing the saved value and warehouse evidence."}</p>
-      <div><p className="mb-1.5 text-meta text-ink-3">SQL query</p><pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-inset p-2 text-meta leading-relaxed text-ink-2">{c.sql || "Query not recorded"}{"\n"}Parameters: {JSON.stringify(c.params)}</pre></div>
+      <div><p className="mb-2 text-meta text-ink-3">SQL query</p><pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded-md bg-inset p-2 text-meta leading-relaxed text-ink-2">{c.sql || "Query not recorded"}{"\n"}Parameters: {JSON.stringify(c.params)}</pre></div>
       <details className="text-meta text-ink-3"><summary>Warehouse row identity</summary><pre className="mt-2 max-h-36 overflow-auto whitespace-pre-wrap break-all text-meta">{JSON.stringify({ row_key: c.row_key, identity_resolution: c.identity_resolution }, null, 2)}</pre></details>
     </PopoverContent>
   </Popover>;
@@ -159,14 +159,14 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
           const unit = metric?.unit || presentation?.unit;
           const unitLabel = boardUnitLabel(metric, unit);
           return <EvidenceTh numeric scope="col" key={metric_id} className={"group/col whitespace-nowrap border-b border-line px-2 py-2 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")} aria-sort={sort?.id === metric_id && metric ? (metric.higher_is_better === sort.best ? "descending" : "ascending") : "none"}>
-            <div className="flex flex-col items-end gap-0.5">
-              <div className="flex items-baseline justify-end gap-1.5">
-                {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="self-center text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><DotsThreeIcon size={14} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
-                  <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeftIcon size={14} />Move left</Button>
-                  <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRightIcon size={14} />Move right</Button>
+            <div className="flex flex-col items-end gap-0">
+              <div className="flex items-baseline justify-end gap-2">
+                {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="self-center text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${label}`}><DotsThreeIcon size={16} /></Button></PopoverTrigger><PopoverContent align="end" aria-label={`Manage ${label}`}>
+                  <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveColumn(index, index - 1)}><ArrowLeftIcon size={16} />Move left</Button>
+                  <Button size="sm" variant="quiet" disabled={index === board.columns.length - 1} onClick={() => onMoveColumn(index, index + 1)}><ArrowRightIcon size={16} />Move right</Button>
                   <Button size="sm" variant="quiet" onClick={() => onRemoveColumn(metric_id)}>Remove metric</Button>
                 </PopoverContent></Popover>}
-                <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDownIcon size={14} aria-hidden="true" /> : <ArrowUpIcon size={14} aria-hidden="true" />) : null}{label}</Button>
+                <Button size="xs" variant="quiet" className="gap-1 pl-2 pr-0 text-meta font-semibold text-ink" disabled={!metric || readOnly} onClick={() => metric && onSort(metric)}>{sort?.id === metric_id ? (metric?.higher_is_better === sort.best ? <ArrowDownIcon size={16} aria-hidden="true" /> : <ArrowUpIcon size={16} aria-hidden="true" />) : null}{label}</Button>
               </div>
               {metric ? <MetricHeaderFacts metric={metric} label={label} unitLabel={unitLabel} /> : unitLabel ? <span className="shrink-0 text-meta leading-3 text-ink-3">{unitLabel}</span> : null}
             </div>
@@ -174,11 +174,11 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         })}
       </tr></thead>
       <tbody>{board.rows.map((row, index) => <tr key={row.player_id} className={`group transition-colors duration-150 hover:bg-hover/50 focus-within:bg-hover/60 motion-reduce:transition-none${selected === row.player_id ? " bg-hover" : ""}`}>
-        <EvidenceTh scope="row" className={"sticky left-0 z-10 border-b border-r border-line-soft px-2 py-1 font-normal transition-colors duration-150 motion-reduce:transition-none " + (selected === row.player_id ? "bg-hover" : "bg-page group-hover:bg-inset group-focus-within:bg-inset")}><div className="relative flex items-center"><div className="min-w-0 flex-1"><button type="button" title={row.name} className="flex h-8 w-full min-w-0 items-center gap-2 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><span className="w-4 shrink-0 text-right text-meta tabular-nums text-ink-3">{index + 1}</span><PlayerHeadshot id={row.player_id} name={row.name} /><span className="min-w-0 flex-1"><span className="block truncate text-ui font-medium leading-4 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="mt-0.5 flex items-center gap-1 whitespace-nowrap text-meta leading-3 tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span></span></button></div>
-          {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="absolute bottom-0 right-0 text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${row.name}`}><DotsThreeIcon size={14} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
-            <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUpIcon size={14} />Move up</Button>
-            <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDownIcon size={14} />Move down</Button>
-            <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><XIcon size={14} />Remove player</Button>
+        <EvidenceTh scope="row" className={"sticky left-0 z-10 border-b border-r border-line-soft px-2 py-1 font-normal transition-colors duration-150 motion-reduce:transition-none " + (selected === row.player_id ? "bg-hover" : "bg-page group-hover:bg-inset group-focus-within:bg-inset")}><div className="relative flex items-center"><div className="min-w-0 flex-1"><button type="button" title={row.name} className="flex h-8 w-full min-w-0 items-center gap-2 text-left" aria-pressed={selected === row.player_id} onClick={() => setSelected(current => current === row.player_id ? null : row.player_id)}><span className="w-4 shrink-0 text-right text-meta tabular-nums text-ink-3">{index + 1}</span><PlayerHeadshot id={row.player_id} name={row.name} /><span className="min-w-0 flex-1"><span className="block truncate text-ui font-medium leading-4 text-ink underline decoration-transparent underline-offset-2 transition-colors hover:decoration-line-strong">{row.name}</span><span className="mt-0 flex items-center gap-1 whitespace-nowrap text-meta leading-3 tabular-nums text-ink-3"><TeamDot team={row.team} />{row.team || "Team not recorded"}</span></span></button></div>
+          {!readOnly && <Popover><PopoverTrigger asChild><Button size="icon" variant="quiet" className="absolute bottom-0 right-0 text-ink-3 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100" aria-label={`Manage ${row.name}`}><DotsThreeIcon size={16} /></Button></PopoverTrigger><PopoverContent align="start" aria-label={`Manage ${row.name}`}>
+            <Button size="sm" variant="quiet" disabled={index === 0} onClick={() => onMoveRow(index, index - 1)}><ArrowUpIcon size={16} />Move up</Button>
+            <Button size="sm" variant="quiet" disabled={index === board.rows.length - 1} onClick={() => onMoveRow(index, index + 1)}><ArrowDownIcon size={16} />Move down</Button>
+            <Button size="sm" variant="quiet" onClick={() => onRemoveRow(row.player_id)}><XIcon size={16} />Remove player</Button>
           </PopoverContent></Popover>}
         </div></EvidenceTh>
         {board.columns.map(column => { const { metric_id } = column, metric = metrics.find(item => item.id === metric_id), cell = board.cells[row.player_id]?.[metric_id]; return <EvidenceTd numeric key={metric_id} className={"relative border-b border-line-soft px-2 py-1 sm:px-3" + (sort?.id === metric_id ? " bg-inset/50" : "")}>
@@ -189,13 +189,13 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
       </tr>)}</tbody>
     </table>
   </div>
-  {selectedRow && <aside ref={detailRef} aria-label={`${selectedRow.name} detail`} className="w-full shrink-0 scroll-mt-4 border-t border-line-soft px-1 py-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:py-0 lg:pl-5 lg:pr-1">
+  {selectedRow && <aside ref={detailRef} aria-label={`${selectedRow.name} detail`} className="w-full shrink-0 scroll-mt-4 border-t border-line-soft px-1 py-4 lg:w-[300px] lg:border-l lg:border-t-0 lg:py-0 lg:pl-4 lg:pr-1">
     <div className="mb-3 flex items-start justify-between gap-3">
       <div className="min-w-0">
         <p className="font-head text-body font-semibold tracking-tight text-ink">{selectedRow.name}</p>
-        <p className="mt-0.5 text-meta text-ink-2">{selectedRow.team || "Team not recorded"}, {board.season}</p>
+        <p className="mt-0 text-meta text-ink-2">{selectedRow.team || "Team not recorded"}, {board.season}</p>
       </div>
-      <Button size="icon" variant="quiet" aria-label={`Close ${selectedRow.name} detail`} onClick={() => setSelected(null)}><XIcon size={14} /></Button>
+      <Button size="icon" variant="quiet" aria-label={`Close ${selectedRow.name} detail`} onClick={() => setSelected(null)}><XIcon size={16} /></Button>
     </div>
     <div className="grid grid-cols-3 border-t border-line-soft">
       {board.columns.map(column => {
@@ -203,9 +203,9 @@ export function BoardsTable({ board, metrics, loading, sort, onSort, onRemoveRow
         const cell = board.cells[selectedRow.player_id]?.[column.metric_id];
         const presentation = metric ? metricPresentation(metric) : column.presentation;
         const label = metric?.label || presentation?.label || column.metric_id;
-        return <div key={column.metric_id} className="border-b border-line-soft py-[7px] pr-1.5 pb-[6px]">
+        return <div key={column.metric_id} className="border-b border-line-soft py-2 pr-2 pb-1">
           <p className="text-meta text-ink-3">{label}</p>
-          {(() => { const isBest = ranks[column.metric_id]?.[selectedRow.player_id] === 1 && cell?.value != null; return <p className={"mt-0.5 flex items-center text-ui tabular-nums" + (isBest ? " font-bold text-accent-ink" : " font-medium text-ink")}><span aria-hidden={isBest ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{isBest && <BestMarker />}</span>{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation, signedMetrics[column.metric_id] === true)}{isBest && <span className="sr-only"> (best in column)</span>}</p>; })()}
+          {(() => { const isBest = ranks[column.metric_id]?.[selectedRow.player_id] === 1 && cell?.value != null; return <p className={"mt-0 flex items-center text-ui tabular-nums" + (isBest ? " font-bold text-accent-ink" : " font-medium text-ink")}><span aria-hidden={isBest ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{isBest && <BestMarker />}</span>{cell?.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation, signedMetrics[column.metric_id] === true)}{isBest && <span className="sr-only"> (best in column)</span>}</p>; })()}
         </div>;
       })}
     </div>

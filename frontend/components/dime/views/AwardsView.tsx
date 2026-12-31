@@ -185,7 +185,7 @@ function PlayerAvatar({ playerId, name, size }: { playerId?: number | null; name
 function TeamTag({ team }: { team: string }) {
   const color = teamColor(team);
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 align-middle text-meta font-normal text-ink-2">
+    <span className="inline-flex shrink-0 items-center gap-2 align-middle text-meta font-normal text-ink-2">
       {color ? (
         <span
           className="inline-block h-2 w-2 shrink-0 rounded-full"
@@ -211,7 +211,7 @@ function PlayerTeamLine({ candidate, leader = false }: { candidate: Candidate; l
       >
         {candidate.player}
       </span>
-      <span className="mt-0.5 block">
+      <span className="mt-0 block">
         <TeamTag team={candidate.team} />
       </span>
     </span>
@@ -269,7 +269,7 @@ function DriverUnit({ driver }: { driver: Driver }) {
   const z = typeof driver.z === "number" && Number.isFinite(driver.z) ? driver.z : null;
   return (
     <span className="flex flex-col gap-1 whitespace-nowrap" aria-label={`${label} evidence`}>
-      <span className="flex items-baseline gap-1.5">
+      <span className="flex items-baseline gap-2">
         <span className="max-w-24 truncate text-meta leading-none text-ink-3">{label}</span>
         <span className="text-right tabular-nums text-ui leading-none text-ink">{formatMetricValue(driver.stat, driver.value)}</span>
       </span>
@@ -293,7 +293,7 @@ function CaseFragmentView({ fragment, suppressValue = false }: { fragment: CaseF
   if (fragment.qualifier === "nearest pool average") return null;
   return (
     <span className="flex min-w-0 flex-col whitespace-normal" style={{ wordSpacing: "0.14em" }}>
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
         <span className="shrink-0 text-ink-3">{caseQualifierLabel(fragment.qualifier)}:</span>
         <span className="min-w-0 font-medium tabular-nums text-ink">{displayStatLabel(fragment.stat)}{value && !suppressValue ? ` ${value}` : ""}</span>
       </span>
@@ -447,7 +447,7 @@ function CaseLine({ edge, candidate, caseColumn }: { edge: CaseEdge | null; cand
   }
   const visibleStats = evidenceStatKeys(candidate);
   return (
-    <div className={`mt-0.5 flex min-w-0 whitespace-normal text-meta leading-4 text-ink-2 ${placement}`}>
+    <div className={`mt-0 flex min-w-0 whitespace-normal text-meta leading-4 text-ink-2 ${placement}`}>
       {edge.kind === "fragment" ? <CaseFragmentView fragment={edge.fragment} suppressValue={visibleStats.has(edge.fragment.stat.trim().toLowerCase())} /> : <span className="min-w-0 line-clamp-2">{edge.text}</span>}
     </div>
   );
@@ -466,7 +466,7 @@ function LadderRow({ candidate, leader, displayRank, tied, grid, caseColumn, cas
   const evidence = candidateEvidenceDrivers(candidate);
   return (
     <div
-      className={`grid ${leader ? "grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_4.75rem]" : "grid-cols-[1.75rem_3rem_minmax(0,1fr)_4.75rem]"} items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-5 lg:py-7" : "border-b border-line py-3 lg:py-5"}`}
+      className={`grid ${leader ? "grid-cols-[1.75rem_3.5rem_minmax(0,1fr)_4.75rem]" : "grid-cols-[1.75rem_3rem_minmax(0,1fr)_4.75rem]"} items-center gap-x-2 px-1 transition-colors last:border-b-0 hover:bg-surface ${grid} lg:gap-x-3 ${leader ? "border-b-2 border-line-strong py-4 lg:py-6" : "border-b border-line py-3 lg:py-4"}`}
       aria-label={leader ? `${candidate.player} projection leader` : undefined}
     >
       <RankNumber rank={displayRank ?? candidate.rank} tied={tied} leader={leader} />
@@ -481,7 +481,7 @@ function LadderRow({ candidate, leader, displayRank, tied, grid, caseColumn, cas
         : "col-start-4 row-start-1 lg:col-start-5 lg:row-start-1 lg:self-center"}>
         <ImpactEvidence candidate={candidate} leader={leader} floorprintMode={floorprintMode} />
       </div>
-      <div className="col-span-full row-start-2 flex flex-wrap items-center gap-x-5 gap-y-2 pt-1.5 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:self-center lg:pt-0">
+      <div className="col-span-full row-start-2 flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:self-center lg:pt-0">
         {evidence.map((driver) => <DriverUnit key={`${driver.stat}-${driver.value}`} driver={driver} />)}
       </div>
       <CaseLine edge={caseEdge} candidate={candidate} caseColumn={caseColumn} />
@@ -512,12 +512,12 @@ function AwardRaceIndex({ groups }: { groups: { board: AwardBoard; leader: Candi
       </div>
       <div className="grid grid-cols-2 gap-x-4 border-t border-line-strong lg:grid-cols-4">
         {groups.map(({ board, leader }) => (
-          <div key={board.award} className="min-w-0 border-b border-line px-1 py-2.5">
+          <div key={board.award} className="min-w-0 border-b border-line px-1 py-2">
             <span className="flex items-baseline justify-between gap-2">
               <span className="min-w-0 truncate text-meta leading-4 text-ink-3">{AWARD_LABELS[board.award] ?? board.award}</span>
               <span className="shrink-0 text-right text-ui tabular-nums leading-tight text-ink-2">{scoreSigma(leader.score)}</span>
             </span>
-            <span className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0">
               <span className="min-w-0 whitespace-normal font-medium leading-snug text-ui text-ink [overflow-wrap:anywhere]" title={`${leader.player}, ${leader.team}`}>{leader.player}</span>
               <TeamTag team={leader.team} />
             </span>
@@ -535,7 +535,7 @@ function LadderInfoPopover() {
         aria-label="About the evidence bars and index"
         className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent any-pointer-coarse:size-11"
       >
-        <InfoIcon size={14} aria-hidden="true" />
+        <InfoIcon size={16} aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent align="end" className="text-meta leading-5">
         <p className="text-ink-2">
@@ -576,7 +576,7 @@ function Board({ board }: { board: AwardBoard }) {
     <div className="flex flex-col gap-3">
       {leader ? (
         <section aria-label="Award race ladder" className="relative min-w-0 border-y border-line lg:flex lg:w-full lg:flex-col">
-          <div className={`hidden ${grid} items-end gap-x-3 border-b border-line-strong px-1 pb-1.5 pt-2 lg:grid`}>
+          <div className={`hidden ${grid} items-end gap-x-3 border-b border-line-strong px-1 pb-1 pt-2 lg:grid`}>
             <span />
             <span />
             <span className="self-end text-meta font-bold text-ink-2">Player</span>
@@ -587,7 +587,7 @@ function Board({ board }: { board: AwardBoard }) {
               <LadderInfoPopover />
             </span>
           </div>
-          <div className="flex items-center justify-end gap-1 px-1 py-0.5 lg:hidden">
+          <div className="flex items-center justify-end gap-1 px-1 py-0 lg:hidden">
             <span className="text-meta font-bold leading-4 text-ink-2">Award index</span>
             <LadderInfoPopover />
           </div>
@@ -731,7 +731,7 @@ function AwardsHeader({ visible, boards, active, tab, season, raceAction, onTabC
         ) : null}
         </>
       ) : <span className="flex-1" />}
-      {raceAction ? <div className="flex shrink-0 items-center py-0.5">{raceAction}</div> : null}
+      {raceAction ? <div className="flex shrink-0 items-center py-0">{raceAction}</div> : null}
     </div>
   );
 }
@@ -748,7 +748,7 @@ function AwardsLoading() {
               <Skeleton className="ml-auto h-3.5 w-8" />
             </div>
             <Skeleton className="ml-8 mt-2 h-3 w-64" />
-            <Skeleton className="ml-8 mt-1.5 h-3 w-52" />
+            <Skeleton className="ml-8 mt-2 h-3 w-52" />
           </div>
         ))}
       </div>
@@ -872,7 +872,7 @@ export default function AwardsView({ onAsk }: { onAsk?: (text: string, context?:
         />
       ) : null}
       {!loading && !error && boards.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center px-4 pb-16">
+        <div className="flex flex-1 items-center justify-center px-4 pb-12">
           <div className="w-full max-w-[34rem] rounded-card border border-line bg-surface px-4 py-2">
             <DataState tone="absent" label="No award projections are available" />
           </div>

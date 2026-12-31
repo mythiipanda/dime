@@ -13,9 +13,9 @@ import {
   type CapSheetResponse,
   type ScenarioMove,
 } from "@/lib/capsheet-fixture";
-import type { ViewContext } from "@/lib/view-context";
 import { RestrictionList } from "./cap-panels";
-import { DEFAULT_SCENARIO_SEASON, type CapScenarioView } from "./use-cap-scenario";
+import type { CapScenarioView } from "./use-cap-scenario";
+import { boundedViewContext, type ViewContext } from "@/lib/view-context";
 
 function SigningForm({
   vm,
@@ -42,7 +42,7 @@ function SigningForm({
         onClose();
       }}
     >
-      <div className="grid items-end gap-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,12rem)_auto]">
+      <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,12rem)_auto]">
         <label className="block">
           <span className="mb-1 block text-meta font-semibold text-ink-2">
             Player
@@ -101,30 +101,34 @@ function serializeScenario(
   return `Cap scenario for ${sheet?.team ?? team} (${evaluationSeason}):\n${lines.join("\n")}\nPost-scenario payroll: ${scenario ? formatMoneyCompact(scenario.pay_after) : "not evaluated"}. Analyze this scenario: what restrictions trigger, what is the apron exposure, and what are the basketball consequences?`;
 }
 
-function scenarioContext(
+export function scenarioContext(
   vm: CapScenarioView,
   sheet: CapSheetResponse,
   team: string,
 ): ViewContext {
-  const scenario = vm.scenario;
-  const evaluationSeason =
-    scenario?.season ?? vm.scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
-  return {
+  const scenario = vm.evaluating || vm.scenarioError ? null : vm.scenario;
+  const evaluationSeason = scenario?.season ?? vm.scenarioSeason ?? "mixed seasons";
+  return boundedViewContext({
     kind: "cap_scenario",
     summary: `${sheet?.team ?? team} cap scenario, ${evaluationSeason}, ${vm.moves.length} move${vm.moves.length === 1 ? "" : "s"}`,
     entities: {
       team: sheet?.team ?? team,
       season: evaluationSeason,
       moves: vm.moves,
-      ...(scenario ? { payroll_after: scenario.pay_after } : {}),
+      source: sheet?.meta?.source, as_of: sheet?.meta?.salary_date,
+      ...(scenario ? {
+        payroll_after: scenario.pay_after, issues: scenario.errors, hard_cap: scenario.hard_cap,
+        move_labels: vm.moves.slice(0, 6).map(describeScenarioMove),
+        includes_illegal_moves: scenario.includes_illegal_moves, includes_unvalidated_moves: scenario.includes_unvalidated_moves,
+      } : {}),
     },
-  };
+  });
 }
 
 function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
   const { moves, scenario } = vm;
   return (
-    <div className="mt-2 space-y-1.5">
+    <div className="mt-2 space-y-2">
       <ScenarioMoveList
         moves={moves}
         groups={vm.groups}
@@ -165,7 +169,7 @@ function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
         </p>
       ))}
       {scenario && (
-        <p className="pt-1.5 text-meta tabular-nums text-ink">
+        <p className="pt-1 text-meta tabular-nums text-ink">
           <span className="text-ink-2">Payroll after:</span>{" "}
           <span className="font-bold">{formatMoneyCompact(scenario.pay_after)}</span>
         </p>
@@ -185,7 +189,7 @@ function ScenarioActions({
 }) {
   const { moves, share } = vm;
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+    <div className="mt-2 flex flex-wrap items-center gap-2">
       <Button
         size="sm"
         variant="secondary"

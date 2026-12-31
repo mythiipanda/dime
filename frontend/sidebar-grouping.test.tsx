@@ -20,13 +20,27 @@ function host() {
   return node;
 }
 
-async function render(root: Root, recents: SidebarRecent[], pinned: string[] = []) {
-  await act(async () => root.render(<SidebarNav workspace="Dime" items={[{ id: "chat", label: "Ask", icon: <span /> }]} activeNav="chat" recents={recents} activeThread={recents[0]?.id} pinned={pinned} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} onTogglePin={() => {}} onRename={async () => {}} onArchive={() => {}} />));
+async function render(root: Root, recents: SidebarRecent[], pinned: string[] = [], activeNav = "chat") {
+  await act(async () => root.render(<SidebarNav workspace="Dime" items={[{ id: "chat", label: "Ask", icon: <span /> }, { id: "dashboards", label: "Dashboards", icon: <span /> }]} activeNav={activeNav} recents={recents} activeThread={recents[0]?.id} pinned={pinned} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} onTogglePin={() => {}} onRename={async () => {}} onArchive={() => {}} />));
 }
 
 function hoursAgo(hours: number, base?: Date) {
   return new Date((base ?? new Date()).getTime() - hours * 3_600_000).toISOString();
 }
+
+test("the dashboard and a remembered conversation never both claim the current page", async () => {
+  const root = createRoot(host());
+  const recents = [{ id: "boston", label: "Boston options", updated: hoursAgo(1) }];
+  const current = () => Array.from(document.querySelectorAll('[aria-current="page"]'), el => el.getAttribute("aria-label") || el.textContent);
+  try {
+    await render(root, recents, [], "dashboards");
+    assert.deepEqual(current(), ["Dashboards"]);
+    await render(root, recents);
+    assert.deepEqual(current(), ["Boston options"]);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 
 test("chat history groups repeated dates under one heading per consecutive day", async () => {
   const root = createRoot(host());
@@ -108,7 +122,7 @@ test("pinned rows render before chats without day headings in the pinned region"
   }
 });
 
-test("search results replace date groups with no blank headings", async () => {
+test("local search results replace date groups with no blank headings", async () => {
   const root = createRoot(host());
   try {
     await render(root, [
@@ -118,10 +132,9 @@ test("search results replace date groups with no blank headings", async () => {
     const box = document.querySelector<HTMLInputElement>('input[aria-label="Search chats"]')!;
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
     await act(async () => {
-      setter.call(box, "alpha");
+      setter.call(box, "l");
       box.dispatchEvent(new window.Event("input", { bubbles: true }));
     });
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 600)); });
     const region = document.querySelector('[aria-label="Recent conversations"]')!;
     assert.equal(region.querySelector(".sidebar-day-heading"), null, "search results never render date group headings");
     assert.match(region.textContent ?? "", /Alpha rotation/);

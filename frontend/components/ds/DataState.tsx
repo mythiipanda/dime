@@ -9,7 +9,7 @@ export function DataState({ tone, label, detail, className = "" }: DataStateProp
   return (
     <div role={tone === "error" ? "alert" : undefined} className={`py-3 ${className}`}>
       <p className={`text-ui font-bold ${tone === "error" ? "text-red" : "text-ink-2"}`}>{label}</p>
-      {detail ? <p className="mt-0.5 text-meta text-ink-3">{detail}</p> : null}
+      {detail ? <p className="mt-0 text-meta text-ink-3">{detail}</p> : null}
     </div>
   );
 }

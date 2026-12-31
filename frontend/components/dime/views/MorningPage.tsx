@@ -197,9 +197,9 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-meta font-medium text-ink-3">Morning page</h2>
-          <p className="mt-0.5 text-meta text-ink-3">One team's overnight read{data?.season ? ` for ${data.season}` : ""}: last result, next opponent, health, standings and the cap sheet.</p>
+          <p className="mt-0 text-meta text-ink-3">One team's overnight read{data?.season ? ` for ${data.season}` : ""}: last result, next opponent, health, standings and the cap sheet.</p>
           {staleness(blocks?.last_result.game?.date) && (
-            <p className="mt-0.5 text-meta text-orange">{staleness(blocks?.last_result.game?.date)}</p>
+            <p className="mt-0 text-meta text-orange">{staleness(blocks?.last_result.game?.date)}</p>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -229,7 +229,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
           value={team}
           onValueChange={setTeam}
           options={nbaTeams.map(item => ({ value: item.abbr, label: `${item.abbr}, ${item.name}` }))}
-          className="h-8 min-h-11 w-auto min-w-40 max-w-full gap-2 rounded-control px-2.5 text-meta sm:min-h-8"
+          className="h-8 min-h-11 w-auto min-w-40 max-w-full gap-2 rounded-control px-2 text-meta sm:min-h-8"
         />
         </div>
       </div>
@@ -244,7 +244,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
         />
       )}
       {!loading && !error && blocks && (
-        <div className="grid items-stretch gap-x-8 gap-y-7 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-stretch gap-x-8 gap-y-6 sm:grid-cols-2 xl:grid-cols-3">
           <Card title="Last result" cite={blocks.last_result.provenance} artifact={table(`${team} last result`, lastRows(), blocks.last_result.provenance)}>
             {blocks.last_result.game
               ? <><p className="font-head text-body font-semibold tracking-[-0.01em] text-ink"><span className={blocks.last_result.game.result === "W" ? "font-bold text-ink" : "text-ink-3"}>{blocks.last_result.game.result}</span> {blocks.last_result.game.away} {blocks.last_result.game.away_pts} @ {blocks.last_result.game.home} {blocks.last_result.game.home_pts}</p><p className="mt-1 text-meta text-ink-3">{humanDate(String(blocks.last_result.game.date))}</p></>
@@ -261,7 +261,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
             {blocks.injuries.error
               ? <BlockError block={blocks.injuries} empty="" />
               : injuries.length
-                ? <><ul className="space-y-1.5">{injuries.slice(0, 6).map((row, index) => <li key={index} className="text-meta" title={injuryDetail(row)}><span className="text-ink">{injuryPlayer(row)}</span><span className="ml-2 text-ink-3">{injuryStatus(row)}</span></li>)}</ul>
+                ? <><ul className="space-y-2">{injuries.slice(0, 6).map((row, index) => <li key={index} className="text-meta" title={injuryDetail(row)}><span className="text-ink">{injuryPlayer(row)}</span><span className="ml-2 text-ink-3">{injuryStatus(row)}</span></li>)}</ul>
                     {injuries.length > 6 && <p className="mt-2 text-meta text-ink-3">+{injuries.length - 6} more listed at source</p>}</>
                 : <p className="py-2 text-meta text-ink-3">No listed injury rows at source vintage; availability unknown.</p>}
           </Card>
@@ -269,7 +269,7 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
             {blocks.news.error
               ? <BlockError block={blocks.news} empty="" />
               : blocks.news.rows.length
-                ? <><ul className="space-y-2">{blocks.news.rows.slice(0, 5).map((row, index) => <li key={index} className="text-meta leading-snug"><span className="text-ink-2">{String(row.title ?? row.headline ?? "item")}</span>{Boolean(row.source || row.date) && <span className="mt-0.5 block text-meta text-ink-3">{String(row.source ?? row.date)}</span>}</li>)}</ul>
+                ? <><ul className="space-y-2">{blocks.news.rows.slice(0, 5).map((row, index) => <li key={index} className="text-meta leading-snug"><span className="text-ink-2">{String(row.title ?? row.headline ?? "item")}</span>{Boolean(row.source || row.date) && <span className="mt-0 block text-meta text-ink-3">{String(row.source ?? row.date)}</span>}</li>)}</ul>
                     {blocks.news.rows.length > 5 && <p className="mt-2 text-meta text-ink-3">+{blocks.news.rows.length - 5} more at source</p>}</>
                 : <p className="py-2 text-meta text-ink-3">No news items matched this team.</p>}
           </Card>
@@ -277,14 +277,14 @@ export default function MorningPage({ onAsk }: { onAsk?: (text: string, context?
             {blocks.standings.row
               ? <><p className="font-head text-body font-semibold tracking-[-0.01em] text-ink">{blocks.standings.row.wins}-{blocks.standings.row.losses} <span className="text-meta font-normal text-ink-3">{blocks.standings.row.conference} #{blocks.standings.row.playoff_rank}, L10 {blocks.standings.row.l10}</span></p>
                   {blocks.standings.pace_wins != null && blocks.standings.projection
-                    ? <p className="mt-1.5 text-meta text-ink-2">{blocks.standings.pace_wins} wins pace vs {blocks.standings.projection.projected_wins} projected{blocks.standings.projection.make_playoffs_pct != null ? `, ${pct(blocks.standings.projection.make_playoffs_pct)} playoff odds` : ""}</p>
-                    : <p className="mt-1.5 text-meta text-ink-3">No preseason projection seeded for a pace-vs-expectation read.</p>}</>
+                    ? <p className="mt-2 text-meta text-ink-2">{blocks.standings.pace_wins} wins pace vs {blocks.standings.projection.projected_wins} projected{blocks.standings.projection.make_playoffs_pct != null ? `, ${pct(blocks.standings.projection.make_playoffs_pct)} playoff odds` : ""}</p>
+                    : <p className="mt-2 text-meta text-ink-3">No preseason projection seeded for a pace-vs-expectation read.</p>}</>
               : <BlockError block={blocks.standings} empty="No standings row for this team." />}
           </Card>
           <Card title="Cap sheet" cite={blocks.cap.provenance} artifact={table(`${team} cap sheet`, capRows(), blocks.cap.provenance)}>
             {blocks.cap.row
               ? <><p className="font-head text-body font-semibold tracking-[-0.01em] text-ink">{money(blocks.cap.row.payroll)} <span className="text-meta font-normal text-ink-3">payroll</span></p>
-                  <p className="mt-1.5 text-meta text-ink-2">{money(blocks.cap.row.room_under_apron2)} under apron 2{blocks.cap.row.over_tax ? ", over the tax line" : ""}</p></>
+                  <p className="mt-2 text-meta text-ink-2">{money(blocks.cap.row.room_under_apron2)} under apron 2{blocks.cap.row.over_tax ? ", over the tax line" : ""}</p></>
               : <BlockError block={blocks.cap} empty="Cap ledger unavailable." />}
           </Card>
         </div>

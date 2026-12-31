@@ -137,11 +137,11 @@ function SeasonComparison({ rows, aName, bName }: { rows: StatRow[]; aName: stri
             <tr className="border-b border-line text-body text-ink-2">
               <th scope="col" className="py-2 pr-3 text-left font-medium">Metric</th>
               <th scope="col" className="px-2 py-2 text-right font-medium">
-                <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap"><TeamDot abbr={aName} color={colors.away} />{aName}</span>
+                <span className="inline-flex items-center justify-end gap-2 whitespace-nowrap"><TeamDot abbr={aName} color={colors.away} />{aName}</span>
               </th>
               <th scope="col" className="px-2 py-2 text-right font-medium">Edge</th>
               <th scope="col" className="py-2 pl-2 text-right font-medium">
-                <span className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap"><TeamDot abbr={bName} color={colors.home} />{bName}</span>
+                <span className="inline-flex items-center justify-end gap-2 whitespace-nowrap"><TeamDot abbr={bName} color={colors.home} />{bName}</span>
               </th>
             </tr>
           </thead>
@@ -150,10 +150,10 @@ function SeasonComparison({ rows, aName, bName }: { rows: StatRow[]; aName: stri
               const edge = statEdgeText(r, aName, bName);
               return (
                 <tr key={r.label} className="border-b border-line last:border-b-0">
-                  <th scope="row" className="py-2.5 pr-3 text-left text-body font-medium leading-snug text-ink-2">{r.label}</th>
-                  <td className="px-2 py-2.5 text-right text-body font-semibold tabular-nums leading-snug text-ink">{r.fmt(r.away)}</td>
-                  <td className="px-2 py-2.5 text-right text-body tabular-nums leading-snug"><StatEdgeValue edge={edge} /></td>
-                  <td className="py-2.5 pl-2 text-right text-body font-semibold tabular-nums leading-snug text-ink">{r.fmt(r.home)}</td>
+                  <th scope="row" className="py-2 pr-3 text-left text-body font-medium leading-snug text-ink-2">{r.label}</th>
+                  <td className="px-2 py-2 text-right text-body font-semibold tabular-nums leading-snug text-ink">{r.fmt(r.away)}</td>
+                  <td className="px-2 py-2 text-right text-body tabular-nums leading-snug"><StatEdgeValue edge={edge} /></td>
+                  <td className="py-2 pl-2 text-right text-body font-semibold tabular-nums leading-snug text-ink">{r.fmt(r.home)}</td>
                 </tr>
               );
             })}
@@ -211,7 +211,7 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
       {quiet.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-meta text-ink-3">
           {quiet.map((s) => (
-            <span key={s.team.abbr} className="inline-flex items-center gap-1.5">
+            <span key={s.team.abbr} className="inline-flex items-center gap-2">
               <span className="font-bold text-ink-2">{s.team.abbr}</span>
               {s.entries === null ? "report unavailable" : "no players listed"}
             </span>
@@ -222,7 +222,7 @@ function InjuryNotes({ game, flush = false }: { game: MatchupGame; flush?: boole
         {populated.map((s) => {
           return (
             <section key={s.team.abbr} className="min-w-0">
-              <h4 className="flex items-center gap-1.5 text-ui font-bold text-ink">
+              <h4 className="flex items-center gap-2 text-ui font-bold text-ink">
                 <TeamDot abbr={s.team.abbr} />
                 {s.team.abbr}
               </h4>
@@ -273,7 +273,7 @@ function slateState(m: MatchupGame): "live" | "final" | "upcoming" {
 function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; activeId: string; onSelect: (id: string) => void }) {
   if (games.length <= 1) return null;
   return (
-    <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label="Switch game">
+    <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Switch game">
       {games.map((game) => {
         const isActive = game.id === activeId;
         const colors = surfaceTeamColorPair(game.away.abbr, game.home.abbr);
@@ -283,7 +283,7 @@ function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; act
             type="button"
             aria-pressed={isActive}
             onClick={() => onSelect(game.id)}
-            className={`flex min-h-11 select-none items-center gap-1.5 rounded-control px-2.5 py-1.5 text-ui sm:min-h-9 transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
+            className={`flex min-h-11 select-none items-center gap-2 rounded-control px-2 py-1 text-ui sm:min-h-9 transition-[background-color,transform] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.98] ${
               isActive
                 ? "bg-accent/10 outline outline-1 outline-accent"
                 : "border border-material-line bg-material-panel hover:bg-material-raised"
@@ -295,9 +295,9 @@ function GameSwitcher({ games, activeId, onSelect }: { games: MatchupGame[]; act
             <span className={`font-bold ${isActive ? "text-ink" : "text-ink-2"}`}>{game.home.abbr}</span>
             <TeamDot abbr={game.home.abbr} color={colors.home} />
             {slateState(game) === "live" && (
-              <><span aria-hidden className="ml-0.5 inline-block size-1.5 rounded-full bg-orange" /><span className="sr-only">Live</span></>
+              <><span aria-hidden className="ml-0 inline-block size-1.5 rounded-full bg-orange" /><span className="sr-only">Live</span></>
             )}
-            <span className={`ml-0.5 whitespace-nowrap text-meta tabular-nums ${slateState(game) === "live" ? "font-bold text-orange" : "text-ink-3"}`}>
+            <span className={`ml-0 whitespace-nowrap text-meta tabular-nums ${slateState(game) === "live" ? "font-bold text-orange" : "text-ink-3"}`}>
               {game.time}
             </span>
           </button>
@@ -340,7 +340,7 @@ function MastheadScoreline({ game }: { game: MatchupGame }) {
         <span className="mx-1 font-normal text-ink-3">–</span>
         <span className={homeWin ? "text-ink" : "font-normal text-ink-3"}>{homeMissing ? "—" : game.home_score}</span>
       </span>
-      <span className="mt-1.5 flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
+      <span className="mt-2 flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-1 text-meta tabular-nums leading-snug text-ink-3">
         <span className="whitespace-nowrap">{game.time}{game.network ? <span className="hidden max-w-24 truncate align-bottom sm:ml-2 sm:inline-block">{game.network}</span> : null}</span>
       </span>
     </>
@@ -547,7 +547,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       initialTeamB={workspaceTeamB}
       initialSeason={data?.season || seasonForGameDate(active?.date)}
       initialMode={active && slateState(active) === "final" ? "postgame" : active && slateState(active) === "live" ? "live" : "prep"}
-      selectedGame={active ? { date: active.date, awayAbbr: active.away.abbr, homeAbbr: active.home.abbr, awayScore: active.away_score ?? null, homeScore: active.home_score ?? null } : undefined}
+      selectedGame={active ? { id: active.id, date: active.date, awayAbbr: active.away.abbr, homeAbbr: active.home.abbr, awayScore: active.away_score ?? null, homeScore: active.home_score ?? null } : undefined}
       masthead={active ? <MatchupMasthead game={active} /> : undefined}
       evidence={active ? <MatchupEvidenceContext key={active.id} game={active} evidence={gameEvidence} evidenceLoading={gameEvidenceLoading} /> : undefined}
       finalDetailUnavailable={!!active && slateState(active) === "final" && !gameEvidenceLoading && !evidencePresent(gameEvidence)}
@@ -577,7 +577,7 @@ export default function MatchupsView({ onAsk }: { onAsk?: (text: string, context
       )}
 
       {!loading && !error && !active && (
-        <div className="mt-4 rounded-3xl bg-material-panel p-4 shadow-material-panel sm:p-5">
+        <div className="mt-4 rounded-3xl bg-material-panel p-4 shadow-material-panel sm:p-6">
           {dossierWorkspace}
         </div>
       )}

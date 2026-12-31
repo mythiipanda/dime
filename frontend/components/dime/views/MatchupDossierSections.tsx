@@ -97,9 +97,9 @@ function meaningfulErrorDetail(detail: string | null | undefined): string | unde
 
 function SectionShell({ title, subtitle, children, unavailable, detail }: { title: string; subtitle: string; children: ReactNode; unavailable?: boolean; detail?: string }) {
   return (
-    <section className="border-t border-line pt-5 first:border-t-0 first:pt-0">
+    <section className="border-t border-line pt-6 first:border-t-0 first:pt-0">
       <h2 className="text-body font-semibold tracking-tight text-ink">{title}</h2>
-      <p className="mt-0.5 text-meta text-ink-3">{subtitle}</p>
+      <p className="mt-0 text-meta text-ink-3">{subtitle}</p>
       {unavailable ? <DataState tone="absent" label="Matchup evidence is unavailable." detail={meaningfulErrorDetail(detail)} /> : <div className="mt-3">{children}</div>}
     </section>
   );
@@ -107,9 +107,9 @@ function SectionShell({ title, subtitle, children, unavailable, detail }: { titl
 
 function TeamColumns({ first, second }: { first: ReactNode; second: ReactNode }) {
   return (
-    <div className="grid gap-y-5 xl:grid-cols-2 xl:gap-y-0">
+    <div className="grid gap-y-6 xl:grid-cols-2 xl:gap-y-0">
       <div className="min-w-0 xl:pr-6">{first}</div>
-      <div className="min-w-0 border-t border-line pt-5 xl:border-l xl:border-t-0 xl:pt-0 xl:pl-6">{second}</div>
+      <div className="min-w-0 border-t border-line pt-6 xl:border-l xl:border-t-0 xl:pt-0 xl:pl-6">{second}</div>
     </div>
   );
 }
@@ -212,12 +212,12 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
         </span>
       </span>
       <span className="min-w-0 self-start text-right">
-        <span className="flex items-baseline justify-end gap-x-1.5">
+        <span className="flex items-baseline justify-end gap-x-2">
           {outcome.side ? <span className={`min-w-0 truncate text-meta leading-tight ${outcome.neutral ? "text-ink-3" : "text-ink-2"}`}>{outcome.side}</span> : null}
           <span className={`whitespace-nowrap text-body font-bold leading-tight tabular-nums ${outcome.neutral ? "text-ink-3" : "text-ink"}`}>{outcome.value}</span>
         </span>
         <span className="mt-1 whitespace-nowrap text-meta leading-tight tabular-nums text-ink-3">
-          <span className="font-medium text-ink-2">{lane.attack}</span><span className="ml-1.5">{" "}{lane.defense}</span>
+          <span className="font-medium text-ink-2">{lane.attack}</span><span className="ml-2">{" "}{lane.defense}</span>
         </span>
       </span>
     </div>
@@ -227,7 +227,7 @@ function TeamFactorLane({ lane, domain }: { lane: FactorLane; domain: readonly [
 function FactorEdgeLanes({ lanes, domain }: { lanes: FactorLane[]; domain: readonly [number, number] }) {
   return (
     <div aria-hidden className="w-full max-w-[520px]">
-      <div className={`grid ${factorLaneGridClasses} pb-0.5`}>
+      <div className={`grid ${factorLaneGridClasses} pb-0`}>
         <span />
         <span className="relative h-4 min-w-0 text-meta leading-none text-ink-3">
           <span className="absolute inset-x-2 inset-y-0">
@@ -255,7 +255,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
     <SectionShell title="Four factors" subtitle={unavailable ? "Season attack-defense edges" : `Season attack-defense edges, shared ±${scaleLimitLabel(domain)} pp scale`} unavailable={unavailable} detail={data.teamA.scoutError ?? data.teamB.scoutError ?? undefined}>
       {!unavailable && (
         <>
-          <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
+          <div role="list" aria-label={`Four factors comparison for ${payload.team_a} and ${payload.team_b}`} className="grid gap-x-8 gap-y-6 xl:grid-cols-2">
           {FACTORS.map(([key, label]) => {
             const edgeA = factorEdge(a, b, key);
             const edgeB = factorEdge(b, a, key);
@@ -270,7 +270,7 @@ function FourFactors({ data, payload }: { data: MatchupDossierData; payload: Mat
             return (
               <div key={key} role="listitem" className="min-w-0 border-t border-line pt-3">
                 <h3 className="text-body font-medium leading-snug text-ink-2">{label}{key === "tov_pct" ? <span className="block text-meta font-normal text-ink-3 sm:ml-2 sm:inline">{" "}lower is better for the attack</span> : null}</h3>
-                <div className="mt-1.5">
+                <div className="mt-2">
                   <FactorEdgeLanes lanes={lanes} domain={domain} />
                 </div>
                 <span className="sr-only">
@@ -334,11 +334,11 @@ function TeamScoutingCard({ source }: { source: TeamMatchupSource }) {
       <div className="mt-3 border-t border-line pt-3">
         <h4 className="text-meta font-medium text-ink-2">Availability</h4>
         {injuries.length ? (
-          <ul className="mt-1.5">
+          <ul className="mt-2">
             {injuries.map(entry => <AvailabilityEntryRow key={entry.index} entry={entry} />)}
           </ul>
         ) : (
-          <p className="mt-1.5 text-meta text-ink-3">{Array.isArray(injuryReport) ? "No players are listed for this team." : "Availability report unavailable."}</p>
+          <p className="mt-2 text-meta text-ink-3">{Array.isArray(injuryReport) ? "No players are listed for this team." : "Availability report unavailable."}</p>
         )}
       </div>
     </article>
@@ -381,7 +381,7 @@ function RotationPanel({ source }: { source: TeamMatchupSource }) {
                 <span className="min-w-0 font-medium text-ink">{lineup.group ?? "Unnamed lineup"}</span>
                 <span className="ml-auto shrink-0 tabular-nums text-ink-2">{num(lineup.min, 0)} min</span>
               </div>
-              <div className="mt-0.5 flex justify-between gap-3 tabular-nums text-ink-3">
+              <div className="mt-0 flex justify-between gap-3 tabular-nums text-ink-3">
                 <span>{lineupSampleLabel(lineup.sample)}</span>
                 <span>{signed(lineup.plus_minus)} plus/minus</span>
               </div>
@@ -432,11 +432,11 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
       {!unavailable && (
         <div className="space-y-6">
           {compositions.some(entry => entry.segments.length > 0) ? (
-            <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
+            <div className="grid gap-x-8 gap-y-6 xl:grid-cols-2">
               {compositions.map(entry => entry.segments.length ? (
                 <article key={entry.team}>
                   <div className="mb-3 flex items-baseline justify-between gap-3">
-                    <h3 className="inline-flex items-center gap-1.5 font-head text-body font-bold text-ink"><TeamDot team={entry.team} />{entry.team} shot composition</h3>
+                    <h3 className="inline-flex items-center gap-2 font-head text-body font-bold text-ink"><TeamDot team={entry.team} />{entry.team} shot composition</h3>
                     <span className="text-meta text-ink-3">share of attempts</span>
                   </div>
                   <CompositionBar segments={entry.segments} color={entry.color} label={`${entry.team} season shot-zone composition`} inlineLabelClassName="hidden" />
@@ -451,20 +451,20 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
               <thead>
                 <tr className="border-b border-line text-left text-body text-ink-2">
                   <th scope="col" className="py-2 pl-2 pr-2 font-medium sm:pr-3">Zone</th>
-                  <th scope="col" className="py-2 pl-1.5 pr-1.5 text-right font-medium sm:pl-4 sm:pr-3"><span className="block leading-tight">{payload.team_a}</span><span className="mt-0.5 block text-meta font-normal leading-none text-ink-3">share</span></th>
-                  <th scope="col" className="py-2 pl-1.5 pr-1.5 text-right font-medium sm:pl-4 sm:pr-3"><span className="block leading-tight">{payload.team_a}</span><span className="mt-0.5 block text-meta font-normal leading-none text-ink-3">FG%</span></th>
-                  <th scope="col" className="py-2 pl-1.5 pr-1.5 text-right font-medium sm:pl-4 sm:pr-3"><span className="block leading-tight">{payload.team_b}</span><span className="mt-0.5 block text-meta font-normal leading-none text-ink-3">share</span></th>
-                  <th scope="col" className="py-2 pl-1.5 pr-1.5 text-right font-medium sm:pl-4"><span className="block leading-tight">{payload.team_b}</span><span className="mt-0.5 block text-meta font-normal leading-none text-ink-3">FG%</span></th>
+                  <th scope="col" className="py-2 pl-2 pr-2 text-right font-medium sm:pl-4 sm:pr-3"><span className="block leading-tight">{payload.team_a}</span><span className="mt-0 block text-meta font-normal leading-none text-ink-3">share</span></th>
+                  <th scope="col" className="py-2 pl-2 pr-2 text-right font-medium sm:pl-4 sm:pr-3"><span className="block leading-tight">{payload.team_a}</span><span className="mt-0 block text-meta font-normal leading-none text-ink-3">FG%</span></th>
+                  <th scope="col" className="py-2 pl-2 pr-2 text-right font-medium sm:pl-4 sm:pr-3"><span className="block leading-tight">{payload.team_b}</span><span className="mt-0 block text-meta font-normal leading-none text-ink-3">share</span></th>
+                  <th scope="col" className="py-2 pl-2 pr-2 text-right font-medium sm:pl-4"><span className="block leading-tight">{payload.team_b}</span><span className="mt-0 block text-meta font-normal leading-none text-ink-3">FG%</span></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(row => (
                   <tr key={row.zone} className="border-b border-line last:border-b-0">
-                    <th scope="row" className="max-w-[112px] whitespace-normal py-2.5 pl-2 pr-2 text-left text-body font-medium leading-tight text-ink-2 sm:max-w-none sm:whitespace-nowrap sm:pr-3">{h2hZoneLabel(row.zone.replaceAll("-", "_").replaceAll(" ", "_"))}</th>
-                    <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body font-semibold tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.a?.share)}</td>
-                    <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.a?.fg_pct)}</td>
-                    <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body font-semibold tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.b?.share)}</td>
-                    <td className="py-2.5 pl-1.5 pr-1.5 text-right text-body tabular-nums text-ink sm:pl-4">{pct(row.b?.fg_pct)}</td>
+                    <th scope="row" className="max-w-[112px] whitespace-normal py-2 pl-2 pr-2 text-left text-body font-medium leading-tight text-ink-2 sm:max-w-none sm:whitespace-nowrap sm:pr-3">{h2hZoneLabel(row.zone.replaceAll("-", "_").replaceAll(" ", "_"))}</th>
+                    <td className="py-2 pl-2 pr-2 text-right text-body font-semibold tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.a?.share)}</td>
+                    <td className="py-2 pl-2 pr-2 text-right text-body tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.a?.fg_pct)}</td>
+                    <td className="py-2 pl-2 pr-2 text-right text-body font-semibold tabular-nums text-ink sm:pl-4 sm:pr-3">{pct(row.b?.share)}</td>
+                    <td className="py-2 pl-2 pr-2 text-right text-body tabular-nums text-ink sm:pl-4">{pct(row.b?.fg_pct)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -473,9 +473,9 @@ function ShotZones({ data, payload }: { data: MatchupDossierData; payload: Match
             <div className="grid gap-4">
             {[{ source: data.teamA, rows: aH2h }, { source: data.teamB, rows: bH2h }].map(({ source, rows: zoneRows }) => (
               <article key={source.team} className="border-t border-line pt-4 first:border-t-0 first:pt-0">
-                <h3 className="flex items-baseline gap-1.5 font-head text-body font-bold text-ink"><span>{source.team}</span><span className="font-medium text-ink-2">accuracy</span></h3>
+                <h3 className="flex items-baseline gap-2 font-head text-body font-bold text-ink"><span>{source.team}</span><span className="font-medium text-ink-2">accuracy</span></h3>
                 {zoneRows.length ? (
-                  <ul className="mt-2 space-y-1.5 text-ui tabular-nums">
+                  <ul className="mt-2 space-y-2 text-ui tabular-nums">
                     {zoneRows.map(row => (
                       <li key={row.zone} className="flex items-baseline justify-between gap-3">
                         <span className="font-medium text-ink">{h2hZoneLabel(row.zone)}</span>
@@ -506,13 +506,13 @@ export function MatchupDossierSections({ payload, data }: { payload: MatchupDoss
       : "Evidence sources are unavailable for this matchup";
   return (
     <div>
-      <div className="min-w-0 space-y-5">
+      <div className="min-w-0 space-y-6">
         <FourFactors data={data} payload={payload} />
         <RotationMatchups data={data} />
         <ShotZones data={data} payload={payload} />
         <KeyPlayers data={data} />
       </div>
-      <footer className="mt-5 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">
+      <footer className="mt-6 border-t border-line pt-3 text-meta leading-[1.5] text-ink-3">
         <p>{sourceSentence}. A dash means the source did not report a value.</p>
       </footer>
     </div>

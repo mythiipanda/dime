@@ -13,8 +13,8 @@ export function CompareImpactRows({ players }: { players: ComparePlayer[] }) {
       {players.map((player, playerIndex) => {
         const impact = impactLine(player.impact);
         return (
-          <div key={player.player_id} className="grid gap-1 py-1.5 text-meta first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
-            <span className="flex min-w-0 items-center gap-1.5 font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="min-w-0 truncate">{player.name}</span></span>
+          <div key={player.player_id} className="grid gap-1 py-1 text-meta first:pt-0 sm:grid-cols-[minmax(8rem,0.75fr)_minmax(0,1.25fr)] sm:gap-4">
+            <span className="flex min-w-0 items-center gap-2 font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="min-w-0 truncate">{player.name}</span></span>
             {impact
               ? <span className="tabular-nums text-ink-2 sm:text-right">{impact}</span>
               : <span className="text-ink-3 sm:text-right">{compareBlockError(player.impact.coverage?.note ?? player.impact.error, "No impact rating")}</span>}
@@ -27,14 +27,14 @@ export function CompareImpactRows({ players }: { players: ComparePlayer[] }) {
 
 export function CompareContractRows({ players, hasAnyImpact }: { players: ComparePlayer[]; hasAnyImpact: boolean }) {
   return (
-    <div className={hasAnyImpact ? "" : "sm:grid sm:grid-cols-2 sm:gap-x-10"}>
+    <div className={hasAnyImpact ? "" : "sm:grid sm:grid-cols-2 sm:gap-x-12"}>
       {players.map((player, playerIndex) => {
         const contract = player.contract.row;
         const terms = contract ? [contract.guaranteed ? "guaranteed" : "not guaranteed", contract.player_option ? "player option" : null, contract.team_option ? "team option" : null].filter(Boolean) : [];
         return (
-          <div key={player.player_id} className="py-1.5 text-meta first:pt-0">
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1.5">
-              <span className="flex min-w-0 items-center gap-1.5 pr-1 font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="truncate">{player.name}</span></span>
+          <div key={player.player_id} className="py-1 text-meta first:pt-0">
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className="flex min-w-0 items-center gap-2 pr-1 font-bold text-ink"><PlayerSlotDot index={playerIndex} /><span className="truncate">{player.name}</span></span>
               {player.contract.ok && contract ? (
                 <>
                   <span className="min-w-0 text-ink-2">

@@ -24,14 +24,14 @@ function ApronWarning({
   const alert = hardCap != null || legal !== true;
   if (!alert) {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-control px-2 py-0.5 text-ui font-medium leading-tight text-orange ring-1 ring-inset ring-orange/25">
+      <span className="inline-flex items-center gap-2 rounded-control px-2 py-0 text-ui font-medium leading-tight text-orange ring-1 ring-inset ring-orange/25">
         <span className="size-1.5 rounded-full bg-orange" aria-hidden="true" />
         {`${team} over ${apron2 ? "apron 2" : "apron 1"}`}
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded-control bg-orange-tint px-2 py-0.5 text-ui font-bold leading-tight text-orange ring-1 ring-inset ring-orange/30">
+    <span className="inline-flex items-center rounded-control bg-orange-tint px-2 py-0 text-ui font-bold leading-tight text-orange ring-1 ring-inset ring-orange/30">
       {hardCap
         ? `${team} hard-capped at the ${hardCap}`
         : `${team} over ${apron2 ? "apron 2" : "apron 1"}`}
@@ -105,7 +105,7 @@ function EvaluationBody({
   const hasDetails = detailIssues.length > 0 || Boolean(disclaimer) || Boolean(framework);
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className={verdictClass(legal)}>{verdict}</div>
         {!indeterminate && constraints}
         {salaryDate && (
@@ -115,10 +115,10 @@ function EvaluationBody({
         )}
       </div>
       {indeterminate && constraints && (
-        <div className="flex flex-col gap-1 pt-0.5">{constraints}</div>
+        <div className="flex flex-col gap-1 pt-0">{constraints}</div>
       )}
       {inlineIssues.length > 0 && (
-        <div className="space-y-0.5 text-meta font-medium leading-snug text-ink-2">
+        <div className="space-y-0 text-meta font-medium leading-snug text-ink-2">
           {inlineIssues.map((issue, index) => (
             <div key={index}>{issue}</div>
           ))}
@@ -136,17 +136,17 @@ function EvaluationBody({
             {detailIssues.length > 0 ? "Caveats & method" : "Method"}
           </summary>
           {detailIssues.length > 0 && (
-            <div className="mt-0.5 space-y-0.5 pl-4 text-meta font-medium leading-snug text-ink-2">
+            <div className="mt-0 space-y-0 pl-4 text-meta font-medium leading-snug text-ink-2">
               {detailIssues.map((issue, index) => (
                 <div key={index}>{issue}</div>
               ))}
             </div>
           )}
-          <div className="mt-0.5 text-balance pl-4 text-meta leading-snug text-ink-3">
+          <div className="mt-0 text-balance pl-4 text-meta leading-snug text-ink-3">
             {framework}
           </div>
           {disclaimer && (
-            <div className="mt-0.5 text-balance pl-4 text-meta leading-snug text-ink-3">
+            <div className="mt-0 text-balance pl-4 text-meta leading-snug text-ink-3">
               {disclaimer}
             </div>
           )}
@@ -167,8 +167,8 @@ export function VerdictBanner({
     <div
       className={
         check.state === "ok" || check.state === "ok-legs"
-          ? "border-b border-material-line px-5 py-3 max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain sm:px-7"
-          : "px-5 py-2 max-md:sticky max-md:top-2 max-md:z-20 sm:px-7"
+          ? "border-b border-material-line px-4 py-3 max-md:sticky max-md:top-2 max-md:z-20 max-md:max-h-36 max-md:overflow-y-auto max-md:overscroll-contain sm:px-6"
+          : "px-4 py-2 max-md:sticky max-md:top-2 max-md:z-20 sm:px-6"
       }
       aria-live="polite"
       role="region"
@@ -240,10 +240,10 @@ export function VerdictBanner({
         <EvaluationBody
           verdict={
             check.legal === null
-              ? "Matching cannot be fully determined"
+              ? "Legality cannot be fully determined"
               : check.legal
-                ? "Matching passes for every team"
-                : "Matching fails for at least one team"
+                ? "Legal trade"
+                : "Not legal"
           }
           legal={check.legal}
           issues={check.issues}

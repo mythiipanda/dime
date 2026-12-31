@@ -15,6 +15,15 @@ function linksFor(text: string, columns = ["pts"]) {
 }
 
 describe("findFigureLinks", () => {
+  it("keeps commas and sentence punctuation outside salary links", () => {
+    for (const mark of [",", "."]) {
+      const [link] = linksFor("He earns $24,600,000" + mark, ["salary"]);
+      assert.equal(link?.token, "$24,600,000");
+    }
+    assert.deepEqual(linksFor("He earns $24,600,000.80.", ["salary"]), []);
+    assert.deepEqual(linksFor("24.6.9"), []);
+  });
+
   it("links a plain decimal matching an anchored cell", () => {
     const links = linksFor("Alex has 24.6 points per game.");
     assert.equal(links.length, 1);

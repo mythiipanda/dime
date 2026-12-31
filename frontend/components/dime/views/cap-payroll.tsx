@@ -116,7 +116,7 @@ function BreakdownRows({
   afterDeadMoney?: ReactNode;
 }) {
   return (
-    <div className="mt-1.5 space-y-1">
+    <div className="mt-2 space-y-1">
       {rows.map((row) => (
         <div key={row.label}>
           <div className="flex items-baseline justify-between gap-4 text-meta">
@@ -159,7 +159,7 @@ function PayrollRoomMath({
   return (
     <div className=" pt-2">
       <p className="text-meta font-bold text-ink-3">Room math</p>
-      <div className="mt-1.5 space-y-1 text-meta">
+      <div className="mt-2 space-y-1 text-meta">
         <div className="flex items-baseline justify-between gap-4">
           <span className="text-ink-2">Salary cap</span>
           <span className="shrink-0 tabular-nums text-ink">
@@ -333,7 +333,7 @@ export function PayrollMathPopover({
     <Popover>
       <PopoverTrigger
         aria-label={`Payroll math for ${season}, ${formatMoneyCompact(totals.payroll)}`}
-        className="-mx-1.5 ml-auto block w-fit cursor-pointer touch-manipulation rounded-sm px-1.5 text-right font-bold tabular-nums text-current decoration-line decoration-dotted underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink active:text-ink [-webkit-tap-highlight-color:transparent]"
+        className="-mx-2 ml-auto block w-fit cursor-pointer touch-manipulation rounded-sm px-2 text-right font-bold tabular-nums text-current decoration-line decoration-dotted underline-offset-4 transition-colors hover:text-ink hover:underline focus-visible:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink active:text-ink [-webkit-tap-highlight-color:transparent]"
       >
         {children}
       </PopoverTrigger>

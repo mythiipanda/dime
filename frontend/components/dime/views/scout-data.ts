@@ -11,6 +11,7 @@ export type PackTeam = {
   top_lineups?: { PLUS_MINUS?: number | null; MIN?: number | null; SAMPLE_TIER?: string | null }[];
 };
 export type Dossier = {
+  season?: string;
   edge?: string | null; error?: string;
   pack?: { team?: PackTeam; opponent?: PackTeam };
   sections?: Record<string, Section>;

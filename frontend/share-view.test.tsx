@@ -98,7 +98,7 @@ test("shared cap scenario renders title, moves, evaluation and provenance read-o
     assert.match(text, /read-only/i);
     const buttons = [...mounted.host.querySelectorAll("button")];
     assert.ok(buttons.length <= 1, "no editing controls; at most the fork conversion affordance");
-    if (buttons.length === 1) assert.match(buttons[0].textContent ?? "", /fork/i, "the one allowed button is the fork conversion");
+    if (buttons.length === 1) assert.match(buttons[0].textContent ?? "", /Make a copy/, "the one allowed button is the fork conversion");
     assert.equal(mounted.host.querySelectorAll("input").length, 0);
     assert.equal(mounted.host.querySelectorAll("form").length, 0);
     const home = [...mounted.host.querySelectorAll("a")].find((a) => a.getAttribute("href") === "/");
@@ -216,6 +216,8 @@ const tradeObject = {
 };
 
 const tradeEvaluation = {
+  legal: false,
+  issues: ["NYK incoming salary exceeds apron matching"],
   rows: [
     { team: "DAL", incoming: 5400000, outgoing: 12400000, matching_ok: true, match_rule: "over cap: incoming within 125% + 100k", allowed_incoming: 15600000, over_apron1: false, over_apron2: false, hard_cap: null, issues: [] },
     { team: "NYK", incoming: 12400000, outgoing: 5400000, matching_ok: false, match_rule: "apron team: exact matching required", allowed_incoming: 5400000, over_apron1: true, over_apron2: false, hard_cap: "apron1", issues: ["incoming salary exceeds apron matching"] },
@@ -238,7 +240,7 @@ test("shared trade construction renders legs, verdict, matching math and apron s
     assert.match(text, /hard cap/);
     const controls = [...mounted.host.querySelectorAll("button, input, select, textarea")].filter(el => !/download/i.test(el.getAttribute("aria-label") || ""));
     assert.ok(controls.length <= 1, "no editing controls; at most the fork conversion affordance");
-    if (controls.length === 1) assert.match(controls[0].textContent ?? "", /fork/i, "the one allowed control is the fork conversion");
+    if (controls.length === 1) assert.match(controls[0].textContent ?? "", /Make a copy/, "the one allowed control is the fork conversion");
   }
   finally {
     await mounted.cleanup();
@@ -256,6 +258,29 @@ test("shared trade construction without evaluation shows legs honestly labeled",
   }
   finally {
     await mounted.cleanup();
+  }
+});
+
+test("shared trade displays the overall verdict and full pick terms when team salaries match", async () => {
+  const { SharedTradeView } = await import("./components/dime/views/SharedScenarioView");
+  const object = { ...tradeObject, payload: { ...tradeObject.payload, legs: [
+    { ...tradeObject.payload.legs[0], picks: [{ year: 2029, round: 1, swap: true, protection: "top-4 protected" }] },
+    tradeObject.payload.legs[1],
+  ], tpes: [{ team: "DAL", amount: 2500000 }] } };
+  for (const legal of [false, null]) {
+    const evaluation = { legal, issues: legal === false ? ["Stepien rule"] : [], rows: [
+      { team: "DAL", matching_ok: legal === null ? null : true }, { team: "NYK", matching_ok: true },
+    ] };
+    const mounted = await mountView(<SharedTradeView object={object} evaluation={evaluation} token="testtoken" />);
+    try {
+      const text = mounted.host.textContent!;
+      assert.match(text, /2029 R1 swap \(top-4 protected\)/);
+      assert.match(text, /DAL uses a \$2.5M trade exception/);
+      assert.match(text, legal === false ? /Not legal as constructed.*Stepien rule/ : /Legality cannot be fully determined.*unknown/);
+      assert.doesNotMatch(text, /Legal under current/);
+    } finally {
+      await mounted.cleanup();
+    }
   }
 });
 
@@ -379,8 +404,9 @@ test("shared artifact renders body, provenance, evidence and capture honesty rea
     assert.match(text, /silver_salaries/);
     assert.match(text, /no longer resolvable/);
     assert.match(text, /capture-time snapshot/);
-    assert.doesNotMatch(text, /Fork this artifact/);
-    assert.match(text, /Open in Dime/);
+    assert.doesNotMatch(text, /Make a copy/);
+    const home = Array.from(mounted.host.querySelectorAll("a")).find(link => link.textContent === "Go to workspace");
+    assert.equal(home?.getAttribute("href"), "/");
     assert.ok(!text.includes("sql_exec"), text);
     assert.ok(!text.includes("r1"), text);
     assert.equal(mounted.host.querySelectorAll("input, select, textarea").length, 0);
@@ -414,7 +440,7 @@ test("shared shot chart preserves zone accuracy metadata without a fork affordan
     assert.match(text, /71\.2%/);
     assert.match(text, /67\.1%/);
     assert.match(text, /\+4\.1 pp/);
-    assert.doesNotMatch(text, /Fork this artifact/);
+    assert.doesNotMatch(text, /Make a copy/);
     assert.ok(mounted.host.querySelector('[role="img"][aria-label*="Rim"]'), text);
   }
   finally {
@@ -496,7 +522,7 @@ test("board share render shows pin cards with live evaluations and honest degrad
       title: "Fixture trade",
       note: "summer idea",
       payload: { season: "2026-27", legs: [{ from: "BOS", to: "DAL", players: ["Fixture Player"] }] },
-      tradeEvaluation: { rows: [{ team: "BOS", matching_ok: true }] },
+      tradeEvaluation: { legal: true, rows: [{ team: "BOS", matching_ok: true }] },
     },
     {
       kind: "cap_scenario",
@@ -510,7 +536,7 @@ test("board share render shows pin cards with live evaluations and honest degrad
     assert.match(text, /Pinned to this board/);
     assert.match(text, /Fixture trade/);
     assert.match(text, /summer idea/);
-    assert.match(text, /Legal under current salary-matching rules/);
+    assert.match(text, /Legal under current trade rules/);
     assert.match(text, /removed by its owner/);
   }
   finally {
@@ -601,6 +627,32 @@ test("shared report renders as a composed document with per-section provenance a
   }
 });
 
+test("shared reports render the frozen verdict, player salaries and cited evidence without a live evaluation", async () => {
+  const { SharedReportView } = await import("./components/dime/views/SharedScenarioView");
+  const { tradeVerdictFixture } = await import("./lib/generative-fixture");
+  const updated_at = "2026-11-28T12:00:00.000Z";
+  const captured = {
+    kind: "artifact_ref", title: "Proposal", captured_at: updated_at, object_id: "obj-evidence",
+    payload: {
+      artifact: tradeVerdictFixture,
+      evidence: [{ ref: "fictional-ref", tool: "get_trade_legality", meta: { season: "2026-27" }, rows: [{ player: "Alex Example", salary: 24600000 }] }],
+    },
+  };
+  const mounted = await mountView(<SharedReportView object={{
+    kind: "report", title: "Fictional brief", schema_version: 1, updated_at, archived: false, pinned: true,
+    payload: { sections: [{ kind: "pin", object_id: captured.object_id, captured }] },
+  }} token="test" />);
+  try {
+    const text = mounted.host.textContent!;
+    for (const term of ["Illegal", "Alex Example", "$24,600,000", "Blake Example", "$31,200,000", "fictional cap lines", "first apron hard cap", "$1,400,000", "get_trade_legality", "fictional-ref"]) {
+      assert.ok(text.includes(term), term);
+    }
+    assert.ok(mounted.host.querySelector("details table"));
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
 test("loadSharedScenario dispatches report kind to the document shape", async () => {
   const { loadSharedScenario } = await import("./lib/shared");
   const result = await loadSharedScenario("http://backend", "tok", async () => Response.json({
@@ -657,7 +709,7 @@ test("shared matchup dossier renders composed sections read-only with a fork aff
     assert.match(text, /Rotations and lineups/);
     assert.match(text, /Shot zones/);
     assert.match(text, /warehouse unavailable/);
-    assert.match(text, /Fork this matchup/);
+    assert.match(text, /Make a copy/);
     assert.match(text, /current scouting, rotation, lineup, and shot-zone evidence/);
     assert.doesNotMatch(text, /zero-filled|durable workspace|composed live/);
     assert.equal(mounted.host.querySelectorAll("input, textarea, form").length, 0, "shared dossier has no editing controls");

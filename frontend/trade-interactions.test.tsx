@@ -6,6 +6,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import TradesView from "./components/dime/views/TradesView";
+import { consumeAskHandoff } from "./lib/ask-handoff";
+import { SelectionContext } from "./components/shell/ToolAgent";
+import type { ViewContext } from "./lib/view-context";
 
 const side = (team: string, player: string, out: number) => ({
   team,
@@ -68,6 +71,68 @@ function dropEvent(dom: JSDOM, data: string) {
 async function settle() {
   await act(async () => new Promise((resolve) => setTimeout(resolve, 80)));
 }
+
+test("trade draft restores its season, exception and pick before evaluation, Ask and resaving", async () => {
+  const { dom, host } = domHost();
+  const root = createRoot(host);
+  const season = "2025-26";
+  const pick = { year: 2029, round: 1, protection: "top-4 protected" };
+  const tpes = [{ team: "BOS", amount: 2500000, kind: "ordinary", origin_year: 2025, exactness: "user_declared" }];
+  const legs = [
+    { from: "BOS", to: "MIA", players: ["Alpha One"] },
+    { from: "MIA", to: "BOS", players: [], picks: [pick] },
+  ];
+  const payload = { season, tpes, legs };
+  const { constructionKey } = await import("./lib/trade-draft");
+  const key = constructionKey(legs, season);
+  dom.window.localStorage.setItem("dime_trade_last", key);
+  dom.window.localStorage.setItem("dime_trade_draft:" + key, "obj-fixture");
+  dom.window.localStorage.setItem("dime_object_token:obj-fixture", "fixture");
+  const previous = globalThis.fetch;
+  const evaluations: unknown[] = [];
+  const saved: unknown[] = [];
+  const rosters: string[] = [];
+  const selections: (ViewContext | undefined)[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(String(input));
+    if (url.pathname === "/api/objects/obj-fixture") {
+      if (init?.method === "PATCH") saved.push(JSON.parse(String(init.body)).payload);
+      return Response.json({ object_id: "obj-fixture", kind: "trade_scenario", payload, archived: false, read_token: "read" });
+    }
+    if (url.pathname === "/api/trade/legs") {
+      evaluations.push(JSON.parse(String(init?.body)));
+      return Response.json({ ok: true, legal: null, possible_issues: ["Payroll incomplete"], rows: [{ team: "BOS", matching_ok: null }, { team: "MIA", matching_ok: true }] });
+    }
+    if (url.pathname === "/api/trade/assets") {
+      rosters.push(url.search);
+      return Response.json({ ok: true, players: [], picks: [], season: url.searchParams.get("season") });
+    }
+    return Response.json({ ok: true });
+  };
+  try {
+    await act(async () => root.render(<SelectionContext.Provider value={selection => selections.push(selection)}><TradesView /></SelectionContext.Provider>));
+    await settle();
+    assert.deepEqual(evaluations, [{ season, tpes, legs: [{ ...legs[0], picks: [] }, legs[1]] }]);
+    assert.ok(rosters.includes("?team=BOS&season=2025-26"));
+    assert.match(host.textContent!, /Legality cannot be fully determined/);
+    assert.match(host.textContent!, /Payroll incomplete/);
+    const send = host.querySelector<HTMLButtonElement>('[data-testid="send-to-ask"]')!;
+    await act(async () => send.click());
+    const handoff = consumeAskHandoff()!;
+    assert.match(handoff.text, /2025-26.*2029 R1 \(top-4 protected\).*legality unresolved/);
+    assert.deepEqual(handoff.context?.entities.tpes, tpes);
+    assert.deepEqual(selections.at(-1), handoff.context);
+    assert.equal(selections.at(-1)?.entities.legal, null);
+    assert.deepEqual(selections.at(-1)?.entities.issues, ["Payroll incomplete"]);
+    await act(async () => new Promise(resolve => setTimeout(resolve, 730)));
+    assert.deepEqual(saved, [payload]);
+  } finally {
+    await act(async () => root.unmount());
+    assert.equal(selections.at(-1), undefined);
+    globalThis.fetch = previous;
+    dom.window.close();
+  }
+});
 
 test("cross-team drops are rejected with feedback while own-team drops land", async () => {
   const { dom, host } = domHost();

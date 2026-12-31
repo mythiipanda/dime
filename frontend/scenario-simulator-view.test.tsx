@@ -6,6 +6,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import ScenarioSimulatorView from "./components/dime/views/ScenarioSimulatorView";
 import { formatMoneyCompact } from "./lib/money";
+import { SelectionContext } from "./components/shell/ToolAgent";
+import type { ViewContext } from "./lib/view-context";
 
 test("money compact keeps fixed one-decimal millions, thousands below a million, sign before dollar", () => {
   assert.equal(formatMoneyCompact(15_000_000), "$15.0M");
@@ -294,6 +296,7 @@ test("scenario composer keeps the optional date collapsed and validates an incom
 });
 
 test("scenario simulator renders the multi-year projection as one shared matrix", async () => {
+  const selections: (ViewContext | undefined)[] = [];
   const { dom, host } = mountHost("/?tab=scenarios");
   const previousFetch = globalThis.fetch;
   globalThis.fetch = async input => {
@@ -345,12 +348,17 @@ test("scenario simulator renders the multi-year projection as one shared matrix"
   };
   const root = createRoot(host);
   try {
-    await act(async () => root.render(<ScenarioSimulatorView />));
+    await act(async () => root.render(<SelectionContext.Provider value={selection => selections.push(selection)}><ScenarioSimulatorView /></SelectionContext.Provider>));
     await searchAndPick(host, "scenario-outgoing-search", "jokic", "Nikola Jokic");
     await searchAndPick(host, "scenario-incoming-search", "tatum", "Jayson Tatum");
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Add move"))!.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 800)); });
     const matrix = host.querySelector("[aria-label='Multi-year projection']")!;
+    const selected = selections.at(-1);
+    assert.equal(selected?.kind, "scenario_simulator");
+    assert.equal(selected?.entities.payroll_after, 210_000_000);
+    assert.match(JSON.stringify(selected?.entities.moves), /Nikola Jokic.*Jayson Tatum/);
+    assert.match(String(selected?.entities.evaluation_date), /^\d{4}-\d{2}-\d{2}$/);
     assert.equal((matrix.textContent?.match(/Payroll/g) ?? []).length, 1);
     assert.equal(host.querySelectorAll("table tbody tr").length, 2);
     assert.equal(host.querySelectorAll("table thead th").length, 7);

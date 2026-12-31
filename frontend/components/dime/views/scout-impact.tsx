@@ -95,11 +95,11 @@ function ImpactSplitMeter({ name, total, offense, defense, limit }: { name: stri
 function ImpactLegend({ limit }: { limit: number }) {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta leading-4 text-ink-2">
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-2">
         <span aria-hidden="true" className="inline-block size-2 bg-ink" />
         Offense
       </span>
-      <span className="inline-flex items-center gap-1.5">
+      <span className="inline-flex items-center gap-2">
         <span aria-hidden="true" className="inline-block size-2 bg-ink/40" />
         Defense
       </span>
@@ -117,13 +117,13 @@ function ImpactRow({ player, limit }: { player: RotationPlayer; limit: number })
   const lineup = impactNumber(player.floorprint_lineup);
   const reliability = impactNumber(player.lineup_reliability);
   return (
-    <div className="grid gap-x-5 gap-y-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(8rem,1fr)_minmax(9rem,10rem)_3rem]">
+    <div className="grid gap-x-6 gap-y-2 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(8rem,1fr)_minmax(9rem,10rem)_3rem]">
       <div className="min-w-0">
         <span className="block break-words text-ui font-bold leading-5 text-ink">{name}</span>
-        <span className="mt-0.5 block text-meta leading-4">
+        <span className="mt-0 block text-meta leading-4">
           <span className={reliability != null && reliability < 0.4 ? "text-orange" : "text-ink-2"}>{reliabilityText(player.lineup_reliability)}</span>
         </span>
-        <span className="mt-0.5 block text-meta leading-4 text-ink-3">
+        <span className="mt-0 block text-meta leading-4 text-ink-3">
           Blend: box score {box == null ? "-" : signed(box)}, lineup impact {lineup == null ? "-" : signed(lineup)}
         </span>
       </div>
@@ -141,7 +141,7 @@ function ImpactMethodology() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
+          className="inline-flex items-center gap-1 rounded-control px-2 py-0 text-meta font-bold text-ink-3 transition-colors duration-150 hover:bg-field hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink"
         >
           <InfoIcon className="size-3.5" aria-hidden="true" />
           Method
@@ -168,7 +168,7 @@ export function RotationImpactPanel({ tiers }: { tiers: ScoutModel["rotationTier
         <ImpactMethodology />
       </div>
       <ImpactLegend limit={limit} />
-      <div className="mt-4 hidden grid-cols-[minmax(8rem,1fr)_minmax(9rem,10rem)_3rem] gap-x-5 text-meta font-bold leading-4 text-ink-3 sm:grid">
+      <div className="mt-4 hidden grid-cols-[minmax(8rem,1fr)_minmax(9rem,10rem)_3rem] gap-x-6 text-meta font-bold leading-4 text-ink-3 sm:grid">
         <span>Player</span>
         <span>Offense + defense</span>
         <span className="text-right">Total</span>

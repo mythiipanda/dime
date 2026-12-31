@@ -31,7 +31,7 @@ function ExceptionEntryForm({
 }) {
   return (
     <form
-      className="flex flex-wrap items-center gap-1.5"
+      className="flex flex-wrap items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         const millions = Number(entry.amount);
@@ -157,14 +157,14 @@ export function TradeColumnFooter({
       <Button
         size="xs"
         variant="quiet"
-        className="px-1 text-accent-ink"
+        className="px-1 text-ink"
         onClick={() => sendToCapSheet(side)}
       >
         Send {abbr} to the cap sheet
       </Button>
     ) : <span />;
     return (
-      <div className="shrink-0 border-t border-material-line px-4 py-1.5">
+      <div className="shrink-0 border-t border-material-line px-4 py-1">
         <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1">
           {side % 2 === 0 ? (
             <>{capControl}{exceptionControl}</>
@@ -213,7 +213,7 @@ export function TradeColumnFooter({
           <Button
             size="xs"
             variant="quiet"
-            className="px-1 text-accent-ink"
+            className="px-1 text-ink"
             onClick={() => sendToCapSheet(side)}
           >
             Send {abbr} to the cap sheet

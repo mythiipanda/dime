@@ -19,7 +19,7 @@ export default function OpenInViewButton({ artifact }: { artifact: DimeArtifact 
       title={label}
       onClick={() => navigateToView(target)}
     >
-      <ArrowSquareOutIcon size={14} aria-hidden="true" />
+      <ArrowSquareOutIcon size={16} aria-hidden="true" />
     </Button>
   );
 }

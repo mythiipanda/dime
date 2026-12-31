@@ -54,7 +54,8 @@
   --tooltip-border: oklch(0.356 0 0);
 
   --shadow-hairline: 0 0 0 1px var(--line);
-  --shadow-btn: 0 0 0 1px var(--line-strong);
+  --shadow-btn: 0 0 0 1px var(--line-strong), 0 1px 2px oklch(0 0 0 / 0.04);
+  --shadow-composer: 0 1px 2px oklch(0 0 0 / 0.04), 0 4px 12px oklch(0 0 0 / 0.025);
   --shadow-card: 0 0 0 1px var(--line);
   --shadow-raised: 0 0 0 1px var(--line), var(--shadow-md);
   --shadow-overlay: 0 0 0 1px var(--line), var(--shadow-lg);
@@ -125,6 +126,7 @@
 
   --shadow-hairline: 0 0 0 1px var(--line);
   
+  --shadow-composer: 0 1px 2px oklch(0 0 0 / 0.24), 0 4px 12px oklch(0 0 0 / 0.08);
   --shadow-btn: 0 0 0 1px oklch(1 0 0 / 0.1), 0 1px 2px oklch(0 0 0 / 0.3);
   --shadow-card:
     0 0 0 1px oklch(1 0 0 / 0.11), 0 1px 2px oklch(0 0 0 / 0.2),
@@ -219,6 +221,12 @@
   --text-ui: var(--type-ui);
   --text-body: var(--type-body);
   --text-title: var(--type-title);
+  --text-title--line-height: var(--line-title);
+  --text-ui--line-height: var(--line-ui);
+  --text-meta--line-height: var(--line-ui);
+  --text-body--line-height: var(--line-body);
+  --text-section: var(--type-section);
+  --text-section--line-height: 1.75rem;
   --text-data-sm: var(--type-data-sm);
   --text-data: var(--type-data);
   --text-data-lg: var(--type-data-lg);
@@ -264,8 +272,7 @@ body {
   font-feature-settings: "cv11", "ss01";
   font-size: var(--type-body);
   letter-spacing: -0.01em;
-  word-spacing: 0.06em;
-  line-height: 1.5;
+  line-height: var(--line-body);
 }
 
 button,
@@ -397,7 +404,7 @@ select:focus-visible,
   display: inline-block;
   width: 2px;
   height: 1.05em;
-  margin-left: 1.5px;
+  margin-left: 0;
   translate: 0 -0.5px;
   border-radius: 1px;
   background: var(--ink);
@@ -410,7 +417,7 @@ select:focus-visible,
   gap: 8px;
   width: 340px;
   max-width: calc(100vw - 32px);
-  padding: 10px 12px;
+  padding: 8px 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-card);
   background: var(--surface);
@@ -447,7 +454,7 @@ select:focus-visible,
   min-height: 44px;
   margin-left: auto;
   margin-block: -8px;
-  padding: 2px 12px;
+  padding: 0 12px;
   border-radius: var(--radius-control);
   background: var(--accent-tint);
   color: var(--accent-ink);

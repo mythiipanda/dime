@@ -27,7 +27,7 @@ function TeamPill({ team }: { team: string }) {
   } as CSSProperties;
   return (
     <span
-      className="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 font-head text-meta font-bold tabular-nums tracking-wide text-[var(--team-pill-text)] dark:text-[var(--team-pill-text-dark)]"
+      className="inline-flex shrink-0 items-center rounded-full px-2 py-0 font-head text-meta font-bold tabular-nums tracking-wide text-[var(--team-pill-text)] dark:text-[var(--team-pill-text-dark)]"
       style={style}
     >
       {team}
@@ -44,11 +44,11 @@ function PlayerSwitch({ name, onPlayer }: { name: string; onPlayer: (name: strin
           <button
             type="button"
             aria-label={`Switch player (currently ${name})`}
-            className="group -mx-1.5 -my-0.5 flex min-w-0 max-w-full items-center gap-1.5 rounded-control px-1.5 py-0.5 text-left font-head text-title font-bold leading-none tracking-tight text-ink transition-colors duration-150 motion-reduce:transition-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent any-pointer-coarse:min-h-11"
+            className="group -mx-2 -my-0 flex min-w-0 max-w-full items-center gap-2 rounded-control px-2 py-0 text-left font-head text-title font-bold leading-none tracking-tight text-ink transition-colors duration-150 motion-reduce:transition-none hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent any-pointer-coarse:min-h-11"
           >
             <span className="min-w-0 truncate">{name}</span>
             <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center rounded-control border border-line bg-field text-ink-3 transition-colors duration-150 motion-reduce:transition-none group-hover:border-line-strong group-hover:text-ink">
-              <CaretUpDownIcon size={14} />
+              <CaretUpDownIcon size={16} />
             </span>
           </button>
         </PopoverTrigger>
@@ -103,15 +103,15 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
   const displayName = career?.meta?.player ?? player;
   return (
     <header>
-      <div className="flex flex-wrap items-start gap-x-7 gap-y-4">
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
         <Headshot id={headshotId} name={displayName} size={72} crop="square" team={team} eager />
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <PlayerSwitch name={displayName} onPlayer={onPlayer} />
             {team && <TeamPill team={team} />}
           </div>
           {careerFacts.length > 0 && (
-            <p className="mt-1.5 text-meta tabular-nums text-ink-3">
+            <p className="mt-2 text-meta tabular-nums text-ink-3">
               {careerFacts.map((fact, index) => (
                 <span key={fact}>
                   {index > 0 ? <span>, </span> : null}
@@ -121,7 +121,7 @@ function CareerHeader({ player, career, arc, headshotId, selectedSeason, onAsk, 
             </p>
           )}
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-1.5 max-md:ml-0">
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-md:ml-0">
           {onAsk && (
             <Tooltip content="Ask about this arc" side="bottom" align="end">
               <Button variant="quiet" size="icon" onClick={analyzeArc} aria-label="Ask about this arc" className="size-8 max-md:size-11">
@@ -264,13 +264,13 @@ function TrajectoryCharts({ arc, player, selectedSeason, onSelectSeason }: { arc
   };
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 className="font-head text-lg font-bold tracking-tight text-ink">Career trajectory</h3>
         <Button variant="quiet" size="sm" onClick={exportTrajectory} className="h-8 max-md:h-11">
           Export PNG
         </Button>
       </div>
-      <div ref={chartsRef} className={`mt-3 grid gap-x-8 gap-y-5 ${raptorRows.length ? "lg:grid-cols-2" : "lg:max-w-[42rem]"}`}>
+      <div ref={chartsRef} className={`mt-3 grid gap-x-8 gap-y-6 ${raptorRows.length ? "lg:grid-cols-2" : "lg:max-w-[42rem]"}`}>
         <div className={`history-scoring-peaks ${CHART_LEGIBILITY}`}>
           <style>{peakMarkerCss("history-scoring-peaks", ptsPeak.indexes)}</style>
           <h3 className="text-ui font-semibold text-ink">
@@ -395,7 +395,7 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
           <thead>
             <tr>
               {headers.map((h) => (
-                <EvidenceTh numeric={h !== "Season" && h !== "Team"} key={h} className={`sticky top-0 ${h === "Season" ? "left-0 z-[10]" : "z-[5]"} border-b border-line bg-surface px-2 py-1.5 text-meta tracking-wide ${h === "PTS" || h === "RAPTOR" || h === "Season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
+                <EvidenceTh numeric={h !== "Season" && h !== "Team"} key={h} className={`sticky top-0 ${h === "Season" ? "left-0 z-[10]" : "z-[5]"} border-b border-line bg-surface px-2 py-1 text-meta tracking-wide ${h === "PTS" || h === "RAPTOR" || h === "Season" ? "font-semibold text-ink" : "font-medium text-ink-2"}`}>{h}</EvidenceTh>
               ))}
             </tr>
           </thead>
@@ -414,26 +414,26 @@ function SeasonLog({ arc, player, selectedSeason, onSelectSeason }: {
                 }}
               >
                 <EvidenceTd
-                  className={`sticky left-0 z-[4] whitespace-nowrap bg-surface px-2 py-1.5 text-ink transition-colors duration-150 motion-reduce:transition-none group-hover:bg-field ${selectedSeason === row.season ? "border-l-2 border-l-[var(--accent-ink)] pl-1.5" : ""}`}
+                  className={`sticky left-0 z-[4] whitespace-nowrap bg-surface px-2 py-1 text-ink transition-colors duration-150 motion-reduce:transition-none group-hover:bg-field ${selectedSeason === row.season ? "border-l-2 border-l-[var(--accent-ink)] pl-2" : ""}`}
                   style={selectedSeason === row.season ? { backgroundColor: "var(--surface)", backgroundImage: "linear-gradient(var(--accent-tint), var(--accent-tint))" } : undefined}
                 >
                   <span className="font-semibold">{row.season}</span>
                 </EvidenceTd>
                 {singleTeam ? null : (
-                  <EvidenceTd className="whitespace-nowrap px-2 py-1.5">
+                  <EvidenceTd className="whitespace-nowrap px-2 py-1">
                     {row.team_abbreviation ? (
                       <span className={`tabular-nums ${rowIndex > 0 && arc[rowIndex - 1]?.team_abbreviation === row.team_abbreviation ? "text-ink-3" : "text-ink-2"}`}>{row.team_abbreviation}</span>
                     ) : "-"}
                   </EvidenceTd>
                 )}
-                <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
-                <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{fmt(row.min)}</EvidenceTd>
-                <EvidenceTd numeric className=" px-2 py-1.5 font-semibold text-ink">{fmt(row.pts)}</EvidenceTd>
-                <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{fmt(row.reb)}</EvidenceTd>
-                <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{fmt(row.ast)}</EvidenceTd>
-                <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
-                <EvidenceTd numeric className=" px-2 py-1.5 text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
-                {hasRaptor ? <EvidenceTd numeric className=" px-2 py-1.5 font-semibold text-ink">{fmt(row.raptor)}</EvidenceTd> : null}
+                <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.gp ?? "-"}</EvidenceTd>
+                <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.min)}</EvidenceTd>
+                <EvidenceTd numeric className=" px-2 py-1 font-semibold text-ink">{fmt(row.pts)}</EvidenceTd>
+                <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.reb)}</EvidenceTd>
+                <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{fmt(row.ast)}</EvidenceTd>
+                <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg_pct != null ? `${(row.fg_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                <EvidenceTd numeric className=" px-2 py-1 text-ink-2">{row.fg3_pct != null ? `${(row.fg3_pct * 100).toFixed(1)}` : "-"}</EvidenceTd>
+                {hasRaptor ? <EvidenceTd numeric className=" px-2 py-1 font-semibold text-ink">{fmt(row.raptor)}</EvidenceTd> : null}
               </tr>
             ))}
           </tbody>
@@ -462,7 +462,7 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
   return (
     <section>
       {arc.length === 0 && !careerLoading && (
-        <div className="rounded-2xl bg-surface p-4 shadow-hairline sm:px-5">
+        <div className="rounded-card bg-surface p-4 shadow-hairline sm:px-4">
           <PlayerSearch
             id="history-player-empty"
             inputLabel="Search players"
@@ -476,7 +476,7 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
 
       {careerLoading && (
         <div role="status" aria-label="Loading the arc">
-          <Skeleton className="h-[200px] rounded-2xl" />
+          <Skeleton className="h-[200px] rounded-card" />
           <div className="mt-3 space-y-2">
             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-[18px]" />)}
           </div>
@@ -493,10 +493,10 @@ export function CareerSection({ player, career, careerLoading, careerError, reso
             onAsk={onAsk}
             onPlayer={onPlayer}
           />
-          <div className="mt-5 rounded-2xl bg-surface px-4 py-4 shadow-hairline sm:px-5">
+          <div className="mt-6 rounded-card bg-surface px-4 py-4 shadow-hairline sm:px-4">
             <TrajectoryCharts arc={arc} player={player} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
           </div>
-          <div className="mt-5 rounded-2xl bg-surface px-4 py-4 shadow-hairline sm:px-5">
+          <div className="mt-6 rounded-card bg-surface px-4 py-4 shadow-hairline sm:px-4">
             <SeasonLog arc={arc} player={player} selectedSeason={selectedSeason} onSelectSeason={onSelectSeason} />
           </div>
         </>

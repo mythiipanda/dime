@@ -85,7 +85,7 @@ test("cap grid pins money rhythm and interactive typography", async ({ page }) =
   expect(interactive?.color).toBe(staticMoney?.color);
   expect(interactive?.fontSize).toBe(staticMoney?.fontSize);
   expect(interactive?.lineHeight).toBe(staticMoney?.lineHeight);
-  const marginColor = await page.getByText("$2.4M room", { exact: true }).evaluate((element) => {
+  const marginColor = await page.getByText("$2.4M below", { exact: true }).evaluate((element) => {
     const probe = document.createElement("span");
     probe.style.color = "var(--orange)";
     document.body.appendChild(probe);

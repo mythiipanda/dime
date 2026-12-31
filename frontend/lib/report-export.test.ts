@@ -4,6 +4,7 @@ import { buildReportExport } from "./report-export";
 import { artifactBlocks, exportDocumentHtml, exportDocumentMarkdown } from "./export-document";
 import type { SharedReportObject } from "./shared";
 import type { DimeArtifact } from "./dime-stream";
+import { tradeVerdictFixture, capSummaryFixture } from "./generative-fixture";
 
 function report(overrides: Partial<SharedReportObject> = {}): SharedReportObject {
   return {
@@ -78,6 +79,37 @@ test("capture disclosure rides the export verbatim including warehouse-moved and
   );
   const html = exportDocumentHtml(doc);
   assert.ok(html.includes("the warehouse has been updated since this capture"), "html carries the admission");
+});
+
+test("Markdown and printable reports preserve captured terms, source rows, figures and verdicts", () => {
+  const r = report();
+  r.payload.sections = [tradeVerdictFixture, capSummaryFixture].map((artifact, index) => ({
+    kind: "pin", object_id: `obj-${index}`, note: "Review the terms",
+    captured: {
+      object_id: `obj-${index}`, kind: "artifact_ref", title: artifact.title, captured_at: r.updated_at,
+      payload: { artifact, evidence: [{ ref: "fictional-ref", tool: "get_trade_legality", rows: [{ team: "DAL", salary: 24600000 }], meta: { season: "2026-27" } }] },
+    },
+  }));
+  const doc = buildReportExport(r);
+  for (const content of [exportDocumentMarkdown(doc), exportDocumentHtml(doc)]) {
+    for (const term of ["Review the terms", "Not legal as constructed", "first apron hard cap", "$1,400,000", "Alex Example", "$24,600,000", "Blake Example", "$31,200,000", "fictional cap lines", "get_trade_legality", "2026-27", "fictional-ref", "24600000", "$174,900,000", "design-capscenario-fixture"]) {
+      assert.ok(content.includes(term), term);
+    }
+    assert.doesNotMatch(content, /renders in the live document only|\[object Object\]/);
+  }
+});
+
+test("report exports keep routes, protections, exceptions and a readable fallback for an old missing artifact", () => {
+  const r = report();
+  const trade = r.payload.sections[2];
+  assert.ok(trade.kind === "pin" && trade.captured);
+  trade.captured.payload.legs = [{ from: "DAL", to: "NYK", picks: [{ year: 2029, round: 1, protection: "top 5", swap: true }] }];
+  trade.captured.payload.tpes = [{ team: "DAL", amount: 1200000, origin_year: 2025 }];
+  r.payload.sections.push({ kind: "pin", object_id: "legacy", captured: { object_id: "legacy", kind: "artifact_ref", title: "Earlier analysis", payload: { artifact: null }, captured_at: r.updated_at } });
+  const md = exportDocumentMarkdown(buildReportExport(r));
+  assert.match(md, /DAL sends 2029 R1 swap \(top 5\) to NYK/);
+  assert.match(md, /DAL uses a \$1,200,000 trade exception \(2025\)/);
+  assert.match(md, /captured artifact is unavailable/);
 });
 
 test("no disclosure rides when nothing moved", () => {

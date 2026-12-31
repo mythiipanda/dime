@@ -67,19 +67,25 @@ export interface TradeVerdictTeamPayload {
   outgoingMatching?: number;
   incoming?: number;
   payrollBefore?: number;
-  payrollAfter?: number;
+  payrollAfter?: number | null;
+  payrollAfterKnown?: number | null;
+  payrollAfterUpperBound?: number | null;
   allowedIncoming?: number;
-  matchingMargin?: number;
-  capRoomAfter?: number;
-  taxRoomAfter?: number;
-  apron1Room?: number;
-  apron2Room?: number;
+  matchingMargin?: number | null;
+  capRoomAfter?: number | null;
+  capRoomAfterUpperBound?: number | null;
+  taxRoomAfter?: number | null;
+  taxRoomAfterUpperBound?: number | null;
+  apron1Room?: number | null;
+  apron1RoomUpperBound?: number | null;
+  apron2Room?: number | null;
+  apron2RoomUpperBound?: number | null;
   hardCapLines?: Array<TradeVerdictHardCapLinePayload>;
   matchRule?: string;
   hardCap?: string;
   overApron1?: boolean;
   overApron2?: boolean;
-  matchingFailed?: boolean;
+  matchingFailed?: boolean | null;
   aggregates?: boolean;
   tpeCreation?: { amount: number; condition?: string };
   picksOut?: Array<{ year: number; round: number; swap?: boolean; protection?: string }>;
@@ -96,8 +102,9 @@ export interface TradeVerdictPlayerSalaryPayload {
 export interface TradeVerdictHardCapLinePayload {
   apron: string;
   amount: number;
-  room: number;
-  violated: boolean;
+  room: number | null;
+  room_upper_bound?: number;
+  violated: boolean | null;
   causes?: Array<string>;
 }
 
@@ -251,7 +258,7 @@ export interface TradeVerdictArtifactPayload {
   title: string;
   source?: string;
   provenance?: DimeProvenance;
-  legal: boolean;
+  legal: boolean | null;
   issues?: Array<string>;
   teams: Array<TradeVerdictTeamPayload>;
   capLines?: TradeVerdictCapLinesPayload;

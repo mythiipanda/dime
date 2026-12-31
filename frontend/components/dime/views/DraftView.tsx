@@ -15,8 +15,10 @@ import { Button } from "../../ds/Button";
 import { OverflowMenu, OverflowMenuItem } from "../../ds/OverflowMenu";
 import { DraftBoardPanel } from "../DraftBoardPanel";
 import { draftSortColumns, rankedBoardEntries, sortDraftRows, type DraftBoardRow, type DraftSort } from "@/lib/draft-board";
+import { boardOrder, draftProspects, type Draft, type FitCap, type Gap, type Provenance, type Target } from "./draft-context";
 import { mintRankedBoard } from "@/lib/ranked-board-client";
 import { initialTeamParam } from "@/lib/open-in-view";
+import { useToolSelection } from "@/components/shell/ToolAgent";
 import { EvidenceTd, EvidenceTh } from "../../ds/EvidenceTable";
 import { DataBar, type DataBarDomain } from "../../ds/DataBar";
 import { Select } from "../../ds/Select";
@@ -34,7 +36,7 @@ function barDomain(values: (number | null | undefined)[]): DataBarDomain {
 
 function BarCell({ value, domain, children }: { value: number | null | undefined; domain: DataBarDomain; children: React.ReactNode }) {
   return (
-    <span className="flex items-center justify-end gap-2.5">
+    <span className="flex items-center justify-end gap-3">
       <DataBar value={value} domain={domain} signed={domain[0] < 0} anchor="right" tone="accent" className="w-16 shrink-0" labelPosition="hidden" />
       <span className="tabular-nums">{children}</span>
     </span>
@@ -47,7 +49,7 @@ const percentPoints = (v: number | null | undefined) => v == null ? "-" : `${v.t
 const oneDecimal = (v: number | null | undefined) => v == null ? "-" : v.toFixed(1);
 const TEAM_KEY = "dime_draft_team_v1";
 const teamOptions = nbaTeams.map(item => ({ value: item.abbr, label: `${item.abbr}, ${item.name}` }));
-const fitTeamSelectClass = "h-7 w-fit min-w-0 gap-1.5 rounded-control border-transparent bg-transparent px-2 py-0 text-meta font-semibold text-ink shadow-none hover:bg-inset any-pointer-coarse:h-11";
+const fitTeamSelectClass = "h-7 w-fit min-w-0 gap-2 rounded-control border-transparent bg-transparent px-2 py-0 text-meta font-semibold text-ink shadow-none hover:bg-inset any-pointer-coarse:h-11";
 
 function ordinal(value: number) {
   const teens = value % 100;
@@ -91,16 +93,6 @@ function gapEvidenceText(gap: Gap) {
   return [gap.season ?? null, value, standing].filter(Boolean).join(", ");
 }
 
-type FitCap = {
-  cap_season?: string | null;
-  committed: number | null;
-  option_salary: number | null;
-  fa_holds: number | null;
-  roster_charges?: number | null;
-  projected_cap?: number | null;
-  projected_room: number | null;
-};
-
 function impliedCapCeiling(cap: FitCap) {
   if (cap.projected_cap != null) return cap.projected_cap;
   const parts = [cap.committed, cap.option_salary, cap.roster_charges, cap.projected_room];
@@ -111,7 +103,7 @@ function impliedCapCeiling(cap: FitCap) {
 function CapTerm({ operator = "", label, note, value, final = false }: { operator?: string; label: string; note?: string; value: number | null; final?: boolean }) {
   const negative = final && value != null && value < 0;
   return (
-    <div className={`grid grid-cols-[1.1rem_minmax(0,1fr)_auto] items-baseline gap-x-2.5 border-t ${final ? "border-line py-2.5" : "border-line-soft py-1.5"}`}>
+    <div className={`grid grid-cols-[1.1rem_minmax(0,1fr)_auto] items-baseline gap-x-3 border-t ${final ? "border-line py-2" : "border-line-soft py-1"}`}>
       <span aria-hidden="true" className={`leading-none text-ink-3 ${final ? "font-head text-lg font-semibold" : "text-ui"}`}>{operator}</span>
       <span className={`min-w-0 text-ui leading-5 ${final ? "font-semibold text-ink" : "text-ink-3"}`}>{label}{note ? <span className="text-meta">{", "}{note}</span> : null}</span>
       <span
@@ -183,17 +175,17 @@ function FitGapLedger({ gaps, unaddressed }: { gaps: Gap[]; unaddressed?: Readon
         <h3 className="text-ui font-medium leading-5 text-ink">Measured roster gaps</h3>
         {uniformSeason ? <p className="shrink-0 text-meta leading-4 text-ink-3">{uniformSeason}</p> : null}
       </div>
-      {uniformOf ? <p className="mt-0.5 text-meta leading-4 text-ink-3"><GapPoolLabel count={uniformOf} /></p> : null}
+      {uniformOf ? <p className="mt-0 text-meta leading-4 text-ink-3"><GapPoolLabel count={uniformOf} /></p> : null}
       <div className="mt-3 border-b border-line-soft">
         {orderedGaps.map(gap => {
           const parts = gapValueParts(gap);
           const rank = ordinalParts(gap.rank);
           const measurement = parts ? `${parts.numeral} ${parts.unit}` : null;
           return (
-            <div key={gap.factor} className="flex items-baseline gap-x-4 border-t border-line-soft py-2.5">
+            <div key={gap.factor} className="flex items-baseline gap-x-4 border-t border-line-soft py-2">
               <div className="min-w-0 flex-1">
                 <p className="text-ui font-medium leading-5 text-ink">{gap.label}</p>
-                {unaddressed?.has(gap.factor) ? <p className="mt-0.5 text-meta leading-4 text-ink-2">No viable targets</p> : null}
+                {unaddressed?.has(gap.factor) ? <p className="mt-0 text-meta leading-4 text-ink-2">No viable targets</p> : null}
               </div>
               <div className="shrink-0 text-right">
                 <p className="flex items-baseline justify-end gap-1 leading-none">
@@ -336,7 +328,7 @@ function FitTargetRow({ row, group, contextStats, dimmed, capPath }: { row: Targ
   const contractLabel = targetContractLabel(row, holdKind);
   const statTone = dimmed ? "text-ink-3" : "text-ink-2";
   const rowEdge = dimmed ? "border-line-soft/60" : "border-line-soft";
-  const rowPad = dimmed ? "py-1" : "py-1.5";
+  const rowPad = dimmed ? "py-1" : "py-1";
   const rowLeading = dimmed ? "leading-4" : "leading-5";
   return (
     <tr className={`group transition-colors duration-150 hover:bg-inset/70 ${dimmed ? "text-meta" : ""}`}>
@@ -417,7 +409,7 @@ function FitGroupTable({ group, capPathFor }: { group: FitDisplayGroup; capPathF
         ))}
         {small.length ? (
           <tr>
-            <th scope="rowgroup" colSpan={contextStats.length + 6} className="border-b border-line pb-1.5 pt-3 text-left text-meta font-medium text-ink-2">
+            <th scope="rowgroup" colSpan={contextStats.length + 6} className="border-b border-line pb-1 pt-3 text-left text-meta font-medium text-ink-2">
               {qualifiedPresent ? `${watchlistLabel}, not comparable to the rows above` : watchlistLabel}
             </th>
           </tr>
@@ -461,7 +453,7 @@ function FitTargets({ teamName, targets, grouping, room }: { teamName: string; t
               {displayGroups.map(group => (
                 <article key={group.gap?.factor ?? "all-targets"} className="draft-fit-group flex min-w-0 max-w-full flex-col">
                   {displayGroups.length > 1 ? (
-                    <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2.5 pt-1">
+                    <header className="flex items-baseline justify-between gap-3 border-b border-line-soft pb-2 pt-1">
                       <h4 className="text-ui font-semibold leading-5 text-ink">{group.gap?.label ?? "Target pool"}</h4>
                       <p className="min-w-0 text-right text-meta leading-4 text-ink-3">{group.totalCount} target{group.totalCount === 1 ? "" : "s"}, ranked by {group.keyLabel}</p>
                     </header>
@@ -524,31 +516,10 @@ function prospectCoverageDetail(rows: DraftBoardRow[], coverage?: { rows?: numbe
   return missing > 0 ? `Stats unavailable for ${missing} prospect${missing === 1 ? "" : "s"}` : undefined;
 }
 
-type Provenance = { table?: string; as_of?: string | null };
-type Block<T> = { ok?: boolean; error?: string; provenance?: Provenance } & T;
-
 import { faTypeLabel } from "@/lib/contract-labels";
 import { reportProvenanceLine } from "./report-provenance";
 import { TeamDot } from "../TeamDot";
 
-
-type AgentRow = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null };
-type RoomRow = { team: string; cap_season?: string | null; committed: number | null; option_salary: number | null; fa_holds: number | null; roster_charges: number | null; projected_room: number | null };
-type Gap = { factor: string; label: string; value: number; rank: number; of: number; season?: string | null };
-type Target = { name: string; team: string; fa_type: string; prior_salary: number | null; cap_hold: number | null; ppg: number | null; rpg: number | null; apg: number | null; spg: number | null; bpg: number | null; fg3_pct: number | null; gp: number | null; scenario_dependency?: string | null; active_in_baseline?: boolean | null };
-
-type Draft = {
-  ok: boolean;
-  team: string;
-  season: string;
-  error?: string;
-  blocks: {
-    board: Block<{ season?: string; board?: "big_board" | "mock_draft"; order_semantics?: "rank" | "pick"; rows: DraftBoardRow[]; available_seasons?: string[]; coverage?: { rows?: number; stats_matched?: number; stats_missing?: number } }>;
-    free_agents: Block<{ rows: AgentRow[] }>;
-    cap_room: Block<{ rows: RoomRow[]; cap_season?: string | null }>;
-    fit: Block<{ team: string; cap_season?: string | null; gaps: Gap[]; cap: FitCap | null; targets: Target[]; errors: string[] }>;
-  };
-};
 
 const FIT_TARGET_PREVIEW_ROWS = 12;
 const FIT_TARGET_GROUP_PREVIEW_ROWS = 6;
@@ -563,7 +534,7 @@ const draftWorkspaceCss = `
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 32rem), 1fr));
   align-items: stretch;
-  gap: 28px 36px;
+  gap: 24px 32px;
 }
 .draft-fit-table {
   width: 100%;
@@ -633,7 +604,7 @@ function Section({ title, cite, pin, actions, children, sourceDetail, className 
         ) : null}
       </div>
       <div className="min-h-12 flex-1">{children}</div>
-      <SourceLine subtle table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} extra={sourceDetail} className="mt-1.5! pt-0!" />
+      <SourceLine subtle table={cite?.table} asOf={cite?.as_of ? String(cite.as_of) : null} extra={sourceDetail} className="mt-2! pt-0!" />
     </section>
   );
 }
@@ -708,7 +679,6 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       ? "order is a talent rank, not team placement."
       : "the order meaning is unavailable.";
   const boardSemantics = boardKind ? `${boardPopulation}, ${boardOrderMeaning}` : `${boardPopulation}.`;
-  const boardOrder = (row: DraftBoardRow) => row.board_order ?? row.pick;
   const capSeason = blocks?.cap_room?.cap_season ?? fit?.cap_season ?? fit?.cap?.cap_season ?? null;
   const capRoomTitle = capSeason ? `${capSeason} cap room` : "Cap room";
   const fitCapSeason = fit?.cap_season ?? fit?.cap?.cap_season ?? capSeason;
@@ -822,6 +792,21 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
     } finally { setExporting(false); }
   };
 
+  const context = data ? {
+    kind: "draft_scout", summary: `${teamName} draft and free agency`,
+    entities: {
+      team: teamName, team_abbr: shownTeam, season: data.season, draft_class: blocks?.board?.season ?? draftClass,
+      board: boardKind, order: boardOrderSemantics, sort: boardSort,
+      top_rows: blocks?.board?.ok === false ? [] : draftProspects(sortedBoardRows),
+      source: blocks?.board?.provenance?.table, as_of: blocks?.board?.provenance?.as_of,
+      cap_source: blocks?.cap_room?.provenance?.table, cap_as_of: blocks?.cap_room?.provenance?.as_of,
+      cap_season: capSeason, projected_room: blocks?.cap_room?.ok === false ? undefined : shownTeamRoom?.projected_room,
+      gaps: fit?.ok === false ? [] : fit?.gaps?.slice(0, 5).map(gap => ({
+        factor: gap.factor, rank: gap.rank, of: gap.of, label: gap.label, evidence: gapEvidenceText(gap),
+      })),
+    },
+  } : undefined;
+  useToolSelection(context);
   const askText = () => `Scout the ${teamName} draft and free agency: the prospect board, the 2027 free agent class against their cap room, and fit targets for their roster gaps.`;
   const fitLead = fitLeadText(fit?.gaps ?? [], fitGrouping);
   const fitPanel = fitGrouping ? fitPanelHeading(fitGrouping) : null;
@@ -831,27 +816,27 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
   return (
     <div className="workspace-page workspace-page-compact draft-workspace">
       <style>{draftWorkspaceCss}</style>
-      <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      <header className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <h1 className="ds-page-title font-head">Draft & free agency</h1>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           <TeamDot team={team} />
           <label htmlFor="draft-team" className="text-meta text-ink-3">Fit team</label>
           <Select id="draft-team" aria-label="Fit team" value={team} onValueChange={setTeam} options={teamOptions} className={fitTeamSelectClass} contentClassName="w-64" />
         </span>
         {classChoices.length > 1 && (
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-2">
             <label htmlFor="draft-class" className="text-meta text-ink-3">Class</label>
-            <Select id="draft-class" aria-label="Draft class" value={blocks?.board?.season ?? draftClass} onValueChange={setDraftClass} options={classChoices.map(option => ({ value: option, label: option }))} className="h-7 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-1.5 py-0 text-meta font-semibold text-ink tabular-nums shadow-none hover:bg-inset any-pointer-coarse:h-11" contentClassName="w-28 min-w-0" />
+            <Select id="draft-class" aria-label="Draft class" value={blocks?.board?.season ?? draftClass} onValueChange={setDraftClass} options={classChoices.map(option => ({ value: option, label: option }))} className="h-7 w-fit min-w-0 gap-1 rounded-control border-transparent bg-transparent px-2 py-0 text-meta font-semibold text-ink tabular-nums shadow-none hover:bg-inset any-pointer-coarse:h-11" contentClassName="w-28 min-w-0" />
           </span>
         )}
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
           {data && (
             <span className="flex items-center gap-1">
-              <OverflowMenu label="Export report actions" triggerClassName="min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8" trigger={<>Report<CaretDownIcon size={14} aria-hidden="true" className="text-ink-3" /></>}>
+              <OverflowMenu label="Export report actions" triggerClassName="min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8" trigger={<>Report<CaretDownIcon size={16} aria-hidden="true" className="text-ink-3" /></>}>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(false)}>Report (.md)</OverflowMenuItem>
                 <OverflowMenuItem disabled={exporting} onSelect={() => exportReport(true)}>Report (PDF)</OverflowMenuItem>
               </OverflowMenu>
-              <AskAction onAsk={onAsk} variant="quiet" className="min-h-11 text-ink-2 any-pointer-coarse:min-h-11 sm:h-8 sm:min-h-8" label="Scouting brief" text={askText()} context={{ kind: "draft_scout", summary: `${teamName} draft + free agency`, entities: { team: teamName } }} />
+              <AskAction onAsk={onAsk} variant="quiet" className="min-h-11 text-ink-2 any-pointer-coarse:min-h-11 sm:h-8 sm:min-h-8" label="Scouting brief" text={askText()} context={context} />
             </span>
           )}
         </div>
@@ -859,7 +844,7 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
       {boardError ? <p role="alert" className="mb-2 text-meta text-red">{boardError}</p> : null}
 
       {loading && !blocks && (
-        <div role="status" aria-label="Loading the draft workspace" className="rounded-3xl bg-material-panel px-5 py-4 shadow-material-panel">
+        <div role="status" aria-label="Loading the draft workspace" className="rounded-3xl bg-material-panel px-4 py-4 shadow-material-panel">
           <p className="text-ui font-medium text-ink">Loading {teamName} draft and free agency…</p>
         </div>
       )}
@@ -881,8 +866,8 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
 
       {blocks && (
         <div className="grid items-start gap-x-12 gap-y-6 sm:grid-cols-2">
-          <section aria-labelledby="draft-fit-headline" className={`draft-section grid gap-5 sm:col-span-2 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)] ${fillFitHero ? "items-stretch" : "items-start"}`}>
-            <div className="min-w-0 rounded-3xl bg-material-panel px-5 py-6 shadow-material-panel sm:px-7 lg:px-8 lg:py-7">
+          <section aria-labelledby="draft-fit-headline" className={`draft-section grid gap-6 sm:col-span-2 lg:grid-cols-[minmax(19rem,30%)_minmax(0,1fr)] ${fillFitHero ? "items-stretch" : "items-start"}`}>
+            <div className="min-w-0 rounded-3xl bg-material-panel px-4 py-6 shadow-material-panel sm:px-6 lg:px-8 lg:py-6">
               <h2 id="draft-fit-headline" className="max-w-[26rem] font-head text-lg font-semibold leading-6 tracking-tight text-ink">{fitLead?.headline ?? "Team fit"}</h2>
               {fitLead?.detail ? <p className="mt-2 max-w-[26rem] text-ui leading-5 text-ink-2">{fitLead.detail}</p> : null}
               {!fitLead && !fitCap && fit ? <BlockError block={fit} empty="No fit coverage is available." /> : null}
@@ -892,15 +877,15 @@ export default function DraftView({ onAsk, initialTeam }: { onAsk?: (text: strin
               {fitCap ? <div className="mt-8"><FitCapSummary cap={fitCap} capSeason={fitCapSeason} /></div> : null}
             </div>
             <div className="flex min-w-0 flex-col rounded-3xl bg-material-panel shadow-material-panel">
-              <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-5 sm:px-6">
+              <div className="flex items-start justify-between gap-4 px-4 pb-3 pt-6 sm:px-6">
                 <div className="min-w-0">
                   <h3 className="font-head text-lg font-semibold tracking-tight text-ink">{fitPanel?.title ?? "Target evidence"}</h3>
-                  {fitPanel?.detail ? <p className="mt-0.5 text-meta leading-4 text-ink-3">{fitPanel.detail}</p> : null}
+                  {fitPanel?.detail ? <p className="mt-0 text-meta leading-4 text-ink-3">{fitPanel.detail}</p> : null}
                   {fitCapFraming ? <p className="mt-1 text-meta leading-4 text-ink-2">{fitCapFraming}</p> : null}
                 </div>
                 {fit?.targets.length ? <span className="draft-pin-action shrink-0"><PinButton artifact={fitPin()} /></span> : null}
               </div>
-              <div className="flex min-h-0 flex-1 flex-col px-5 pb-5 sm:px-6">
+              <div className="flex min-h-0 flex-1 flex-col px-4 pb-6 sm:px-6">
                 {!fit?.ok && !fit?.gaps.length && !fit?.targets.length ? <BlockError block={fit ?? {}} empty="No fit coverage is available." /> : null}
                 {fit?.targets.length && fitGrouping ? <FitTargets key={fit.team} teamName={teamName} targets={fit.targets} grouping={fitGrouping} room={fitRoomBottomLine(fitCap)} /> : null}
               </div>

@@ -12,6 +12,8 @@ import { fetchProjection, type ProjectionResponse } from "@/lib/planner";
 import type { ScenarioMove } from "@/lib/capsheet-fixture";
 import { pruneGroups, type MoveGroupsMap } from "@/lib/move-groups";
 import { BASE_SEASON, SeasonSummaries } from "./planner-panels";
+import { useToolSelection } from "@/components/shell/ToolAgent";
+import { boundedViewContext } from "@/lib/view-context";
 import { CapHoldsSection, EffectsSection, ExceptionsTable, ExtensionPanel, PayrollGrid, ScenarioMovesPanel, type ShareState } from "./planner-sections";
 
 const TEAM_NAME_BY_ABBR: Record<string, string> = Object.fromEntries(
@@ -43,9 +45,9 @@ const TEAM_OPTIONS = NBA_TEAM_ABBRS.map((abbr) => ({
 
 function PlannerLoadingSkeleton({ team }: { team: string }) {
   return (
-    <div className="mt-5 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-x-7" role="status" aria-label={`Projecting ${team} across four seasons`}>
+    <div className="mt-6 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:gap-x-6" role="status" aria-label={`Projecting ${team} across four seasons`}>
       <div className="min-w-0">
-        <div className="space-y-5 border-b border-line/70 pb-5">
+        <div className="space-y-6 border-b border-line/70 pb-6">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="grid grid-cols-[4.8rem_minmax(0,1fr)_4.5rem] items-center gap-x-4">
               <Skeleton className="h-4 w-14" />
@@ -60,7 +62,7 @@ function PlannerLoadingSkeleton({ team }: { team: string }) {
             {Array.from({ length: 6 }).map((_, index) => (
               <div key={index} className="flex items-center gap-4 border-t border-line/70 py-3 first:border-t-0">
                 <Skeleton className="h-4 w-28" />
-                <div className="ml-auto flex items-center gap-5">
+                <div className="ml-auto flex items-center gap-6">
                   <Skeleton className="h-3.5 w-12" />
                   <Skeleton className="hidden h-3.5 w-12 sm:block" />
                   <Skeleton className="hidden h-3.5 w-12 md:block" />
@@ -208,6 +210,19 @@ export default function PlannerView() {
   const coveredSeasons = projection?.seasons.filter((block) => block.lines != null) ?? [];
   const beyondCoverageSeasons = projection?.seasons.filter((block) => block.lines == null) ?? [];
   const editing = hydratedTeam === team;
+  const currentProjection = !refreshing && !refreshFailed && projection?.ok && (!projection.team || projection.team === team) ? projection : null;
+  useToolSelection(!editing || loading ? undefined : boundedViewContext({
+    kind: "planner",
+    summary: `${team} payroll plan from ${BASE_SEASON}, ${moves.length} move${moves.length === 1 ? "" : "s"}`,
+    entities: {
+      team, season: BASE_SEASON, moves,
+      ...(currentProjection ? {
+        projection: currentProjection.seasons.map(({ season, pay_after, cap_room, hard_cap_violation, coverage_status }) =>
+          ({ season, pay_after, cap_room, hard_cap_violation, coverage_status })),
+        issues: currentProjection.errors,
+      } : {}),
+    },
+  }));
 
   const selectExtensionTarget = (player: string) => {
     setExtendTarget(extendTarget === player ? null : player);
@@ -252,13 +267,13 @@ export default function PlannerView() {
       {projection && gridRows && !loading && (
         <>
           {syncFailed && (
-            <div className="mt-4 rounded-2xl border border-red/30 bg-surface px-4 py-3">
+            <div className="mt-4 rounded-card border border-red/30 bg-surface px-4 py-3">
               <p className="text-ui text-red">The moves below didn&apos;t save. They project here but won&apos;t survive reload or reach the cap sheet. Remove and re-add the last move to try again.</p>
             </div>
           )}
 
           {projection.errors.length > 0 && (
-            <div className="mt-4 rounded-2xl border border-red/30 bg-surface px-4 py-3">
+            <div className="mt-4 rounded-card border border-red/30 bg-surface px-4 py-3">
               {projection.errors.map((error, i) => (
                 <p key={i} className="text-ui text-red">
                   Move {error.move}: {error.error}
@@ -267,7 +282,7 @@ export default function PlannerView() {
             </div>
           )}
 
-          <div className="mt-5 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:gap-x-7">
+          <div className="mt-6 xl:grid xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start xl:gap-x-6">
             <div className="min-w-0">
               <SeasonSummaries covered={coveredSeasons} beyond={beyondCoverageSeasons} domain={payrollScaleDomain} />
 
@@ -286,7 +301,7 @@ export default function PlannerView() {
               </section>
             </div>
 
-            <aside aria-label="Scenario and cap availability" className="mt-7 min-w-0 xl:mt-0 xl:border-l xl:border-line-soft xl:pl-6">
+            <aside aria-label="Scenario and cap availability" className="mt-6 min-w-0 xl:mt-0 xl:border-l xl:border-line-soft xl:pl-6">
               <div className="xl:sticky xl:top-5">
                 <ScenarioMovesPanel moves={moves} groups={groups} editing={editing} team={team} onChange={applyMoves} share={share} setShare={setShare} />
 
@@ -300,7 +315,7 @@ export default function PlannerView() {
           </div>
 
           {projection.disclosures.length > 0 && (
-            <ul className="mt-5 space-y-1">
+            <ul className="mt-6 space-y-1">
               {projection.disclosures.map((disclosure, i) => (
                 <li key={i} className="text-meta leading-[1.55] text-ink-3">
                   {disclosure}

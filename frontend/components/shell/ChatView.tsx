@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, CheckIcon, CaretRightIcon, CopyIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
+import { PushPinIcon, ArrowDownIcon, ArrowUpIcon, ArrowUpRightIcon, CheckIcon, CaretRightIcon, CopyIcon, SidebarSimpleIcon, PencilIcon } from "@phosphor-icons/react";
 import { PromptBar } from "../ds/PromptBar";
+import { useSaveEvidence } from "../notebooks/SaveEvidence";
+import { answerEvidence } from "@/lib/notebook-evidence";
 import { MessageAction, MessageActions } from "../ds/MessageActions";
 import { AnswerMarkdown } from "../ds/AnswerMarkdown";
 import { CitationChip, CitationReturnButton, useCitationReturn } from "../ds/CitationChip";
@@ -28,9 +30,12 @@ import { caretInsertion } from "../../lib/caret-insert";
 import { QueuedTurnRow, queuedRestorePieces, queuedWireText } from "./QueuedTurn";
 import { ChatEmptyState } from "./ChatEmptyState";
 import { useContinuityCaret, useContinuityScrollRestore } from "./chat-continuity-hooks";
+import { ToolAgent, ToolAgentStart } from "./ToolAgent";
 import { useAskHandoff } from "./use-ask-handoff";
 import { useEditPark } from "./use-edit-park";
 import { useComposerGrowthCompensation } from "./use-composer-growth";
+import { SourcePicker } from "./SourcePicker";
+import type { ProjectIndex } from "./useProjects";
 import { ComposerContextChip } from "./composer-context-chip";
 import { Message, MessageBubble, MessageBubbleContent, MessageContent, MessageFooter } from "../motion/agents/message";
 import { StreamingResponse } from "../motion/agents/streaming-response";
@@ -76,7 +81,7 @@ function UserTurn({ text, onEdit }: { text: string; onEdit?: () => void }) {
   return <Message from="user" animateIn className="user-turn-wrap">
     <MessageContent>
       <MessageBubble variant="soft" align="end" animateIn>
-        <MessageBubbleContent className="user-turn">{context ? <span className={userData ? "user-turn-context user-turn-context-data" : "user-turn-context"} title={userData ? "User-supplied data pasted in as context, not warehouse evidence" : "View context attached from the surface you asked this in"}>{context.summary}</span> : null}{prose}</MessageBubbleContent>
+        <MessageBubbleContent className="user-turn">{context ? <span className="user-turn-context" title={userData ? "Data pasted into this question" : undefined}><strong>{context.kind === "source" ? "Source" : userData ? "Attached" : "From"}</strong> · {context.summary}</span> : null}{prose}</MessageBubbleContent>
       </MessageBubble>
     </MessageContent>
     {onEdit ? <button type="button" className="icon-button user-edit" aria-label="Edit question" title="Edit question" onClick={onEdit}><PencilIcon className="size-3.5" aria-hidden="true" /></button> : null}
@@ -110,7 +115,7 @@ function useEvidenceLinkComponents(sources: ReadonlyMap<string, PiSource>, keyPr
           className="evidence-figure-link"
           aria-label={`${label} — inspect the source row behind this figure`}
           data-figure-key={figureKey}
-          onClick={() => drawer.openEvidence({ source, row: parts.row, columns: parts.columns, figureKey })}
+          onClick={() => drawer.openEvidence({ source, row: parts.row, columns: parts.columns, figureKey, figure: label })}
         >
           {children}
         </button>
@@ -144,7 +149,7 @@ export function PiAnswer({ text, carry, prefix, animating = false }: { text: str
 
 function InFlightNotice() {
   return (
-    <div className="my-4 flex items-center gap-3 rounded-lg border border-line bg-inset px-4 py-3 text-meta" aria-label="Analysis still running">
+    <div className="my-4 flex items-center gap-3 rounded-control border border-line bg-inset px-4 py-3 text-meta" aria-label="Analysis still running">
       <div className="flex-1">
         <div className="font-bold text-ink">This analysis is still running</div>
       </div>
@@ -178,7 +183,7 @@ function CopyAnswerAction({ text }: { text: string }) {
   }, [copied]);
   return (
     <MessageAction label={copied ? "Copied" : "Copy answer"} onClick={() => {
-      void navigator.clipboard.writeText(text).then(() => setCopied(true));
+      void navigator.clipboard.writeText(normalizeAnswerText(text)).then(() => setCopied(true));
     }}>
       {copied ? <CheckIcon width={14} height={14} aria-hidden="true" /> : <CopyIcon width={14} height={14} aria-hidden="true" />}
     </MessageAction>
@@ -189,7 +194,7 @@ function FollowUpPills({ suggestions, onFollowUp }: { suggestions: string[]; onF
   if (!suggestions.length) return null;
   return (
     <div className="followup-pills" aria-label="Follow-up suggestions">
-      {suggestions.map(suggestion => <button key={suggestion} type="button" className="followup-pill" onClick={() => onFollowUp(suggestion)}><span>{suggestion}</span><ArrowUpRightIcon size={14} aria-hidden="true" /></button>)}
+      {suggestions.map(suggestion => <button key={suggestion} type="button" className="followup-pill" onClick={() => onFollowUp(suggestion)}><span>{suggestion}</span><ArrowUpRightIcon size={16} aria-hidden="true" /></button>)}
     </div>
   );
 }
@@ -210,6 +215,7 @@ function SampleComposer({ messages, busy, onFollowUp }: {
 }
 
 export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, onEditQuestion, hoistLarge = false, suppressInFlightNotice = false }: { message: Extract<ChatMsg, { role: "assistant" }>; prefix: string; thread?: string; onFollowUp: (text: string) => void; onRetry?: () => void; onEditQuestion?: () => void; hoistLarge?: boolean; suppressInFlightNotice?: boolean }) {
+  const saveEvidence = useSaveEvidence();
   const omitted = message.carry?.submission?.omitted ?? [];
   const emptyContent = answerContentEmpty(message.text, message.carry, message.artifacts);
   const figuresInAnswer = /\d/.test(message.text) || message.artifacts.length > 0;
@@ -232,6 +238,10 @@ export function AssistantTurn({ message, prefix, thread, onFollowUp, onRetry, on
       <MessageFooter className="min-h-0 w-full min-w-0 items-baseline justify-between gap-3 text-ui">
         <div className="min-w-0 grow">{emptyContent ? null : <AnswerVerification carry={message.carry} artifacts={message.artifacts} prefix={prefix} />}</div>
         <MessageActions>
+          {saveEvidence && message.text && !message.stopped && !message.failure && !message.inFlight && <MessageAction label="Save answer to notebook"
+            onClick={() => saveEvidence(answerEvidence(message.text, message.carry, message.artifacts.length === 1 ? message.artifacts[0].title : undefined))}>
+            <PushPinIcon size={16} aria-hidden="true" />
+          </MessageAction>}
           {message.text ? <CopyAnswerAction text={message.text} /> : null}
         </MessageActions>
       </MessageFooter>
@@ -533,7 +543,21 @@ function RailOverlay({ entries, liveWorking, onClose, onNavigate, onCloseAutoFoc
   );
 }
 
-export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed }: { thread: string; replay: string | null; skipHistory?: boolean; onRunDone: (question: string) => void; onRunStart?: (question: string) => void; workflowRequest?: { thread: string; text: string } | null; onWorkflowConsumed?: () => void }) {
+type ChatViewProps = {
+  thread: string;
+  replay: string | null;
+  skipHistory?: boolean;
+  onRunDone: (question: string) => void;
+  onRunStart?: (question: string) => void;
+  workflowRequest?: { thread: string; text: string } | null;
+  onWorkflowConsumed?: () => void;
+  projectIndex?: ProjectIndex;
+  renderStart?: (composer: ReactNode) => ReactNode;
+  besideTool?: { onClose: () => void; onExpand: () => void };
+  selection?: import("@/lib/view-context").ViewContext;
+};
+
+function useConversation({ thread, replay, skipHistory, onRunDone, onRunStart, workflowRequest, onWorkflowConsumed }: ChatViewProps) {
   const [workflowDraft, setWorkflowDraft] = useState<WorkflowDraft | null>(() => replay ? null : loadWorkflowDraft(thread) ?? (workflowRequest?.thread === thread ? createWorkflowDraft(thread, workflowRequest.text) : null));
   const chat = useDimeChat({ thread, replay, skipHistory, onRunDone, onSubmit: (question) => {
     onRunStart?.(question);
@@ -577,6 +601,12 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     replayStarted.current = true;
     chat.submit(replayPrompts[replay]);
   }, [replay, chat.historyLoading, chat.submit]);
+  return { chat, changeDraft, workflowDraft, setWorkflowDraft };
+}
+
+export function ChatView(props: ChatViewProps) {
+  const { thread, replay, onWorkflowConsumed, projectIndex, renderStart, besideTool, selection } = props;
+  const { chat, changeDraft, workflowDraft, setWorkflowDraft } = useConversation(props);
   const busy = !!chat.live;
   const [attachments, setAttachmentsState] = useState<ComposerAttachment[]>(() => replay ? [] : loadChatContinuity(thread)?.attachments ?? []);
   const setAttachments = (next: ComposerAttachment[]) => {
@@ -584,7 +614,9 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     if (!replay) patchChatContinuity(thread, { attachments: next });
   };
   const handoff = useAskHandoff({ thread, replay, workflowDraft, setWorkflowDraft, onWorkflowConsumed, draft: chat.draft, setDraft: chat.setDraft, inputRef: chat.inputRef });
-  const baseContext = workflowDraft?.context ?? handoff.context ?? chat.editing?.context ?? undefined;
+  const [dismissed, setDismissed] = useState<string>();
+  const suggestion = selection?.summary === dismissed ? undefined : selection;
+  const baseContext = workflowDraft?.context ?? handoff.context ?? (chat.editing ? chat.editing.context : suggestion) ?? undefined;
   const submitWithContext = (text?: string) => {
     const q = (text ?? chat.draft).trim();
     if (!q) return;
@@ -627,14 +659,18 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     <SampleComposer messages={chat.messages} busy={busy} onFollowUp={question => chat.submit(question)} />
   ) : <div className="composer-stack">
     {chat.editing && <div className="composer-edit"><span>Editing question</span><button type="button" onClick={chat.cancelEdit}>Cancel</button></div>}
-    {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : undefined} />}
-    <PromptBar replay={!!replay} value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} streaming={busy} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} queueFull={!!chat.pending} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
+    {pendingContext && <ComposerContextChip summary={pendingContext.summary} onRemove={!chat.editing && handoff.context && pendingContext === handoff.context ? () => handoff.dismiss(chat.draft) : pendingContext === suggestion ? () => setDismissed(suggestion?.summary) : undefined} />}
+    <PromptBar compactSetup={!!projectIndex?.current || !!renderStart || !!besideTool} sourcePicker={!replay && projectIndex?.current && !pendingContext && !chat.editing ?
+      <SourcePicker index={projectIndex} onPick={context => {
+        handoff.restore(context, null, chat.draft);
+        chat.inputRef.current?.focus();
+      }} /> : null} replay={!!replay} value={chat.draft} onChange={changeDraft} onSend={submitWithContext} onStop={chat.stop} busy={busy || chat.historyLoading} streaming={busy} models={chat.modelOptions} model={chat.model} onModelChange={chat.setModel} modelError={chat.modelsError} onRetry={chat.retryModels} providers={chat.providers} modelsLoading={chat.modelsLoading} starters={visibleStarters} queueFull={!!chat.pending} attachments={attachments} onAttachmentsChange={setAttachments} inputRef={chat.inputRef} />
   </div>;
   const empty = chat.messages.length === 0 && !chat.live && !chat.pendingServerRun && !chat.pending;
   const modelMissing = !chat.modelsLoading && chat.model !== AUTO_MODEL_ID && !chat.modelOptions.some(item => item.available !== false);
   const promptsBlocked = !replay && (chat.modelsError || modelMissing);
-  const wide = useWideLayout();
-  const narrow = useNarrowLayout();
+  const wide = useWideLayout() && !besideTool;
+  const narrow = useNarrowLayout() || !!besideTool;
   const entries = collectRailEntries(chat.messages, chat.live, thread);
   useContinuityScrollRestore(thread, replay, chat);
   useContinuityCaret(thread, replay, chat.historyLoading, chat.live, chat.inputRef, chat.editing);
@@ -711,11 +747,12 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
     conversationRows.push(<EditedTurn key={index} text={message.text}>{replaced}</EditedTurn>);
     index = end - 1;
   }
-  return <EvidenceDrawerHost><div className="chat-view">
+  const content = <EvidenceDrawerHost><div className="chat-view">
     {replay && <div className="bg-inset px-6 py-2 text-center text-meta text-ink-2">{guided ? "Guided example · fictional players and statistics" : "Development replay · illustrative data, not live analysis"}</div>}
     {pendingServerVisible && <PendingRunNotice checking={chat.pendingRunChecking} onRefresh={chat.refreshPendingRun} />}
-    {empty ? <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} draftInProgress={composerProtected} onStarter={insertDraft} /> : <>
-      <h1 className="sr-only">{chat.messages.find(m => m.role === "user" && !m.superseded)?.text.slice(0, 80) || "Conversation"}</h1>
+    {empty ? besideTool ? <ToolAgentStart composer={composer} kind={pendingContext?.kind} onSuggest={chat.draft || chat.editing || chat.historyLoading ? undefined : insertDraft} />
+      : renderStart ? renderStart(composer) : <ChatEmptyState composer={composer} promptsBlocked={promptsBlocked} historyLoading={chat.historyLoading} historyError={chat.historyError} draftInProgress={composerProtected} onStarter={insertDraft} /> : <>
+      <h1 className="sr-only">{splitViewContext(chat.messages.find(m => m.role === "user" && !m.superseded)?.text ?? "").text.slice(0, 80) || "Conversation"}</h1>
       <div className="chat-split">
         <div className="chat-main">
           <div className="conversation-shell">
@@ -743,4 +780,12 @@ export function ChatView({ thread, replay, skipHistory, onRunDone, onRunStart, w
       </div>
     </>}
   </div></EvidenceDrawerHost>;
+  if (!besideTool) return content;
+  const expand = () => {
+    if (!replay && !chat.editing && suggestion && pendingContext === suggestion) {
+      patchChatContinuity(thread, { stagedContext: { context: suggestion, seed: null } });
+    }
+    besideTool.onExpand();
+  };
+  return <ToolAgent onClose={besideTool.onClose} onExpand={expand}>{content}</ToolAgent>;
 }

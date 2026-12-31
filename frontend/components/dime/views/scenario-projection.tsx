@@ -52,7 +52,7 @@ function QualifiedAmount({ text }: { text: string }) {
   const amount = text.slice(0, splitAt);
   return <span className="grid justify-items-end whitespace-nowrap leading-none">
     <span className="font-semibold">{amount}</span>
-    <span className="mt-0.5 lowercase font-normal leading-none text-ink-3">{qualifier}</span>
+    <span className="mt-0 lowercase font-normal leading-none text-ink-3">{qualifier}</span>
   </span>;
 }
 
@@ -106,10 +106,10 @@ export function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeaso
       <table className="w-full min-w-[32rem] table-fixed border-collapse text-meta">
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 z-20 w-24 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2.5 text-left align-bottom font-semibold text-ink-3">Season</th>
-            <th scope="col" className="w-20 border-b border-line-strong px-2 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Payroll</th>
-            {metrics.map(metric => <th key={metric.label} scope="col" className="border-b border-line-strong px-2 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">{metric.label}</th>)}
-            <th scope="col" className="w-14 border-b border-line-strong px-1.5 pb-2 pt-2.5 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Roster</th>
+            <th scope="col" className="sticky left-0 z-20 w-24 border-b border-r border-line-strong bg-surface px-3 pb-2 pt-2 text-left align-bottom font-semibold text-ink-3">Season</th>
+            <th scope="col" className="w-20 border-b border-line-strong px-2 pb-2 pt-2 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Payroll</th>
+            {metrics.map(metric => <th key={metric.label} scope="col" className="border-b border-line-strong px-2 pb-2 pt-2 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">{metric.label}</th>)}
+            <th scope="col" className="w-14 border-b border-line-strong px-2 pb-2 pt-2 text-right align-bottom font-semibold leading-tight text-balance text-ink-3">Roster</th>
           </tr>
         </thead>
         <tbody>
@@ -119,14 +119,14 @@ export function ScenarioProjectionMatrix({ seasons }: { seasons: ProjectionSeaso
             return <tr key={`${seasonLabel(season)}-${seasonIndex}`}>
               <th scope="row" className="sticky left-0 z-10 border-t border-r border-line bg-surface px-3 py-2 text-left align-middle">
                 <span className="block font-head text-ui font-semibold tracking-[-0.01em] text-ink">{seasonLabel(season)}</span>
-                <span className="mt-0.5 block whitespace-nowrap text-meta text-ink-3">{seasonLinesLabel(season)}</span>
+                <span className="mt-0 block whitespace-nowrap text-meta text-ink-3">{seasonLinesLabel(season)}</span>
               </th>
               <td className="whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle text-ui font-semibold tabular-nums tracking-[-0.01em] text-ink"><QualifiedAmount text={moneyText(season.pay_after)} /></td>
               {hasLines ? metrics.map(metric => {
                 const tone = metric.tone?.(season) ?? "text-ink-2";
                 return <td key={metric.label} className={`whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle tabular-nums ${tone}`}><QualifiedAmount text={metric.value(season)} /></td>;
               }) : metrics.map(metric => <td key={metric.label} className="whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle tabular-nums text-ink-3">–</td>)}
-              <td className={`whitespace-nowrap border-t border-line px-1.5 py-2 text-right align-middle tabular-nums ${rosterAvailable ? "text-ink" : "text-ink-3"}`}>{rosterAvailable ? String(season.roster_after) : "–"}</td>
+              <td className={`whitespace-nowrap border-t border-line px-2 py-2 text-right align-middle tabular-nums ${rosterAvailable ? "text-ink" : "text-ink-3"}`}>{rosterAvailable ? String(season.roster_after) : "–"}</td>
             </tr>;
           })}
         </tbody>

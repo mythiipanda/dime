@@ -20,7 +20,7 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
       {artifact.metrics.map((metric, i) => <div key={`${metric.column}-${i}`} className="min-w-0">
         <dt className="break-words text-meta font-medium text-ink-3">{metric.label}</dt>
         <dd className="mt-1 break-words text-body font-semibold tabular-nums text-ink">{metric.value === null ? <span aria-label="Not available">-</span> : formatHeadlineMetric(metric.value, metric.unit)}</dd>
-        {!(unitEmbeddedInline(metric.unit)) && metric.value !== null && <dd className="mt-0.5 break-words text-meta text-ink-3">{cardMetricUnitLabel(metric.unit, metric.value)}</dd>}
+        {!(unitEmbeddedInline(metric.unit)) && metric.value !== null && <dd className="mt-0 break-words text-meta text-ink-3">{cardMetricUnitLabel(metric.unit, metric.value)}</dd>}
       </div>)}
     </dl>
     {artifact.sections && artifact.sections.length > 0 && (() => {
@@ -34,7 +34,7 @@ export default function ArtifactPlayerCard({ artifact }: { artifact: PlayerCardA
     })()}
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-2">
       <p className="text-meta text-ink-3">Values come directly from the cited source rows. Dime has not independently verified them.</p>
-      <Popover open={inspect.open} onOpenChange={inspect.onOpenChange}><PopoverTrigger asChild><Button size="sm" variant="quiet"><DatabaseIcon size={14} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
+      <Popover open={inspect.open} onOpenChange={inspect.onOpenChange}><PopoverTrigger asChild><Button size="sm" variant="quiet"><DatabaseIcon size={16} aria-hidden="true" />Inspect source values</Button></PopoverTrigger>
         <PopoverContent align="end" aria-label={`Source values for ${artifact.playerName}`} className="w-80 overscroll-contain bg-surface text-ink" tabIndex={0} data-testid="inspect-scroll">
           <PopoverTitle>Source values</PopoverTitle><PopoverDescription>Raw values and declared units, exactly as stored. Dime has not verified labels or conclusions.</PopoverDescription>
           <dl className="mt-3 grid grid-cols-[max-content_minmax(0,1fr)] gap-2 text-meta"><dt className="text-ink-3">Reference</dt><dd className="break-all">{artifact.sourceRef}</dd><dt className="text-ink-3">Source row</dt><dd>{artifact.sourceRow + 1}</dd><dt className="text-ink-3">Identity</dt><dd className="break-all">{artifact.nameColumn}{artifact.teamColumn && `, ${artifact.teamColumn}`}</dd></dl>

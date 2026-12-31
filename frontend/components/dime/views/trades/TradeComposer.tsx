@@ -57,7 +57,7 @@ function MatrixRow({
           {index > 0 && (
             <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
           )}
-          <div className={`min-w-[20rem] flex-1 ${cellClassName}`}>
+          <div className={`min-w-0 flex-1 ${cellClassName}`}>
             {children(index)}
           </div>
         </Fragment>
@@ -134,7 +134,7 @@ function PlayerLedgerRegion({
         role="region"
         aria-label="Available players comparison"
         tabIndex={0}
-        className="min-h-0 min-w-full flex-1 overflow-y-auto overscroll-contain bg-material-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+        className="min-h-0 min-w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain bg-material-canvas focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
         data-player-ledger-scroll
       >
         <div className="flex min-w-full items-stretch">
@@ -145,7 +145,7 @@ function PlayerLedgerRegion({
                 {index > 0 && (
                   <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
                 )}
-                <div className="@container min-w-[20rem] flex-1 bg-material-inset" {...dropHandlers(index)}>
+                <div className="@container min-w-0 flex-1 bg-material-inset" {...dropHandlers(index)}>
                   <TeamPlayerRows
                     side={index}
                     abbr={abbr}
@@ -174,7 +174,7 @@ function PlayerLedgerRegion({
                 {index > 0 && (
                   <div className="w-px shrink-0 self-stretch bg-material-line" aria-hidden="true" />
                 )}
-                <div className="@container min-w-[20rem] flex-1 border-b border-material-line bg-material-inset">
+                <div className="@container min-w-0 flex-1 border-b border-material-line bg-material-inset">
                   <TeamPayrollFooter
                     side={index}
                     roster={assets[abbr]}
@@ -286,7 +286,7 @@ function AssetStripCell({
   const mirrored = index % 2 === 1;
   const showDraftCapital = roster?.state === "ready" && roster.picks.length > 0;
   const rail = showDraftCapital ? (
-    <div className="flex shrink-0 items-start px-2 pt-2.5">
+    <div className="flex shrink-0 items-start px-2 pt-2">
       <TeamDraftCapitalControl
         abbr={abbr}
         roster={roster}
@@ -375,7 +375,7 @@ export function TradeComposer({
   return (
     <section aria-label="Trade transaction" className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-0 flex-1 flex-col overflow-x-auto overflow-y-hidden">
-        <div className="flex min-h-0 min-w-full flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col" style={{ minWidth: `calc(${teams.length * 20}rem + ${teams.length - 1}px)` }}>
           <MatrixRow teamCount={teams.length} className="shrink-0 border-b border-material-line bg-material-inset">
             {(index) => (
               <TeamColumnHeader

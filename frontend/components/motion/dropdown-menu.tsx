@@ -545,7 +545,7 @@ export interface DropdownMenuLabelProps {
 
 export function DropdownMenuLabel({ children, inset, className }: DropdownMenuLabelProps) {
   return (
-    <div className={cn("px-3 py-1.5 text-xs font-medium text-muted-foreground", inset && "pl-9", className)}>
+    <div className={cn("px-3 py-1 text-xs font-medium text-muted-foreground", inset && "pl-8", className)}>
       {children}
     </div>
   );

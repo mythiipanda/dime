@@ -163,7 +163,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
           sideOffset={6}
           anchor={anchorEl}
           keepMounted
-          className="z-[9999] w-(--anchor-width) overflow-hidden rounded-2xl border border-line bg-surface text-ink outline-none will-change-[clip-path,transform]"
+          className="z-[9999] w-(--anchor-width) overflow-hidden rounded-card border border-line bg-surface text-ink outline-none will-change-[clip-path,transform]"
           render={(props, state) => (
             <motion.div
               {...props}
@@ -188,7 +188,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
                 label={player.full_name}
                 render={<button type="button" />}
                 className={state => cn(
-                  "relative flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm outline-none transition-colors duration-150",
+                  "relative flex w-full items-center gap-2 rounded-control px-3 py-1 text-left text-sm outline-none transition-colors duration-150",
                   state.highlighted ? "text-ink" : "text-ink-2",
                   "disabled:pointer-events-none disabled:opacity-45",
                 )}
@@ -199,7 +199,7 @@ export default function PlayerSearch({ id, label, inputLabel, onPick, disabled, 
                       <motion.span
                         aria-hidden
                         layoutId={activeLayoutId}
-                        className="absolute inset-0 -z-10 rounded-lg bg-inset"
+                        className="absolute inset-0 -z-10 rounded-control bg-inset"
                         transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
                       />
                     ) : null}

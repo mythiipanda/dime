@@ -124,9 +124,9 @@ function leaderIndex(prospects: CompareProspect[], key: "GP" | "PTS" | "REB" | "
 function identityRow(label: string, render: (prospect: CompareProspect) => string, prospects: CompareProspect[], numeric = false) {
   return (
     <tr key={label} className="transition-colors duration-150 hover:bg-inset/60">
-      <th scope="row" className="border-t border-line px-3 py-1.5 text-left font-normal text-ink-3">{label}</th>
+      <th scope="row" className="border-t border-line px-3 py-1 text-left font-normal text-ink-3">{label}</th>
       {prospects.map(prospect => (
-        <td key={prospect.requested_name} className={`border-t border-line px-3 py-1.5 text-right text-ink ${numeric ? "tabular-nums" : ""}`}>{render(prospect)}</td>
+        <td key={prospect.requested_name} className={`border-t border-line px-3 py-1 text-right text-ink ${numeric ? "tabular-nums" : ""}`}>{render(prospect)}</td>
       ))}
     </tr>
   );
@@ -162,9 +162,9 @@ function CompareProductionTable({ prospects }: { prospects: CompareProspect[] })
             const leader = leaderMetrics.has(metric.key) ? leaderIndex(prospects, metric.key) : -1;
             return (
               <tr key={metric.key} className="transition-colors duration-150 hover:bg-inset/60">
-                <th scope="row" className="border-t border-line px-3 py-1.5 text-left font-normal text-ink-3">{metric.label}</th>
+                <th scope="row" className="border-t border-line px-3 py-1 text-left font-normal text-ink-3">{metric.label}</th>
                 {prospects.map((prospect, index) => (
-                  <td key={prospect.requested_name} className={`border-t border-line whitespace-nowrap px-3 py-1.5 text-right tabular-nums ${index === leader ? "font-semibold text-ink" : "text-ink-2"}`}>
+                  <td key={prospect.requested_name} className={`border-t border-line whitespace-nowrap px-3 py-1 text-right tabular-nums ${index === leader ? "font-semibold text-ink" : "text-ink-2"}`}>
                     {statValue(prospect, metric.key, metric.percent)}
                   </td>
                 ))}
@@ -422,7 +422,7 @@ function ProspectBoardTable({
             <tbody key={section.key}>
               {section.label ? (
                 <tr>
-                  <th scope="rowgroup" colSpan={draftSortColumns.length} className="border-b border-line bg-page px-3 pb-1.5 pt-3 text-left text-meta font-semibold text-ink-3">{section.label}</th>
+                  <th scope="rowgroup" colSpan={draftSortColumns.length} className="border-b border-line bg-page px-3 pb-1 pt-3 text-left text-meta font-semibold text-ink-3">{section.label}</th>
                 </tr>
               ) : null}
               {section.rows.map(row => {
@@ -454,7 +454,7 @@ function ProspectBoardTable({
                                   <Checkbox aria-label={`Compare ${row.name}`} checked={checked} disabled={disabled} onChange={() => onToggleProspect(row.name)} />
                                 </label>
                               </span>
-                              {coverageReason ? <span className="mt-0.5 block text-meta font-normal leading-4 text-ink-3">{coverageReason}</span> : null}
+                              {coverageReason ? <span className="mt-0 block text-meta font-normal leading-4 text-ink-3">{coverageReason}</span> : null}
                             </span>
                           ) : column.numeric ? (
                             <span className="tabular-nums text-ink">{value}</span>
@@ -554,7 +554,7 @@ export function DraftBoardPanel({
   if (!rows.length) {
     const coveredSeasons = availableSeasons.filter(option => option && option !== season);
     return (
-      <div className="flex flex-col items-center rounded-card border border-line bg-surface px-6 py-10 text-center">
+      <div className="flex flex-col items-center rounded-card border border-line bg-surface px-6 py-12 text-center">
         <p className="text-body font-bold text-ink">No draft board for the {season || "selected"} class</p>
         <p className="mt-2 max-w-[52ch] text-meta leading-5 text-ink-2">
           {coveredSeasons.length
@@ -562,7 +562,7 @@ export function DraftBoardPanel({
             : error && !error.startsWith("no board rows") ? error : "No draft-board coverage is available."}
         </p>
         {coveredSeasons.length ? (
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
             {coveredSeasons.map(option => (
               <Button key={option} size="sm" variant="secondary" onClick={() => onSeasonChange(option)}>Open the {option} class</Button>
             ))}
@@ -619,7 +619,7 @@ export function DraftBoardPanel({
         ) : compareError ? (
           <p role="alert" className="mt-4 text-meta text-red">{compareError}.</p>
         ) : compareProspects.length ? (
-          <div className="mt-4 space-y-5">
+          <div className="mt-4 space-y-6">
             <CompareProductionTable prospects={compareProspects} />
             <div className={`grid gap-3 ${compareProspects.length === 3 ? "lg:grid-cols-3" : compareProspects.length > 1 ? "lg:grid-cols-2" : ""}`}>
               {compareProspects.map(prospect => <CompareProspectCard key={prospect.requested_name} prospect={prospect} />)}

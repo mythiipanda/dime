@@ -1,4 +1,5 @@
 import type { CheckState, PayrollReadout } from "./trade-types";
+import { tradeIssues } from "@/lib/trade-terms";
 
 export function legalVerdict(check: CheckState): boolean | null {
   if (check.state === "ok") return check.rows.legal;
@@ -7,7 +8,7 @@ export function legalVerdict(check: CheckState): boolean | null {
 }
 
 export function checkIssues(check: CheckState): string[] {
-  if (check.state === "ok") return Array.isArray(check.rows.issues) ? check.rows.issues : [];
+  if (check.state === "ok") return tradeIssues(check.rows);
   if (check.state === "ok-legs") return check.issues;
   return [];
 }

@@ -118,7 +118,7 @@ test("recipient surfaces: conversion affordance present, no machine strings, hum
   const root = await renderInto(host, <SharedRankedBoardView object={object} token="test-read-token" />);
   try {
     const text = host.textContent ?? "";
-    assert.match(text, /fork/i, "recipient surface must carry the conversion affordance");
+    assert.match(text, /Make a copy/, "recipient can copy this item");
     scanForNeverRender(host, "ranked board recipient");
     assert.doesNotMatch(text, /2026-11-29T/, "machine timestamps never render; dates humanize");
     assert.match(text, /Nov 29, 2026/, "shared date renders humanized");
@@ -126,15 +126,15 @@ test("recipient surfaces: conversion affordance present, no machine strings, hum
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 
-test("shared frame: conversion affordance and honest copy for every forkable kind", async () => {
+test("shared items offer a separate editable copy with a route home", async () => {
   for (const kind of ["cap_scenario", "trade_scenario", "report", "ranked_board"] as const) {
     const host = document.createElement("div");
     document.body.append(host);
     const root = await renderInto(host, <SharedFrame fork={{ readToken: "tok", kind, payload: {} }}><div>content</div></SharedFrame>);
     try {
       const text = host.textContent ?? "";
-      assert.match(text, /fork/i, `${kind}: recipient surface must carry the conversion affordance`);
-      assert.match(text, /explore the workbench/i, `${kind}: the no-conversion path is offered honestly`);
+      assert.match(text, /Make a copy/, `${kind}: recipient can copy this item`);
+      assert.ok(host.querySelector('a[href="/"]'), "the recipient can return home without making a copy");
       scanForNeverRender(host, `shared frame ${kind}`);
     } finally { await act(async () => root.unmount()); host.remove(); }
   }
@@ -178,7 +178,7 @@ test("scenario recipient surface: conversion affordance, honest incomplete-data 
   const root = await renderInto(host, <SharedScenarioView object={object} evaluation={null} token="tok" />);
   try {
     const text = host.textContent ?? "";
-    assert.match(text, /fork/i, "scenario recipient must carry the conversion affordance");
+    assert.match(text, /Make a copy/, "scenario recipient can make a copy");
     assert.match(text, /could not be evaluated live/i, "incomplete data carries its disclosure, never silent absence");
     scanForNeverRender(host, "scenario recipient");
     assert.match(text, /Nov 29, 2026/, "shared date renders humanized");
@@ -205,7 +205,7 @@ test("trade recipient surface: conversion affordance, honest unevaluated disclos
   const root = await renderInto(host, <SharedTradeView object={object} evaluation={null} token="tok" />);
   try {
     const text = host.textContent ?? "";
-    assert.match(text, /fork/i, "trade recipient must carry the conversion affordance");
+    assert.match(text, /Make a copy/, "trade recipient can make a copy");
     assert.match(text, /could not be evaluated live/i, "unevaluated trades disclose, never silent absence");
     scanForNeverRender(host, "trade recipient");
     assert.match(text, /Nov 29, 2026/, "shared date renders humanized");

@@ -339,8 +339,8 @@ function ToolResultContent({
       aria-labelledby={triggerId}
       open={currentOpen}
     >
-      <div className="pl-6 pt-1.5">
-        <div className="overflow-hidden rounded-2xl bg-muted/80">
+      <div className="pl-6 pt-1">
+        <div className="overflow-hidden rounded-card bg-muted/80">
         <div
           ref={viewportRef}
           role="log"
@@ -353,7 +353,7 @@ function ToolResultContent({
         </div>
 
           {canCopy || onRetry ? (
-            <div className="flex items-center gap-0.5 px-2 pb-1.5">
+            <div className="flex items-center gap-0 px-2 pb-1">
             {canCopy ? (
               <ToolResultCopyAction t={t} copied={copied} handleCopy={handleCopy} />
             ) : null}

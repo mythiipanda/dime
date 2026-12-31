@@ -213,8 +213,8 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
           <Button size="sm" variant="secondary" onClick={() => { setView({ kind: "create" }); setCustomError(""); setCustomStatus(""); }}><PlusIcon width={14} height={14} />New workflow</Button>
         </div>
       </div>
-      <div className="mb-5 overflow-x-auto pb-1"><SegmentedControl options={categories} value={category} onChange={setCategory} /></div>
-      {customState.phase === "error" ? <div role="alert" className="mb-5 flex flex-wrap items-center gap-3"><p className="text-ui text-red">Could not load your workflows. Check your connection and try again.</p><Button size="sm" onClick={() => setCustomAttempt(value => value + 1)}>Retry</Button></div> : null}
+      <div className="mb-6 overflow-x-auto pb-1"><SegmentedControl options={categories} value={category} onChange={setCategory} /></div>
+      {customState.phase === "error" ? <div role="alert" className="mb-6 flex flex-wrap items-center gap-3"><p className="text-ui text-red">Could not load your workflows. Check your connection and try again.</p><Button size="sm" onClick={() => setCustomAttempt(value => value + 1)}>Retry</Button></div> : null}
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {visibleWorkflows.map(item => {
           const objectId = item.custom ? customObjectId(item.workflow.id) : null;
@@ -222,7 +222,7 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
           return <div key={item.workflow.id} className="relative min-w-0">
             <WorkflowCard workflow={item.workflow} custom={item.custom} onChoose={chooseWorkflow} />
             {record ? <span className="absolute right-3 top-3" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-              {confirmingDelete === record.object_id ? <span className="flex items-center gap-2 rounded-lg border border-line-soft bg-surface p-2 shadow-lg">
+              {confirmingDelete === record.object_id ? <span className="flex items-center gap-2 rounded-control border border-line-soft bg-surface p-2 shadow-lg">
                 <span className="text-meta text-ink-2">Delete?</span>
                 <Button size="xs" variant="destructive" loading={customBusy} onClick={() => void removeWorkflow(record)}>Delete</Button>
                 <Button size="xs" variant="quiet" onClick={() => setConfirmingDelete("")}>Cancel</Button>
@@ -237,19 +237,19 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
       </div>
       {customError ? <p role="alert" className="mt-4 text-ui text-red">{customError}</p> : null}
       {customStatus ? <p role="status" className="mt-4 text-ui text-ink-2">{customStatus}</p> : null}
-      <div className="mt-10"><SavedWorkflowTemplates refreshToken={refreshToken} onInstantiate={instantiate} /></div>
+      <div className="mt-12"><SavedWorkflowTemplates refreshToken={refreshToken} onInstantiate={instantiate} /></div>
     </> : <>
       <Button size="xs" variant="quiet" onClick={() => setView({ kind: "index" })}><ArrowLeftIcon width={14} height={14} />All workflows</Button>
-      <div className="mt-7 mb-8 max-w-2xl">
+      <div className="mt-6 mb-8 max-w-2xl">
         <h1 className="font-head text-title font-semibold tracking-tight text-ink">{selected.title}</h1>
         <p className="mt-2 text-body text-ink-2">{selected.summary}</p>
       </div>
-      {loadedTemplate ? <p role="status" className="mb-5 text-ui text-ink-2">Template '{loadedTemplate}' loaded.</p> : null}
+      {loadedTemplate ? <p role="status" className="mb-6 text-ui text-ink-2">Template '{loadedTemplate}' loaded.</p> : null}
       <form onSubmit={(e) => { e.preventDefault(); if (!issues.length) onRun(selected.buildRequest(values)); }}>
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1.35fr)_minmax(280px,1fr)]">
           <div className="min-w-0">
-            <div className="rounded-2xl border border-line-soft bg-surface p-5">
-              <div className="mb-5 flex items-center justify-between gap-4">
+            <div className="rounded-card border border-line-soft bg-surface p-6">
+              <div className="mb-6 flex items-center justify-between gap-4">
                 <h2 className="text-ui font-semibold text-ink">Set the context</h2>
                 <span className="text-meta tabular-nums text-ink-3">{currentSeasonLabel()} season</span>
               </div>
@@ -264,7 +264,7 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
                 {selected.fields.length === 0 ? <p className="text-meta text-ink-3">This workflow needs no inputs — it runs the same analysis every time.</p> : null}
               </div>
               {issues.filter(issue => issue.kind === "same-team").map(issue => <p key={issue.field.id} id={`workflow-error-${issue.field.id}`} role="alert" className="mt-3 text-meta text-red">{issue.message}</p>)}
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+              <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
                 <span className="text-meta text-ink-3">{missing.length ? `${missing.length} required ${missing.length === 1 ? "field" : "fields"} left` : issues.length ? "Choose different teams" : "Ready to start"}</span>
                 <div className="flex flex-wrap gap-2">
                   <Button variant="secondary" size="sm" disabled={issues.length > 0} onClick={() => { setSaveOpen(value => !value); setSaveError(""); setSaveStatus(""); }}>Save as template</Button>
@@ -272,9 +272,9 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
                 </div>
               </div>
             </div>
-            <details className="mt-4 rounded-2xl border border-line-soft bg-surface">
-              <summary className="flex min-h-11 list-none items-center justify-between px-5 text-ui text-ink-2">Preview request<CaretDownIcon width={14} height={14} /></summary>
-              <pre className="workflow-request-preview whitespace-pre-wrap border-t border-line p-5 font-sans text-meta leading-[1.8] text-ink-2">{selected.buildRequest(values)}</pre>
+            <details className="mt-4 rounded-card border border-line-soft bg-surface">
+              <summary className="flex min-h-11 list-none items-center justify-between px-4 text-ui text-ink-2">Preview request<CaretDownIcon width={14} height={14} /></summary>
+              <pre className="workflow-request-preview whitespace-pre-wrap border-t border-line p-6 font-sans text-meta leading-[1.8] text-ink-2">{selected.buildRequest(values)}</pre>
             </details>
           </div>
           <aside className="min-w-0 pt-1">
@@ -286,7 +286,7 @@ export default function WorkflowsPanel({ onRun }: { onRun: (request: string) => 
           </aside>
         </div>
       </form>
-      {saveOpen ? <div className="mt-5 max-w-xl rounded-2xl border border-line-soft bg-surface p-5">
+      {saveOpen ? <div className="mt-6 max-w-xl rounded-card border border-line-soft bg-surface p-6">
         <form className="grid gap-4" onSubmit={saveTemplate}>
           <div className="grid gap-2">
             <label className="text-meta font-semibold text-ink" htmlFor="workflow-template-name">Template name</label>

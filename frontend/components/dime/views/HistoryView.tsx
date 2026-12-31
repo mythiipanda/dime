@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { resolvePlayers } from "@/lib/api";
 import type { ViewContext } from "@/lib/view-context";
+import { useToolSelection } from "@/components/shell/ToolAgent";
 import { historyApiUrl, useHistoryPopstate, useHistoryResource, useHistoryUrlMirror, usePinShape } from "./history-data";
 import type { ArcSeason, CareerResponse, CompsResponse } from "./history-shared";
-import { careerPeak } from "./history-shared";
+import { careerPeak, careerSeasonDetails } from "./history-shared";
 import { CareerSection } from "./history-career";
 import { EraCompsSection } from "./history-comps";
 import { EraLeaderboard } from "./history-leaderboard";
@@ -97,8 +98,22 @@ export default function HistoryView({ onAsk }: { onAsk?: (text: string, context?
   const { pinZ, pinId } = usePinShape(pin, pinDiffers);
 
   const careerRows = uniqueCareerRows(career?.rows ?? []);
+  const selected = careerRows.find(row => row.season === selectedSeason);
   const viewCareer = career ? { ...career, rows: careerRows } : career;
   const peakSeason = careerPeak(careerRows)?.season ?? null;
+  const match = !compsLoading && comps?.qualified !== false ? comps?.rows?.[selectedComp] : undefined;
+  const displayName = (career?.player_name ?? career?.meta?.player ?? player).slice(0, 100);
+  const comparison = pinDiffers && pin && pinZ
+    ? { player: pin.player.slice(0, 100), season: pin.season.slice(0, 12), pinned: true }
+    : match ? { player: match.PLAYER.slice(0, 100), season: match.season, similarity: match.similarity } : undefined;
+  useToolSelection(career && !careerLoading ? {
+    kind: "career_arc", summary: `${displayName} career arc${selectedSeason ? `, ${selectedSeason.slice(0, 12)}` : ""}`,
+    entities: {
+      player: displayName, player_id: career.player_id ?? career.meta?.player_id, season: selectedSeason?.slice(0, 12),
+      ...careerSeasonDetails(selected),
+      peak_season: peakSeason, comparison, start: winStart.slice(0, 12) || undefined, end: winEnd.slice(0, 12) || undefined,
+    },
+  } : undefined);
 
   return (
     <div className="w-full">

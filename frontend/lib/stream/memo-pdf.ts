@@ -26,8 +26,8 @@ export function memoPdfLines(artifact: MemoArtifactPayload): MemoPdfLine[] {
 const STYLES: Record<MemoPdfStyle, { size: number; bold: boolean; gap: number }> = {
   title: { size: 16, bold: true, gap: 8 },
   subtitle: { size: 10, bold: false, gap: 8 },
-  heading: { size: 12, bold: true, gap: 6 },
-  body: { size: 10, bold: false, gap: 3 },
+  heading: { size: 12, bold: true, gap: 8 },
+  body: { size: 10, bold: false, gap: 4 },
   meta: { size: 8, bold: false, gap: 8 },
 };
 

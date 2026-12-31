@@ -658,6 +658,16 @@ export interface PiSource {
   data: unknown;
 }
 
+export function projectSourceLabel(source: Pick<PiSource, "tool" | "data">): string {
+  const { tool, data } = source;
+  if (tool !== "query_project_source" || !isRecord(data) || !Array.isArray(data.sources)) return "";
+  return data.sources.flatMap(item => {
+    if (!isRecord(item) || typeof item.title !== "string" || !item.title.trim()) return [];
+    if (typeof item.revision !== "number" || !Number.isSafeInteger(item.revision) || item.revision < 1) return [];
+    return [`${item.title.trim()} · v${item.revision}`];
+  }).join(", ");
+}
+
 export function parsePiSources(raw: unknown): PiSource[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((record): PiSource[] => {
@@ -676,7 +686,7 @@ export function parsePiSources(raw: unknown): PiSource[] {
           if (isRecord(semantics) && typeof semantics.unit === "string") units[column] = semantics.unit;
         }
       }
-      return [{ ref: record.ref, tool: record.tool, label: tables.join(", ") || record.tool, rows, units, args: isRecord(record.args) ? record.args : {}, data }];
+      return [{ ref: record.ref, tool: record.tool, label: projectSourceLabel({ tool: record.tool, data }) || tables.join(", ") || record.tool, rows, units, args: isRecord(record.args) ? record.args : {}, data }];
     } catch { return [{ ref: record.ref, tool: record.tool, label: record.tool, rows: [], units: {}, args: isRecord(record.args) ? record.args : {}, data: text.text }]; }
   });
 }

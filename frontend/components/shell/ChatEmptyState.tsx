@@ -42,7 +42,7 @@ function BostonTaxExample() {
       <div className="mt-6 tabular-nums" aria-live="polite" aria-atomic="true">
         <p className="font-head text-title leading-tight font-bold tracking-tight text-balance">{projection.gap} below the tax line</p>
         <p className="mt-1 text-ui text-ink-2">Boston’s {example.season} salaries, before other adjustments.</p>
-        <div className="mt-5 mb-2 flex justify-between gap-3 text-meta text-ink-2">
+        <div className="mt-6 mb-2 flex justify-between gap-3 text-meta text-ink-2">
           <span>Payroll <strong className="font-medium text-ink">{projection.payroll}</strong></span>
           <span>Tax line <strong className="font-medium text-ink">{example.tax}</strong></span>
         </div>
@@ -103,7 +103,7 @@ export function ChatEmptyState({ composer, promptsBlocked, historyLoading, histo
           {questions.map(({ text, icon: Icon }) => (
             <li key={text} className="chat-prompt-row">
               <Button variant="ghost" className="chat-prompt" onClick={() => onStarter(text)}>
-                <Icon aria-hidden="true" size={18} />
+                <Icon aria-hidden="true" size={20} />
                 <span>{text}</span>
                 <ArrowUpLeftIcon aria-hidden="true" size={16} />
               </Button>

@@ -7,6 +7,7 @@ import { SharedFrame } from "./SharedScenarioView";
 import { ArtifactBody } from "@/components/site/harness/ArtifactsView";
 import { asResolvedArtifacts } from "@/lib/stream/artifacts";
 import { sharedDate } from "@/lib/shared-date";
+import { sharedTradeVerdict, tradeIssues, tradePickLabel } from "@/lib/trade-terms";
 
 const PIN_KIND_LABEL: Record<string, string> = {
   cap_scenario: "cap scenario",
@@ -18,7 +19,7 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
   const label = PIN_KIND_LABEL[pin.kind] ?? pin.kind;
   if (pin.status !== "ok") {
     return (
-      <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+      <section className="rounded-card bg-surface p-4 shadow-hairline">
         <p className="text-meta font-bold text-ink-3">{label}</p>
         <h3 className="mt-1 text-ui font-bold text-ink">{pin.status === "archived" ? "This pin was removed by its owner" : "This pin can't be resolved"}</h3>
         <p className="mt-1 text-meta leading-[1.55] text-ink-3">
@@ -30,7 +31,7 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
     );
   }
   return (
-    <section className="rounded-2xl bg-surface p-4 shadow-hairline">
+    <section className="rounded-card bg-surface p-4 shadow-hairline">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <p className="text-meta font-bold text-ink-3">{label}</p>
         <h3 className="text-ui font-bold text-ink">{pin.title}</h3>
@@ -45,10 +46,10 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
             {Array.isArray(pin.payload.moves) ? pin.payload.moves.length : 0} moves
           </p>
           {!pin.capEvaluation && (
-            <p className="mt-1.5 text-meta leading-[1.55] text-ink-3">Could not be evaluated live. The stored moves are shown without recomputed cap impact.</p>
+            <p className="mt-2 text-meta leading-[1.55] text-ink-3">Could not be evaluated live. The stored moves are shown without recomputed cap impact.</p>
           )}
           {pin.capEvaluation && pin.capEvaluation.errors.length > 0 && (
-            <p className="mt-1.5 text-meta leading-[1.55] text-red">{typeof pin.capEvaluation.errors[0] === "string" ? pin.capEvaluation.errors[0] : pin.capEvaluation.errors[0].error}</p>
+            <p className="mt-2 text-meta leading-[1.55] text-red">{typeof pin.capEvaluation.errors[0] === "string" ? pin.capEvaluation.errors[0] : pin.capEvaluation.errors[0].error}</p>
           )}
         </div>
       )}
@@ -56,7 +57,7 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
       {pin.kind === "trade_scenario" && pin.payload && Array.isArray(pin.payload.legs) && (
         <div className="mt-2">
           <ol className="space-y-1">
-            {(pin.payload.legs as { from?: string; to?: string; players?: string[] | string }[]).map((leg, i) => (
+            {(pin.payload.legs as import("@/lib/shared").SharedTradeLeg[]).map((leg, i) => (
               <li key={i} className="text-ui text-ink-2">
                 <span className="font-bold text-ink">{leg.from}</span>
                 <span className="text-ink-3"> → </span>
@@ -64,15 +65,17 @@ function PinCard({ pin }: { pin: SharedBoardPin }) {
                 {leg.players && (
                   <span className="text-ink-3">, {Array.isArray(leg.players) ? leg.players.join(", ") : leg.players}</span>
                 )}
+                {leg.picks?.map((pick, index) => <span key={index} className="text-ink-3">, {tradePickLabel(pick)}</span>)}
               </li>
             ))}
           </ol>
-          {!pin.tradeEvaluation && (
-            <p className="mt-1.5 text-meta leading-[1.55] text-ink-3">Could not be evaluated live. The stored legs are shown without a legality verdict.</p>
+          {!pin.tradeEvaluation?.rows?.length && (
+            <p className="mt-2 text-meta leading-[1.55] text-ink-3">Could not be evaluated live. The stored legs are shown without a legality verdict.</p>
           )}
           {pin.tradeEvaluation && pin.tradeEvaluation.rows && pin.tradeEvaluation.rows.length > 0 && (
-            <p className="mt-1.5 text-ui font-bold text-ink">
-              {pin.tradeEvaluation.rows.every(row => row.matching_ok !== false) ? "Legal under current salary-matching rules" : "Not legal as constructed"}
+            <p className="mt-2 text-ui font-bold text-ink">
+              {sharedTradeVerdict(pin.tradeEvaluation)}
+              {tradeIssues(pin.tradeEvaluation).map((issue, index) => <span key={index} className="block text-meta font-normal">{issue}</span>)}
             </p>
           )}
         </div>
@@ -116,7 +119,7 @@ export function SharedBoardView({ object, board, metrics, pins = [] }: { object:
     <SharedFrame label="shared board">
       <section className="mt-8">
         <h1 className="ds-page-title font-head">{object.title}</h1>
-        <p className="mt-1.5 text-ui text-ink-3">
+        <p className="mt-2 text-ui text-ink-3">
           {object.payload.rows.length} players, {object.payload.columns.length} metrics, {object.payload.season} season, live-evaluated from the warehouse, last edited {sharedDate(object.updated_at)}
         </p>
         {board ? (
@@ -138,7 +141,7 @@ export function SharedBoardView({ object, board, metrics, pins = [] }: { object:
             </p>
           </div>
         ) : (
-          <div className="mt-6 rounded-2xl bg-surface p-6 shadow-hairline">
+          <div className="mt-6 rounded-card bg-surface p-6 shadow-hairline">
             <h2 className="text-body font-bold text-ink">This board can't be evaluated right now</h2>
             <p className="mt-2 max-w-[520px] text-ui leading-[1.6] text-ink-2">
               The shared board is intact, but warehouse evaluation didn't complete. Reload in a moment.

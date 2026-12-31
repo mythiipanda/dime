@@ -15,7 +15,7 @@ export function Chip({
   };
   return (
     <code
-      className={`inline rounded-md px-1.5 py-0.5 text-meta
+      className={`inline rounded-md px-2 py-0 text-meta
         leading-none align-[-1px] ${tones[tone]} ${className}`}
     >
       {children}

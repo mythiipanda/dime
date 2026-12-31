@@ -1,13 +1,16 @@
 import { BACKEND } from "./chat";
 import { getClientId } from "./api";
+import { notifyProjectItemsChanged, selectedProjectId } from "./project-selection";
 
 export interface MintedObject {
+  revision?: number;
   object_id: string;
   read_token: string;
   owner_token: string;
 }
 
 export interface OwnedObjectDetails {
+  revision?: number;
   [key: string]: unknown;
   object_id: string;
   kind: string;
@@ -42,15 +45,26 @@ function retainReadToken(objectId: string, readToken: string) {
   } catch {}
 }
 
-async function regrantOwnerToken(objectId: string): Promise<string | null> {
+const pendingGrants = new Map<string, Promise<string | null>>();
+
+function regrantOwnerToken(objectId: string, owner: string) {
+  const key = `${owner}/${objectId}`;
+  const pending = pendingGrants.get(key);
+  if (pending) return pending;
+  const grant = requestOwnerToken(objectId, owner).finally(() => pendingGrants.delete(key));
+  pendingGrants.set(key, grant);
+  return grant;
+}
+
+async function requestOwnerToken(objectId: string, owner: string): Promise<string | null> {
   try {
     const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}/regrant`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-dime-owner": getClientId() },
+      headers: { "content-type": "application/json", "x-dime-owner": owner },
       body: "{}",
     });
     const body = await response.json().catch(() => null);
-    if (!response.ok || !body?.owner_token) return null;
+    if (!response.ok || body?.object_id !== objectId || !body.owner_token || getClientId() !== owner) return null;
     retainOwnerToken(objectId, body.owner_token);
     return body.owner_token as string;
   } catch {
@@ -58,13 +72,24 @@ async function regrantOwnerToken(objectId: string): Promise<string | null> {
   }
 }
 
+async function ownedRequest(objectId: string, suffix = "", init: RequestInit = {}, recover = true) {
+  const owner = getClientId();
+  const cached = ownerTokenFor(objectId);
+  const token = cached ?? (recover && await regrantOwnerToken(objectId, owner));
+  if (!token) throw new Error("You need owner access to open this item.");
+  const request = (credential: string) => fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}${suffix}`, {
+    ...init, headers: { ...init.headers, "x-dime-owner": owner, "x-owner-token": credential },
+  });
+  const response = await request(token);
+  if (response.status !== 403 || !recover || !cached || getClientId() !== owner) return response;
+  const latest = ownerTokenFor(objectId);
+  const renewed = latest && latest !== cached ? latest : await regrantOwnerToken(objectId, owner);
+  return renewed ? request(renewed) : response;
+}
+
 export async function fetchOwnedObject(objectId: string): Promise<OwnedObjectDetails | null> {
-  const token = ownerTokenFor(objectId) ?? await regrantOwnerToken(objectId);
-  if (!token) return null;
   try {
-    const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
-      headers: { "x-dime-owner": getClientId(), "x-owner-token": token },
-    });
+    const response = await ownedRequest(objectId);
     if (!response.ok) return null;
     return await response.json().catch(() => null);
   } catch {
@@ -82,38 +107,89 @@ export async function mintObject(kind: string, title: string, payload: unknown):
   const response = await fetch(`${BACKEND}/api/objects`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-dime-owner": getClientId() },
-    body: JSON.stringify({ kind, title, payload }),
+    body: JSON.stringify({ kind, title, payload, project_id: selectedProjectId() }),
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.object_id || !body?.read_token || !body?.owner_token) throw new Error("mint failed");
   retainOwnerToken(body.object_id, body.owner_token);
   retainReadToken(body.object_id, body.read_token);
+  notifyProjectItemsChanged();
   return body as MintedObject;
 }
 
+type ObjectPatch = { title?: string; payload?: unknown; archived?: boolean; pinned?: boolean; expected_revision?: number };
+
 export type ObjectUpdateOutcome = {
+  object?: OwnedObjectDetails;
+  conflict?: boolean;
   ok: boolean;
   permanent: boolean;
 };
 
-export async function updateObjectDetailed(objectId: string, patch: { title?: string; payload?: unknown; archived?: boolean }): Promise<ObjectUpdateOutcome> {
-  const token = ownerTokenFor(objectId);
-  if (!token) return { ok: false, permanent: false };
+export async function updateObjectDetailed(objectId: string, patch: ObjectPatch): Promise<ObjectUpdateOutcome> {
   try {
-    const response = await fetch(`${BACKEND}/api/objects/${encodeURIComponent(objectId)}`, {
+    const body = JSON.stringify(patch);
+    const response = await ownedRequest(objectId, "", {
       method: "PATCH",
-      keepalive: true,
-      headers: { "content-type": "application/json", "x-dime-owner": getClientId(), "x-owner-token": token },
-      body: JSON.stringify(patch),
-    });
-    return { ok: response.ok, permanent: response.status === 404 || response.status === 403 };
+      keepalive: new TextEncoder().encode(body).byteLength < 65536,
+      headers: { "content-type": "application/json" },
+      body,
+    }, patch.expected_revision !== undefined);
+    if (!response.ok) return { ok: false, conflict: response.status === 409, permanent: response.status === 404 || response.status === 403 };
+    const object = await response.json().catch(() => null);
+    return { ok: true, permanent: false, object: object?.object_id === objectId ? object : undefined };
   } catch {
     return { ok: false, permanent: false };
   }
 }
 
-export async function updateObject(objectId: string, patch: { title?: string; payload?: unknown; archived?: boolean }): Promise<boolean> {
+export async function updateObject(objectId: string, patch: ObjectPatch): Promise<boolean> {
   return (await updateObjectDetailed(objectId, patch)).ok;
+}
+
+export interface ObjectVersion {
+  version_id: string;
+  object_id: string;
+  seq: number;
+  revision: number | null;
+  title: string;
+  trigger: "create" | "edit" | "restore" | "share" | "fork" | "checkpoint" | "migration";
+  actor: "user" | "agent" | "system";
+  run_id: string | null;
+  restored_from_seq: number | null;
+  captured_at: string;
+}
+
+export class ObjectRevisionConflict extends Error {
+  constructor() {
+    super("A newer version was saved. Load it before making changes.");
+    this.name = "ObjectRevisionConflict";
+  }
+}
+
+async function versionRequest<T>(objectId: string, suffix: string, expectedRevision?: number): Promise<T> {
+  const restore = expectedRevision !== undefined;
+  const response = await ownedRequest(objectId, `/versions${suffix}`, {
+    method: restore ? "POST" : "GET",
+    headers: { "content-type": "application/json" },
+    body: restore ? JSON.stringify({ expected_revision: expectedRevision }) : undefined,
+    cache: "no-store",
+  });
+  if (response.status === 409) throw new ObjectRevisionConflict();
+  if (!response.ok) throw new Error(restore ? "This version could not be restored." : "Version history could not be loaded.");
+  return response.json();
+}
+
+export function listObjectVersions(objectId: string) {
+  return versionRequest<{ revision: number; versions: ObjectVersion[] }>(objectId, "");
+}
+
+export function fetchObjectVersion(objectId: string, seq: number) {
+  return versionRequest<ObjectVersion & { payload: unknown }>(objectId, `/${seq}`);
+}
+
+export function restoreObjectVersion(objectId: string, seq: number, expectedRevision: number) {
+  return versionRequest<OwnedObjectDetails>(objectId, `/${seq}/restore`, expectedRevision);
 }
 
 export async function pinShare(objectId: string): Promise<boolean> {
@@ -139,6 +215,8 @@ export interface ForkedObject {
 }
 
 export interface ObjectMetadata {
+  dashboard_cells?: number;
+  revision?: number;
   object_id: string;
   kind: string;
   title: string;
@@ -180,12 +258,13 @@ export async function forkObject(input: { read_token?: string; object_id?: strin
   const response = await fetch(`${BACKEND}/api/fork`, {
     method: "POST",
     headers,
-    body: JSON.stringify(input),
+    body: JSON.stringify({ ...input, project_id: selectedProjectId() }),
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || !body?.object_id || !body?.owner_token) throw new Error("fork failed");
   retainOwnerToken(body.object_id, body.owner_token);
   if (typeof body.read_token === "string") retainReadToken(body.object_id, body.read_token);
+  notifyProjectItemsChanged();
   return body as ForkedObject;
 }
 

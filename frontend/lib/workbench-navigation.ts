@@ -1,6 +1,7 @@
 export type TradeConstructionSeed = {
   legs: { from: string; to: string; players?: string | string[]; picks?: Record<string, unknown>[] }[];
   season: string;
+  tpes?: import("./trade-terms").TradeException[];
 };
 
 export type CapScenarioSeed = {

@@ -403,7 +403,7 @@ function PercentileTooltip({ active, payload, label }: { active?: boolean; paylo
   const row = payload[0]?.payload;
   if (!row) return null;
   const missing = row.series0Raw === null || row.series0Raw === undefined;
-  return <div style={{ ...tooltipStyle, border: "1px solid var(--line)", padding: "8px 10px" }}>
+  return <div style={{ ...tooltipStyle, border: "1px solid var(--line)", padding: "8px 12px" }}>
     <div style={{ fontWeight: 700 }}>{label}</div>
     <div>{missing ? "Missing" : `${exactValueText(row.series0Exact as string | number | null | undefined)}, percentile ${formatChartValue(row.series0Raw as number | null)}`}</div>
   </div>;
@@ -880,12 +880,12 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
   return <figure ref={containerRef} className={flush ? "min-w-0" : "min-w-0 p-3"} aria-label={title} onClick={onPointClick ? selectPointFromEvent : undefined}>
     <style>{`.artifact-chart-point:focus-visible .artifact-chart-point-focus { opacity: 1; } .artifact-chart-point:hover .artifact-chart-point-focus { opacity: 0.45; }`}</style>
     {subtitle && <p className="mb-2 break-words text-meta text-ink-3">{subtitle}</p>}
-    {captionHasContent && <figcaption className={denseLegend ? "mb-3 grid grid-cols-2 items-center gap-x-3 gap-y-1.5 text-meta text-ink-2" : "mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2"}>
+    {captionHasContent && <figcaption className={denseLegend ? "mb-3 grid grid-cols-2 items-center gap-x-3 gap-y-1 text-meta text-ink-2" : "mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-meta text-ink-2"}>
       {!legendInEndLabels && !hideLegend && series.map((s, i) => <span key={i} className="inline-flex min-w-0 items-center gap-2"><span aria-hidden="true" className="w-4 shrink-0">{variant === "line" ? <svg width="16" height="4" className="block"><line x1="0" x2="16" y1="2" y2="2" stroke={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} strokeWidth="2" strokeDasharray={seriesLineDash(i)} /></svg> : <svg width="12" height="10" className="mx-auto block"><rect width="12" height="10" fill={toneColor[s.tone ?? (i === 0 ? "ink" : "muted")]} /></svg>}</span><span className={denseLegend ? "min-w-0 truncate" : "min-w-0 break-words"} title={denseLegend ? s.name : undefined}>{s.name}</span>{s.unit ? <span className="shrink-0 text-ink-3">({s.unit})</span> : null}</span>)}
       {series.map((s, i) => rollingValues[i] && s.rollingAverageWindow ? <span key={`rolling-legend-${i}`} className={`${denseLegend ? "col-span-2 " : ""}inline-flex min-w-0 items-center gap-2 break-words text-ink-2`}><span aria-hidden="true" className="w-4 shrink-0 border-t-[3px]" style={{ borderColor: toneColor[s.tone ?? (i === 0 ? "ink" : "muted")] }} />{s.name} rolling average ({s.rollingAverageWindow})</span> : null)}
       {!series.some(s => s.unit) && unit ? <span className="text-ink-3">{unit}</span> : null}
       {!marksLabeledInChart && (marks ?? []).map((m, i) => <span key={`mark-legend-${i}`} className={`${denseLegend ? "col-span-2 " : ""}inline-flex min-w-0 items-center gap-2 break-words text-ink-3`}><span aria-hidden="true" className="w-4 shrink-0 border-t-2" style={{ borderColor: "var(--ink-3)", borderTopStyle: "dashed" }} />{m.label}</span>)}
-      {exportable && <Button size="icon" variant="quiet" className={denseLegend ? "col-span-2 -my-1.5 justify-self-end" : "-my-1.5 ml-auto"} aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={() => downloadArtifactChartPng(containerRef.current, title)}><DownloadIcon size={14} aria-hidden="true" /></Button>}
+      {exportable && <Button size="icon" variant="quiet" className={denseLegend ? "col-span-2 -my-1 justify-self-end" : "-my-1 ml-auto"} aria-label={`Download ${title || "chart"} as PNG`} title="Download PNG" onClick={() => downloadArtifactChartPng(containerRef.current, title)}><DownloadIcon size={16} aria-hidden="true" /></Button>}
     </figcaption>}
     {yLabel && <p className="mb-1 text-meta text-ink-3">{yLabel}</p>}
     {!hasNumericValues ? <div className="flex min-h-36 items-center justify-center px-3 py-8 text-center text-meta text-ink-3" role="status">
@@ -957,7 +957,7 @@ export default function ArtifactChart({ series, height = 220, footnote, unit, xL
     </ResponsiveContainer>}
     {percentile && <p className="mt-1 break-words text-meta text-ink-3">{xLabel ?? "Percentile"}</p>}
     {!anchoredAnnotations && annotationRows.length > 0 && <ul className="mt-2 space-y-1">
-      {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0" style={{ background: "var(--ink-2)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
+      {annotationRows.map((a, i) => <li key={i} className="flex items-start gap-2 break-words text-meta text-ink-2"><span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0" style={{ background: "var(--ink-2)" }} /><span><span className="font-bold text-ink">{String(data[a.index]?.label ?? "")}:</span> {a.text}</span></li>)}
     </ul>}
     {evidenceHasContent && <div className={includeDataTable ? "mt-3 border-t border-line/60 pt-1" : "mt-2"}>
       {missingCount > 0 && <p className="mt-1 break-words text-meta leading-relaxed text-ink-3">Missing observations stay open and are not interpolated.</p>}

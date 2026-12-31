@@ -1,5 +1,5 @@
-import { fetchOwnedObject, forkObject, listObjectsDetailed, mintObject, pinShare, readTokenFor, rotateObjectShare, updateObject, type ObjectMetadata } from "./objects-client";
-import { fitNotebookPayload, notebookFromPayload, type Notebook } from "./notebooks";
+import { ObjectRevisionConflict, fetchObjectVersion, restoreObjectVersion, updateObjectDetailed, fetchOwnedObject, forkObject, listObjectsDetailed, mintObject, pinShare, readTokenFor, rotateObjectShare, updateObject, type ObjectMetadata } from "./objects-client";
+import { fitNotebookPayload, notebookFromPayload, type Notebook, type NotebookCell } from "./notebooks";
 
 export type StoredNotebookRef = ObjectMetadata;
 
@@ -15,10 +15,9 @@ export async function searchStoredNotebooks(search: string, limit = 8): Promise<
   return objects.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
 }
 
-export async function createStoredNotebook(title = "Untitled notebook"): Promise<Notebook> {
-  const minted = await mintObject("notebook", title, { cells: [] });
-  const notebook = await loadStoredNotebook(minted.object_id);
-  return notebook;
+export async function createStoredNotebook(title = "Untitled notebook", cells: NotebookCell[] = []): Promise<Notebook> {
+  const minted = await mintObject("notebook", title, { cells });
+  return loadStoredNotebook(minted.object_id);
 }
 
 export async function loadStoredNotebook(objectId: string): Promise<Notebook> {
@@ -28,12 +27,44 @@ export async function loadStoredNotebook(objectId: string): Promise<Notebook> {
   return notebook;
 }
 
-export async function saveStoredNotebook(notebook: Notebook): Promise<Notebook> {
+function storablePayload(notebook: Notebook) {
   const payload = fitNotebookPayload(notebook);
   if (new TextEncoder().encode(JSON.stringify(payload)).byteLength > 250000) throw new Error("This notebook is too large to store. Remove cells or clear some results, then try again.");
-  const saved = await updateObject(notebook.id, { title: notebook.title, payload });
-  if (!saved) throw new Error("The notebook could not be saved. Copy your work, then try again.");
-  return loadStoredNotebook(notebook.id);
+  return payload;
+}
+
+export async function saveStoredNotebook(notebook: Notebook): Promise<Notebook> {
+  const saved = await updateObjectDetailed(notebook.id, {
+    title: notebook.title.trim() || "Untitled notebook",
+    payload: storablePayload(notebook),
+    expected_revision: notebook.revision,
+  });
+  if (saved.conflict) throw new ObjectRevisionConflict();
+  if (!saved.ok) throw new Error("The notebook could not be saved. Check the connection, then try again.");
+  if (!saved.object && notebook.revision === undefined) return loadStoredNotebook(notebook.id);
+  const result = saved.object && notebookFromPayload(saved.object);
+  if (!result) throw new Error("The last save could not be verified. Reload the notebook to check it.");
+  return result;
+}
+
+export async function saveNotebookCopy(notebook: Notebook): Promise<Notebook> {
+  const title = (notebook.title.trim() || "Untitled notebook").slice(0, 153) + " (copy)";
+  const minted = await mintObject("notebook", title, storablePayload(notebook));
+  return loadStoredNotebook(minted.object_id);
+}
+
+export async function previewNotebookVersion(id: string, seq: number): Promise<Notebook> {
+  const version = await fetchObjectVersion(id, seq);
+  const notebook = notebookFromPayload({ ...version, revision: version.revision ?? undefined, created_at: version.captured_at, updated_at: version.captured_at });
+  if (!notebook) throw new Error("This version cannot be previewed.");
+  return notebook;
+}
+
+export async function restoreNotebookVersion(id: string, seq: number, expectedRevision: number): Promise<Notebook> {
+  const record = await restoreObjectVersion(id, seq, expectedRevision);
+  const notebook = notebookFromPayload(record);
+  if (!notebook) throw new Error("Reload the notebook to view the restored version.");
+  return notebook;
 }
 
 export async function deleteStoredNotebook(objectId: string): Promise<void> {
@@ -49,7 +80,7 @@ export async function forkStoredNotebook(objectId: string): Promise<Notebook> {
 export async function shareStoredNotebook(notebook: Notebook): Promise<string> {
   const pinned = await pinShare(notebook.id);
   const record = await fetchOwnedObject(notebook.id);
-  const token = readTokenFor(notebook.id) ?? record?.read_token ?? null;
+  const token = record?.read_token ?? readTokenFor(notebook.id);
   if (!pinned || !token) throw new Error("A share link could not be created.");
   const link = `${window.location.origin}/s/${token}`;
   try {
@@ -61,9 +92,8 @@ export async function shareStoredNotebook(notebook: Notebook): Promise<string> {
 }
 
 export async function rotateStoredNotebookShare(notebook: Notebook): Promise<string> {
-  const pinned = await pinShare(notebook.id);
   const token = await rotateObjectShare(notebook.id);
-  if (!pinned || !token) throw new Error("The share link could not be rotated.");
+  if (!token) throw new Error("The share link could not be rotated.");
   const link = `${window.location.origin}/s/${token}`;
   try {
     await navigator.clipboard.writeText(link);

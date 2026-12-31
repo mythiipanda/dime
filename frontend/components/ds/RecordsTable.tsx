@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { DatabaseIcon } from "@phosphor-icons/react/dist/ssr/Database";
 import { playerHeadshotUrl, teamColor } from "../../lib/team-colors";
+import { cn } from "../../lib/utils";
 import { EvidenceTd, EvidenceTh } from "./EvidenceTable";
 import { formatMeasure, measureColumnProfile, measureHeaderLabel, parseMeasure } from "../../lib/numeric-semantics";
 
@@ -56,7 +57,7 @@ function RecordValue({ row, column, value, profile, playerCol, teamCols }: { row
   return <>{String(value)}</>;
 }
 
-export function RecordsTable({ rows, title, source }: { rows: Record<string, unknown>[]; title: string; source?: string }) {
+export function RecordsTable({ rows, title, source, showHeading = true }: { rows: Record<string, unknown>[]; title: string; source?: string; showHeading?: boolean }) {
   const columns = [...new Set(rows.flatMap((row) => Object.keys(row)))].filter((key) => rows.some((row) => row[key] == null || typeof row[key] !== "object"));
   const numStats = new Map<string, { min: number; max: number }>();
   const playerCol = playerColumnKey(columns);
@@ -69,19 +70,31 @@ export function RecordsTable({ rows, title, source }: { rows: Record<string, unk
   }
   const profiles = new Map(columns.map((column) => [column, measureColumnProfile(rows.map((row) => row[column]), column, column.replaceAll("_", " "))]));
   const numeric = new Set(columns.filter((column) => profiles.get(column)?.numeric));
+  const identity = playerCol ?? columns.find(column => teamCols.has(column));
+  const cellClass = (column: string, header = false) => cn(
+    "py-2! @max-sm:px-2!",
+    numeric.has(column) && "is-numeric",
+    column === identity
+      ? cn("sticky left-0 min-w-[min(42cqi,5rem)] max-w-[min(42cqi,14rem)] whitespace-normal! [overflow-wrap:anywhere] border-r border-line bg-surface", header ? "z-30" : "z-10")
+      : header && "z-20",
+  );
   return (
     <div className="ds-records">
-      <div className="ds-records-heading"><DatabaseIcon size={14} aria-hidden="true" /><span className="min-w-0 break-words">{title}</span><span className="ds-records-count">{rows.length} {rows.length === 1 ? "record" : "records"}</span></div>
+      {showHeading && <div className="ds-records-heading"><DatabaseIcon size={16} aria-hidden="true" /><span className="min-w-0 break-words">{title}</span><span className="ds-records-count">{rows.length} {rows.length === 1 ? "record" : "records"}</span></div>}
       {rows.length > 0 && columns.length > 0 ? (
-        <div className="ds-records-scroll" role="region" aria-label={`${title} records`} tabIndex={0}>
+        <div className="ds-records-scroll @container" role="region" aria-label={`${title} records`} tabIndex={0}>
           <table className="ds-records-table">
             <caption className="sr-only">{title}</caption>
-            <thead><tr>{columns.map((column) => { const profile = profiles.get(column)!; const label = column.replaceAll("_", " "); return <EvidenceTh numeric={numeric.has(column)} key={column} scope="col" className={numeric.has(column) ? "is-numeric" : undefined}>{measureHeaderLabel(label, profile)}</EvidenceTh>; })}</tr></thead>
+            <thead><tr>{columns.map(column => (
+              <EvidenceTh numeric={numeric.has(column)} key={column} scope="col" className={cellClass(column, true)}>
+                {measureHeaderLabel(column.replaceAll("_", " "), profiles.get(column)!)}
+              </EvidenceTh>
+            ))}</tr></thead>
             <tbody>
               {rows.map((row, rowIndex) => (
                 <tr key={rowIndex}>
                   {columns.map((column) => (
-                    <EvidenceTd numeric={numeric.has(column)} key={column} className={numeric.has(column) ? "is-numeric" : undefined} style={heatStyle(row, column, numStats)}>
+                    <EvidenceTd numeric={numeric.has(column)} key={column} className={cellClass(column)} style={heatStyle(row, column, numStats)}>
                       <RecordValue row={row} column={column} value={row[column]} profile={profiles.get(column)!} playerCol={playerCol} teamCols={teamCols} />
                     </EvidenceTd>
                   ))}

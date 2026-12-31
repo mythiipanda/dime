@@ -19,9 +19,12 @@ import { getClientId, getThreads } from "./lib/api";
 import { LibraryView } from "./components/shell/WorkspaceViews";
 import { SidebarNav } from "./components/ds/SidebarNav";
 
-test("Ask, Tools and Library keep every path and query destination reachable", () => {
-  assert.deepEqual(shellNavigation.filter(item => !("group" in item)).map(item => item.label), ["Ask", "Library"]);
-  assert.deepEqual(shellNavigation.filter(item => "group" in item).map(item => item.label), ["Compare", "Scout", "Trades", "Cap", "League cap", "Planner", "Scenarios", "Draft", "Matchups", "History", "Awards", "Workflows", "Boards", "Notebooks", "Data", "Home"]);
+test("the project opens first and every tool and saved conversation stays reachable", () => {
+  assert.equal(tabFromUrl(new URL("http://localhost/")), "project");
+  assert.equal(tabFromUrl(new URL("http://localhost/?thread=earlier")), "chat");
+  assert.equal(tabFromUrl(new URL("http://localhost/?replay=sample")), "chat");
+  assert.deepEqual(shellNavigation.filter(item => !("group" in item)).map(item => item.label), ["Project", "Ask", "Notebooks", "Dashboards", "Sources", "Library"]);
+  assert.deepEqual(shellNavigation.filter(item => "group" in item).map(item => item.label), ["Compare", "Scout", "Trades", "Cap", "League cap", "Planner", "Scenarios", "Draft", "Matchups", "History", "Awards", "Workflows", "Boards", "Data", "Home"]);
   for (const item of shellNavigation) {
     assert.equal(parseShellTab(item.id), item.id);
     assert.equal(tabFromUrl(shellUrl("http://localhost/?tab=chat", item.id, "saved")), item.id);
@@ -79,11 +82,11 @@ test("the expanded rail keeps tool families quiet at rest and anchors workspace 
       { id: "planner", label: "Planner", group: "Cap & roster", icon: <span /> },
       { id: "cap", label: "Cap", group: "Cap & roster", icon: <span /> },
     ]} activeNav="chat" recents={[]} utilities={[{ id: "theme", label: "Switch to dark theme", icon: <span />, onSelect: () => { theme += 1; } }]} onNavigate={() => {}} onNewChat={() => {}} onPick={() => {}} onCommand={() => { palette += 1; }} />));
-    assert.equal(host.querySelector('[aria-current="page"]')?.textContent, "New chat");
+    assert.equal(host.querySelector('[aria-current="page"]')?.textContent, "Ask");
     assert.equal(host.querySelector(".sidebar-tool-list"), null, "inactive tool families stay closed at rest");
     assert.equal(host.querySelectorAll(".sidebar-family-toggle").length, 1);
     assert.match(host.textContent!, /Cap & roster/);
-    assert.match(host.querySelector(".sidebar-command kbd")!.textContent!, /^(⌘|Ctrl) K$/);
+    assert.match(host.querySelector(".sidebar-command kbd")!.getAttribute("data-keys")!, /^(⌘|Ctrl) K$/);
     assert.ok(host.querySelector('[aria-label="Switch to dark theme"]'));
     assert.ok(host.querySelector('[aria-label="Collapse sidebar"]'));
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open command menu"]')!.click());
@@ -183,20 +186,23 @@ test("planner owns its title instead of repeating the shell tab label", async ()
   }
 });
 
-test("Library keeps conversations available when projects returns 404", async () => {
+const libraryProject = { id: "f".repeat(32), name: "Server project", member_object_ids: [], member_thread_ids: [], created_at: "2026-01-01", updated_at: "2026-01-01" };
+const libraryIndex = { current: libraryProject, projects: [libraryProject], error: "", reload() {} };
+
+test("Library keeps conversations available when the project index is unavailable", async () => {
   const dom = new JSDOM("<div id='root'></div>", { url: "http://localhost" });
   Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement,
   SVGElement: dom.window.SVGElement, Element: dom.window.Element, Node: dom.window.Node, IS_REACT_ACT_ENVIRONMENT: true });
   const previous = globalThis.fetch;
-  globalThis.fetch = async input => String(input).includes("/projects") ? new Response("Not found", { status: 404 }) : Response.json({ threads: [{ id: "conversation", title: "Available conversation", updated: "2026-11-19", turns: 1 }] });
+  globalThis.fetch = async () => Response.json({ threads: [{ id: "conversation", title: "Available conversation", updated: "2026-11-19", turns: 1 }] });
   const host = dom.window.document.getElementById("root")!, root = createRoot(host);
   let opened = "";
   try {
-    await act(async () => root.render(<LibraryView onThread={id => { opened = id; }} />));
+    await act(async () => root.render(<LibraryView index={{ current: undefined, projects: [], error: "Projects could not be loaded.", reload() {} }} onThread={id => { opened = id; }} />));
     assert.match(host.textContent!, /Available conversation/); assert.match(host.textContent!, /Projects could not be loaded/); assert.doesNotMatch(host.textContent!, /Could not load your library/);
     await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.includes("Available conversation"))!.click());
     assert.equal(opened, "conversation");
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith("Conversations"))!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith("Chats"))!.click());
     assert.match(host.textContent!, /Available conversation/); assert.match(host.textContent!, /Projects could not be loaded/);
   } finally { await act(async () => root.unmount()); globalThis.fetch = previous; dom.window.close(); }
 });
@@ -211,21 +217,21 @@ for (const mode of ["http", "network", "cached"]) test(`Library exposes ${mode} 
   try {
     if (mode === "cached") { globalThis.fetch = async () => Response.json({ threads }); await getThreads(); }
     globalThis.fetch = async () => { if (mode === "network") throw new Error("offline"); return new Response("unavailable", { status: 503 }); };
-    await act(async () => root.render(<LibraryView onThread={() => {}} />));
+    await act(async () => root.render(<LibraryView index={libraryIndex} onThread={() => {}} />));
     if (mode === "cached") {
-      for (const label of ["All research", "Conversations", "Projects"]) {
+      for (const label of ["All work", "Chats", "Notebooks", "Sources", "Boards", "Analyses"]) {
         await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith(label))!.click());
         assert.match(host.textContent!, /Showing conversations saved in this browser/);
-        assert.ok([...host.querySelectorAll("button")].some(button => button.textContent === "Retry conversations"));
+        assert.ok([...host.querySelectorAll("button")].some(button => button.textContent === "Try again"));
       }
     } else {
       assert.match(host.querySelector('[role="alert"]')!.textContent!, /Could not load your library/);
       assert.ok([...host.querySelectorAll("button")].some(button => button.textContent === "Try again"));
       assert.doesNotMatch(host.textContent!, /Nothing saved yet/);
     }
-    globalThis.fetch = async input => Response.json(String(input).includes("/projects") ? { projects: [] } : String(input).includes("/api/objects") ? { objects: [] } : { threads });
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === (mode === "cached" ? "Retry conversations" : "Try again"))!.click());
-    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith("Conversations"))!.click());
+    globalThis.fetch = async input => Response.json(String(input).includes("/integrations") ? { sources: [] } : String(input).includes("/api/objects") ? { objects: [] } : { threads });
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Try again")!.click());
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith("Chats"))!.click());
     assert.match(host.textContent!, /Cached conversation/); assert.doesNotMatch(host.textContent!, /could not be loaded|Could not load your library/);
   } finally { await act(async () => root.unmount()); globalThis.fetch = previous; globalThis.localStorage = previousStorage; dom.window.close(); }
 });
@@ -239,7 +245,7 @@ test("Library opens a forked durable artifact from the artifact query with human
   globalThis.fetch = async input => {
     const url = String(input);
     if (url.includes("/api/objects")) return Response.json({ objects: [{ object_id: objectId, kind: "artifact_ref", title: "Forked scoring table", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-02T00:00:00Z", archived: false, parent_id: "obj-" + "b".repeat(32), root_id: "obj-" + "b".repeat(32) }] });
-    if (url.includes("/api/projects")) return Response.json({ projects: [] });
+    if (url.includes("/api/integrations")) return Response.json({ sources: [] });
     if (url.includes("/api/threads")) return Response.json({ threads: [] });
     if (url.includes("/s/read-token")) return Response.json({
       kind: "artifact_ref",
@@ -262,7 +268,7 @@ test("Library opens a forked durable artifact from the artifact query with human
   };
   const host = dom.window.document.getElementById("root")!, root = createRoot(host);
   try {
-    await act(async () => root.render(<LibraryView onThread={() => {}} />));
+    await act(async () => root.render(<LibraryView index={libraryIndex} onThread={() => {}} />));
     assert.match(host.textContent!, /Forked artifact/);
     assert.match(host.textContent!, /Aja Wilson/);
     assert.match(host.textContent!, /1 pinned evidence source is preserved/);
@@ -368,7 +374,9 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     if (url.includes("/api/models")) return Response.json({ models: [{ id: "gemini:flash", engine: "gemini", available: true, default: true }], available: { gemini: true } });
     if (url.includes("/api/threads/")) return Response.json({ runs: [] });
     if (url.includes("/api/threads")) return Response.json({ threads: [{ id: "saved-thread", title: "Real saved research", updated: "2026-01-01", turns: 2 }] });
-    if (url.includes("/api/projects")) return Response.json({ projects: [{ id: "p1", goal: "Server project", status: "active", updated_at: "2026-01-01" }] });
+    if (url.includes("/api/workspaces")) return Response.json({ workspaces: [libraryProject] });
+    if (url.includes("/api/objects")) return Response.json({ objects: [] });
+    if (url.includes("/api/integrations")) return Response.json({ sources: [] });
     if (url.includes("/chat/stream")) { sent = JSON.parse(String(init?.body)); return new Response('event: final_answer\ndata: {"text":"Saved response"}\n\nevent: graph_end\ndata: {}\n\n', { headers: { "content-type": "text/event-stream" } }); }
     throw new Error(`Unexpected fetch ${url}`);
   };
@@ -392,8 +400,9 @@ test("shell reads URL/history, real threads, library, theme and sends the select
     await click("Collapse sidebar"); assert.ok(host.querySelector(".is-collapsed")); await click("Expand sidebar");
     await click("Switch to dark theme"); assert.equal(dom.window.localStorage.getItem("bui-theme"), "dark");
     await click("Library");
-    await waitForView(host, () => host.textContent?.includes("Server project") === true);
-    assert.match(host.textContent!, /Server project/);
+    await waitForView(host, () => host.querySelector("main")?.textContent?.includes("All work (1)") === true);
+    assert.match(host.querySelector("main")!.textContent!, /Server project/);
+    assert.match(host.querySelector(".workspace-page")!.textContent!, /Real saved research/);
     await click("Real saved research"); assert.equal(new URL(dom.window.location.href).searchParams.get("thread"), "saved-thread");
     await act(async () => { dom.window.history.pushState({}, "", "/?tab=chat&thread=history-thread"); dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")); });
     assert.equal(new URL(dom.window.location.href).searchParams.get("thread"), "history-thread");

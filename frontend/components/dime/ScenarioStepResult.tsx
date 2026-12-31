@@ -36,7 +36,7 @@ function SeasonLedger({ season }: { season: ProjectionSeason }) {
       <p className="text-meta font-medium text-ink-3">{seasonLabel}</p>
       <p className="text-meta text-ink-3">{linesLabel}</p>
     </div>
-    <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2">
+    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
       <dt className="self-end text-meta font-medium text-ink-3">Payroll</dt><dd className="text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] text-ink">{moneyText(season.pay_after)}</dd>
       <dt className="self-end text-meta font-medium text-ink-3">Cap room</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${typeof season.cap_room === "number" && season.cap_room < 0 ? "text-red" : "text-ink"}`}>{capRoomText(season.cap_room)}</dd>
       <dt className="self-end text-meta font-medium text-ink-3">Luxury tax line</dt><dd className={`text-right font-head text-[15px] font-semibold tabular-nums tracking-[-0.01em] ${lineTone(lines?.tax)}`}>{lineDelta(lines?.tax)}</dd>
@@ -68,7 +68,7 @@ export default function ScenarioStepResult({ step }: { step: SimulationStep }) {
   const stepLabel = typeof step.label === "string" && step.label ? step.label : "Evaluation details unavailable";
   const evaluationDate = typeof trade?.meta?.evaluation_date === "string" ? trade.meta.evaluation_date : null;
   const tradeError = typeof trade?.error === "string" ? trade.error : null;
-  return <article className="rounded-2xl border border-line-soft bg-surface p-4">
+  return <article className="rounded-card border border-line-soft bg-surface p-4">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div>
         <div className="flex items-baseline gap-2 text-meta font-medium text-ink-3"><span>Move {moveNumber}</span><span>{stepKind}</span></div>

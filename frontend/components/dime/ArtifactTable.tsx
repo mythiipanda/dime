@@ -68,7 +68,7 @@ function Sparkline({ values }: { values: number[] }) {
   const endY = height - pad - ((last - min) / span) * (height - pad * 2);
   const label = `${values.length}-point trend, latest ${Number.isInteger(last) ? last : last.toFixed(1)}, range ${Number.isInteger(min) ? min : min.toFixed(1)} to ${Number.isInteger(max) ? max : max.toFixed(1)}`;
   return (
-    <span className="inline-flex items-center gap-1.5 align-middle">
+    <span className="inline-flex items-center gap-2 align-middle">
       <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} className="shrink-0">
         <polyline points={points.join(" ")} fill="none" stroke="var(--ink-2)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
         <circle cx={endX} cy={endY} r={2} fill="var(--ink)" />
@@ -343,7 +343,7 @@ export default function ArtifactTable<T extends (string | number | null | number
       const color = teamIdentityColor(text);
       return (
         <a className="font-medium text-ink underline decoration-transparent underline-offset-2 transition-colors hover:text-accent-ink hover:decoration-current" href={`/cap?team=${encodeURIComponent(text)}`}>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-2">
             {color ? <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" /> : null}
             <span>{text}</span>
           </span>
@@ -372,8 +372,8 @@ export default function ArtifactTable<T extends (string | number | null | number
     {(scroll.left || scroll.right) && <div className="flex flex-wrap items-center justify-end gap-2 px-3 py-2">
       <p id={hintId} className="sr-only">Scroll for all columns</p>
       <div className="flex gap-1">
-        <Button size="icon" variant="quiet" aria-label="Scroll table left" disabled={!scroll.left} onClick={() => scrollColumns(-1)}><ArrowLeftIcon size={14} aria-hidden="true" /></Button>
-        <Button size="icon" variant="quiet" aria-label="Scroll table right" disabled={!scroll.right} onClick={() => scrollColumns(1)}><ArrowRightIcon size={14} aria-hidden="true" /></Button>
+        <Button size="icon" variant="quiet" aria-label="Scroll table left" disabled={!scroll.left} onClick={() => scrollColumns(-1)}><ArrowLeftIcon size={16} aria-hidden="true" /></Button>
+        <Button size="icon" variant="quiet" aria-label="Scroll table right" disabled={!scroll.right} onClick={() => scrollColumns(1)}><ArrowRightIcon size={16} aria-hidden="true" /></Button>
       </div>
     </div>}
     <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -413,9 +413,9 @@ export default function ArtifactTable<T extends (string | number | null | number
                   c.numeric ? "justify-end tabular-nums" : "justify-start"
                 } ${i === emphasisCol ? "text-ink" : "text-ink-2"}`}
               >
-                {sort?.col === i && c.numeric ? sort.dir === 1 ? <ArrowUpIcon size={14} aria-hidden="true" /> : <ArrowDownIcon size={14} aria-hidden="true" /> : null}
+                {sort?.col === i && c.numeric ? sort.dir === 1 ? <ArrowUpIcon size={16} aria-hidden="true" /> : <ArrowDownIcon size={16} aria-hidden="true" /> : null}
                 <span className="min-w-0 break-words">{columnLabels[i]}</span>
-                {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUpIcon size={14} aria-hidden="true" /> : <ArrowDownIcon size={14} aria-hidden="true" /> : null}
+                {sort?.col === i && !c.numeric ? sort.dir === 1 ? <ArrowUpIcon size={16} aria-hidden="true" /> : <ArrowDownIcon size={16} aria-hidden="true" /> : null}
               </Button>}
               {i === emphasisCol && emphasisBarScale ? (() => {
                 const span = emphasisBarScale.hi - emphasisBarScale.lo;
@@ -426,7 +426,7 @@ export default function ArtifactTable<T extends (string | number | null | number
                     ? compact.format(value)
                     : Number(value.toFixed(tickDecimals)).toLocaleString("en-US");
                 return (
-                  <div className="flex items-end justify-end gap-3 pb-1.5">
+                  <div className="flex items-end justify-end gap-3 pb-1">
                     <span className="min-w-0 flex-1 border-t border-line-strong">
                       <DataBarScale domain={[emphasisBarScale.lo, emphasisBarScale.hi]} format={format} showMidpoint={!compactColumns} />
                     </span>
@@ -490,8 +490,8 @@ export default function ArtifactTable<T extends (string | number | null | number
       <div className="ml-auto flex min-w-0 items-center justify-end gap-2">
         <p className="min-w-0 leading-relaxed text-ink-3">{scroll.y && visibleRange ? `${visibleRange[0] + 1}–${visibleRange[1] + 1} of ` : ""}{rows.length} {rows.length === 1 ? "record" : "records"}{rows.length === 0 && ". Adjust the query or choose another season."}</p>
         {scroll.y ? <div className="flex shrink-0 gap-1" role="group" aria-label="Scroll records">
-          <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUpIcon size={14} aria-hidden="true" /></Button>
-          <Button size="icon" variant="quiet" aria-label="Scroll records down" title="Scroll records down" disabled={!scroll.down} onClick={() => scrollRows(1)}><ArrowDownIcon size={14} aria-hidden="true" /></Button>
+          <Button size="icon" variant="quiet" aria-label="Scroll records up" title="Scroll records up" disabled={!scroll.up} onClick={() => scrollRows(-1)}><ArrowUpIcon size={16} aria-hidden="true" /></Button>
+          <Button size="icon" variant="quiet" aria-label="Scroll records down" title="Scroll records down" disabled={!scroll.down} onClick={() => scrollRows(1)}><ArrowDownIcon size={16} aria-hidden="true" /></Button>
         </div> : null}
         {registerExport ? null : <Button size="xs" variant="secondary" className="shrink-0" aria-label={`Download ${title} as CSV`} title="Download CSV" onClick={exportCsv}>CSV</Button>}
       </div>

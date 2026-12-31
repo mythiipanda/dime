@@ -87,7 +87,7 @@ export function TradePackage({
     >
       <div
         data-package-well
-        className={`flex min-h-12 min-w-0 flex-1 items-center gap-2 self-stretch rounded-control border px-2 py-1.5 transition-[border-color,background-color,box-shadow] duration-150 motion-reduce:transition-none ${
+        className={`flex min-h-12 min-w-0 flex-1 items-center gap-2 self-stretch rounded-control border px-2 py-1 transition-[border-color,background-color,box-shadow] duration-150 motion-reduce:transition-none ${
           active
             ? "border-accent border-dashed bg-accent-tint shadow-inset-field"
             : isEmpty
@@ -105,12 +105,12 @@ export function TradePackage({
             aria-label={`${abbr} outgoing assets`}
             className="order-2 min-w-0 flex-1"
           >
-            <div className={`flex flex-wrap items-center gap-1.5 ${mirrored ? "justify-end pl-1" : "pr-1"}`}>
+            <div className={`flex flex-wrap items-center gap-2 ${mirrored ? "justify-end pl-1" : "pr-1"}`}>
               {pkg.players.map((name) => (
                 <button
                   key={name}
                   type="button"
-                  className={`${packageChip} inline-flex items-center gap-1.5 pl-1`}
+                  className={`${packageChip} inline-flex items-center gap-2 pl-1`}
                   onClick={(event) => {
                     refocusAfterRemove(event.currentTarget, name);
                     removeItem(side, "player", name);

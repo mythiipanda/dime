@@ -38,7 +38,7 @@ function persistable(board: Board): boolean {
 
 const pinObjectMappingKey = (ref: { run_id: string; artifact_index: number }) => `dime_pin_object:${ref.run_id}:${ref.artifact_index}`;
 
-async function mintPinObject(pin: { ref?: { run_id: string; thread: string; artifact_index: number }; artifact: { title?: string } }): Promise<string | null> {
+export async function mintPinObject(pin: { ref?: { run_id: string; thread: string; artifact_index: number }; artifact: { title?: string } }): Promise<string | null> {
   if (!pin.ref) return null;
   const key = pinObjectMappingKey(pin.ref);
   try {

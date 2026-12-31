@@ -75,10 +75,10 @@ export function BoardClient() {
   }
 
   if (state.phase === "loading")
-    return <main className="mx-auto max-w-[760px] px-5 py-10 text-ui text-ink-3">Loading the board…</main>;
+    return <main className="mx-auto max-w-[760px] px-4 py-12 text-ui text-ink-3">Loading the board…</main>;
   if (state.phase === "error")
     return (
-      <main className="mx-auto max-w-[760px] px-5 py-10">
+      <main className="mx-auto max-w-[760px] px-4 py-12">
         <h1 className="text-body font-bold text-ink">This board can&apos;t be edited here</h1>
         <p className="mt-2 text-ui leading-[1.6] text-ink-2">{state.reason}</p>
         <a href="/" className="mt-4 inline-block text-ui text-ink-3 underline decoration-line underline-offset-2 hover:text-ink">Back to the workbench</a>
@@ -99,8 +99,8 @@ export function BoardClient() {
   }
 
   return (
-    <main className="mx-auto max-w-[760px] px-5 py-8">
-      <header className="mb-5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <main className="mx-auto max-w-[760px] px-4 py-8">
+      <header className="mb-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <a href="/" className="text-body font-bold tracking-tight text-ink">dime</a>
         <span className="text-meta tracking-[0.08em] text-ink-3">ranked board</span>
       </header>
@@ -132,9 +132,9 @@ export function BoardClient() {
       ) : null}
       {share.phase === "error" ? <p className="mt-3 text-meta text-red">The share link could not be created. Try again.</p> : null}
 
-      <ol className="mt-6 space-y-1.5">
+      <ol className="mt-6 space-y-2">
         {payload.entries.map((entry, index) => (
-          <li key={index} className="flex flex-wrap items-center gap-2.5 rounded-control bg-surface px-3 py-2 shadow-hairline">
+          <li key={index} className="flex flex-wrap items-center gap-3 rounded-control bg-surface px-3 py-2 shadow-hairline">
             <span className="w-7 shrink-0 text-right text-ui font-bold tabular-nums text-ink-3">{index + 1}</span>
             <input
               value={entry.name}
@@ -152,7 +152,7 @@ export function BoardClient() {
             <select
               value={entry.tier}
               onChange={(event) => updateEntry(index, { tier: Number(event.target.value) })}
-              className="shrink-0 rounded-md bg-transparent px-1 py-0.5 text-meta text-ink-3 outline-none transition-colors hover:text-ink"
+              className="shrink-0 rounded-md bg-transparent px-1 py-0 text-meta text-ink-3 outline-none transition-colors hover:text-ink"
               aria-label={`Tier for rank ${index + 1}`}
             >
               {Array.from({ length: 12 }, (_, t) => t + 1).map((tier) => (
@@ -160,10 +160,10 @@ export function BoardClient() {
               ))}
             </select>
             <div className="flex shrink-0 flex-col">
-              <button aria-label={`Move rank ${index + 1} up`} disabled={index === 0} onClick={() => commit({ ...payload, entries: moveEntry(payload.entries, index, -1) })} className="px-1 py-0.5 text-ink-3 transition-colors hover:text-ink disabled:opacity-30">
+              <button aria-label={`Move rank ${index + 1} up`} disabled={index === 0} onClick={() => commit({ ...payload, entries: moveEntry(payload.entries, index, -1) })} className="px-1 py-0 text-ink-3 transition-colors hover:text-ink disabled:opacity-30">
                 <CaretUpIcon width={14} height={14} />
               </button>
-              <button aria-label={`Move rank ${index + 1} down`} disabled={index === payload.entries.length - 1} onClick={() => commit({ ...payload, entries: moveEntry(payload.entries, index, 1) })} className="px-1 py-0.5 text-ink-3 transition-colors hover:text-ink disabled:opacity-30">
+              <button aria-label={`Move rank ${index + 1} down`} disabled={index === payload.entries.length - 1} onClick={() => commit({ ...payload, entries: moveEntry(payload.entries, index, 1) })} className="px-1 py-0 text-ink-3 transition-colors hover:text-ink disabled:opacity-30">
                 <CaretDownIcon width={14} height={14} />
               </button>
             </div>
@@ -249,23 +249,23 @@ function CreateBoard({ onCreated }: { onCreated: (objectId: string, title: strin
   }
 
   return (
-    <main className="mx-auto max-w-[560px] px-5 py-10">
+    <main className="mx-auto max-w-[560px] px-4 py-12">
       <h1 className="font-head text-[19px] font-semibold tracking-[-0.015em] text-ink">New board</h1>
       <div className="mt-6 space-y-4">
         <label className="block text-ui text-ink-2">
           Population
-          <select value={population} onChange={(event) => setPopulation(event.target.value as RankedBoardPayload["population"])} className="mt-1 block w-full rounded-lg bg-surface px-3 py-2 text-ui text-ink shadow-hairline">
+          <select value={population} onChange={(event) => setPopulation(event.target.value as RankedBoardPayload["population"])} className="mt-1 block w-full rounded-control bg-surface px-3 py-2 text-ui text-ink shadow-hairline">
             <option value="draft">Draft big board</option>
             <option value="free_agency">Free-agency target list</option>
           </select>
         </label>
         <label className="block text-ui text-ink-2">
           Season
-          <input value={season} onChange={(event) => setSeason(event.target.value)} className="mt-1 block w-full rounded-lg bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none" />
+          <input value={season} onChange={(event) => setSeason(event.target.value)} className="mt-1 block w-full rounded-control bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none" />
         </label>
         <label className="block text-ui text-ink-2">
           Title <span className="text-ink-3">(optional)</span>
-          <input value={boardTitle} onChange={(event) => setBoardTitle(event.target.value)} placeholder={`${POPULATION_LABELS[population]} ${season}`} className="mt-1 block w-full rounded-lg bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none placeholder:text-ink-3" />
+          <input value={boardTitle} onChange={(event) => setBoardTitle(event.target.value)} placeholder={`${POPULATION_LABELS[population]} ${season}`} className="mt-1 block w-full rounded-control bg-surface px-3 py-2 text-ui text-ink shadow-hairline outline-none placeholder:text-ink-3" />
         </label>
         {error ? <p className="text-meta text-red">{error}</p> : null}
         <Button variant="accent" onClick={() => void create()} disabled={busy}>{busy ? "Creating…" : "Create the board"}</Button>

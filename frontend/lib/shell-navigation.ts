@@ -1,5 +1,9 @@
 export const shellNavigation = [
+  { id: "project", label: "Project" },
   { id: "chat", label: "Ask" },
+  { id: "notebooks", label: "Notebooks" },
+  { id: "dashboards", label: "Dashboards" },
+  { id: "sources", label: "Sources" },
   { id: "compare", label: "Compare", group: "Tools", shortcut: true },
   { id: "scout", label: "Scout", group: "Tools", shortcut: true },
   { id: "trades", label: "Trades", group: "Tools", shortcut: true },
@@ -13,7 +17,6 @@ export const shellNavigation = [
   { id: "awards", label: "Awards", group: "Tools" },
   { id: "workflows", label: "Workflows", group: "Tools" },
   { id: "boards", label: "Boards", group: "Tools" },
-  { id: "notebooks", label: "Notebooks", group: "Tools" },
   { id: "data", label: "Data", group: "Tools" },
   { id: "today", label: "Home", group: "Tools" },
   { id: "briefs", label: "Library" },
@@ -24,6 +27,9 @@ export function parseShellTab(value: string | null): ShellTab {
   return shellNavigation.some(item => item.id === value) ? value as ShellTab : "chat";
 }
 const pathTabMap: Record<string, ShellTab> = {
+  "/project": "project",
+  "/dashboards": "dashboards",
+  "/sources": "sources",
   "/ask": "chat",
   "/boards": "boards",
   "/notebooks": "notebooks",
@@ -48,6 +54,7 @@ export function tabFromPath(pathname: string): ShellTab | null {
   return pathTabMap[pathname] ?? null;
 }
 export function tabFromUrl(url: URL): ShellTab {
+  if (url.pathname === "/" && !["tab", "thread", "replay", "fixture"].some(key => url.searchParams.has(key))) return "project";
   return tabFromPath(url.pathname) ?? parseShellTab(url.searchParams.get("tab"));
 }
 function pathForTab(tab: ShellTab): string | null {
@@ -80,7 +87,8 @@ export function shellUrl(href: string, tab: ShellTab, thread?: string): URL {
   if (tab !== "scenarios") url.searchParams.delete("object");
   if (tab !== "boards") url.searchParams.delete("board");
   if (tab !== "matchups") url.searchParams.delete("md");
-  if (tab !== "notebooks") url.searchParams.delete("nb");
+  if (tab !== "notebooks" && tab !== "dashboards") url.searchParams.delete("nb");
+  if (tab !== "sources") url.searchParams.delete("source");
   if (tab !== "briefs") url.searchParams.delete("artifact");
   return url;
 }

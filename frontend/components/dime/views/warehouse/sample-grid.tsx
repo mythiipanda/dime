@@ -540,7 +540,7 @@ function PlayerRowActions({ player, pinned, pending, touch, onPin, onCompare }: 
     <Popover open={open} onOpenChange={setOpen}><PopoverTrigger asChild><Button type="button" variant="quiet" size="xs" aria-label={`Actions for ${player.name}`} title={`Actions for ${player.name}`} className={`h-full min-h-11 w-full min-w-11 justify-center px-0 ${pinned ? "text-accent-ink" : "text-ink-3 hover:text-ink"}`} onClick={event => event.stopPropagation()}>
       {pinned ? <PushPinIcon aria-hidden="true" weight="fill" width={16} height={16} /> : <DotsThreeIcon aria-hidden="true" width={16} height={16} />}
     </Button></PopoverTrigger>
-      <PopoverContent align="start" side="right" aria-label={`Actions for ${player.name}`} className="w-48 gap-0.5 p-1.5">
+      <PopoverContent align="start" side="right" aria-label={`Actions for ${player.name}`} className="w-48 gap-0 p-2">
         <Button type="button" variant="quiet" size="sm" loading={pending} aria-label={`Compare ${player.name}`} className="min-h-11 w-full justify-start" onClick={() => { setOpen(false); onCompare(); }}><ArrowsLeftRightIcon aria-hidden="true" width={14} height={14} />Compare</Button>
         <Button type="button" variant="quiet" size="sm" aria-pressed={pinned} aria-label={pinned ? `Unpin ${player.name}` : `Pin ${player.name}`} className="min-h-11 w-full justify-start" onClick={() => { setOpen(false); onPin(); }}><PushPinIcon aria-hidden="true" weight={pinned ? "fill" : "regular"} width={14} height={14} />{pinned ? "Unpin" : "Pin"}</Button>
       </PopoverContent>
@@ -587,11 +587,11 @@ function ColumnGroupHeader({ columns, pinnedFirst }: { columns: WarehouseColumn[
   const labels = new Set(segments.map(segment => segment.key ? COLUMN_GROUP_LABELS[segment.key] : null).filter(Boolean));
   if (labels.size < 2) return null;
   return <tr>
-    <td aria-hidden="true" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-transparent px-1 pb-1 pt-1.5" />
+    <td aria-hidden="true" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-transparent px-1 pb-1 pt-1" />
     {segments.map(segment => {
       const label = segment.key ? COLUMN_GROUP_LABELS[segment.key] ?? null : null;
       const pinned = pinnedFirst && segment.start === 0;
-      return <th key={segment.start} colSpan={segment.length} scope={label ? "colgroup" : undefined} aria-hidden={label ? undefined : true} className={`border-b ${label ? "border-line" : "border-transparent"} px-2 pb-1 pt-1.5 align-bottom text-center font-head text-[0.6875rem] font-semibold leading-3 text-ink-3 ${pinned ? "sticky left-0 z-30 border-r border-line bg-page text-left" : ""}`}>
+      return <th key={segment.start} colSpan={segment.length} scope={label ? "colgroup" : undefined} aria-hidden={label ? undefined : true} className={`border-b ${label ? "border-line" : "border-transparent"} px-2 pb-1 pt-1 align-bottom text-center font-head text-[0.6875rem] font-semibold leading-3 text-ink-3 ${pinned ? "sticky left-0 z-30 border-r border-line bg-page text-left" : ""}`}>
         {label ? <span className="block truncate">{label}</span> : null}
       </th>;
     })}
@@ -671,7 +671,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
       <thead className="sticky top-0 z-20 bg-page">
       <ColumnGroupHeader columns={columns} pinnedFirst={!useFitted} />
       {table.getHeaderGroups().map(headerGroup => <tr key={headerGroup.id}>
-        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-line-strong px-1 py-1.5 text-center align-bottom font-head text-meta font-semibold leading-4 text-ink-3"><span aria-hidden="true" className="block whitespace-nowrap">#</span></th>
+        <th scope="col" aria-label="Row position" style={widthStyle(ORDINAL_WIDTH)} className="border-b border-line-strong px-1 py-1 text-center align-bottom font-head text-meta font-semibold leading-4 text-ink-3"><span aria-hidden="true" className="block whitespace-nowrap">#</span></th>
         {headerGroup.headers.map((header, columnIndex) => {
         const meta = header.column.columnDef.meta;
         const column = meta?.warehouseColumn ?? columns[columnIndex];
@@ -691,11 +691,11 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const accessibleLabel = expansion ?? columnLabel(column);
         const rawHint = columnScaleHint(column);
         const buttonLabel = rawHint && !scaleIsInExpansion(expansion, rawHint) ? `${accessibleLabel}, ${scaleDescription(rawHint)}` : expansion ? accessibleLabel : undefined;
-        const sortControl = <button type="button" aria-description={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex min-h-0 w-full min-w-0 cursor-pointer touch-manipulation rounded-sm py-0.5 any-pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        const sortControl = <button type="button" aria-description={buttonLabel} onClick={() => onSortingChange(current => nextSortingState(current, column, numeric))} className="group/sort relative flex min-h-0 w-full min-w-0 cursor-pointer touch-manipulation rounded-sm py-0 any-pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
           {labelContent}
         </button>;
         const headRule = sorted ? "border-accent-ink" : "border-line-strong";
-        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b ${headRule} px-2 py-1.5 max-[360px]:px-1 align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
+        return <th key={header.id} scope="col" aria-sort={ariaSort} aria-label={buttonLabel} className={`border-b ${headRule} px-2 py-1 max-[360px]:px-1 align-bottom font-head text-meta font-semibold ${sorted ? "text-accent-ink" : "text-ink-2"} ${numeric ? "text-right" : "text-left"} ${pinned ? "sticky left-0 z-30 border-r border-line bg-page" : ""}`}>
           {sortable ? tooltip ? <Tooltip content={tooltip} side="bottom" align={numeric ? "end" : "start"} sideOffset={5}>{sortControl}</Tooltip> : sortControl : labelContent}
         </th>;
       })}</tr>)}</thead>
@@ -720,7 +720,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
             openPlayerDetail(player);
           }
         } : undefined} className={`group transition-colors motion-reduce:transition-none hover:bg-hover ${player ? "cursor-pointer focus-visible:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" : ""}`}>
-          <td style={widthStyle(ORDINAL_WIDTH)} className="relative border-b border-line px-1 py-2 any-pointer-coarse:py-3.5 text-center text-meta tabular-nums text-ink-3 transition-colors motion-reduce:transition-none">
+          <td style={widthStyle(ORDINAL_WIDTH)} className="relative border-b border-line px-1 py-2 any-pointer-coarse:py-4 text-center text-meta tabular-nums text-ink-3 transition-colors motion-reduce:transition-none">
             <span className="transition-opacity duration-150 group-hover:opacity-0 group-focus-within:opacity-0 any-pointer-coarse:opacity-0 motion-reduce:transition-none">{playerPinned ? <PushPinIcon aria-label={`${player?.name ?? "Player"} pinned`} weight="fill" width={14} height={14} className="mx-auto text-accent-ink" /> : rowIndex + 1}</span>
             {player ? <PlayerRowActions player={player} pinned={playerPinned} pending={comparePending === playerKey} touch={touchCapable} onPin={() => setPinnedPlayer(current => current && playerReferenceKey(current) === playerKey ? null : player)} onCompare={() => comparePlayer(player)} /> : null}
           </td>
@@ -736,7 +736,7 @@ export function WarehouseSampleGrid({ columns, rows, shape, fitted, width, versi
         const display = numeric && typeof raw === "number" ? displayNumber(raw, column, precision, fractionMultiplier) : null;
         const titled = display ? fmtCell(display.value, display.precision) : fmtCell(raw);
         const sortedColumn = sortable && sorting.some(entry => entry.id === column.name);
-        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinnedColumn ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line ${column.name === shape.playerNameCol ? "leading-tight wrap-anywhere" : "truncate whitespace-nowrap"} px-2 py-2 any-pointer-coarse:py-3.5 transition-colors motion-reduce:transition-none ${sortedColumn && numeric ? "font-medium" : ""} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
+        return <td key={cell.id} style={widthStyle(cellWidth)} className={`${pinnedColumn ? "sticky left-0 z-10 border-r border-line bg-page group-hover:bg-hover" : "relative"} border-b border-line ${column.name === shape.playerNameCol ? "leading-tight wrap-anywhere" : "truncate whitespace-nowrap"} px-2 py-2 any-pointer-coarse:py-4 transition-colors motion-reduce:transition-none ${sortedColumn && numeric ? "font-medium" : ""} ${numeric ? "ds-data-cell text-right text-ink" : "text-ink-2"}`} title={titled}>
           <span className="relative">{cellContent(raw, column, shape, numeric, precision, lowSample, fractionMultiplier)}</span>
         </td>;
       })}</tr>;

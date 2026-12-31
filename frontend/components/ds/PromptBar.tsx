@@ -34,6 +34,8 @@ export type ModelOption = {
 };
 
 export type PromptBarProps = {
+  compactSetup?: boolean;
+  sourcePicker?: React.ReactNode;
   value: string;
   onChange: (value: string) => void;
   onSend: (text: string) => void;
@@ -114,16 +116,30 @@ function useAttachmentInput(
   return { paste, dragOver, drop, dropActive, setDropActive, addFiles };
 }
 
-export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, busy, streaming, models, model, onModelChange, onRetry, replay = false, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
+function ModelSetup({ onCheck }: { onCheck: () => void }) {
+  return (
+    <div className="grid gap-2 p-3 text-ui">
+      <p className="font-semibold">Connect a model to send questions</p>
+      <p className="text-ink-2">Set up a provider on your Dime server, then restart the server and check the connection.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <a href="https://github.com/mythiipanda/dime#connect-a-model" target="_blank" rel="noreferrer" className="prompt-setup-link">Setup guide <ArrowUpRightIcon size={16} aria-hidden="true" /></a>
+        <Button type="button" size="sm" variant="secondary" onClick={onCheck}>Check connection</Button>
+      </div>
+    </div>
+  );
+}
+
+export function PromptBar({ compactSetup, sourcePicker, value, onChange, onSend, onStop, queueFull = false, busy, streaming, models, model, onModelChange, onRetry, replay = false, modelError = false, providers, modelsLoading = false, starters = [], attachments = [], onAttachmentsChange, inputRef: externalInputRef }: PromptBarProps) {
   const reduceMotion = useReducedMotion() ?? false;
   const operatorDetails = process.env.NODE_ENV === "development";
   const sampleChat = operatorDetails && <a href="/ask?replay=sample" className="prompt-setup-action">Try a sample chat</a>;
   const autoSelected = model === AUTO_MODEL_ID;
   const availableModels = models.filter(item => item.available !== false);
   const selected = replay ? { id: "replay", label: "Sample answers" }
-    : autoSelected ? { id: AUTO_MODEL_ID, label: "Auto" }
+    : autoSelected && availableModels.length ? { id: AUTO_MODEL_ID, label: "Auto" }
     : availableModels.find(item => item.id === model) ?? availableModels[0];
-  const modelLabel = selected?.label ?? (modelsLoading ? "Loading models…" : "No model");
+  const setup = compactSetup && !modelsLoading && !modelError && !selected;
+  const modelLabel = selected?.label ?? (modelsLoading ? "Loading models…" : setup ? "Connect model" : "No model");
   const liveResponse = streaming ?? busy;
   const canSend = value.trim().length > 0 && !busy && !modelsLoading && !modelError && !!selected;
   const blocked = modelError || (!modelsLoading && !selected);
@@ -197,7 +213,8 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (canSend || (liveResponse && value.trim().length > 0)) onSend(value);
+    if (setup && value.trim()) setOpen(true);
+    else if (canSend || (liveResponse && value.trim().length > 0)) onSend(value);
   };
 
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -234,9 +251,9 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
           rows={1}
           enterKeyHint="send"
           className="composer-input"
-          placeholder={replay ? "Send a message to play the next example" : "Ask about a player, team or trade"}
+          placeholder={replay ? "Send a message to play the next example" : compactSetup ? "Ask Dime about this project…" : "Ask about a player, team or trade"}
           aria-label="Message Dime"
-          disabled={blocked}
+          disabled={blocked && !setup}
           aria-describedby={modelError ? "model-error-setup" : blocked ? "provider-setup" : undefined}
         />
         {onAttachmentsChange ? (
@@ -259,11 +276,14 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
             <Popover open={actionsOpen} onOpenChange={setActionsOpen}>
               <PopoverTrigger asChild>
                 <Button variant="ghost" size="icon" className="composer-icon" aria-label="Composer actions" title="Composer actions">
-                  <PlusIcon aria-hidden="true" size={18} />
+                  <PlusIcon aria-hidden="true" size={20} />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-72 max-w-[calc(100vw-24px)] rounded-2xl border-line bg-surface p-2 shadow-overlay" onCloseAutoFocus={event => {
-                if (!insertFocusPending.current) return;
+              <PopoverContent side="top" align="start" sideOffset={8} collisionPadding={12} className="w-72 max-w-[calc(100vw-24px)] rounded-card border-line bg-surface p-2 shadow-overlay" onCloseAutoFocus={event => {
+                if (!insertFocusPending.current) {
+                  if (document.activeElement === inputRef.current) event.preventDefault();
+                  return;
+                }
                 event.preventDefault();
                 insertFocusPending.current = false;
                 const el = inputRef.current;
@@ -271,7 +291,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                 el.focus();
                 el.setSelectionRange(el.value.length, el.value.length);
               }}>
-                <div className="grid gap-0.5" role="group" aria-label="Composer actions">
+                <div className="grid gap-0" role="group" aria-label="Composer actions">
                   {onAttachmentsChange ? (
                     <button type="button" className="composer-menu-row" disabled={attachments.length >= MAX_ATTACHMENTS} onClick={() => {
                       setActionsOpen(false);
@@ -280,7 +300,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                       <PaperclipIcon aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
                       <span className="min-w-0 flex-1 text-left">
                         <span className="block font-medium text-ink">Attach CSV or text</span>
-                        {attachments.length >= MAX_ATTACHMENTS ? <span className="mt-0.5 block text-meta text-ink-2">Attachment limit reached</span> : null}
+                        {attachments.length >= MAX_ATTACHMENTS ? <span className="mt-0 block text-meta text-ink-2">Attachment limit reached</span> : null}
                       </span>
                     </button>
                   ) : null}
@@ -292,7 +312,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                     }}>
                       <span className="min-w-0 flex-1 text-left">
                         <span className="block truncate font-medium text-ink">{starter.text}</span>
-                        {starter.detail ? <span className="mt-0.5 block text-meta text-ink-2">{starter.detail}</span> : null}
+                        {starter.detail ? <span className="mt-0 block text-meta text-ink-2">{starter.detail}</span> : null}
                       </span>
                     </button>
                   ))}
@@ -306,23 +326,26 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                 </div>
               </PopoverContent>
             </Popover>
+            {sourcePicker}
           </div>
           <div className="composer-right-actions">
             <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
-              <Button variant="ghost" size="sm" className="composer-model" aria-label={replay ? "About sample answers" : `${modelLabel}, choose model`} disabled={!replay && models.length === 0} title={modelLabel}>
-                <span className="composer-model-label">{modelLabel}</span>
+              <Button variant="ghost" size="sm" className="composer-model" aria-label={replay ? "About sample answers" : setup ? modelLabel : `${modelLabel}, choose model`} disabled={!setup && !replay && models.length === 0} title={modelLabel}>
+                <span className="composer-model-label">{setup ? <>Connect<span className="setup-object"> model</span></> : modelLabel}</span>
                 <CaretDownIcon aria-hidden="true" className="size-3.5 shrink-0" />
               </Button>
             </PopoverTrigger>
-            <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-96 max-w-[calc(100vw-24px)] gap-1 rounded-2xl border-line bg-surface p-2 shadow-overlay">
+            <PopoverContent side="top" align="end" sideOffset={8} collisionPadding={12} className="w-96 max-w-[calc(100vw-24px)] gap-1 rounded-card border-line bg-surface p-2 shadow-overlay">
               {replay ? (
-                <p className="p-2.5 text-ui leading-relaxed text-ink-2">Each message plays the next sample answer. Your questions stay in this browser. Start a new chat to use a connected model.</p>
+                <p className="p-2 text-ui leading-relaxed text-ink-2">Each message plays the next sample answer. Your questions stay in this browser. Start a new chat to use a connected model.</p>
+              ) : setup ? (
+                <ModelSetup onCheck={() => { setOpen(false); onRetry(); }} />
               ) : (
-                <p className="px-2.5 pt-1 text-meta font-medium text-ink-3">{navOptions.length ? "Choose a model" : "No model connected"}</p>
+                <p className="px-3 pt-1 text-meta font-medium text-ink-3">{navOptions.length ? "Choose a model" : "No model connected"}</p>
               )}
               {navOptions.length > 0 && (
-              <div role="listbox" aria-label="Available models" onKeyDown={moveFocus} className="grid max-h-[min(60dvh,22rem)] gap-0.5 overflow-y-auto overscroll-contain">
+              <div role="listbox" aria-label="Available models" onKeyDown={moveFocus} className="grid max-h-[min(60dvh,22rem)] gap-0 overflow-y-auto overscroll-contain">
                 {navOptions.map((item, index) => {
                   if (item.id === AUTO_MODEL_ID) {
                     return (
@@ -340,7 +363,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                           <span className="flex items-center gap-2">
                             <span className="truncate font-medium text-ink">Auto</span>
                           </span>
-                          <span className="mt-0.5 block text-meta text-ink-2">Uses the default connected provider</span>
+                          <span className="mt-0 block text-meta text-ink-2">Uses the default connected provider</span>
                         </span>
                         <CheckIcon aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !autoSelected && "invisible")} />
                       </button>
@@ -366,7 +389,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                           <span className="font-medium wrap-anywhere text-ink">{title}</span>
                           {item.default ? <span className="shrink-0 text-meta text-ink-2">Recommended</span> : null}
                         </span>
-                        <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : `${provider}, ${capability!.descriptor}`}</span>
+                        <span className="mt-0 block text-meta text-ink-2">{item.custom ? "custom endpoint" : `${provider}, ${capability!.descriptor}`}</span>
                       </span>
                       {capability ? <TierMeter tier={capability.tier} /> : null}
                       <CheckIcon aria-hidden="true" className={cn("size-4 shrink-0 text-accent-ink", !chosen && "invisible")} />
@@ -382,14 +405,14 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                     <CaretDownIcon aria-hidden="true" className={cn("size-3.5 shrink-0 text-ink-3", showUnavailable && "rotate-180")} />
                   </button>
                   {showUnavailable ? (
-                    <div className="grid gap-0.5">
+                    <div className="grid gap-0">
                       {unavailableModels.map(item => {
                         const provider = item.engine ?? item.id.split(":")[0] ?? "model";
                         return (
                           <div key={item.id} className="composer-model-option" aria-disabled="true">
                             <span className="min-w-0 flex-1 text-left">
                               <span className="block font-medium wrap-anywhere text-ink">{item.label ?? item.id.replace(/^[^:]+:/, "")}</span>
-                              <span className="mt-0.5 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}{item.probeError ? `, ${item.probeError}` : ", unavailable"}</span>
+                              <span className="mt-0 block text-meta text-ink-2">{item.custom ? "custom endpoint" : provider}{item.probeError ? `, ${item.probeError}` : ", unavailable"}</span>
                             </span>
                           </div>
                         );
@@ -437,7 +460,7 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
                     transition={reduceMotion ? { duration: 0 } : SPRING_SWAP}
                     className="col-start-1 row-start-1 grid place-items-center"
                   >
-                    {liveResponse ? <SquareIcon aria-hidden="true" weight="fill" className="size-3.5" /> : <ArrowUpIcon aria-hidden="true" size={18} />}
+                    {liveResponse ? <SquareIcon aria-hidden="true" weight="fill" className="size-3.5" /> : <ArrowUpIcon aria-hidden="true" size={20} />}
                   </motion.span>
                 </AnimatePresence>
               </button>
@@ -480,11 +503,13 @@ export function PromptBar({ value, onChange, onSend, onStop, queueFull = false, 
             {sampleChat}
           </div>
         </div>
+      ) : setup ? (
+        <p id="provider-setup" className="sr-only">You can draft a question. Connect a model to send it.</p>
       ) : !selected && !modelsLoading ? (
         <div id="provider-setup" className="prompt-setup" role="status">
           <p className="prompt-setup-copy">
-            Chat is off until a model provider is connected. Ask your administrator or{" "}
-            <a href="https://github.com/mythiipanda/dime/blob/dev/README.md#quickstart" target="_blank" rel="noreferrer" className="prompt-setup-link">follow the setup guide <ArrowUpRightIcon size={13} aria-hidden="true" /></a>.
+            Chat is off until a model provider is connected. To get started,{" "}
+            <a href="https://github.com/mythiipanda/dime#connect-a-model" target="_blank" rel="noreferrer" className="prompt-setup-link">follow the setup guide <ArrowUpRightIcon size={16} aria-hidden="true" /></a>.
           </p>
           {sampleChat}
           {operatorDetails && (

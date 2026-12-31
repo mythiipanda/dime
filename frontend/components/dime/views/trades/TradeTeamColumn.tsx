@@ -54,9 +54,9 @@ export function TeamColumnHeader({
     </span>
   );
   const actions = teamsCount > 2 ? (
-    <span className="flex shrink-0 items-center gap-0.5">
+    <span className="flex shrink-0 items-center gap-0">
       <Button size="icon" variant="quiet" aria-label={`Remove team ${side + 1}`} title="Remove team" onClick={() => removeTeam(side)}>
-        <XIcon size={14} aria-hidden="true" />
+        <XIcon size={16} aria-hidden="true" />
       </Button>
     </span>
   ) : null;

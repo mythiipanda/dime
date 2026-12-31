@@ -303,7 +303,8 @@ function ThresholdScale({
     : undefined;
   const bindingPosition = bindingTick ? positionOf(bindingTick.value) : null;
   const margin = bindingTick ? bindingTick.value - payroll : null;
-  const marginDirection = margin != null && margin < 0 ? "over" : "room";
+  const marginDirection = margin != null && margin < 0
+    ? "over" : bindingTick && stateOver(bindingTick.key, state) ? "below" : "room";
   const marginColor =
     margin == null
       ? "var(--accent-ink)"
@@ -352,7 +353,7 @@ function ThresholdScale({
           <PayrollNeedle leftPercent={payrollPosition} />
         </span>
         {bindingPosition != null && marginText && (
-          <div className="mt-0.5">
+          <div className="mt-0">
             <PositionedTag
               percent={(payrollPosition + bindingPosition) / 2}
               text={marginText}
@@ -407,9 +408,9 @@ function orientationLead(
   if (typeof line === "number" && Number.isFinite(line - payroll)) {
     const delta = line - payroll;
     if (over && delta > 0) {
-      note = "Exact apron team salary is over the line. The estimate is below it.";
+      note = "The payroll shown is below the line. Apron team salary exceeds it.";
     } else if (!over && delta < 0) {
-      note = "Exact apron team salary is under the line. The estimate is above it.";
+      note = "The payroll shown exceeds the line. Apron team salary is below it.";
     }
   }
   return { verdict, bindingKey, over, note };
@@ -545,7 +546,7 @@ export function RestrictionList({
               {r.threshold}
             </span>
           </div>
-          <p className="mt-0.5 text-meta leading-5 text-ink-2">
+          <p className="mt-0 text-meta leading-5 text-ink-2">
             {r.rule}
           </p>
         </div>

@@ -13,8 +13,8 @@ export type MoveListLabels = {
   waiverBasis?: (move: ScenarioMove) => string | undefined;
 };
 
-const action = "min-h-8 rounded-control px-2.5 py-1 text-meta font-medium text-ink-2 underline-offset-2 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink any-pointer-coarse:min-h-11";
-const rowFocus = "rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink";
+const action = "min-h-8 rounded-control px-2 py-1 text-meta font-medium text-ink-2 underline-offset-2 transition-colors hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink any-pointer-coarse:min-h-11";
+const rowFocus = "rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink";
 const reorderButton = "grid size-7 place-items-center rounded-control text-ink-3 transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent-ink disabled:opacity-30 any-pointer-coarse:size-11";
 
 export default function ScenarioMoveList({
@@ -81,7 +81,7 @@ export default function ScenarioMoveList({
               className={reorderButton}
               onClick={() => queueReorderFocus(unitIndex, "earlier")}
             >
-              <CaretUpIcon size={14} aria-hidden="true" />
+              <CaretUpIcon size={16} aria-hidden="true" />
             </button>
             <button
               aria-label="Move later"
@@ -90,7 +90,7 @@ export default function ScenarioMoveList({
               className={reorderButton}
               onClick={() => queueReorderFocus(unitIndex, "later")}
             >
-              <CaretDownIcon size={14} aria-hidden="true" />
+              <CaretDownIcon size={16} aria-hidden="true" />
             </button>
           </span>
         );
@@ -99,9 +99,9 @@ export default function ScenarioMoveList({
           const outCount = unit.entries.filter((entry) => entry.move.kind === "trade_out").length;
           const inCount = unit.entries.filter((entry) => entry.move.kind === "trade_in").length;
           return (
-            <div key={unitKeys[unitIndex]} data-scenario-move-row data-move-list-id={listId} data-unit-key={unitKeys.at(unitIndex)} tabIndex={-1} className={`${rowFocus} border border-line px-2.5 py-2`}>
+            <div key={unitKeys[unitIndex]} data-scenario-move-row data-move-list-id={listId} data-unit-key={unitKeys.at(unitIndex)} tabIndex={-1} className={`${rowFocus} border border-line px-2 py-2`}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-meta text-ink-3">
+                <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0 text-meta text-ink-3">
                   <span className="font-bold tracking-[0.05em] text-ink-2">
                     {numbered && <><span className="normal-case tracking-normal">{unitIndex + 1}</span>{" "}</>}Trade{meta?.partner ? ` with ${meta.partner}` : ""}
                   </span>
@@ -128,11 +128,11 @@ export default function ScenarioMoveList({
                   <p key={entry.index} className="text-meta text-ink-2">{labels.describe(entry.move)}</p>
                 ))}
               </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <div className="mt-1 flex flex-wrap items-center gap-2">
                 <span className="text-meta leading-[1.4] text-ink-3">One transaction; its legs move as a unit.</span>
                 {meta?.verdict != null && (
                   <span
-                    className={`rounded px-1.5 py-0.5 text-meta font-bold ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
+                    className={`rounded px-2 py-0 text-meta font-bold ${meta.verdict ? "bg-green-tint text-green" : "bg-red/10 text-red"}`}
                     title={meta.evaluated_at ? `Both teams' states frozen at evaluation, ${humanDate(meta.evaluated_at)}` : "Both teams' states frozen at evaluation"}
                   >
                     {meta.verdict ? "Legal" : "Illegal"} when imported{meta.evaluated_at ? `, ${humanDate(meta.evaluated_at)}` : ""}
@@ -149,7 +149,7 @@ export default function ScenarioMoveList({
             <div className="min-w-0">
               <span className="text-ink-2">{numbered && <span className="mr-2 text-meta text-ink-3">{unitIndex + 1}</span>}{labels.describe(entry.move)}</span>
               {basis && (
-                <span className="mt-0.5 block text-meta leading-[1.45] text-ink-2">{basis}</span>
+                <span className="mt-0 block text-meta leading-[1.45] text-ink-2">{basis}</span>
               )}
             </div>
             {!readOnly && (

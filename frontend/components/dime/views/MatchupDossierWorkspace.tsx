@@ -11,10 +11,11 @@ import { MintedLink, copyToClipboard } from "@/components/dime/MintedLink";
 import { AskAction } from "@/components/dime/AskAction";
 import { MatchupDossierSections } from "./MatchupDossierSections";
 import { NBA_TEAM_ABBRS } from "@/lib/open-in-view";
-import { buildMatchupExport, createMatchupDossier, isMatchupDossierPayload, listMatchupDossiers, loadMatchupDossier, pinMatchupDossierShare, saveMatchupDossier, type MatchupDossierData, type MatchupDossierPayload } from "@/lib/matchup-dossier";
+import { buildMatchupExport, createMatchupDossier, factorSnapshot, isMatchupDossierPayload, listMatchupDossiers, loadMatchupDossier, pinMatchupDossierShare, saveMatchupDossier, type MatchupDossierData, type MatchupDossierPayload } from "@/lib/matchup-dossier";
 import { fetchOwnedObject, readTokenFor, shareLink, type ObjectMetadata } from "@/lib/objects-client";
 import { exportDocumentHtml, exportDocumentMarkdown } from "@/lib/export-document";
 import type { ViewContext } from "@/lib/view-context";
+import { useToolSelection } from "@/components/shell/ToolAgent";
 
 const SEASONS = ["2025-26", "2024-25"];
 const TEAM_OPTIONS = NBA_TEAM_ABBRS.map(team => ({ value: team, label: team }));
@@ -24,6 +25,7 @@ type DossierMode = "prep" | "live" | "postgame";
 type WorkspaceMode = DossierMode | "compare";
 
 type SelectedGameContext = {
+  id?: string;
   date: string;
   awayAbbr: string;
   homeAbbr: string;
@@ -262,7 +264,7 @@ function WorkspaceActions({ mode, hasData, validPair, dirty, objectId, saveState
   exportMarkdown: () => void;
 }) {
   return (
-    <div className="flex items-center gap-0.5">
+    <div className="flex items-center gap-0">
       <AskAction onAsk={onAsk} text={askText} context={askContext} label={askLabel(mode)} disabled={!hasData} variant="quiet" size="xs" className="min-h-11 sm:min-h-7" />
       <OverflowMenu label="Matchup actions" variant="quiet" size="icon">
         <OverflowMenuItem onSelect={persist} disabled={saveState === "saving" || !validPair || Boolean(objectId && !dirty)}>{saveState === "saving" ? "Saving…" : objectId ? dirty ? "Save changes" : "Saved" : "Save matchup"}</OverflowMenuItem>
@@ -288,11 +290,11 @@ function MatchupSelectorControls({ payload, mode, loading, dirty, baselineSeason
   return (
     <>
       <Select aria-label="Team A" value={payload.team_a} onValueChange={team_a => updatePayload({ team_a })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
-      <span className="inline-flex items-center gap-x-1.5">
+      <span className="inline-flex items-center gap-x-2">
         <span className="text-meta text-ink-3">vs</span>
         <Select aria-label="Team B" value={payload.team_b} onValueChange={team_b => updatePayload({ team_b })} options={TEAM_OPTIONS} disabled={loading} className={compactSelectClass} />
       </span>
-      <span className="inline-flex items-center gap-x-1.5">
+      <span className="inline-flex items-center gap-x-2">
         <span className="text-meta text-ink-3">{comparisonSeason ? "comparison season" : "season"}</span>
         <Select aria-label={seasonLabel} value={payload.season} onValueChange={season => updatePayload({ season })} options={seasonOptions(payload.season)} disabled={loading} className={`${compactSelectClass} min-w-[92px]`} />
       </span>
@@ -333,7 +335,7 @@ function WorkspaceHeader({ payload, mode, loading, dirty, objectId, baselineSeas
       </div>
       <p className="mt-1 text-meta leading-snug text-ink-3">{payload.team_a} vs {payload.team_b}, {payload.season}</p>
       <QuietDetails className="mt-2" label="Customize matchup">
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1.5 pt-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
           {controls}
           {status ? <span className="pl-1 text-meta leading-snug text-ink-3">{status}</span> : null}
         </div>
@@ -386,10 +388,10 @@ function DossierContent({ payload, data, loading, error, validPair }: {
   validPair: boolean;
 }) {
   if (loading) return (
-    <div role="status" aria-label="Loading matchup evidence" className="space-y-5">
+    <div role="status" aria-label="Loading matchup evidence" className="space-y-6">
       <div>
         <Skeleton className="h-4 w-28" />
-        <div className="mt-3 space-y-2.5">
+        <div className="mt-3 space-y-3">
           <Skeleton className="h-3 w-3/5" />
           <Skeleton className="h-3 w-2/5" />
         </div>
@@ -398,7 +400,7 @@ function DossierContent({ payload, data, loading, error, validPair }: {
         {[0, 1].map(index => (
           <div key={index}>
             <Skeleton className="h-3.5 w-36" />
-            <Skeleton className="mt-2.5 h-8 w-full max-w-[420px]" />
+            <Skeleton className="mt-3 h-8 w-full max-w-[420px]" />
             <Skeleton className="mt-2 h-8 w-full max-w-[420px]" />
           </div>
         ))}
@@ -460,20 +462,25 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
   }
 
   const provenanceContext = useMemo<ViewContext | undefined>(() => {
-    if (!data) return undefined;
+    if (!validPair) return undefined;
+    const current = !loading && data?.season === payload.season && data.teamA.team === payload.team_a && data.teamB.team === payload.team_b;
     return {
       kind: "matchup_dossier",
-      summary: `${payload.team_a} vs ${payload.team_b} ${DOSSIER_HEADING.toLowerCase()} for ${data.season}`,
+      summary: `${payload.team_a} vs ${payload.team_b} ${DOSSIER_HEADING.toLowerCase()} for ${payload.season}`,
       entities: {
         team_a: payload.team_a,
         team_b: payload.team_b,
-        season: data.season,
+        season: payload.season,
         mode,
+        factors: current ? [data.teamA, data.teamB].map(side => {
+          const section = side.scout?.sections?.four_factors;
+          return { team: side.team, offense: section?.ok === false ? undefined : factorSnapshot(side)?.offense, source: section?.source, as_of: section?.as_of };
+        }) : undefined,
         ...(mode !== "compare" && activeGameContext ? { game: activeGameContext } : {}),
       },
-      ...(workspace.objectId ? { refs: { object_id: workspace.objectId, ...(readTokenFor(workspace.objectId) ? { read_token: readTokenFor(workspace.objectId)! } : {}) } } : {}),
     };
-  }, [data, workspace.objectId, payload, mode, activeGameContext]);
+  }, [validPair, payload, mode, activeGameContext, data, loading]);
+  useToolSelection(provenanceContext);
 
   const actionsRow = (
     <WorkspaceActions
@@ -529,12 +536,12 @@ export function MatchupDossierWorkspace({ initialTeamA, initialTeamB, initialSea
     return (
       <section aria-labelledby="matchup-dossier-heading">
         <article className="mt-3 min-w-0 rounded-3xl bg-material-panel shadow-material-panel">
-          <div className="border-b border-material-line px-4 py-4 sm:px-5">
+          <div className="border-b border-material-line px-4 py-4 sm:px-4">
             {masthead}
           </div>
-          <div className="px-4 pb-4 pt-3 sm:px-5">
+          <div className="px-4 pb-4 pt-3 sm:px-4">
             {evidence}
-            <div className="mt-5">
+            <div className="mt-6">
               {header}
               {notices}
               {content}

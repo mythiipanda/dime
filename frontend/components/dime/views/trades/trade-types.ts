@@ -13,6 +13,7 @@ export type Pick = {
   orig: string;
   protection: string | null;
   conditional: boolean;
+  swap?: boolean;
   summary: string;
 };
 
@@ -49,9 +50,12 @@ export type TradeSideRows = {
   } | null;
 };
 
+type TradeRuleCheck = { rule: string; checked: boolean };
+
 export type TradeCheckRows = {
   legal: boolean | null;
   issues: string[];
+  checks?: TradeRuleCheck[];
   possible_issues?: string[];
   team_a: TradeSideRows;
   team_b: TradeSideRows;
@@ -63,7 +67,12 @@ export type LegTeamRows = {
   team: string;
   incoming?: number;
   outgoing?: number;
-  matching_ok?: boolean;
+  payroll_before?: number | null;
+  payroll_before_known?: number | null;
+  payroll_after?: number | null;
+  payroll_after_known?: number | null;
+  tpe_used?: number;
+  matching_ok?: boolean | null;
   match_rule?: string;
   allowed_incoming?: number;
   over_apron1?: boolean;
@@ -78,16 +87,11 @@ export type LegTeamRows = {
   issues?: string[];
 };
 
-export type TpeRow = {
-  team: string;
-  amount: number;
-  kind?: string;
-  origin_year?: number;
-  exactness?: string;
-};
+export type TpeRow = import("@/lib/trade-terms").TradeException;
 
-export type LegsResponse = {
+export type LegsResponse = import("@/lib/trade-terms").TradeVerdict & {
   rows?: LegTeamRows[];
+  checks?: TradeRuleCheck[];
   meta?: {
     disclaimer?: string;
     salary_date?: string;
@@ -109,6 +113,7 @@ export type TradeCapLines = {
 type CheckEvaluationFrame = {
   capLines?: TradeCapLines;
   capLinesProjected?: boolean;
+  checkedAt?: string;
 };
 
 export type CheckState =
@@ -118,6 +123,7 @@ export type CheckState =
   | ({
       state: "ok-legs";
       rows: LegTeamRows[];
+      checks?: TradeRuleCheck[];
       disclaimer: string;
       salary_date?: string;
       legal: boolean | null;
@@ -139,7 +145,11 @@ export type FillersState =
   | { state: "ok"; side: number; rows: PartnerRow[] }
   | { state: "error"; side: number; error: string };
 
-export type Package = { players: string[]; picks: string[] };
+export type Package = {
+  players: string[];
+  picks: string[];
+  destinations?: { to: string; players: string[]; picks: string[] }[];
+};
 
 export type ScenarioSnapshot = {
   teams: string[];

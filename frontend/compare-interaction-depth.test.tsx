@@ -38,6 +38,32 @@ async function flush(ms = 30) {
   });
 }
 
+test("shared surnames stay distinct in the heading, verdict, stat lines and shot zones", async () => {
+  const players = [player(1, "Stephen Curry"), player(2, "Seth Curry"), player(3, "Gary Payton II")];
+  players[0].season_line.row!.ppg = 25;
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const previousFetch = globalThis.fetch;
+  globalThis.fetch = async input => Response.json(String(input).includes("/api/compare") ? { ...fixture, players } : { ok: true });
+  try {
+    await act(async () => root.render(<CompareView initialPicks={picks} />));
+    await flush(80);
+    assert.equal(host.querySelector("[data-compare-heading]")?.textContent, "Stephen Curry vs Seth Curry vs Payton II");
+    const verdict = host.querySelector('[role="group"][aria-label*="leads"]');
+    assert.match(verdict?.getAttribute("aria-label") ?? "", /Stephen Curry leads .*Seth Curry 0, Payton II 0/);
+    assert.match(verdict?.textContent ?? "", /Stephen Curry leads .*Seth Curry 0/);
+    for (const name of ["Stephen Curry", "Seth Curry"]) {
+      assert.equal(host.querySelector(`span[title="${name}"]`)?.textContent, name);
+      assert.ok([...host.querySelectorAll("th[colspan]")].some(cell => cell.textContent === name));
+    }
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previousFetch;
+    host.remove();
+  }
+});
+
 test("removing below two players during the first load returns focus to the composer", async () => {
   const host = document.createElement("div");
   document.body.appendChild(host);

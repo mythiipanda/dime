@@ -81,7 +81,7 @@ function MoneyWithOption({
           {guarantee && (
             <span
               aria-hidden="true"
-              className={`absolute left-full top-[-0.08em] ml-px text-[0.72em] font-bold leading-none transition-colors ${statusTone}`}
+              className={`absolute left-full top-[-0.08em]  text-[0.72em] font-bold leading-none transition-colors ${statusTone}`}
             >
               {guaranteeUndeclared ? "‡" : "†"}
             </span>
@@ -147,12 +147,12 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
       <tr>
         <th
           scope="col"
-          className="sticky left-0 top-0 z-40 border-b border-r border-line-strong bg-page px-3 pb-1.5 pt-2 text-left align-bottom text-meta font-bold text-ink-3"
+          className="sticky left-0 top-0 z-40 border-b border-r border-line-strong bg-page px-3 pb-1 pt-2 text-left align-bottom text-meta font-bold text-ink-3"
         >
           <span className="block text-ui font-bold leading-4 text-ink-2">
             Player
           </span>
-          <span className="mt-0.5 block min-h-3 whitespace-nowrap text-meta font-normal leading-3 text-ink-3">
+          <span className="mt-0 block min-h-3 whitespace-nowrap text-meta font-normal leading-3 text-ink-3">
             {sheet.players.length} players
           </span>
         </th>
@@ -160,7 +160,7 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
           <th
             key={season}
             scope="col"
-            className={`sticky top-0 z-30 whitespace-nowrap border-b border-line-strong px-[var(--table-cell-x)] pb-1.5 pt-2 text-right align-bottom ${season === sheet.season ? currentSeasonTint : "bg-page"}`}
+            className={`sticky top-0 z-30 whitespace-nowrap border-b border-line-strong px-[var(--table-cell-x)] pb-1 pt-2 text-right align-bottom ${season === sheet.season ? currentSeasonTint : "bg-page"}`}
             style={season === sheet.season ? {
               backgroundImage: "linear-gradient(var(--accent), var(--accent))",
               backgroundSize: "100% 2px",
@@ -174,15 +174,15 @@ function SeasonHeader({ sheet, seasons }: { sheet: CapSheetResponse; seasons: st
               {season}
             </span>
             {sheet.lines[season]?.projected ? (
-              <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
+              <span className="mt-0 block min-h-3 text-meta font-normal leading-3 text-ink-3">
                 projected
               </span>
             ) : season === sheet.season ? (
-              <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3">
+              <span className="mt-0 block min-h-3 text-meta font-normal leading-3 text-ink-3">
                 current
               </span>
             ) : (
-              <span className="mt-0.5 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
+              <span className="mt-0 block min-h-3 text-meta font-normal leading-3 text-ink-3" />
             )}
           </th>
         ))}
@@ -359,7 +359,7 @@ function PayrollTotalCell({
   );
   return (
     <td
-      className={`px-[var(--table-cell-x)] ${row === "payroll" ? "pb-1.5 pt-3" : "py-1.5"} text-right align-middle leading-4 ds-data-cell ${row === "payroll" ? "text-data font-bold text-ink" : "text-data-sm text-ink-2"} ${over ? "text-red" : ""}`}
+      className={`px-[var(--table-cell-x)] ${row === "payroll" ? "pb-1 pt-3" : "py-1"} text-right align-middle leading-4 ds-data-cell ${row === "payroll" ? "text-data font-bold text-ink" : "text-data-sm text-ink-2"} ${over ? "text-red" : ""}`}
     >
       {row === "payroll" && totals ? (
         <PayrollMathPopover
@@ -401,14 +401,14 @@ function PayrollTotalsRows({
         return (
           <tr key={row}>
             <td
-              className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 leading-4 ${row === "payroll" ? "pb-1.5 pt-3 text-ui font-bold text-ink" : "py-1 text-meta text-ink-2"}`}
+              className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 leading-4 ${row === "payroll" ? "pb-1 pt-3 text-ui font-bold text-ink" : "py-1 text-meta text-ink-2"}`}
               title={
                 partial
                   ? "Includes a partial known sum; incomplete or unknown salary components make these totals a floor, not exact apron team salary"
                   : undefined
               }
             >
-              <span className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="flex items-center gap-2 whitespace-nowrap">
                 <span>{row === "payroll" ? "Payroll" : "Committed salary"}</span>
               </span>
             </td>
@@ -459,7 +459,7 @@ function ThresholdValueCell({
   const emphasized = risk === "breached" || risk === "threatened";
   return (
     <td
-      className={`px-[var(--table-cell-x)] ${first ? "pb-1 pt-2.5" : "py-1"} text-right align-middle leading-4 ds-data-cell text-data-sm ${emphasized ? "" : "text-ink-2"}`}
+      className={`px-[var(--table-cell-x)] ${first ? "pb-1 pt-2" : "py-1"} text-right align-middle leading-4 ds-data-cell text-data-sm ${emphasized ? "" : "text-ink-2"}`}
       style={emphasized ? { color: thresholdStateColor(risk) } : undefined}
     >
       {formatMoneyCompact(threshold)}
@@ -481,7 +481,7 @@ function ThresholdRows({
       {thresholdLineKeys.map((line, index) => (
         <tr key={line}>
           <td
-            className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 leading-4 ${index === 0 ? "pb-1 pt-2.5" : "py-0.5"}`}
+            className={`sticky left-0 z-20 border-r border-line-strong bg-page px-3 leading-4 ${index === 0 ? "pb-1 pt-2" : "py-0"}`}
           >
             <span className="whitespace-nowrap text-meta text-ink-3">
               {thresholdLineLabel(line)}
@@ -692,7 +692,7 @@ function ProvenanceLine({
   unavailableTypeCount: number;
 }) {
   return (
-    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
       <span className="min-w-0">{provenanceSummary(sheet)}</span>
       <Popover>
         <PopoverTrigger asChild>
@@ -700,9 +700,9 @@ function ProvenanceLine({
             size="xs"
             variant="quiet"
             aria-label="Cap sheet methodology and provenance"
-            className="-my-1 gap-1 px-1.5 text-ink-2"
+            className="-my-1 gap-1 px-2 text-ink-2"
           >
-            <InfoIcon aria-hidden="true" className="size-3.5" />
+            <InfoIcon aria-hidden="true" className="size-4" />
             Methodology
           </Button>
         </PopoverTrigger>
@@ -754,25 +754,7 @@ function CapProvenance({
   );
 }
 
-function CapGridImpl({
-  sheet,
-  seasons,
-  includePending,
-  yearTotals,
-  optionDecision,
-  optionToggled,
-  removedFromSeason,
-  moveAdded,
-}: {
-  sheet: CapSheetResponse;
-  seasons: string[];
-  includePending: boolean;
-  yearTotals: (season: string) => YearTotals | null;
-  optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
-  optionToggled: (player: CapPlayer, season: string) => void;
-  removedFromSeason: (player: CapPlayer) => string | null;
-  moveAdded: (move: ScenarioMove) => void;
-}) {
+function useCapGridScroll() {
   const gridContinuation = useScrollContinuation();
   const gridScrollNode = useRef<HTMLDivElement | null>(null);
   const footerScrollNode = useRef<HTMLDivElement | null>(null);
@@ -813,6 +795,9 @@ function CapGridImpl({
         16;
       const headerHeight =
         node.querySelector<HTMLElement>("thead")?.offsetHeight ?? 0;
+      const playerWidth = node.querySelector<HTMLElement>("thead th")?.offsetWidth ?? 0;
+      node.style.scrollPaddingTop = `${headerHeight + 4}px`;
+      node.style.scrollPaddingLeft = `${playerWidth + 4}px`;
       const horizontalScrollbar = node.offsetHeight - node.clientHeight;
       const rowNodes = Array.from(
         node.querySelectorAll<HTMLElement>("tbody tr"),
@@ -840,13 +825,35 @@ function CapGridImpl({
       observer?.disconnect();
     };
   });
+  return { gridContinuation, setGridScrollRef, syncFooterScroll, footerScrollNode, syncGridScroll, provenanceNode };
+}
 
+function CapGridImpl({
+  sheet,
+  seasons,
+  includePending,
+  yearTotals,
+  optionDecision,
+  optionToggled,
+  removedFromSeason,
+  moveAdded,
+}: {
+  sheet: CapSheetResponse;
+  seasons: string[];
+  includePending: boolean;
+  yearTotals: (season: string) => YearTotals | null;
+  optionDecision: (player: CapPlayer, season: string) => ScenarioMove | undefined;
+  optionToggled: (player: CapPlayer, season: string) => void;
+  removedFromSeason: (player: CapPlayer) => string | null;
+  moveAdded: (move: ScenarioMove) => void;
+}) {
+  const { gridContinuation, setGridScrollRef, syncFooterScroll, footerScrollNode, syncGridScroll, provenanceNode } = useCapGridScroll();
   const guaranteeCaveats = guaranteeCaveatsVisible(sheet, seasons);
   return (
     <>
       <div
         id="cap-grid-scroll-hint"
-        className="mt-3 flex min-h-8 items-center justify-between gap-3 rounded-control border border-line bg-surface px-3 py-1.5 text-meta text-ink-2 sm:hidden"
+        className="mt-3 flex min-h-8 items-center justify-between gap-3 rounded-control border border-line bg-surface px-3 py-1 text-meta text-ink-2 sm:hidden"
       >
         <span>Swipe sideways for all seasons</span>
         <ArrowRightIcon aria-hidden="true" className="size-4 text-ink" />
@@ -854,7 +861,19 @@ function CapGridImpl({
       <GuaranteeKey caveats={guaranteeCaveats} />
       <div className="relative max-[360px]:-mx-3">
       <div className="relative">
-      <div ref={setGridScrollRef} onScroll={syncFooterScroll} className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink" role="region" aria-label="Cap sheet season grid" aria-describedby="cap-grid-scroll-hint" tabIndex={0}>
+      <div
+        ref={setGridScrollRef}
+        onScroll={syncFooterScroll}
+        onFocus={({ target, currentTarget }) => {
+          if (target !== currentTarget && currentTarget.contains(target) && target.matches(":focus-visible"))
+            target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        }}
+        className="mt-1 max-h-[max(18rem,calc(100dvh-23rem))] overflow-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent-ink"
+        role="region"
+        aria-label="Cap sheet season grid"
+        aria-describedby="cap-grid-scroll-hint"
+        tabIndex={0}
+      >
         <table className={gridTableWidth} style={gridWidthStyle(seasons)}>
           <ColumnGroup sheet={sheet} seasons={seasons} />
           <SeasonHeader sheet={sheet} seasons={seasons} />

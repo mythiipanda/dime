@@ -29,7 +29,7 @@ export function ImpactEvidence({ candidate, leader = false, floorprintMode }: { 
   const hasValue = typeof value === "number" && Number.isFinite(value);
   const caveat = floorprintCaveat(candidate);
   return (
-    <div className="flex w-full min-w-0 flex-col items-end gap-0.5 text-right">
+    <div className="flex w-full min-w-0 flex-col items-end gap-0 text-right">
       <span className={leader
         ? "font-head text-[1.25rem] font-bold leading-none tracking-tight tabular-nums text-accent-ink xl:text-[1.45rem]"
         : "text-body font-semibold leading-none tabular-nums text-ink"

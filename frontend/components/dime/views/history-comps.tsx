@@ -50,7 +50,7 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
     );
   }
   return (
-    <span className="ml-auto flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-line px-2 py-0.5 text-meta text-ink-2">
+    <span className="ml-auto flex min-w-0 max-w-full items-center gap-2 rounded-full border border-line px-2 py-0 text-meta text-ink-2">
       <span className="min-w-0 truncate">Pinned: {pin.player} {pin.season}</span>
       {pinId != null && pinDiffers && (comps?.player as { id?: number } | undefined)?.id != null && (
         <button
@@ -79,7 +79,7 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
         className="shrink-0 rounded-sm text-ink-3 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         onClick={() => onPinChange(null)}
       >
-        <XIcon size={14} aria-hidden="true" />
+        <XIcon size={16} aria-hidden="true" />
       </button>
     </span>
   );
@@ -103,7 +103,7 @@ function UnqualifiedNotice({ player, season, comps, onSelectSeason }:
         {`${player}'s ${season} season does not qualify for era comparisons.${minimum ? ` The minimum is ${minimum}.` : " The source qualification minimum applies."} This season has ${games} ${games === 1 ? "game" : "games"}${minutes}.`}
       </p>
       {comps.qualifying_seasons && comps.qualifying_seasons.length > 0 && (
-        <p className="mt-1.5">
+        <p className="mt-2">
           Qualifying seasons:{" "}
           {comps.qualifying_seasons.map((qualifyingSeason, i) => (
             <span key={qualifyingSeason}>
@@ -141,7 +141,7 @@ function MatchShape({ comps, player, season, pin, pinDiffers, pinZ, selectedComp
         return <ShapeChart target={tz} comp={active.z} features={features} labels={labels} compName={`${active.PLAYER} ${active.season}`} targetName={`${player} ${season}`} />;
       })()}
       {onAsk && (
-        <div className="mt-1.5">
+        <div className="mt-2">
           <AskAction
             onAsk={onAsk}
             size="xs"
@@ -173,7 +173,7 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
   Pick<CompsSurfaceProps, "selectedComp" | "onSelectComp" | "walkTo"> & { comp: CompRow; index: number }) {
   return (
     <div
-      className={`py-2.5 ${i > 0 ? "border-t border-line/60" : ""} ${i === selectedComp ? "bg-field" : ""} rounded-control px-2 -mx-2`}
+      className={`py-2 ${i > 0 ? "border-t border-line/60" : ""} ${i === selectedComp ? "bg-field" : ""} rounded-control px-2 -mx-2`}
     >
       <div className="flex items-center justify-between gap-2 text-ui">
         <button
@@ -185,7 +185,7 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
           <Headshot id={comp.PLAYER_ID} name={comp.PLAYER} size={26} />
           <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center">
             <span className="min-w-0 truncate">{comp.PLAYER}</span>
-            <span className="flex min-w-0 items-center gap-1.5 text-meta text-ink-3 sm:ml-1.5">
+            <span className="flex min-w-0 items-center gap-2 text-meta text-ink-3 sm:ml-2">
               <span className="shrink-0">{comp.season} {comp.TEAM}{comp.age != null ? `, age ${comp.age}` : ""}</span>
               {comp.shared_archetype && comp.archetype && (
                 <span className="min-w-0 truncate">{comp.archetype}</span>
@@ -206,7 +206,7 @@ function CompCard({ comp, index: i, selectedComp, onSelectComp, walkTo }:
         </button>
       </div>
       {i === selectedComp && comp.drivers && comp.drivers.length > 0 && (
-        <div className="mt-1 space-y-0.5 pl-8">
+        <div className="mt-1 space-y-0 pl-8">
           {comp.drivers.map((driver) => (
             <div key={driver.stat} className="flex items-baseline justify-between gap-2 text-meta">
               <span className="text-ink-3">{driver.stat}</span>
@@ -231,12 +231,12 @@ const WINDOW_END_OPTIONS = [
   { value: "", label: "To present" },
   ...SEASONS.map((season) => ({ value: season, label: season })),
 ];
-const windowSelectClass = "h-8 w-auto min-w-0 max-w-full gap-1.5 px-2.5 text-meta font-medium text-ink-2 max-md:h-11";
+const windowSelectClass = "h-8 w-auto min-w-0 max-w-full gap-2 px-2 text-meta font-medium text-ink-2 max-md:h-11";
 
 function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange }:
   Pick<CompsSurfaceProps, "winStart" | "winEnd" | "onWinStartChange" | "onWinEndChange">) {
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-meta text-ink-3">
       <span className=" text-meta">Pool window</span>
       <Select
         value={winStart}
@@ -272,7 +272,7 @@ function PoolWindowControls({ winStart, winEnd, onWinStartChange, onWinEndChange
 
 export function EraCompsSection({ player, season, comps, compsLoading, compsError, pin, pinDiffers, pinZ, pinId, selectedComp, onSelectComp, onPinChange, walkTo, onSelectSeason, winStart, winEnd, onWinStartChange, onWinEndChange, seasonOptions, onAsk }: CompsSurfaceProps) {
   return (
-    <section id="era-comps" className="mt-5 scroll-mt-4 rounded-2xl bg-surface p-4 shadow-hairline sm:p-5">
+    <section id="era-comps" className="mt-6 scroll-mt-4 rounded-card bg-surface p-4 shadow-hairline sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="min-w-0 break-words text-ui font-bold text-ink">
           Era-relative neighbors, {player}
@@ -303,7 +303,7 @@ export function EraCompsSection({ player, season, comps, compsLoading, compsErro
       {!compsLoading && !compsError && comps?.qualified !== false && comps?.rows && comps.rows.length > 0 && (
         <div key={`${player}-${season}-${winStart}-${winEnd}`} className="mt-2 animate-in fade-in-0 duration-150 motion-reduce:animate-none">
           <MatchShape comps={comps} player={player} season={season} pin={pin} pinDiffers={pinDiffers} pinZ={pinZ} selectedComp={selectedComp} onAsk={onAsk} />
-          <div className="mt-1.5">
+          <div className="mt-2">
             {comps.rows.map((comp, i) => (
               <CompCard key={`${comp.PLAYER_ID}-${comp.season}-${i}`} comp={comp} index={i} selectedComp={selectedComp} onSelectComp={onSelectComp} walkTo={walkTo} />
             ))}

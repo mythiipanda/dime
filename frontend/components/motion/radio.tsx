@@ -235,7 +235,7 @@ export function RadioGroupItem({
         ) : null}
       </motion.button>
       {label || description ? (
-        <span className={cn("flex min-w-0 flex-col gap-0.5 select-none", disabled && "opacity-60")}>
+        <span className={cn("flex min-w-0 flex-col gap-0 select-none", disabled && "opacity-60")}>
           {label ? (
             <span
               id={labelId}

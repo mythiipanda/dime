@@ -1,5 +1,7 @@
 import { mintObject, updateObject, fetchOwnedObject } from "./objects-client";
 import { fetchWarehouseBasis } from "./cap-draft";
+import { getClientId } from "./api";
+import { selectedProjectId } from "./project-selection";
 
 export type TradeLegInput = { from: string; to: string; players?: string | string[]; picks?: Record<string, unknown>[] };
 
@@ -32,26 +34,37 @@ export function constructionKey(legs: TradeLegInput[], season: string): string {
   return fnv1a(season + "|" + JSON.stringify(canonicalLegs(legs)));
 }
 
-const mappingKey = (key: string) => `dime_trade_draft:${key}`;
-
-function tradeDraftMapping(legs: TradeLegInput[], season: string): string | null {
+export function tradeDraftScope(projectId: string | null | undefined = selectedProjectId()) {
+  if (projectId === null) return null;
+  if (!projectId) return "";
   try {
-    return window.localStorage.getItem(mappingKey(constructionKey(legs, season)));
+    return `:${getClientId()}:${projectId}`;
   } catch {
     return null;
   }
 }
 
-function retainMapping(key: string, objectId: string) {
+const mappingKey = (key: string, scope: string) => `dime_trade_draft${scope}:${key}`;
+
+function tradeDraftMapping(legs: TradeLegInput[], season: string, scope = tradeDraftScope()): string | null {
+  if (scope === null) return null;
   try {
-    window.localStorage.setItem(mappingKey(key), objectId);
-    window.localStorage.setItem("dime_trade_last", key);
+    return window.localStorage.getItem(mappingKey(constructionKey(legs, season), scope));
+  } catch {
+    return null;
+  }
+}
+
+function retainMapping(key: string, objectId: string, scope: string) {
+  try {
+    window.localStorage.setItem(mappingKey(key, scope), objectId);
+    window.localStorage.setItem("dime_trade_last" + scope, key);
   } catch {}
 }
 
-function clearMapping(key: string) {
+function clearMapping(key: string, scope: string) {
   try {
-    window.localStorage.removeItem(mappingKey(key));
+    window.localStorage.removeItem(mappingKey(key, scope));
   } catch {}
 }
 
@@ -64,11 +77,12 @@ function legsForPayload(legs: TradeLegInput[]) {
   }));
 }
 
-export async function syncTradeDraft(legs: TradeLegInput[], season: string, tpes?: unknown[]): Promise<boolean> {
-  if (!legs.length) return false;
+export async function syncTradeDraft(legs: TradeLegInput[], season: string, tpes?: unknown[], scope = tradeDraftScope()): Promise<boolean> {
+  if (!legs.length || scope === null || scope !== tradeDraftScope()) return false;
   const key = constructionKey(legs, season);
-  const existing = tradeDraftMapping(legs, season);
+  const existing = tradeDraftMapping(legs, season, scope);
   const revision = await fetchWarehouseBasis();
+  if (scope !== tradeDraftScope()) return false;
   const basis = revision ? { warehouse_revision: revision, evaluated_at: new Date().toISOString() } : undefined;
   const payload = {
     legs: legsForPayload(legs),
@@ -78,12 +92,16 @@ export async function syncTradeDraft(legs: TradeLegInput[], season: string, tpes
   };
   if (existing) {
     const updated = await updateObject(existing, { payload });
-    if (updated) return true;
-    clearMapping(key);
+    if (scope !== tradeDraftScope()) return false;
+    if (updated) {
+      retainMapping(key, existing, scope);
+      return true;
+    }
+    clearMapping(key, scope);
   }
   try {
     const minted = await mintObject("trade_scenario", `${legs.map(leg => leg.from).join(" ↔ ")} trade · ${season}`, payload);
-    retainMapping(key, minted.object_id);
+    retainMapping(key, minted.object_id, scope);
     return true;
   } catch {
     return false;
@@ -105,15 +123,16 @@ export async function loadTradeDraft(legs: TradeLegInput[], season: string): Pro
   };
 }
 
-export async function loadLastTradeDraft(): Promise<{ objectId: string; legs: TradeLegInput[]; season: string; tpes?: unknown[]; basis?: { warehouse_revision?: string; evaluated_at?: string } } | null> {
+export async function loadLastTradeDraft(scope = tradeDraftScope()): Promise<{ objectId: string; legs: TradeLegInput[]; season: string; tpes?: unknown[]; basis?: { warehouse_revision?: string; evaluated_at?: string } } | null> {
+  if (scope === null) return null;
   let key: string | null = null;
   try {
-    key = window.localStorage.getItem("dime_trade_last");
+    key = window.localStorage.getItem("dime_trade_last" + scope);
   } catch {}
   if (!key) return null;
   let objectId: string | null = null;
   try {
-    objectId = window.localStorage.getItem(mappingKey(key));
+    objectId = window.localStorage.getItem(mappingKey(key, scope));
   } catch {}
   if (!objectId) return null;
   const owned = await fetchOwnedObject(objectId);
@@ -130,7 +149,6 @@ export async function loadLastTradeDraft(): Promise<{ objectId: string; legs: Tr
 }
 
 export function adoptTradeDraft(legs: TradeLegInput[], season: string, objectId: string) {
-  try {
-    window.localStorage.setItem(mappingKey(constructionKey(legs, season)), objectId);
-  } catch {}
+  const scope = tradeDraftScope();
+  if (scope !== null) retainMapping(constructionKey(legs, season), objectId, scope);
 }

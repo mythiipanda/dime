@@ -235,12 +235,12 @@ export default function ArtifactShell({
 
   return (
     <Surface className="artifact-shell-flat group relative min-w-0 overflow-hidden">
-      <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
         <div className="min-w-0 flex-1">
-          <h3 className="flex items-center gap-1.5 break-words text-ui font-semibold tracking-tight text-ink">{KindIcon ? <KindIcon size={14} aria-hidden="true" className="shrink-0 text-ink-3" /> : null}{title}</h3>
-          {metadata ? <p className="mt-0.5 break-words text-meta text-ink-3" title={freshness.title}>{metadata}</p> : null}
+          <h3 className="flex items-center gap-2 break-words text-ui font-semibold tracking-tight text-ink">{KindIcon ? <KindIcon size={16} aria-hidden="true" className="shrink-0 text-ink-3" /> : null}{title}</h3>
+          {metadata ? <p className="mt-0 break-words text-meta text-ink-3" title={freshness.title}>{metadata}</p> : null}
         </div>
-        <div className="artifact-actions flex items-center gap-0.5">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <CheckIcon size={14} aria-hidden="true" /> : <CopyIcon size={14} aria-hidden="true" />}</Button></div>
+        <div className="artifact-actions flex items-center gap-0">{actions}<Button size="icon" variant="quiet" aria-label={copied ? "Copied" : copyText ? "Copy data" : "Copy"} title={copied ? "Copied" : copyText ? "Copy data" : "Copy"} onClick={copy}>{copied ? <CheckIcon size={16} aria-hidden="true" /> : <CopyIcon size={16} aria-hidden="true" />}</Button></div>
       </header>
       <div className="min-w-0 pb-1">{children}</div>
       {footer ? <div className="flex justify-end px-3 pb-2">{footer}</div> : null}

@@ -12,6 +12,13 @@ function formatElapsed(seconds: number): string {
   return `${mins}:${String(secs).padStart(2, "0")}`;
 }
 
+function elapsedLabel(value: number) {
+  const minutes = Math.floor(value / 60);
+  const seconds = value % 60;
+  const prefix = minutes ? `${minutes} minute${minutes === 1 ? "" : "s"} ` : "";
+  return `${prefix}${seconds} second${seconds === 1 ? "" : "s"} elapsed`;
+}
+
 function useElapsedSeconds(startedAt: number | undefined, busy: boolean): number | null {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -166,7 +173,7 @@ export function ToolChips({ tools, thinking = [], busy = false, startedAt, durat
           ? `Interrupted${succeededCount > 0 ? `, ${lookupWord(succeededCount)} completed` : ""}`
           : `${lookupWord(tools.length)}${compact ? `, ${compact}` : ""}`;
   const meta = elapsed !== null
-    ? <span aria-label={elapsed < 60 ? `${elapsed} seconds elapsed` : `${Math.floor(elapsed / 60)} minutes ${elapsed % 60} seconds elapsed`}>{formatElapsed(elapsed)}</span>
+    ? <span aria-label={elapsedLabel(elapsed)}>{formatElapsed(elapsed)}</span>
     : undefined;
   if (tools.length === 0 && thinking.length === 0) {
     return (

@@ -33,7 +33,7 @@ export function SyncStatus({
   className?: string;
 }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 whitespace-nowrap text-meta leading-none", TEXT_TONES[state], className)}>
+    <span className={cn("inline-flex items-center gap-2 whitespace-nowrap text-meta leading-none", TEXT_TONES[state], className)}>
       <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", DOT_TONES[state])} />
       <span>{label ?? LABELS[state]}</span>
     </span>

@@ -15,12 +15,13 @@ import { ChatCircleIcon, TableIcon, XIcon } from "@phosphor-icons/react";
 import { OverflowMenu, OverflowMenuItem, OverflowMenuSeparator } from "@/components/ds/OverflowMenu";
 import { SourceLine } from "@/components/ds/SourceLine";
 import { comparisonPicks, DEFAULT_SEASON, PICKS_KEY, type Cite, type CompareData, type Pick, type ResolvePlayer } from "./compare-types";
-import { playerColumnClass, shortPlayerName } from "./compare-slots";
+import { comparisonLabels, playerColumnClass } from "./compare-slots";
 import { formatSeasonMetric, METRICS, metricComparison, MetricCompareRows } from "./compare-metrics";
 import { CompareVerdict } from "./compare-verdict";
 import { buildCompareReport, comparePinArtifact } from "./compare-report";
 import { CompareEmptyState } from "./compare-starter";
 import { ErrorSurface } from "@/components/shell/ErrorSurface";
+import { useToolSelection } from "@/components/shell/ToolAgent";
 import { ComparePlayerStrip } from "./compare-player-strip";
 import { CompareZonesPanel } from "./compare-zones-panel";
 import { CompareArcPanel } from "./compare-arc-panel";
@@ -230,14 +231,27 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
     }
   };
 
-  const askText = () => `Compare ${picks.map(pick => `${pick.name} (${pick.season})`).join(" vs ")}: season lines, impact and rank, shooting zones, contracts, and age curves.`;
+  const selected = stripSlots.slice(0, 4).map(({ pick, player }) => {
+    const line = player?.season === pick.season ? player.season_line : undefined;
+    const row = line?.ok !== false ? line?.row : undefined;
+    return {
+      player_id: pick.id, name: (player?.name ?? pick.name).slice(0, 100), season: pick.season.slice(0, 12),
+      team: row?.team, source: line?.provenance?.table, as_of: line?.provenance?.as_of,
+      stats: row && { gp: row.gp, ppg: row.ppg, rpg: row.rpg, apg: row.apg, ts_pct: row.ts_pct, fg3_pct: row.fg3_pct },
+    };
+  });
+  const comparison = selected.map(item => `${item.name} (${item.season})`).join(" vs ");
+  const context = { kind: "compare", summary: comparison, entities: { players: selected } };
+  useToolSelection(selected.length ? context : undefined);
+  const askText = () => `Compare ${comparison}: season lines, impact and rank, shooting zones, contracts, and age curves.`;
 
   const lineCite = players.find(player => player.season_line.ok)?.season_line.provenance ?? players[0]?.season_line.provenance;
   const impactCite = players.find(player => player.impact.ok)?.impact.provenance ?? players[0]?.impact.provenance;
   const zonesCite = players.find(player => player.zones.ok)?.zones.provenance ?? players[0]?.zones.provenance;
   const contractCite = players.find(player => player.contract.ok)?.contract.provenance ?? players[0]?.contract.provenance;
   const arcCite = players.find(player => player.arc.ok)?.arc.provenance ?? players[0]?.arc.provenance;
-  const matchupTitle = players.length ? players.map(player => shortPlayerName(player.name)).join(" vs ") : "Compare players";
+  const playerNames = players.map(player => player.name);
+  const matchupTitle = players.length ? comparisonLabels(playerNames).join(" vs ") : "Compare players";
   const metricOutcomes = METRICS.map(metric => metricComparison(players.map(player => player.season_line.row?.[metric.key]), metric.direction));
   const comparableMetricCount = metricOutcomes.filter(Boolean).length;
   const metricLeadCounts = players.map((_, playerIndex) => metricOutcomes.filter(comparison => comparison != null && !comparison.tied && comparison.leaderIndex === playerIndex).length);
@@ -252,12 +266,12 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
   return (
     <div className={showingEmptyState ? "relative flex min-h-full flex-col" : "workspace-page relative"}>
       {!showingEmptyState && (
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+        <header className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <h1 data-compare-heading tabIndex={-1} className="min-w-0 font-head text-title leading-tight font-medium tracking-tight text-balance wrap-anywhere focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-ink">
             {matchupTitle}
           </h1>
           {(activeData || interruptedComparison) && (
-            <div className="flex max-w-full items-center gap-1.5">
+            <div className="flex max-w-full items-center gap-2">
               <Button
                 size="md"
                 variant="primary"
@@ -266,18 +280,14 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
                 onClick={() => sendToAsk({
                   text: askText(),
                   source: "compare",
-                  context: {
-                    kind: "compare",
-                    summary: `compare ${picks.map(pick => pick.name).join(" vs ")}`,
-                    entities: { players: picks.map(pick => ({ name: pick.name, season: pick.season })) },
-                  },
+                  context,
                 })}
               >
-                <ChatCircleIcon size={16} aria-hidden="true" />Send to Ask
+                <ChatCircleIcon size={20} aria-hidden="true" />Send to Ask
               </Button>
               {activeData && (
                 <Button size="md" variant="quiet" loading={savingBoard} title="Save as board" onClick={() => void saveAsBoard()}>
-                  <TableIcon size={16} aria-hidden="true" />
+                  <TableIcon size={20} aria-hidden="true" />
                   <span className="max-[400px]:sr-only">Save as board</span>
                 </Button>
               )}
@@ -301,7 +311,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
           {picks.map(pick => (
             <span key={pick.id} className="flex min-h-8 min-w-0 max-w-full items-center gap-1 rounded-full border border-line bg-surface py-1 pl-3 pr-1 text-meta font-bold text-ink">
               <span className="min-w-0 truncate">{pick.name}</span>
-              <button type="button" aria-label={`Remove ${pick.name}`} data-compare-remove={pick.id} className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink any-pointer-coarse:size-11" onClick={() => removePick(pick.id)}><XIcon size={14} aria-hidden="true" /></button>
+              <button type="button" aria-label={`Remove ${pick.name}`} data-compare-remove={pick.id} className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors duration-150 hover:bg-hover hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-ink any-pointer-coarse:size-11" onClick={() => removePick(pick.id)}><XIcon size={16} aria-hidden="true" /></button>
             </span>
           ))}
           {picks.length < 4 && (
@@ -330,9 +340,9 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
       {loading && picks.length >= 2 && !activeData && (
         <div role="status" aria-label="Loading the comparison" className="space-y-4">
           <div className={`grid items-stretch gap-4 ${playerColumnClass(picks.length)}`}>
-            {picks.map(pick => <Skeleton key={pick.id} className="h-[128px] rounded-2xl" />)}
+            {picks.map(pick => <Skeleton key={pick.id} className="h-[128px] rounded-card" />)}
           </div>
-          <Skeleton className="h-[300px] rounded-2xl" />
+          <Skeleton className="h-[300px] rounded-card" />
         </div>
       )}
       <div aria-live="polite" className="text-meta not-empty:mb-4">
@@ -359,7 +369,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
             <CompareVerdict players={players} metricLeadCounts={metricLeadCounts} comparableMetricCount={comparableMetricCount} tiedMetricCount={tiedMetricCount} />
           )}
 
-          <div className="grid gap-x-10 gap-y-10 xl:grid-cols-2">
+          <div className="grid gap-8 xl:grid-cols-2">
           <Section title="Season line" cite={lineCite} artifact={comparePinArtifact(players)} wide>
             <div className="min-w-0 text-meta">
               <details className="mb-3">
@@ -375,7 +385,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
               </details>
               <MetricCompareRows
                 metricDefs={METRICS}
-                playerNames={players.map(player => player.name)}
+                playerNames={playerNames}
                 valuesFor={metric => players.map(player => player.season_line.row?.[metric.key])}
                 entriesFor={metric => players.map(player => ({
                   value: player.season_line.row?.[metric.key],

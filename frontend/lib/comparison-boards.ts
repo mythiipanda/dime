@@ -25,6 +25,7 @@ export type ComparisonTradeEntity = {
   id: string;
   kind: "trade";
   legs: SharedTradeLeg[];
+  tpes?: import("./trade-terms").TradeException[];
   label?: string;
   season?: string;
 };

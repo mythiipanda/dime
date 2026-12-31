@@ -27,12 +27,12 @@ export function ShapeChart({ target, comp, features, labels, compName, targetNam
   return (
     <div data-testid="shape-chart" data-mode={mode ?? "comp"} className="border-y border-line/60 py-3">
       <p className="text-meta font-medium text-ink-2">{`Shape vs ${compName}`}</p>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-3">
-        <span className="inline-flex items-center gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-3">
+        <span className="inline-flex items-center gap-2">
           <span aria-hidden="true" className="inline-block h-[8px] w-4 bg-ink-3/50" />
           {targetName}
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-2">
           <span aria-hidden="true" className="inline-block h-[8px] w-4 bg-ink opacity-75" />
           {compName}
         </span>

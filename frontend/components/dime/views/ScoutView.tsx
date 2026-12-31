@@ -2,10 +2,11 @@
 
 import { Skeleton } from "@/components/ds/Skeleton";
 import { Button } from "@/components/ds/Button";
+import { useToolSelection } from "@/components/shell/ToolAgent";
 import { cn } from "@/lib/utils";
 import type { ViewContext } from "@/lib/view-context";
 import { readScoutModel, useScoutDossier, type ScoutFailure } from "./scout-data";
-import { DossierSections, EdgeSection, FreshnessNote, TeamSelect, dossierFreshness, userFacingServiceMessage } from "./scout-panels";
+import { DossierSections, EdgeSection, FreshnessNote, TeamSelect, dossierFreshness, prepareInjuries, userFacingServiceMessage } from "./scout-panels";
 import { AskAction } from "../AskAction";
 
 function failureTime(at: number) {
@@ -40,11 +41,11 @@ function focusOpponentSelect() {
 
 function DossierFailure({ team, opponent, error, onRetry }: { team: string; opponent: string; error: ScoutFailure; onRetry: () => void }) {
   return (
-    <section role="alert" aria-label={`The ${team} vs ${opponent} report is unavailable`} className="mt-6 max-w-2xl rounded-2xl border border-red bg-red-tint px-4 py-4 sm:px-5">
+    <section role="alert" aria-label={`The ${team} vs ${opponent} report is unavailable`} className="mt-6 max-w-2xl rounded-card border border-red bg-red-tint px-4 py-4 sm:px-4">
       <h2 className="text-ui font-bold text-ink">The {team} vs {opponent} report isn't available</h2>
-      <p className="mt-1.5 text-ui leading-6 text-ink-2">{failureCause(error)}</p>
+      <p className="mt-2 text-ui leading-6 text-ink-2">{failureCause(error)}</p>
       <p className="mt-1 text-meta tabular-nums text-ink-3">Failed at {failureTime(error.at)}</p>
-      <div className="mt-3.5 flex flex-wrap items-center gap-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button variant="primary" size="sm" onClick={onRetry} className="any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11">Try again</Button>
         <Button variant="secondary" size="sm" onClick={focusOpponentSelect} className="any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11">Choose another matchup</Button>
       </div>
@@ -67,6 +68,23 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
   } = useScoutDossier();
   const model = data ? readScoutModel(data) : null;
   const canonicalAsOf = model ? dossierFreshness(model.data.sections).canonicalAsOf : null;
+  const context = model && team !== opponent ? {
+    kind: "scout_dossier",
+    summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
+    entities: {
+      team: shownTeam, opponent: shownOpponent, season: model.data.season, as_of: canonicalAsOf,
+      team_record: model.data.pack?.team?.record, opponent_record: model.data.pack?.opponent?.record,
+      form_source: model.sections.recent_form?.source, form_as_of: model.sections.recent_form?.as_of,
+      series_source: model.sections.head_to_head?.source, series_as_of: model.sections.head_to_head?.as_of,
+      team_net_rating: model.data.pack?.team?.net_rating, opponent_net_rating: model.data.pack?.opponent?.net_rating,
+      opponent_last10: model.form?.last10_record, head_to_head: model.h2h?.record,
+      injuries: prepareInjuries(model.injuries).active.slice(0, 6).map(({ player, status }) => ({
+        player: String(player ?? "").slice(0, 80), status: String(status ?? "").slice(0, 40),
+      })),
+      top_lineups: model.lineups.slice(0, 3).map(({ group, min, plus_minus }) => ({ group: group.slice(0, 160), min, plus_minus })),
+    },
+  } : undefined;
+  useToolSelection(context);
   const fatal = !loading && error != null && !data && team !== opponent;
   const statusMessage = loading && data && team !== opponent
     ? <span role="status" className="text-ink-3">Updating to {team} vs {opponent}…</span>
@@ -75,7 +93,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       : null;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-8 sm:py-8">
+    <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-8 sm:py-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 flex-1 basis-72">
           <h1 className="font-head text-title leading-tight font-medium tracking-tight text-ink">{shownTeam} vs {shownOpponent}</h1>
@@ -91,9 +109,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-h-11 items-center gap-0.5">
+          <div className="flex min-h-11 items-center gap-0">
             <TeamSelect id="scout-team" label="Our team" value={team} onChange={changeTeam} />
-            <span className="px-0.5 text-meta text-ink-3" aria-hidden="true">vs</span>
+            <span className="px-0 text-meta text-ink-3" aria-hidden="true">vs</span>
             <TeamSelect id="scout-opponent" label="Opponent" value={opponent} onChange={changeOpponent} />
           </div>
           {team !== opponent && onAsk && model && (
@@ -104,18 +122,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
               className="min-h-11 any-pointer-coarse:min-h-11 sm:min-h-8"
               label="Create game plan"
               text={`Create a game plan for ${shownTeam} against ${shownOpponent}. Cover where ${shownOpponent} is dangerous, where they are vulnerable, and what ${shownTeam} should attack.`}
-              context={{
-                kind: "scout_dossier",
-                summary: `${shownTeam} vs ${shownOpponent} opponent prep`,
-                entities: {
-                  team: shownTeam,
-                  opponent: shownOpponent,
-                  ...(model.form?.last10_record ? { opponent_last10: model.form.last10_record } : {}),
-                  ...(model.h2h?.record ? { head_to_head: model.h2h.record } : {}),
-                  injuries: model.injuries.slice(0, 8),
-                  top_lineups: model.lineups,
-                },
-              }}
+              context={context}
             />
           )}
         </div>
@@ -127,10 +134,10 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
             <Skeleton className="h-8 w-52" />
             <Skeleton className="h-5 w-72" />
           </div>
-          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-24 rounded-card" />
           <div className="grid gap-8 xl:grid-cols-2">
-            <Skeleton className="h-64 rounded-2xl" />
-            <Skeleton className="h-64 rounded-2xl" />
+            <Skeleton className="h-64 rounded-card" />
+            <Skeleton className="h-64 rounded-card" />
           </div>
         </div>
       )}
@@ -144,7 +151,7 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
       ) : null}
 
       {model && team !== opponent && (
-        <div key={`${shownTeam}-${shownOpponent}`}>
+        <div className="@container" key={`${shownTeam}-${shownOpponent}`}>
           <EdgeSection data={model.data} />
           <DossierSections model={model} shownTeam={shownTeam} shownOpponent={shownOpponent} />
         </div>

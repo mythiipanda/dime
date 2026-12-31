@@ -4,6 +4,7 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { act } from "react";
+import type { ViewContext } from "./lib/view-context";
 
 function setInputValue(input: HTMLInputElement, value: string, dom: JSDOM) {
   const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")?.set;
@@ -109,14 +110,21 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
     elementProto.attachEvent ??= () => {};
     elementProto.detachEvent ??= () => {};
     const { default: PlannerView } = await import("./components/dime/views/PlannerView");
+    const { SelectionContext } = await import("./components/shell/ToolAgent");
+    const selections: (ViewContext | undefined)[] = [];
     const host = dom.window.document.getElementById("root")!;
     const root = createRoot(host);
-    await act(async () => root.render(<PlannerView />));
+    await act(async () => root.render(<SelectionContext.Provider value={selection => selections.push(selection)}><PlannerView /></SelectionContext.Provider>));
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 40));
     });
     const text = host.textContent!;
     assert.match(text, /Cap planner/);
+    assert.equal(selections.at(-1)?.kind, "planner");
+    assert.equal(selections.at(-1)?.entities.team, "BOS");
+    const seasons = selections.at(-1)?.entities.projection as { season: string; pay_after: number }[];
+    assert.equal(seasons[0].pay_after, 198_000_000);
+    assert.deepEqual(seasons.map(entry => entry.season), PROJECTION.seasons.map(entry => entry.season));
     assert.match(text, /Fixture Wing/);
     assert.match(text, /\$30\.0M/);
     assert.match(text, /\$2\.4M below tax/);
@@ -254,6 +262,7 @@ test("planner grid renders multi-year cells, summaries, effects with exactness, 
       setInputValue(salaryInput, "4", dom);
     });
     await act(async () => addSigning.click());
+    assert.equal((selections.at(-1)?.entities.moves as unknown[]).length, 1);
     assert.match(scenarioPanel.textContent ?? "", /1 move/, "submitting the composer advances the persistent scenario count");
     assert.match(scenarioPanel.textContent ?? "", /Harness Wing/, "the submitted signing joins the scenario tray");
     await act(async () => {

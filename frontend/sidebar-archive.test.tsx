@@ -74,23 +74,27 @@ test("library archived view lists archived threads, searches body text server-si
       return Response.json({ ok: true, archived: false, thread: archivedThread });
     }
     if (url.includes("/api/objects")) return Response.json({ objects: [] });
-    if (url.includes("/projects")) return Response.json({ projects: [] });
+    if (url.includes("/integrations")) return Response.json({ sources: [] });
     if (url.includes("archived=only") && url.includes("query=stealth")) {
       return Response.json({ threads: [{ ...archivedThread, match: { excerpt: "covering the stealth taxation window", excerpt_start: 13, excerpt_end: 36, turn: 1, role: "human" } }] });
     }
-    if (url.includes("archived=only")) return Response.json({ threads: [archivedThread] });
+    if (url.includes("archived=only")) return Response.json({ threads: [archivedThread, { ...archivedThread, title: "Draft research", id: "draft-thread" }] });
     if (url.includes("/api/threads")) return Response.json({ threads: [] });
     return Response.json({}, { status: 404 });
   };
   let opened = "";
   try {
-    await act(async () => root.render(<LibraryView onThread={id => { opened = id; }} />));
+    const current = { id: "f".repeat(32), name: "Tax", member_object_ids: [], member_thread_ids: [archivedThread.id], created_at: "2026-01-01", updated_at: "2026-01-01" };
+    const other = { ...current, name: "Draft", id: "a".repeat(32), member_thread_ids: ["draft-thread"] };
+    const index = { current, projects: [other, current], error: "", reload() {} };
+    await act(async () => root.render(<LibraryView index={index} onThread={id => { opened = id; }} />));
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
     const archivedTab = [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === "Archived");
     assert.ok(archivedTab, "the library filters include an Archived view");
     await act(async () => archivedTab.click());
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)); });
     assert.match(host.textContent ?? "", /Stealth taxation window/, "archived threads render in the archived view");
+    assert.doesNotMatch(host.textContent ?? "", /Draft research/);
     assert.match(host.textContent ?? "", /Archived Dec 12/, "the archive date is shown");
     const search = host.querySelector<HTMLInputElement>('[aria-label="Search library"]');
     assert.ok(search);
