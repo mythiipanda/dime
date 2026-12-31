@@ -232,6 +232,20 @@ test("spreadsheet imports reject Drive documents and narrow remote ranges withou
     assert.equal(calls.length, 8);
 });
 
+test("CSV refresh matches protected headings to the original columns without changing new fields or cell text", async t => {
+    const { handle } = setup(t);
+    const { source } = await handle(input({ kind: "csv", data: encoded("Player,+/-,+pace,'@club\nLee,2,4,BOS") }));
+    const data = encoded('"\'+pace","Player","\'+/-","\'@club","\'-new"\n6,"\'=2+3",-4,BOS,"\'-DNP"');
+    const req = { id: source.id, revision: 1, data };
+    const { preview } = await handle({ ...req, action: "preview_refresh" });
+    assert.deepEqual(preview.columns, ["+pace", "Player", "+/-", "'@club", "'-new"]);
+    const { source: refreshed } = await handle({ ...req, action: "refresh" });
+    assert.deepEqual(refreshed.columns, preview.columns);
+    assert.deepEqual(refreshed.rows, [{ "+pace": 6, Player: "'=2+3", "+/-": -4, "'@club": "BOS", "'-new": "'-DNP" }]);
+    const imported = await handle(input({ kind: "csv", data }));
+    assert.equal(imported.source.columns[2], "'+/-");
+});
+
 test("replacement previews use the saved table format and Excel range without storing rows or a new revision", async t => {
     const { handle, calls, store } = setup(t);
     const book = workbook();

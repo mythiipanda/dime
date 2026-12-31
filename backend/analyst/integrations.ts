@@ -72,7 +72,7 @@ export class IntegrationService {
                 if (input.action === "preview_refresh" && !["csv", "tsv", "xlsx"].includes(saved.kind))
                     throw new IntegrationError(422, "Preview a replacement CSV, TSV or Excel file.");
                 const spec = repeatSource(saved, input.data, input.action === "refresh" ? input.notes : undefined);
-                const data = await readSelection(spec, this.python, this.env, this.request);
+                const data = await readSelection(spec, this.python, this.env, this.request, saved.columns);
                 requireAccess(saved.project_id);
                 if (input.action === "preview_refresh") {
                     serializeSourceRows(data.rows);

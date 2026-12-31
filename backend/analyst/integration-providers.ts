@@ -42,7 +42,9 @@ async function readMessage(raw: string, channel: string, api: ReturnType<typeof 
     return notesData(message.text, ts);
 }
 
-export async function readSelection(source: ImportSource, python: string, env: NodeJS.ProcessEnv, request: typeof fetch): Promise<SourceData> {
+export async function readSelection(
+    source: ImportSource, python: string, env: NodeJS.ProcessEnv, request: typeof fetch, previousColumns?: string[],
+): Promise<SourceData> {
     if ("url" in source && source.url) safeLink(source.url);
     switch (source.kind) {
         case "film": {
@@ -60,7 +62,7 @@ export async function readSelection(source: ImportSource, python: string, env: N
         case "txt":
         case "md":
         case "pdf":
-        case "xlsx": return readFileTable(python, source.kind, decodeUpload(source.data), source.selection);
+        case "xlsx": return readFileTable(python, source.kind, decodeUpload(source.data), source.selection, previousColumns);
         case "sheets": {
             const endpoint = sheetEndpoint(linkId(source.kind, source.url), source.selection);
             const response = await remote(env, request, source.kind).json(`${endpoint}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=FORMATTED_STRING`);

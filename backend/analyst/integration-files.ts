@@ -22,10 +22,16 @@ function normalize(value: unknown, inferNumbers: boolean): Cell {
     return value;
 }
 
-export function tableData(grid: unknown, selection: string, inferNumbers = false): SourceData {
+export function tableData(grid: unknown, selection: string, inferNumbers = false, csvHeaders?: string[]): SourceData {
     if (!Array.isArray(grid) || !Array.isArray(grid[0]) || grid.length < 2)
         throw new IntegrationError(422, "Include one header row followed by data.");
-    const columns = grid[0].map((key: unknown) => String(key ?? "").trim());
+    const columns = grid[0].map((key: unknown) => {
+        const name = String(key ?? "").trim();
+        // CSV downloads protect spreadsheet formulas, including headings like +/-.
+        if (csvHeaders && /^'[=+@-]/.test(name) && !csvHeaders.includes(name) && csvHeaders.includes(name.slice(1)))
+            return name.slice(1);
+        return name;
+    });
     if (columns.length < 1 || columns.length > 50 || grid.length > 1001 || columns.length * (grid.length - 1) > 20000)
         throw new IntegrationError(413, TABLE_LIMIT);
     const seen = new Set<string>(["__proto__", "prototype", "constructor"]);
@@ -42,7 +48,9 @@ export function tableData(grid: unknown, selection: string, inferNumbers = false
     return { columns, rows, selection };
 }
 
-export async function readFileTable(python: string, kind: LocalFileKind, data: Buffer, selection = "") {
+export async function readFileTable(
+    python: string, kind: LocalFileKind, data: Buffer, selection = "", previousColumns?: string[],
+) {
     if (selection.length > 150 || selection.includes("\0") || (kind !== "xlsx" && kind !== "pdf" && selection))
         throw new IntegrationError(422, "Only Excel and PDF files support a selection.");
     const script = fileURLToPath(new URL("../integration_files.py", import.meta.url));
@@ -65,5 +73,5 @@ export async function readFileTable(python: string, kind: LocalFileKind, data: B
         throw new IntegrationError(422, parsed.error);
     if (!parsed || typeof parsed !== "object" || !("grid" in parsed) || !("selection" in parsed) || typeof parsed.selection !== "string")
         throw new IntegrationError(422, "Could not read this file.");
-    return tableData(parsed.grid, parsed.selection, kind === "csv" || kind === "tsv");
+    return tableData(parsed.grid, parsed.selection, kind === "csv" || kind === "tsv", kind === "csv" ? previousColumns : undefined);
 }
