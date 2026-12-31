@@ -63,5 +63,6 @@ test("offline is the default and provider selection cannot set arbitrary runtime
   const local = modelSettings({ provider: "local", model: " user-model " });
   const [entry] = JSON.parse(local.DIME_CUSTOM_ENDPOINTS);
   assert.equal(entry.model, "user-model");
+  assert.equal(entry.api_key, "");
   assert.equal(entry.base_url, "http://127.0.0.1:11434/v1");
 });

@@ -42,7 +42,12 @@ final class Service {
             else { throw WorkspaceError.missingData }
         }
         if prefs.provider.needsKey && key == nil { throw WorkspaceError.missingKey }
-        let options = Startup(port: profile.port, warehouse: data, provider: prefs.provider, model: prefs.model,
+        var provider = prefs.provider
+        if provider == .local, !(await Ollama.canReconnect(prefs.model)) {
+            provider = .none
+        }
+        guard !stopping else { throw CancellationError() }
+        let options = Startup(port: profile.port, warehouse: data, provider: provider, model: prefs.model,
                               key: key, connections: connections)
         let node = resources.deletingLastPathComponent().appending(path: "MacOS/node")
         process.executableURL = node

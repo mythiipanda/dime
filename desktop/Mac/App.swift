@@ -252,7 +252,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         var prefs = change.preferences
         let key = change.key.trimmingCharacters(in: .whitespacesAndNewlines)
         prefs.model = prefs.model.trimmingCharacters(in: .whitespacesAndNewlines)
-        if prefs == workspace.profile.preferences && key.isEmpty && !change.forgetKey
+        if prefs.provider != .local && prefs == workspace.profile.preferences && key.isEmpty && !change.forgetKey
             && change.warehouseFile == nil && browser != nil {
             dismissSettings()
             return

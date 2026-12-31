@@ -27,6 +27,28 @@ private enum ProfileTests {
             throw Failure(message: "A populated workspace opened without a valid profile.")
         }
 
+        let decoder = JSONDecoder()
+        let catalog = try decoder.decode(Ollama.Catalog.self, from: Data("""
+            {"models":[{"name":"analyst:12b"},{"name":"analyst:2b"},{"name":"analyst:2b"},
+                       {"name":"remote:cloud"},{"name":"hosted:40b-cloud"},{"name":"alias","remote_host":"remote"},
+                       {"name":"proxy","remote_model":"upstream"},{"name":""}]}
+            """.utf8))
+        try check(catalog.installed == ["analyst:2b", "analyst:12b"], "Model list includes remote or duplicate entries.")
+        let models = ["a/draft:2b", "b/draft:2b", "org/bench:9b", "bench:9b", "local/research:7b"]
+        try check(Ollama.label("local/research:7b", among: models) == "research:7b", "The model selector lost its tag.")
+        for name in models.dropLast() {
+            try check(Ollama.label(name, among: models) == name, "The model selector hid an ambiguous name.")
+        }
+        func canAsk(_ response: String) throws -> Bool {
+            try decoder.decode(Ollama.Features.self, from: Data(response.utf8)).supportsAsk
+        }
+        try check(try canAsk(#"{"capabilities":["completion","tools"]}"#), "Installed tool model was rejected.")
+        for response in [#"{}"#, #"{"capabilities":["completion"]}"#,
+                         #"{"capabilities":["tools"],"remote_host":"remote"}"#,
+                         #"{"capabilities":["tools"],"remote_model":"upstream"}"#] {
+            try check(try !canAsk(response), "Ollama must provide local tool support before enabling Ask.")
+        }
+
         let dir = try folder("Analyst")
         let main = dir.appending(path: "profile.json")
         let mirror = dir.appending(path: "profile.recovery.json")

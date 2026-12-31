@@ -101,7 +101,7 @@ export function connectionSettings(tokens = {}) {
 export function modelSettings({ provider, key, model }) {
   if (provider === "local" && model?.trim()) {
     return { DIME_CUSTOM_ENDPOINTS: JSON.stringify([{
-      label: "Ollama", base_url: "http://127.0.0.1:11434/v1", api_key: "ollama", model: model.trim(),
+      label: "Ollama", base_url: "http://127.0.0.1:11434/v1", api_key: "", model: model.trim(),
     }]) };
   }
   if (!key) return {};

@@ -18,6 +18,11 @@ struct SettingsView: View {
     @State private var error: String?
     @State private var saving = false
     @State private var storedKey = false
+    @State private var installed: [String] = []
+    @State private var localStatus = ""
+    @State private var verifiedModel: String?
+    @State private var refresh = 0
+    @State private var checking = false
 
     private var provider: Provider { change.preferences.provider }
     private var usable: Bool {
@@ -27,7 +32,7 @@ struct SettingsView: View {
         if provider.needsKey {
             return storedKey || !change.key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
-        return provider != .local || !change.preferences.model.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return provider != .local || (!checking && verifiedModel == change.preferences.model)
     }
 
     var body: some View {
@@ -53,6 +58,7 @@ struct SettingsView: View {
                 storedKey = hasKey(next)
                 change.key = ""
                 change.forgetKey = false
+                verifiedModel = nil
                 error = nil
             }
             Divider()
@@ -114,16 +120,89 @@ struct SettingsView: View {
                     }
                 }
             } else if provider == .local {
-                TextField("Model name", text: $change.preferences.model, prompt: Text("Name from ollama list"))
+                localPicker
             }
         } header: {
             Text("Ask Dime")
         } footer: {
             switch provider {
             case .none: note("Explore your files, run queries and save dashboards without a model.")
-            case .local: note("Choose an installed model that supports tool calls. Dime uses Ollama on port 11434.")
+            case .local: note(localStatus)
             default: note("Dime stores your key in Keychain. Ask may send evidence from any of your projects to this provider. Usage charges may apply.")
             }
+        }
+    }
+
+    private var localPicker: some View {
+        HStack {
+            if installed.isEmpty {
+                LabeledContent("Model", value: checking ? "Checking Ollama…" : "No models available")
+            } else {
+                let model = change.preferences.model
+                let selected = installed.contains(model)
+                HStack(spacing: 8) {
+                    Text("Model").fixedSize()
+                    Spacer(minLength: 0)
+                    Menu {
+                        Picker("Model", selection: Binding(
+                            get: { selected ? model : "" },
+                            set: { change.preferences.model = $0; verifiedModel = nil; refresh += 1 }
+                        )) {
+                            if !selected { Text("Choose a model").tag("") }
+                            ForEach(installed, id: \.self) { name in Text(name).tag(name) }
+                        }.pickerStyle(.inline)
+                    } label: {
+                        Text(selected ? Ollama.label(model, among: installed) : "Choose a model")
+                            .lineLimit(1).truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .accessibilityLabel("Model")
+                    .accessibilityValue(selected ? model : "Choose a model")
+                    .help(selected ? model : "Choose an installed model")
+                }
+            }
+            if checking { ProgressView().controlSize(.small) }
+            else {
+                Button("Refresh models", systemImage: "arrow.clockwise") { refresh += 1 }
+                    .labelStyle(.iconOnly).help("Refresh models")
+            }
+        }
+        .task(id: refresh) { await checkLocalModels() }
+    }
+
+    private func checkLocalModels() async {
+        checking = true
+        verifiedModel = nil
+        localStatus = "Looking for models on this Mac."
+        defer { if !Task.isCancelled { checking = false } }
+        do {
+            let names = try await Ollama.installedModels()
+            try Task.checkCancellation()
+            installed = names
+            guard !names.isEmpty else {
+                localStatus = "Install a local model with tool support in Ollama, then refresh the list."
+                return
+            }
+            if change.preferences.model.isEmpty && names.count == 1 { change.preferences.model = names[0] }
+            let selected = change.preferences.model
+            guard names.contains(selected) else {
+                localStatus = selected.isEmpty ? "Choose an installed model that supports tool calls."
+                    : "Your saved model isn’t installed. Choose another or refresh the list."
+                return
+            }
+            let supported = try await Ollama.supportsTools(selected)
+            try Task.checkCancellation()
+            guard supported else {
+                localStatus = "Ollama didn’t report tool support for this model. Choose another model to use Ask."
+                return
+            }
+            verifiedModel = selected
+            localStatus = "This model supports tools. Dime sends questions to Ollama on this Mac."
+        } catch {
+            if Task.isCancelled { return }
+            installed = []
+            localStatus = "Couldn’t reach Ollama. Open it on this Mac and refresh the list."
         }
     }
 

@@ -101,7 +101,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="dime-", dir=out) as work:
         cache = Path(work)
         profiles = cache / "ProfileTests"
-        run(*SWIFT, "-parse-as-library", DESKTOP / "Mac/Profile.swift", DESKTOP / "test/ProfileTests.swift", "-o", profiles)
+        run(*SWIFT, "-parse-as-library", DESKTOP / "Mac/Profile.swift", DESKTOP / "Mac/Ollama.swift",
+            DESKTOP / "test/ProfileTests.swift", "-o", profiles)
         run(profiles, env=clean_environment())
         app = cache / "volume/Dime.app"
         application(app, cache)
