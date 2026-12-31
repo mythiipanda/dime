@@ -204,8 +204,10 @@ def test_second_apron_composition_preserves_expanded_hard_cap_and_strict_match(
     assert any("Expanded Traded Player Exception" in issue
                and "transaction is prohibited" in issue
                for issue in out["issues"])
-    assert any("takes back too much" in issue
-               and "$58,500,000 vs $50,500,000" in issue
+    assert any("ORL takes back too much salary" in issue
+               and "$8,000,000 over the limit" in issue
+               and "$58,500,000 incoming" in issue
+               and "$50,500,000 allowed" in issue
                for issue in out["issues"])
 
 
