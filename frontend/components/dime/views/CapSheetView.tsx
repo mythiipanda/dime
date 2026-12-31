@@ -21,7 +21,7 @@ import {
 import { committedPartial, payrollPartial, type YearTotals } from "./cap-payroll";
 import { CapGrid } from "./cap-grid";
 import { CapOrientation, type ApronState } from "./cap-panels";
-import { ScenarioWorkspace, scenarioContext } from "./cap-scenario";
+import { LoadBoardScenario, ScenarioWorkspace, scenarioContext } from "./cap-scenario";
 import { useToolSelection } from "@/components/shell/ToolAgent";
 import { LAST_CAP_TEAM_KEY, useCapScenario, type CapScenarioView } from "./use-cap-scenario";
 import { toolDraftScope } from "@/lib/tool-draft-scope";
@@ -542,17 +542,7 @@ export default function CapSheetView({
         </div>
         {sheet && (
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Cap sheet controls">
-            {moves.length === 0 && (
-              <Button
-                size="sm"
-                variant="quiet"
-                className="font-medium text-ink-2 hover:text-ink max-md:min-h-11 max-[360px]:px-2"
-                onClick={vm.loadFromBoard}
-                disabled={loading || !!error}
-              >
-                <span>Load <span className="sr-only sm:not-sr-only">saved </span>scenario</span>
-              </Button>
-            )}
+            {moves.length === 0 && <LoadBoardScenario vm={vm} disabled={loading || !!error} compact />}
             <Button
               ref={signingTriggerRef}
               size="sm"
@@ -571,7 +561,7 @@ export default function CapSheetView({
       </header>
 
       {sheet && moves.length === 0 && vm.saveState && (
-        <p className="mt-2 text-meta text-ink-2">{vm.saveState}</p>
+        <p role="status" className="mt-2 wrap-anywhere text-meta text-ink-2">{vm.saveState}</p>
       )}
 
       {sheet && !loading && !error && vm.restoreFailed && (

@@ -15,13 +15,13 @@ function HeadshotStrip({ board }: { board: Board }) {
   );
 }
 
-export function SavedBoards({ onOpen }: { onOpen: (id: string) => void }) {
+export function SavedBoards({ onOpen, scope }: { scope?: string; onOpen: (id: string) => void }) {
   const [boards, setBoards] = useState<Board[]>([]);
   useEffect(() => {
-    const update = () => setBoards(listBoards());
+    const update = () => setBoards(listBoards(scope));
     update(); window.addEventListener("dime:boards", update); window.addEventListener("storage", update);
     return () => { window.removeEventListener("dime:boards", update); window.removeEventListener("storage", update); };
-  }, []);
+  }, [scope]);
   if (!boards.length) return null;
   return <section aria-labelledby="saved-boards-heading" className="mt-6 border-t border-line-soft pt-4">
     <div className="mb-3 flex items-baseline gap-3"><h2 id="saved-boards-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Player boards</h2><span className="text-meta tabular-nums text-ink-3">{boards.length}</span></div>

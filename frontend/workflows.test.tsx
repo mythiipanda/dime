@@ -281,7 +281,7 @@ for (const mode of ["available", "empty", "error", "retry", "leave-return"]) it(
     assert.equal(requests.length, mode === "available" ? 1 : 0);
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Open command palette"]')!.click());
     assert.match(dom.window.document.querySelector('[role="dialog"]')!.textContent!, /Workflows/);
-    await act(async () => dom.window.document.querySelector<HTMLButtonElement>('[aria-label="Close command palette"]')!.click());
+    await act(async () => dom.window.document.querySelector<HTMLButtonElement>('[aria-label="Esc to close command palette"]')!.click());
     if (mode === "retry") {
       modelsFail = false;
       await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent?.trim() === "Retry")!.click());

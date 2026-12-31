@@ -6,7 +6,7 @@ import { createRoot } from "react-dom/client";
 import { LibraryView } from "./components/shell/WorkspaceViews";
 import type { Project } from "./lib/analyst-projects";
 import { getClientId } from "./lib/api";
-import { newBoard, saveBoard } from "./lib/boards";
+import { newBoard, registerBrowserBoards, saveBoard } from "./lib/boards";
 
 const saved = { created_at: "2026-12-01", updated_at: "2026-12-08" };
 const notebook = { ...saved, object_id: "obj-" + "b".repeat(32), title: "Payroll model", kind: "notebook", dashboard_cells: 2, archived: false };
@@ -118,8 +118,10 @@ test("Library keeps valid work available while source loading fails and retries 
 
 test("Library deduplicates mapped boards and separates archived, shared and other project rows", async () => {
   const { host, window, render, click, cleanup } = await mount();
+  window.history.replaceState({}, "", "/boards");
   const board = saveBoard(newBoard());
   window.localStorage.setItem("dime_board_object:" + board.id, notebook.object_id);
+  registerBrowserBoards([first, project]);
   const report = { ...notebook, object_id: "obj-report", title: "Cap summary", kind: "report", dashboard_cells: 0 };
   const thread = { id: "roster-chat", updated: saved.updated_at, turns: 1, title: "Trade budget" };
   globalThis.fetch = async input => {

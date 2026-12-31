@@ -1427,19 +1427,27 @@ test("a board round trip keeps imported trade evidence and a full board never re
   });
   try {
     const { listBoards, newBoard, pinArtifact, saveBoard } = await import("./lib/boards");
-    saveBoard(newBoard());
+    const target = saveBoard({ ...newBoard(), title: "Offer scenarios" });
+    const unrelated = saveBoard({ ...newBoard(), title: "Other plan" });
     const button = (name: string) => [...mounted.host.querySelectorAll("button")].find(b => b.textContent?.trim() === name)!;
+    const menu = () => mounted.host.ownerDocument.querySelector('[aria-label="Pin artifact to a board"]')!;
+    const selectTarget = async () => {
+      await click(button("Save to board"));
+      await click([...menu().querySelectorAll("button")].find(b => b.textContent?.includes(target.title))!);
+    };
+    await selectTarget();
+    assert.ok(menu().querySelector("a")?.href.includes(target.id));
+    assert.equal(listBoards().find(board => board.id === unrelated.id)?.pins, undefined);
     await click(button("Save to board"));
-    assert.match(mounted.host.textContent!, /on this device/);
     await click(button("Load saved scenario"));
     assert.ok((mounted.selections.at(-1)?.entities.issues as string[]).includes("Trade with NYK could not be verified when imported."));
-    let [board] = listBoards();
+    let board = listBoards().find(board => board.id === target.id)!;
     const pin = board.pins![0];
     for (let i = 1; i < 60; i++) board = pinArtifact(board, pin.artifact);
     saveBoard(board);
-    await click(button("Save to board"));
-    assert.match(mounted.host.textContent!, /is full\. Remove a pin/);
-    assert.doesNotMatch(mounted.host.textContent!, /on this device/);
+    await selectTarget();
+    assert.match(menu().textContent!, /is full\. Remove a pin/);
+    assert.equal(menu().querySelector("a"), null);
   } finally {
     await mounted.cleanup();
   }

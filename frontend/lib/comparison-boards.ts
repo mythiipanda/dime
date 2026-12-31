@@ -1,4 +1,6 @@
 import { BACKEND } from "./chat";
+import { projectItems, type Project } from "./analyst-projects";
+import { toolDraftScope } from "./tool-draft-scope";
 import { mintObject, updateObject, pinShare, listObjects, type ObjectMetadata } from "./objects-client";
 import type { SharedTradeLeg } from "./shared";
 
@@ -113,8 +115,27 @@ export async function searchLineups(input: { query: string; season: string; team
   return body.rows as LineupSearchRow[];
 }
 
+// A mint can finish just before the refreshed project index reaches the shell.
+const createdHere = new Map<string, string>();
+
+export function boardMembership(project?: Project, projects?: Project[]) {
+  if (!project || !projects) return () => true;
+  const belongs = projectItems(project, projects, "object");
+  const scope = toolDraftScope(project.id);
+  return (id: string) => {
+    const recent = createdHere.get(id);
+    if (recent === undefined) return belongs(id);
+    if (!projects.some(item => item.member_object_ids.includes(id))) return recent === scope;
+    createdHere.delete(id);
+    return belongs(id);
+  };
+}
+
 export async function createComparisonBoard(title: string, payload: ComparisonBoardPayload) {
-  return mintObject("comparison_board", title, payload);
+  const scope = toolDraftScope();
+  const minted = await mintObject("comparison_board", title, payload);
+  if (scope) createdHere.set(minted.object_id, scope);
+  return minted;
 }
 
 export async function saveComparisonBoard(objectId: string, title: string, payload: ComparisonBoardPayload) {

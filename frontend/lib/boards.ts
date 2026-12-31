@@ -1,5 +1,9 @@
 import type { DimeArtifact } from "./dime-stream";
 import { rowsCsv } from "./csv";
+import type { Project } from "./analyst-projects";
+import { getClientId } from "./api";
+import { selectedProjectId } from "./project-selection";
+import { toolDraftScope } from "./tool-draft-scope";
 
 type MetricCategory = "Scoring" | "Efficiency" | "Playmaking" | "Rebounding" | "Defense" | "Impact" | "Contract";
 export interface BoardMetric {
@@ -23,7 +27,10 @@ interface BoardCitation {
 export interface BoardCell { value: number | null; reason?: string; citation: BoardCitation }
 type BoardCells = Record<string, Record<string, BoardCell>>;
 export interface BoardRow { player_id: number; name: string; team: string }
+// Spread edits keep their originating project without exporting client IDs in board JSON.
+const origin = Symbol("board project");
 export interface Board {
+  [origin]?: string;
   id: string; title: string; season: string; rows: BoardRow[]; columns: BoardColumn[];
   cells: BoardCells; created_at: string; updated_at: string; template_id?: string;
   pins?: BoardPin[];
@@ -93,45 +100,118 @@ export function validBoard(value: unknown): value is Board {
   return true;
 }
 
-let memory: string | null = null;
-let failedStorage: Storage | null = null;
-let memoryStorage: Storage | null = null;
-let persistedSnapshot: string | null = null;
-function storage(): Storage | null { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } }
-function read(): Board[] {
-  const store = storage();
-  let raw = memory;
-  if (store) { try { const persisted = store.getItem(KEY); raw = store === memoryStorage && persisted === persistedSnapshot ? memory : persisted; } catch {} }
+type BoardShadow = { data: string; disk: string | null };
+const shadows = new WeakMap<Window, Map<string, BoardShadow>>();
+const legacyHome = "dime_board_home_v1";
+const legacy = new WeakMap<Window, { owner: string; project: string; groups: Map<string, Board[]> }>();
+const storage = () => { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } };
+
+export function boardScope(projectId = selectedProjectId()) {
+  // An old bookmark may lack a project. Once assigned, never expose the
+  // browser-wide document again, even while the project index is offline.
+  if (!projectId && typeof window !== "undefined") {
+    try {
+      const home = legacy.get(window) ?? JSON.parse(storage()?.getItem(legacyHome) ?? "null");
+      if (home?.project) projectId = home.project;
+    } catch { return ":session:offline"; }
+  }
+  return toolDraftScope(projectId) ?? ":session:" + projectId;
+}
+
+export function boardIsCurrent(board: Board) {
+  return board[origin] === undefined || board[origin] === boardScope();
+}
+
+function parseBoards(raw: string | null): Board[] {
   try {
     const parsed: unknown = JSON.parse(raw || "null");
     if (!object(parsed) || parsed.version !== 1 || !Array.isArray(parsed.boards)) return [];
     return parsed.boards.filter(validBoard).filter((board, i, all) => all.findIndex((b) => b.id === board.id) === i);
   } catch { return []; }
 }
-function write(boards: Board[]) {
-  memory = JSON.stringify({ version: 1, boards });
+
+// The old browser-wide document stays untouched. Only use it until a project saves
+// its own copy, including an intentionally empty one after deleting its last board.
+export function registerBrowserBoards(projects: Project[]) {
+  if (!projects.length) return;
   const store = storage();
-  memoryStorage = null;
-  if (store) {
-    try { persistedSnapshot = store.getItem(KEY); memoryStorage = store; } catch {}
-    try { store.setItem(KEY, memory); persistedSnapshot = memory; memoryStorage = store; failedStorage = null; } catch { failedStorage = store; }
-  }
-  if (typeof window !== "undefined") window.dispatchEvent(new window.Event("dime:boards"));
+  if (!store) return;
+  try {
+    const boards = parseBoards(store.getItem(KEY));
+    if (!boards.length) return;
+    const owner = getClientId();
+    const saved = store.getItem(legacyHome);
+    const home = JSON.parse(saved ?? "null") ?? legacy.get(window) ?? { owner, project: projects[0].id };
+    if (home.owner !== owner) return;
+    if (!saved) {
+      try { store.setItem(legacyHome, JSON.stringify({ owner, project: home.project })); } catch {}
+    }
+    const groups = new Map<string, Board[]>();
+    for (const board of boards) {
+      const mapped = store.getItem("dime_board_object:" + board.id);
+      const project = mapped && projects.find(item => item.member_object_ids.includes(mapped));
+      const scope = boardScope(project ? project.id : home.project);
+      const group = groups.get(scope) ?? [];
+      group.push(board);
+      groups.set(scope, group);
+    }
+    legacy.set(window, { owner, project: home.project, groups });
+  } catch {}
 }
-export function boardsArePersistent(): boolean { const store = storage(); return !!store && store !== failedStorage; }
-export function listBoards(): Board[] { return read().sort((a, b) => b.updated_at.localeCompare(a.updated_at)); }
-export function getBoard(id: string): Board | null { return read().find((b) => b.id === id) || null; }
-export function saveBoard(board: Board, metrics: BoardMetric[] = []): Board {
+
+export function isLegacyBoard(id: string, scope = boardScope()) {
+  return typeof window !== "undefined" && !!legacy.get(window)?.groups.get(scope)?.some(board => board.id === id);
+}
+
+function read(scope = boardScope()): Board[] {
+  if (typeof window === "undefined") return [];
+  const shadow = shadows.get(window)?.get(scope);
+  let raw: string | null = null;
+  try { raw = storage()?.getItem(KEY + scope) ?? null; } catch {}
+  if (shadow && raw === shadow.disk) raw = shadow.data;
+  const boards = raw === null ? legacy.get(window)?.groups.get(scope) ?? [] : parseBoards(raw);
+  return scope ? boards.map(board => ({ ...board, [origin]: scope })) : boards;
+}
+
+export type BoardChange = { saved: Board } | { deleted: string };
+function write(boards: Board[], change?: BoardChange, scope = boardScope()) {
+  const data = JSON.stringify({ version: 1, boards });
+  const store = storage();
+  const memory = shadows.get(window) ?? new Map<string, BoardShadow>();
+  let disk: string | null = null;
+  try {
+    if (!store) throw new Error("Local storage unavailable");
+    disk = store.getItem(KEY + scope);
+    store.setItem(KEY + scope, data);
+    memory.delete(scope);
+  } catch {
+    memory.set(scope, { data, disk });
+    shadows.set(window, memory);
+  }
+  window.dispatchEvent(new window.CustomEvent<BoardChange>("dime:boards", { detail: change }));
+}
+
+export function boardsArePersistent(): boolean {
+  return !!storage() && !shadows.get(window)?.has(boardScope());
+}
+export function listBoards(scope = boardScope()): Board[] { return read(scope).sort((a, b) => b.updated_at.localeCompare(a.updated_at)); }
+export function getBoard(id: string, scope = boardScope()): Board | null { return read(scope).find((b) => b.id === id) || null; }
+export function saveBoard(board: Board, metrics: BoardMetric[] = [], cacheOnly = false): Board {
+  if (!boardIsCurrent(board)) throw new Error("This board belongs to a different project.");
   const columns = board.columns.map(column => { const metric = metrics.find(item => item.id === column.metric_id); return metric ? { ...column, presentation: metricPresentation(metric) } : column; });
-  const saved = { ...board, columns, title: board.title.trim() || "Untitled board", updated_at: new Date().toISOString() };
+  const saved = { ...board, columns, title: board.title.trim() || "Untitled board", updated_at: cacheOnly ? board.updated_at : new Date().toISOString() };
   if (!validBoard(saved)) throw new Error("This board could not be saved: invalid document.");
-  write([saved, ...read().filter((b) => b.id !== saved.id)]);
+  write([saved, ...read().filter((b) => b.id !== saved.id)], cacheOnly ? undefined : { saved });
   return saved;
 }
-export function deleteBoard(id: string) { write(read().filter((b) => b.id !== id)); }
+export function deleteBoard(id: string) {
+  const boards = read();
+  if (boards.some(board => board.id === id)) write(boards.filter(board => board.id !== id), { deleted: id });
+}
 export function newBoard(template: BoardTemplate = boardTemplates[4]): Board {
   const now = new Date().toISOString();
-  return { id: `board-${globalThis.crypto.randomUUID()}`, title: template.title, season: boardStatsSeason, rows: [], columns: template.columns.map((metric_id) => ({ metric_id })), cells: {}, created_at: now, updated_at: now, template_id: template.id };
+  const scope = boardScope();
+  return { ...(scope ? { [origin]: scope } : {}), id: `board-${globalThis.crypto.randomUUID()}`, title: template.title, season: boardStatsSeason, rows: [], columns: template.columns.map((metric_id) => ({ metric_id })), cells: {}, created_at: now, updated_at: now, template_id: template.id };
 }
 export function duplicateBoard(board: Board): Board { const copy = newBoard(); return { ...board, id: copy.id, title: `${board.title.slice(0, 150)} · copy`, created_at: copy.created_at, updated_at: copy.updated_at }; }
 export function addRow(board: Board, row: BoardRow): Board { return board.rows.length >= 50 || board.rows.some((r) => r.player_id === row.player_id) ? board : { ...board, rows: [...board.rows, row] }; }

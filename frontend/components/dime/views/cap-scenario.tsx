@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { formatMoneyCompact } from "@/lib/money";
 import { pruneGroups } from "@/lib/move-groups";
 import { Button } from "@/components/ds/Button";
+import PinButton from "../PinButton";
+import { boardScenarios, type BoardScenario } from "@/lib/board-scenarios";
+import { Popover, PopoverContent, PopoverTrigger, PopoverTitle } from "@/components/ui/popover";
 import { TextField } from "@/components/ds/TextField";
 import { SyncStatus } from "@/components/ds/SyncStatus";
 import { sendToAsk } from "@/lib/ask-handoff";
@@ -206,6 +209,47 @@ function ScenarioMovesBlock({ vm, sheet }: { vm: CapScenarioView; sheet: CapShee
   );
 }
 
+export function LoadBoardScenario({ vm, compact = false, disabled = false }: {
+  vm: CapScenarioView;
+  compact?: boolean;
+  disabled?: boolean;
+}) {
+  const [choices, setChoices] = useState<BoardScenario[]>([]);
+  return <Popover open={!!choices.length} onOpenChange={next => {
+    if (!next) return setChoices([]);
+    const saved = boardScenarios();
+    if (saved.length <= 1) vm.loadFromBoard(saved[0]);
+    else setChoices(saved);
+  }}>
+    <PopoverTrigger asChild>
+      <Button size="sm" variant="quiet" disabled={disabled}
+        className={compact ? "font-medium text-ink-2 hover:text-ink max-md:min-h-11 max-[360px]:px-2" : "rounded-full"}>
+        {compact ? <span>Load <span className="sr-only sm:not-sr-only">saved </span>scenario</span> : "Load saved scenario"}
+      </Button>
+    </PopoverTrigger>
+    <PopoverContent align="start" aria-label="Saved cap scenarios" className="w-80">
+      <PopoverTitle>Load a copy from a board</PopoverTitle>
+      <div className="max-h-72 overflow-auto">
+        {choices.map(({ board, id, scenario }) => (
+          <Button key={id} size="sm" variant="quiet" className="h-auto min-h-11 w-full justify-start whitespace-normal py-2 text-left"
+            onClick={() => {
+              vm.loadFromBoard(boardScenarios().find(choice => choice.id === id));
+              setChoices([]);
+            }}>
+            <span className="min-w-0">
+              <span className="block truncate font-medium text-ink">{board}</span>
+              <span className="block wrap-anywhere text-meta text-ink-2">
+                {scenario.team} · {scenario.season} · {describeScenarioMove(scenario.moves[0])}
+                {scenario.moves.length > 1 && ` +${scenario.moves.length - 1} more`}
+              </span>
+            </span>
+          </Button>
+        ))}
+      </div>
+    </PopoverContent>
+  </Popover>;
+}
+
 function ScenarioActions({
   vm,
   sheet,
@@ -234,15 +278,9 @@ function ScenarioActions({
       >
         Send to Ask
       </Button>
-      <Button
-        size="sm"
-        variant="quiet"
-        className="rounded-full"
-        onClick={vm.saveToBoard}
-        disabled={!vm.scenario}
-      >
-        Save to board
-      </Button>
+      <PinButton artifact={vm.boardPin}>
+        <Button size="sm" variant="quiet" className="rounded-full" disabled={!vm.scenario}>Save to board</Button>
+      </PinButton>
       {desktopApp ? (
         <ScenarioMoveExport team={team} season={vm.scenario?.season ?? vm.scenarioSeason ?? "mixed"} moves={moves} groups={vm.groups} describe={describeScenarioMove} />
       ) : (share.phase !== "minted" ||
@@ -261,16 +299,9 @@ function ScenarioActions({
               : "Share scenario"}
         </Button>
       )}
-      <Button
-        size="sm"
-        variant="quiet"
-        className="rounded-full"
-        onClick={vm.loadFromBoard}
-      >
-        Load saved scenario
-      </Button>
+      <LoadBoardScenario vm={vm} />
       {vm.saveState && (
-        <span className="w-full text-meta text-ink-2">
+        <span role="status" className="min-w-0 w-full wrap-anywhere text-meta text-ink-2">
           {vm.saveState}
         </span>
       )}

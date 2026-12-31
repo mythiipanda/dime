@@ -1,5 +1,6 @@
 import type { ScenarioMove } from "./capsheet-fixture";
 import type { MoveGroupsMap } from "./move-groups";
+import { toolDraftScope } from "./tool-draft-scope";
 
 const KEY = "dime_cap_handoff_v1";
 
@@ -19,7 +20,9 @@ function validMove(move: unknown): move is ScenarioMove {
 
 export function writeCapHandoff(handoff: CapHandoff) {
   try {
-    window.sessionStorage.setItem(KEY, JSON.stringify(handoff));
+    const scope = toolDraftScope();
+    if (scope === null) return false;
+    window.sessionStorage.setItem(KEY, JSON.stringify(scope ? { ...handoff, scope } : handoff));
     return true;
   } catch {
     return false;
@@ -34,6 +37,7 @@ export function consumeCapHandoff(): CapHandoff | null {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object") return null;
     const candidate = parsed as Record<string, unknown>;
+    if (candidate.scope && candidate.scope !== toolDraftScope()) return null;
     if (typeof candidate.team !== "string" || typeof candidate.season !== "string" || !Array.isArray(candidate.moves) || candidate.moves.length === 0 || !candidate.moves.every(validMove)) return null;
     return { team: candidate.team, season: candidate.season, moves: candidate.moves, source: typeof candidate.source === "string" ? candidate.source : "", ...(candidate.groups && typeof candidate.groups === "object" ? { groups: candidate.groups as MoveGroupsMap } : {}) };
   } catch {

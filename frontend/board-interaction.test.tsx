@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BoardsPanel } from "./components/BoardsPanel";
-import { boardTemplates, newBoard, saveBoard, type BoardMetric } from "./lib/boards";
+import { ComparisonBoardEditor } from "./components/ComparisonBoards";
+import { boardTemplates, boardsArePersistent, newBoard, saveBoard, type BoardMetric } from "./lib/boards";
+import { emptyComparisonBoard } from "./lib/comparison-boards";
 
 const metrics: BoardMetric[] = [
   { id: "ppg", label: "Points", category: "Scoring", unit: "per_game", table: "silver_player_season", column: "PTS", higher_is_better: true, definition: "Points per game." },
@@ -23,6 +25,60 @@ async function click(element: HTMLElement) {
     await new Promise(resolve => setTimeout(resolve, 30));
   });
 }
+
+test("a failed save can be retried without retyping either kind of board", async () => {
+  const { window } = testDom;
+  const host = window.document.createElement("div");
+  window.document.body.replaceChildren(host);
+  window.localStorage.clear();
+  Object.assign(globalThis, { localStorage: window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
+  const root = createRoot(host);
+  const proto = Object.getPrototypeOf(window.localStorage);
+  const write = proto.setItem;
+  const previous = globalThis.fetch;
+  const attempts: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (String(input).endsWith("/metrics")) return Response.json({ ok: true, metrics });
+    if (init?.method === "PATCH") {
+      attempts.push(JSON.parse(String(init.body)).title);
+      return attempts.length === 1 ? new Response(null, { status: 503 }) : Response.json({ ok: true });
+    }
+    return Response.json({ kind: "comparison_board", title: "Before", payload: emptyComparisonBoard("player") });
+  };
+  const retry = async () => {
+    const button = [...host.querySelectorAll("button")].find(b => b.textContent === "Retry save");
+    assert.ok(button);
+    await click(button);
+    assert.equal(host.querySelector('[role="alert"]'), null);
+  };
+  try {
+    const board = saveBoard(newBoard());
+    proto.setItem = () => { throw new Error("quota"); };
+    saveBoard({ ...board, title: "Memory edit" });
+    await act(async () => root.render(<BoardsPanel boardId={board.id} onOpen={() => {}} onAsk={() => {}} />));
+    assert.match(host.textContent!, /lost on reload/);
+    proto.setItem = write;
+    await retry();
+    assert.equal(boardsArePersistent(), true);
+    assert.match(window.localStorage.getItem("dime_boards_v1")!, /Memory edit/);
+    window.localStorage.setItem("dime_object_token:obj-comparison", "test");
+    await act(async () => root.render(<ComparisonBoardEditor objectId="obj-comparison" onOpen={() => {}} />));
+    const title = host.querySelector("textarea")!;
+    await act(async () => {
+      title.focus();
+      Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")!.set!.call(title, "After");
+      title.dispatchEvent(new window.Event("input", { bubbles: true }));
+    });
+    await act(async () => title.blur());
+    assert.match(host.textContent!, /could not be saved/);
+    await retry();
+    assert.deepEqual(attempts, ["After", "After"]);
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previous;
+    proto.setItem = write;
+  }
+});
 
 test("board setup controls remain mounted and keep focus through multi-add flows", async () => {
   testDom.window.document.body.innerHTML = "<div id='root'></div>";

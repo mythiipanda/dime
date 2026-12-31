@@ -157,7 +157,8 @@ export function ShellContent(props: ShellContentProps) {
           onNotebook={sourceNotebook} onChange={index.reload}
         /> : index.error ? <p role="alert" className="workspace-page">{index.error}</p> : <RouteLoading />)}
         {tab === "workflows" && <WorkflowsPanel onRun={runWorkflow} />}
-        {tab === "boards" && <BoardsPanel boardId={boardId} onOpen={openBoard} onAsk={askBoard} />}
+        {tab === "boards" && (project || replay || (index.error && boardId?.startsWith("board-")) ? <BoardsPanel key={project?.id} project={project} projects={index.projects} boardId={boardId} onOpen={openBoard} onAsk={askBoard} />
+          : index.error ? <p className="workspace-page" role="alert">{index.error}</p> : <RouteLoading />)}
         {(tab === "notebooks" || tab === "dashboards") && <NotebooksPanel
           importsOnly={index.importsOnly} projectId={project?.id} projects={index.projects} notebookId={notebookId} dashboard={tab === "dashboards"}
           onOpen={id => openWorkLocation(tab, "nb", id)} onSwitch={id => openWorkLocation(tab === "notebooks" ? "dashboards" : "notebooks", "nb", id)}

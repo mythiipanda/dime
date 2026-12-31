@@ -1,6 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { boardScope, listBoards, registerBrowserBoards } from "@/lib/boards";
+import { startBoardSync } from "@/lib/board-objects";
+import { boardMembership, comparisonBoardUrlSegment } from "@/lib/comparison-boards";
+import { listValidatedObjects } from "../object-listing";
 import { desktopApp, openDesktopSettings } from "@/lib/desktop";
 import { listSources, sourceLabels, type SourceSummary } from "@/lib/integrations";
 import { openWorkLocation } from "@/lib/open-work";
@@ -194,6 +198,8 @@ export function DimeShell() {
   const [selection, setSelection] = useState<ViewContext>();
   const [agentOpen, setAgentOpen] = useState(false);
   const index = useProjects(!!thread && !replay, locationKey);
+  useLayoutEffect(() => { registerBrowserBoards(index.projects); }, [index.projects]);
+  useEffect(() => index.current && !index.importsOnly ? startBoardSync() : undefined, [index.current, index.importsOnly]);
   const refreshProject = index.reload;
   const navigation = index.importsOnly ? fileViews : nbaViews;
   const cycleViews = useEffectEvent((step: number) => {
@@ -328,11 +334,26 @@ export function DimeShell() {
     }).catch(() => { if (!controller.signal.aborted) setPaletteSources([]); });
     return () => controller.abort();
   }, [palette, projectId]);
-  const [paletteBoards, setPaletteBoards] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
+  const [paletteBoards, setPaletteBoards] = useState<{ scope: string; items: { id: string; title: string; updated_at?: string }[] }>();
+  useEffect(() => {
+    const current = index.current;
+    if (!palette || !current || index.importsOnly) return;
+    const scope = boardScope(current.id);
+    const belongs = boardMembership(current, index.projects);
+    const local = listBoards(scope).map(({ id, title, updated_at }) => ({ id, title, updated_at }));
+    setPaletteBoards({ scope, items: local });
+    let active = true;
+    void listValidatedObjects("comparison_board", "Could not load comparisons.").then(objects => {
+      if (!active || boardScope() !== scope) return;
+      const comparisons = objects.filter(item => !item.archived && belongs(item.object_id))
+        .map(({ object_id, title, updated_at }) => ({ id: comparisonBoardUrlSegment(object_id), title, updated_at }));
+      setPaletteBoards({ scope, items: [...local, ...comparisons] });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [palette, index.current, index.projects, index.importsOnly]);
   const [paletteNotebooks, setPaletteNotebooks] = useState<{ id: string; title: string; updated_at?: string }[]>([]);
   useEffect(() => {
     if (!palette) return;
-    import("../../lib/boards").then(mod => setPaletteBoards(mod.listBoards().map(board => ({ id: board.id, title: board.title, updated_at: board.updated_at }))));
     let cancelled = false;
     import("../../lib/notebook-store").then(mod => mod.listStoredNotebooks().then(list => { if (!cancelled) setPaletteNotebooks(list.map(nb => ({ id: nb.object_id, title: nb.title ?? "Untitled notebook", updated_at: nb.updated_at }))); }).catch(() => { if (!cancelled) setPaletteNotebooks([]); }));
     return () => { cancelled = true; };
@@ -445,7 +466,7 @@ export function DimeShell() {
       </EvidenceProvider>
     </main>
     {!(narrowShell && mobileNav) && <DimeToaster />}
-    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={index.importsOnly || index.checkingData ? undefined : (kind, hit) => leaveForDestination(() => openEntityDestination(kind, hit, thread))} boards={paletteBoards} onOpenBoard={id => leaveForDestination(() => openBoard(id))} notebooks={paletteNotebooks} onOpenNotebook={id => leaveForDestination(() => openNotebookRef.current(id))} />
+    <DimeCommandPalette open={palette} entries={entries} onClose={() => setPalette(false)} onEntity={index.importsOnly || index.checkingData ? undefined : (kind, hit) => leaveForDestination(() => openEntityDestination(kind, hit, thread))} boards={palette && projectId && paletteBoards?.scope === boardScope(projectId) && !index.importsOnly ? paletteBoards.items : []} onOpenBoard={id => leaveForDestination(() => openBoard(id))} notebooks={paletteNotebooks} onOpenNotebook={id => leaveForDestination(() => openNotebookRef.current(id))} />
   </div>
   </Dialog>;
 }

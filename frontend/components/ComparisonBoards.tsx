@@ -7,7 +7,7 @@ import { rowsCsv } from "../lib/csv";
 import { downloadText } from "../lib/download";
 import { desktopApp } from "../lib/desktop";
 import { fetchOwnedObject, shareLink, type ObjectMetadata } from "../lib/objects-client";
-import { comparisonBoardUrlSegment, evaluateComparisonBoard, isComparisonBoardPayload, listComparisonBoards, newEntityId, pinComparisonBoardShare, saveComparisonBoard, searchLineups, type ComparisonBoardPayload, type ComparisonEntity, type ComparisonEntityType, type ComparisonEvaluation, type LineupSearchRow } from "../lib/comparison-boards";
+import { comparisonBoardUrlSegment, evaluateComparisonBoard, isComparisonBoardPayload, newEntityId, pinComparisonBoardShare, saveComparisonBoard, searchLineups, type ComparisonBoardPayload, type ComparisonEntity, type ComparisonEntityType, type ComparisonEvaluation, type LineupSearchRow } from "../lib/comparison-boards";
 import type { SharedTradeObject } from "../lib/shared";
 import { MintedLink, copyToClipboard } from "./dime/MintedLink";
 import { ComparisonTable } from "./dime/views/ComparisonTable";
@@ -19,6 +19,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { formatSignedNumber } from "../lib/numeric-semantics";
 import { listValidatedObjects } from "./object-listing";
+import { boardScope } from "../lib/boards";
 
 const seasonOptions = ["2025-26", "2024-25", "2023-24"];
 
@@ -79,12 +80,12 @@ function AddLineupEntity({ disabled, season, onAdd }: { disabled: boolean; seaso
   </Popover>;
 }
 
-function AddTradeEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (object: ObjectMetadata, payload: SharedTradeObject["payload"]) => void }) {
+function AddTradeEntity({ disabled, onAdd, belongs }: { disabled: boolean; belongs: (id: string) => boolean; onAdd: (object: ObjectMetadata, payload: SharedTradeObject["payload"]) => void }) {
   const [objects, setObjects] = useState<ObjectMetadata[] | null>(null);
   const [error, setError] = useState(false);
   const load = () => {
     setError(false);
-    listValidatedObjects("trade_scenario", "Saved trades could not be loaded.").then(rows => setObjects(rows.filter(row => !row.archived))).catch(() => setError(true));
+    listValidatedObjects("trade_scenario", "Saved trades could not be loaded.").then(rows => setObjects(rows.filter(row => !row.archived && belongs(row.object_id)))).catch(() => setError(true));
   };
   const choose = async (object: ObjectMetadata) => {
     const detail = await fetchOwnedObject(object.object_id);
@@ -103,19 +104,14 @@ function AddTradeEntity({ disabled, onAdd }: { disabled: boolean; onAdd: (object
   </Dialog>;
 }
 
-const listValidatedComparisonBoards: typeof listComparisonBoards = async () => (await listValidatedObjects("comparison_board", "Comparison boards could not be loaded.")).filter(object => !object.archived).sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-
-export function ComparisonBoardsIndex({ onOpen }: { onOpen: (id: string) => void }) {
-  const [boards, setBoards] = useState<ObjectMetadata[] | null>(null);
-  const [error, setError] = useState("");
-  const load = useCallback(() => {
-    setError("");
-    listValidatedComparisonBoards().then(setBoards).catch(() => setError("Comparison boards could not be loaded."));
-  }, []);
-  useEffect(load, [load]);
+export function ComparisonBoardsIndex({ boards, onOpen, retry }: {
+  boards: ObjectMetadata[] | null;
+  onOpen: (id: string) => void;
+  retry: () => void;
+}) {
   return <section className="mt-6 border-t border-line-soft pt-4" aria-labelledby="comparison-boards-heading">
     <div className="mb-4 flex items-baseline gap-3"><h2 id="comparison-boards-heading" className="font-head text-lg font-semibold tracking-tight text-ink">Comparison boards</h2>{boards ? <span className="text-meta tabular-nums text-ink-3">{boards.length}</span> : null}</div>
-    {error ? <p role="alert" className="text-body text-red">{error} <Button size="sm" className="ml-2" onClick={load}>Retry</Button></p> : boards == null ? <p role="status" className="py-6 text-ui text-ink-3">Loading comparison boards…</p> : boards.length ? <div className="border-t border-line-soft">{boards.map(board => <div key={board.object_id} className="grid gap-3 border-b border-line-soft px-1 py-2 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+    {boards === null ? <p role="alert" className="text-body text-red">Comparison boards could not be loaded. <Button size="sm" className="ml-2" onClick={retry}>Retry</Button></p> : boards.length ? <div className="border-t border-line-soft">{boards.map(board => <div key={board.object_id} className="grid gap-3 border-b border-line-soft px-1 py-2 transition-colors duration-150 hover:bg-hover sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <button type="button" className="min-w-0 text-left" onClick={() => onOpen(comparisonBoardUrlSegment(board.object_id))}>
         <span className="block truncate text-ui font-medium text-ink">{board.title}</span>
         <span className="mt-0 block text-meta text-ink-3">{board.parent_id ? "Forked" : "Saved"} comparison, updated {new Date(board.updated_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>
@@ -125,7 +121,12 @@ export function ComparisonBoardsIndex({ onOpen }: { onOpen: (id: string) => void
   </section>;
 }
 
-export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; onOpen: (id: string | null) => void }) {
+export function ComparisonBoardEditor({ objectId, onOpen, belongs = () => true, scope = boardScope() }: {
+  objectId: string;
+  belongs?: (id: string) => boolean;
+  scope?: string;
+  onOpen: (id: string | null) => void;
+}) {
   const [title, setTitle] = useState("");
   const [payload, setPayload] = useState<ComparisonBoardPayload | null>(null);
   const [readToken, setReadToken] = useState("");
@@ -134,6 +135,7 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
   const [evaluating, setEvaluating] = useState(false);
   const [error, setError] = useState("");
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
+  const pendingSave = useRef<Promise<boolean> | undefined>(undefined);
   const [share, setShare] = useState<{ phase: "idle" | "sharing" | "error" } | { phase: "minted"; link: string; copied: boolean }>({ phase: "idle" });
   const titleRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -152,7 +154,7 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
     setLoadState("loading"); setError(""); setShare({ phase: "idle" });
     fetchOwnedObject(objectId).then(object => {
       if (!active) return;
-      if (!object || object.kind !== "comparison_board" || !isComparisonBoardPayload(object.payload)) {
+      if (!object || object.archived || object.kind !== "comparison_board" || !isComparisonBoardPayload(object.payload)) {
         setLoadState("missing");
         return;
       }
@@ -164,9 +166,14 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
     return () => { active = false; };
   }, [objectId]);
   const persist = useCallback((nextPayload: ComparisonBoardPayload, nextTitle = title) => {
+    if (scope !== boardScope()) return;
     setPayload(nextPayload); setTitle(nextTitle); setSaveState("saving");
-    void saveComparisonBoard(objectId, nextTitle, nextPayload).then(ok => setSaveState(ok ? "saved" : "error"));
-  }, [objectId, title]);
+    const saving = Promise.resolve(pendingSave.current).then(() => scope === boardScope() && saveComparisonBoard(objectId, nextTitle, nextPayload));
+    pendingSave.current = saving;
+    void saving.then(ok => {
+      if (pendingSave.current === saving) setSaveState(ok ? "saved" : "error");
+    });
+  }, [objectId, scope, title]);
   const signature = useMemo(() => payload ? JSON.stringify(payload) : "", [payload]);
   const evaluate = useCallback(() => {
     if (!payload?.entities.length) {
@@ -221,20 +228,23 @@ export function ComparisonBoardEditor({ objectId, onOpen }: { objectId: string; 
       <div className="flex flex-wrap gap-2">
         {payload.entity_type === "player" && <AddPlayerEntity disabled={payload.entities.length >= 6} onAdd={hit => addEntity({ id: newEntityId(), kind: "player", player_id: hit.id, label: hit.name })} />}
         {payload.entity_type === "lineup" && <AddLineupEntity disabled={payload.entities.length >= 6} season={payload.season} onAdd={row => addEntity({ id: newEntityId(), kind: "lineup", group_id: row.group_id, label: row.group_name, team: row.team_abbreviation })} />}
-        {payload.entity_type === "trade" && <AddTradeEntity disabled={payload.entities.length >= 6} onAdd={(object, { legs, season, tpes }) => addEntity({ id: newEntityId(), kind: "trade", legs, label: object.title, ...(season ? { season } : {}), ...(tpes?.length ? { tpes } : {}) })} />}
+        {payload.entity_type === "trade" && <AddTradeEntity belongs={belongs} disabled={payload.entities.length >= 6} onAdd={(object, { legs, season, tpes }) => addEntity({ id: newEntityId(), kind: "trade", legs, label: object.title, ...(season ? { season } : {}), ...(tpes?.length ? { tpes } : {}) })} />}
         {payload.entities.length > 0 && desktopApp && (
           <Button size="sm" variant="quiet" disabled={!evaluation || evaluating || !!error} onClick={() => evaluation && downloadComparison(title, evaluation)}>
             <DownloadIcon size={16} aria-hidden="true" />Export CSV
           </Button>
         )}
-        {!desktopApp && payload.entities.length > 0 && share.phase !== "minted" && <Button size="sm" variant="quiet" loading={share.phase === "sharing"} onClick={() => void shareBoard()}><ShareNetworkIcon size={16} />Share</Button>}
+        {!desktopApp && payload.entities.length > 0 && share.phase !== "minted" && <Button size="sm" variant="quiet" disabled={saveState !== "saved"} loading={share.phase === "sharing"} onClick={() => void shareBoard()}><ShareNetworkIcon size={16} />Share</Button>}
         <Button size="sm" variant="quiet" loading={evaluating} disabled={!payload.entities.length} onClick={() => { const ctrl = evaluate(); void ctrl; }}><ArrowsClockwiseIcon size={16} />Refresh</Button>
       </div>
     </div>
     {share.phase === "minted" && <div className="mb-6 max-w-xl"><MintedLink link={share.link} copied={share.copied} onCopy={copy} note="Share link created. Recipients see current warehouse values and can save their own copy." /></div>}
     {share.phase === "error" && <p role="alert" className="mb-6 text-body text-red">Could not create the share link. The board is unchanged. Try again.</p>}
     {error && <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3"><p className="text-body text-red">{error}</p><Button size="sm" onClick={() => { const ctrl = evaluate(); void ctrl; }}>Retry</Button></div>}
-    {saveState === "error" && <p role="alert" className="mb-6 text-body text-red">The latest edit could not be saved. Refresh before making more changes.</p>}
+    {saveState === "error" && <div role="alert" className="mb-6 flex flex-wrap items-center gap-3 text-ui text-red">
+      <p>The latest edit could not be saved. Keep this tab open and try again.</p>
+      <Button size="sm" onClick={() => persist(payload, title.trim() || "Untitled comparison")}>Retry save</Button>
+    </div>}
     {!payload.entities.length ? <div className="border-y border-line px-4 py-12 text-center"><UsersIcon className="mx-auto mb-4 text-ink-3" size={16} /><h2 className="font-head text-body font-bold text-ink">Add the first {payload.entity_type === "player" ? "player" : payload.entity_type === "lineup" ? "lineup" : "trade construction"}</h2><p className="mx-auto mt-2 max-w-md text-ui leading-6 text-ink-3">Each entry becomes a column, with shared metric rows underneath. Add, remove and reorder up to six.</p></div> : evaluation ? <ComparisonTable caption={`${title} comparison table`} rows={evaluation.rows} entities={evaluation.entities} controls={(entity, index) => <>
       <Button size="icon" variant="quiet" aria-label={`Move ${entity.label} left`} disabled={index === 0} onClick={() => move(index, -1)}><ArrowLeftIcon size={16} /></Button>
       <Button size="icon" variant="quiet" aria-label={`Move ${entity.label} right`} disabled={index === payload.entities.length - 1} onClick={() => move(index, 1)}><ArrowRightIcon size={16} /></Button>

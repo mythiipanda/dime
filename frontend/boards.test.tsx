@@ -63,7 +63,7 @@ async function mount(options: { failure?: boolean; seedEmpty?: boolean; boardId?
   return { dom, host, options, root, cleanup: async () => { await act(async () => { root.unmount(); await new Promise(resolve => setTimeout(resolve, 25)); }); globalThis.fetch = previous; } };
 }
 const button = (host: ParentNode, text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
-const templateButton = (host: ParentNode, title: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Use the ${title} template"]`)!;
+const templateButton = (host: ParentNode, title: string) => host.querySelector<HTMLButtonElement>(`[aria-label="Use template ${title}"]`)!;
 async function click(el: HTMLElement) { assert.ok(el); await act(async () => { el.click(); await new Promise((r) => setTimeout(r, 25)); }); }
 async function clickBlankBoard(m: { host: ParentNode }) {
   await click(button(m.host, "Blank player board"));
@@ -106,7 +106,7 @@ test("empty libraries put custom creation first and templates second", async () 
     assert.ok(customBoard.textContent!.includes("Compare players"), "the primary comparison action lives in the creation section");
     assert.deepEqual([...m.host.querySelectorAll("article h3")].map(el => el.textContent), ["Scoring guards", "Playmakers", "Rim protectors", "Value contracts"], "offense templates sit together before defense and contract value");
     assert.deepEqual([...m.host.querySelectorAll("article div span")].filter(el => ["Offense", "Defense", "Contract value"].includes(el.textContent ?? "")).map(el => el.textContent), [], "the cards do not repeat a detached taxonomy label the summary already carries");
-    const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label$=' template']")].filter(el => el.textContent === "Use template");
+    const useTemplateButtons = [...m.host.querySelectorAll<HTMLButtonElement>("button[aria-label^='Use template ']")].filter(el => el.textContent === "Use template");
     assert.equal(useTemplateButtons.length, 4);
     assert.ok(useTemplateButtons.every(el => el.dataset.variant === "quiet"), "template adoption is a quiet text action on each card while the solid accent stays with custom creation");
     assert.doesNotMatch(m.host.textContent!, /Start your first workspace|workspace/);
@@ -160,7 +160,7 @@ test("empty libraries put custom creation first and templates second", async () 
     assert.match(pointsHeader.textContent!, /per game/, "per-game counting stats declare their per-game basis in the header");
     const valueCard = m.host.querySelector('[aria-label="Value contracts template"]')!;
     assert.ok(scoringHeaders.every(el => el.querySelector("button")), "every preview metric header is itself the definition affordance");
-    assert.deepEqual(scoringHeaders.map(el => el.textContent), ["PTSper gamehigher", "TS%higher", "USG%higher"], "unit and direction microcopy stays attached to the metric header");
+    assert.deepEqual(scoringHeaders.map(el => el.textContent), ["PTS per game higher", "TS% higher", "USG% higher"], "unit and direction microcopy stays attached to the metric header");
     assert.ok([...scoringHeaders, ...[...valueCard.querySelectorAll("thead th")].slice(1)].every(el => el.querySelector("button")?.className.includes("whitespace-nowrap")), "every header trigger is nowrap so no label wraps raggedly");
     const previewRegion = valueCard.querySelector('[role="region"][aria-label="Value contracts preview"]');
     assert.ok(previewRegion);
@@ -208,10 +208,10 @@ test("empty libraries put custom creation first and templates second", async () 
     assert.equal(definitionTriggers.length, 12, "every visible metric header carries its own definitions affordance");
     assert.ok(definitionTriggers.every(el => el.textContent!.includes("higher") || el.textContent!.includes("lower")), "direction is visible on every metric header");
     assert.equal(m.host.querySelectorAll("button[aria-label^='Metric definitions']").length, 0, "the detached footer info glyph is gone");
-    await click(scoringCard.querySelector<HTMLButtonElement>('button[aria-label^="TS%,"]')!);
+    await click(scoringCard.querySelector<HTMLButtonElement>('button[aria-label^="TS% higher,"]')!);
     assert.match(m.dom.window.document.body.textContent!, /TS%[\s\S]*Higher is better\.[\s\S]*ts_pct definition/, "the header popover carries direction and definition together");
     assert.doesNotMatch(m.dom.window.document.body.textContent!, /salary_2026_27 definition/, "the popover stays scoped to the metric whose header opened it");
-    await click(valueTemplateCard.querySelector<HTMLButtonElement>('button[aria-label^="PIE per $1M,"]')!);
+    await click(valueTemplateCard.querySelector<HTMLButtonElement>('button[aria-label^="PIE per $1M higher,"]')!);
     assert.match(m.dom.window.document.body.textContent!, /PIE divided by 2026–27 salary in millions of dollars/, "the value-index formula lives in its own column-header popover");
     assert.match(m.dom.window.document.body.textContent!, /production per dollar/, "the value-index definition explains what the number means");
     assert.ok(m.host.textContent!.includes("$16.9M"));
@@ -259,7 +259,7 @@ test("creates a template, fills real row ids, saves its cache and opens a source
     assert.deepEqual(fill.body.player_ids, [201939, 203999, 1629029, 1628983]);
     assert.equal(fill.body.season, "2025-26");
     const saved = listBoards()[0]; assert.equal(getBoard(saved.id)?.cells["201939"].ppg.value, 25.5);
-    await click(m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry, Points"]')!);
+    await click(m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry, Points, 25.5"]')!);
     assert.match(m.dom.window.document.body.textContent!, /warehouse-test/);
     assert.match(m.dom.window.document.body.textContent!, /SELECT \* FROM silver_player_season/);
     assert.match(m.dom.window.document.body.textContent!, /2026-09-01/);
@@ -439,7 +439,7 @@ test("saved column metadata preserves labels, currency and percent units through
     assert.doesNotMatch(m.host.querySelector("thead")!.textContent!, /Percent/);
     assert.match(m.host.querySelector("thead")!.textContent!, /USD/);
     for (const [label, formatted, evidenceValue] of [["TS%", "62.5%", "62.5%"], ["2026–27 salary", "$2.5M", "2,500,000 USD"]]) {
-      const trigger = m.host.querySelector<HTMLButtonElement>(`[aria-label="Source: Stephen Curry, ${label}"]`)!;
+      const trigger = m.host.querySelector<HTMLButtonElement>(`[aria-label="Source: Stephen Curry, ${label}, ${formatted}"]`)!;
       assert.equal(trigger.textContent, formatted);
       await click(trigger);
       const evidence = m.dom.window.document.querySelector('[role="dialog"]')!;
@@ -498,7 +498,7 @@ test("citation activation moves focus inside and makes the saved row key reachab
   const m = await mount();
   try {
     await click(templateButton(m.host, "Scoring guards"));
-    const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry, Points"]')!;
+    const trigger = m.host.querySelector<HTMLButtonElement>('[aria-label="Source: Stephen Curry, Points, 25.5"]')!;
     await act(async () => trigger.focus());
     await click(trigger);
     const evidence = m.dom.window.document.querySelector('[role="dialog"]')!;

@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { toast } from "sonner";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
-import { boardsArePersistent, listBoards, pinArtifact, saveBoard } from "@/lib/boards";
+import type { BoardScenario } from "@/lib/board-scenarios";
+import type { DimeArtifact } from "@/lib/dime-stream";
 import { consumeCapHandoff } from "@/lib/cap-handoff";
 import { dollarsFromMillions } from "@/lib/cap-amount";
 import {
@@ -213,65 +214,30 @@ function useBoardScenario({
   const [saved, setSaved] = useState<{ moves: ScenarioMove[]; message: string } | null>(null);
   const saveState = saved?.moves === moves ? saved.message : null;
 
-  function saveToBoard() {
-    const boards = listBoards();
-    const board = boards[0];
-    if (!board) {
-      setSaved({ moves, message: "No board exists yet. Create a board first." });
+  const boardPin = {
+    kind: "cap_scenario",
+    title: `${sheet?.team ?? team} cap scenario, ${moves.length} move${moves.length === 1 ? "" : "s"}`,
+    team: sheet?.team ?? team,
+    season: scenario?.season ?? scenarioSeason ?? sheet?.season ?? DEFAULT_SCENARIO_SEASON,
+    moves,
+    groups: pruneGroups(moves, groups),
+    pay_after: scenario?.pay_after ?? null,
+    includes_illegal_moves: scenario?.includes_illegal_moves,
+    includes_unvalidated_moves: scenario?.includes_unvalidated_moves,
+    pinned_from: "cap_sheet_view",
+  } as unknown as DimeArtifact;
+
+  function loadFromBoard(saved?: BoardScenario) {
+    if (!saved) {
+      setSaved({ moves, message: "No cap scenarios on this project’s boards yet. Use Save to board to keep a copy." });
       return;
     }
-    const artifact = {
-      kind: "cap_scenario",
-      title: `${sheet?.team ?? team} cap scenario, ${moves.length} move${moves.length === 1 ? "" : "s"}`,
-      team: sheet?.team ?? team,
-      season:
-        scenario?.season ??
-        scenarioSeason ??
-        sheet?.season ??
-        DEFAULT_SCENARIO_SEASON,
-      moves,
-      groups: pruneGroups(moves, groups),
-      pay_after: scenario?.pay_after ?? null,
-      pinned_from: "cap_sheet_view",
-    };
-    const next = pinArtifact(board, artifact as never);
-    if (next === board) {
-      setSaved({ moves, message: `"${board.title}" is full. Remove a pin before saving this scenario.` });
-      return;
-    }
-    saveBoard(next);
-    const message = boardsArePersistent()
-      ? `Saved to "${board.title}" on this device.`
-      : "Local storage is unavailable. The pin will last only until you reload.";
-    setSaved({ moves, message });
+    const { team, season, moves: restored, groups } = saved.scenario;
+    openPlan(team, season, restored, groups);
+    setSaved({ moves: restored, message: `Loaded a copy from "${saved.board}".` });
   }
 
-  function loadFromBoard() {
-    const boards = listBoards();
-    for (const board of boards) {
-      const pin = (board.pins ?? [])
-        .filter(
-          (p) => (p.artifact as { kind?: string }).kind === "cap_scenario",
-        )
-        .pop();
-      if (pin) {
-        const artifact = pin.artifact as {
-          team?: string;
-          season?: string;
-          moves?: ScenarioMove[];
-          groups?: MoveGroupsMap;
-        };
-        if (artifact.team && Array.isArray(artifact.moves)) {
-          openPlan(artifact.team, artifact.season ?? DEFAULT_SCENARIO_SEASON, artifact.moves, artifact.groups);
-          setSaved({ moves: artifact.moves, message: `Loaded scenario from "${board.title}"` });
-          return;
-        }
-      }
-    }
-    setSaved({ moves, message: "No saved cap scenario found on any board" });
-  }
-
-  return { saveState, saveToBoard, loadFromBoard };
+  return { saveState, boardPin, loadFromBoard };
 }
 
 function useTeamEcho(team: string, scope: string | null) {
@@ -371,6 +337,7 @@ export function useCapScenario({
     if (handoff) {
       const forked = handoff.source === "forked share";
       const note = forked ? "Opened a copy of a shared scenario."
+        : handoff.source === "board" ? "Opened a copy of a pinned scenario. Edits here do not change the board."
         : handoff.source ? `Imported from Trades (${handoff.source}). Edits here do not change the trade.` : null;
       openPlan(handoff.team, handoff.season, handoff.moves, handoff.groups, note, forked);
     } else if (seed?.team) {
@@ -447,7 +414,7 @@ export function useCapScenario({
     groups,
   });
 
-  const { saveState, saveToBoard, loadFromBoard } = useBoardScenario({
+  const { saveState, boardPin, loadFromBoard } = useBoardScenario({
     team,
     sheet,
     scenario,
@@ -491,7 +458,7 @@ export function useCapScenario({
     share,
     mintShare,
     copyShareLink,
-    saveToBoard,
+    boardPin,
     loadFromBoard,
     ...signing,
     selectTeam,

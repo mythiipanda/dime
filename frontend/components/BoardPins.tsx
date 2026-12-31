@@ -6,6 +6,10 @@ import { Button } from "./ds/Button";
 import { Surface } from "./ds/Panel";
 import { ArtifactBody } from "./site/harness/ArtifactsView";
 import { rerunSql } from "../lib/api";
+import { pinnedCapScenario } from "../lib/board-scenarios";
+import { describeScenarioMove } from "../lib/capsheet-fixture";
+import { navigateToCap, writeCapHandoff } from "../lib/cap-handoff";
+import { exactMoney } from "../lib/money";
 import { applyPinRerun, cardRequeries, unpinArtifact, updatePin, type Board, type BoardPin, type PinRequery } from "../lib/boards";
 
 function requeriesFor(artifact: BoardPin["artifact"]): PinRequery[] {
@@ -17,6 +21,7 @@ function PinCard({ pin, onChange, onRemove }: { pin: BoardPin; onChange: (pin: B
   const [error, setError] = useState("");
   const queries = requeriesFor(pin.artifact);
   const kindLabel = pin.artifact.kind.replace(/_/g, " ");
+  const cap = pinnedCapScenario(pin);
 
   async function refresh() {
     setBusy(true);
@@ -50,7 +55,23 @@ function PinCard({ pin, onChange, onRemove }: { pin: BoardPin; onChange: (pin: B
         <Button size="icon" variant="quiet" aria-label={`Remove pin ${pin.artifact.title}`} title="Remove pin" onClick={onRemove}><XIcon size={16} aria-hidden="true" /></Button>
       </div>
     </div>
-    <ArtifactBody artifact={pin.artifact} />
+    {cap ? <div className="space-y-2 px-4 pb-4 text-ui">
+      <p className="tabular-nums text-ink-2">
+        {cap.season}{Number.isFinite(cap.pay_after) && ` · Payroll after ${exactMoney(cap.pay_after)}`}
+      </p>
+      <ol className="list-decimal space-y-1 pl-4 wrap-anywhere">
+        {cap.moves.map((move, index) => <li key={index}>{describeScenarioMove(move)}</li>)}
+      </ol>
+      {cap.includes_illegal_moves && <p className="text-meta text-red">Payroll includes illegal moves.</p>}
+      {cap.includes_unvalidated_moves && <p className="text-meta text-orange">Some moves could not be checked for legality.</p>}
+      {Object.entries(cap.groups ?? {}).map(([id, group]) => group.verdict === false && (
+        <p key={id} className="text-meta text-red">Trade{group.partner && ` with ${group.partner}`} was illegal when imported.</p>
+      ))}
+      <Button size="sm" variant="secondary" onClick={() => {
+        if (writeCapHandoff({ ...cap, source: "board" })) navigateToCap();
+        else setError("Could not open this scenario. Check storage access and try again.");
+      }}>Open a copy in Cap</Button>
+    </div> : <ArtifactBody artifact={pin.artifact} />}
     {error && <p role="alert" className="px-4 pb-3 text-meta text-red">{error}</p>}
   </Surface>;
 }

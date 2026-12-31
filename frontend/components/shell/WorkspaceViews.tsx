@@ -9,7 +9,7 @@ import ArtifactChart from "../dime/ArtifactChart";
 import { Button } from "../ds/Button";
 import { Chip } from "../ds/Chip";
 import { PageHeader, Surface } from "../ds/Panel";
-import { deleteBoard, listBoards, type Board } from "../../lib/boards";
+import { boardScope, deleteBoard, listBoards, type Board } from "../../lib/boards";
 import { SegmentedControl } from "../ds/SegmentedControl";
 import { TextField } from "../ds/TextField";
 import { BACKEND } from "../../lib/chat";
@@ -187,11 +187,12 @@ type LibraryData = {
 };
 
 function useLibrary(index: LibraryIndex, attempt: number) {
-  const [boards, setBoards] = useState<Board[]>([]);
+  const [boards, setBoards] = useState<{ scope: string; items: Board[] }>();
   const [data, setData] = useState<LibraryData>();
   const { current, projects, error } = index;
+  const scope = boardScope(current?.id);
   useEffect(() => {
-    const update = () => setBoards(listBoards());
+    const update = () => setBoards({ scope, items: listBoards(scope) });
     update();
     window.addEventListener("storage", update);
     window.addEventListener("dime:boards", update);
@@ -199,7 +200,7 @@ function useLibrary(index: LibraryIndex, attempt: number) {
       window.removeEventListener("storage", update);
       window.removeEventListener("dime:boards", update);
     };
-  }, []);
+  }, [scope]);
   useEffect(() => {
     if (!current && !error) return;
     const controller = new AbortController();
@@ -226,7 +227,7 @@ function useLibrary(index: LibraryIndex, attempt: number) {
     return () => controller.abort();
   }, [current, error, attempt]);
   const loaded = data && data.projectId === current?.id && (current || error) ? data : undefined;
-  const items = useMemo(() => libraryItems(current, projects, loaded?.threads ?? [], loaded?.objects ?? [], loaded?.sources ?? [], boards), [current, projects, loaded, boards]);
+  const items = useMemo(() => libraryItems(current, projects, loaded?.threads ?? [], loaded?.objects ?? [], loaded?.sources ?? [], boards?.scope === scope ? boards.items : []), [current, projects, loaded, boards, scope]);
   return { items, errors: loaded?.errors ?? [], loading: !loaded };
 }
 

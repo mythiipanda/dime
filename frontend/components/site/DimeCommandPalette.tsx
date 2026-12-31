@@ -300,7 +300,7 @@ export default function DimeCommandPalette({
               onKeyDown={onInputKeyDown}
               className="min-w-0 flex-1 bg-transparent text-ui text-ink outline-none placeholder:text-ink-3 [@media(pointer:coarse)]:text-body"
             />
-            <DialogClose aria-label="Close command palette" className="shrink-0 rounded-md bg-field px-2 py-1 text-meta text-ink-2 shadow-hairline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11">esc</DialogClose>
+            <DialogClose aria-label="Esc to close command palette" aria-keyshortcuts="Escape" className="shrink-0 rounded-md bg-field px-2 py-1 text-meta text-ink-2 shadow-hairline [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11">esc</DialogClose>
           </div>
           {(entitiesLoading || entitiesError || notebooksLoading || notebooksError) && <div className="border-t border-line px-3 py-2 text-meta">
             {entitiesLoading && query.trim().length >= 2 ? <span role="status" className="text-ink-3">Searching the league…</span> : null}

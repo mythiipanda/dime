@@ -61,7 +61,7 @@ function MetricHeaderFacts({ metric, label, unitLabel }: { metric: BoardMetric; 
   const direction = metric.higher_is_better ? "Higher is better" : "Lower is better";
   const copy = [unitLabel, metric.higher_is_better ? "higher" : "lower"].filter(Boolean).join(", ");
   return <Popover>
-    <PopoverTrigger aria-label={`${label}, ${direction.toLowerCase()}. Open metric definition`} className="cursor-pointer rounded-sm text-meta leading-3 text-ink-3 underline decoration-line decoration-dotted underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent-ink">
+    <PopoverTrigger aria-label={`${label}, ${copy} is better. Open metric definition`} className="min-h-6 cursor-pointer rounded-sm any-pointer-coarse:min-h-11 text-meta leading-3 text-ink-3 underline decoration-line decoration-dotted underline-offset-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-accent-ink">
       {copy}
     </PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${label} definition`} className="w-80 bg-surface text-ink">
@@ -103,10 +103,11 @@ function BoardValue({ cell, metric, column, player, best = false, scale, signed 
     no_metric_row: "No data for this player and metric in the selected season",
     missing_or_nonfinite_value: "The source row has no usable value for this metric",
   };
+  const value = cell.value == null ? null : formatBoardValue(cell.value, presentation, signed);
   const reason = cell.value == null ? (reasons[cell.reason || ""] || "This value is unavailable in the warehouse") : undefined;
   return <Popover>
-    <PopoverTrigger asChild><Button variant="quiet" size="sm" className={"h-9 min-h-9 w-full justify-end px-0 tabular-nums [&>span]:w-full" + (best && cell.value != null ? " font-bold! text-accent-ink" : " font-semibold!")} aria-label={`Source: ${player}, ${label}${best ? ", Best in column" : ""}${reason ? `, ${reason}` : ""}`} title={reason}>
-      <span className="flex w-full flex-col justify-center gap-1"><span className="flex items-center justify-end"><span aria-hidden={best && cell.value != null ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{best && cell.value != null && <BestMarker />}</span>{cell.value == null ? <span className="text-ink-3">-</span> : formatBoardValue(cell.value, presentation, signed)}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}</span>{scale ? cell.value != null ? <DataBar value={cell.value} domain={scale} anchor="right" signed={scale[0] < 0 && scale[1] > 0} tone="ink" className="w-full" trackClassName="h-0.5 bg-line" barClassName="opacity-60" /> : <span aria-hidden="true" className="h-0.5 w-full" /> : null}</span>
+    <PopoverTrigger asChild><Button variant="quiet" size="sm" className={"h-9 min-h-9 w-full any-pointer-coarse:min-h-11 justify-end px-0 tabular-nums [&>span]:w-full" + (best && cell.value != null ? " font-bold! text-accent-ink" : " font-semibold!")} aria-label={`Source: ${player}, ${label}${value ? `, ${value}` : ""}${best ? ", Best in column" : ""}${reason ? `, ${reason}` : ""}`} title={reason}>
+      <span className="flex w-full flex-col justify-center gap-1"><span className="flex items-center justify-end"><span aria-hidden={best && cell.value != null ? undefined : true} className="flex w-4 shrink-0 items-center justify-end pr-1">{best && cell.value != null && <BestMarker />}</span>{cell.value == null ? <span className="text-ink-3">-</span> : value}{best && cell.value != null && <span className="sr-only"> (best in column)</span>}</span>{scale ? cell.value != null ? <DataBar value={cell.value} domain={scale} anchor="right" signed={scale[0] < 0 && scale[1] > 0} tone="ink" className="w-full" trackClassName="h-0.5 bg-line" barClassName="opacity-60" /> : <span aria-hidden="true" className="h-0.5 w-full" /> : null}</span>
     </Button></PopoverTrigger>
     <PopoverContent side="bottom" align="end" aria-label={`${player}, ${label} evidence`} className="w-[min(370px,calc(100vw-32px))] gap-3 border border-line bg-surface p-4 text-ink shadow-overlay ring-0">
       <div className="flex items-center gap-2 text-ui font-bold"><DatabaseIcon width={14} />{label}<span className="ml-auto text-meta font-normal text-ink-3">Warehouse evidence</span></div>
