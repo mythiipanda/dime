@@ -2,7 +2,8 @@ import type { RecentItem } from "./analyst-projects";
 import type { SourceSummary } from "./integrations";
 import { fetchOwnedObject } from "./objects-client";
 import { shellUrl, type ShellTab } from "./shell-navigation";
-import { openCapScenarioInWorkbench, openTradeInWorkbench, type CapScenarioSeed, type TradeConstructionSeed } from "./workbench-navigation";
+import { toolDraftScope } from "./tool-draft-scope";
+import { openTradeInWorkbench, type CapScenarioSeed, type TradeConstructionSeed } from "./workbench-navigation";
 
 export function openWorkLocation(tab: ShellTab, key: string, id: string | null) {
   const url = shellUrl(window.location.href, tab);
@@ -43,7 +44,9 @@ export async function openRecent(item: RecentItem) {
       break;
     }
   }
+  const scope = toolDraftScope();
   const saved = await fetchOwnedObject(id);
+  if (scope === null || scope !== toolDraftScope()) return;
   if (!saved || saved.archived) throw new Error("Work unavailable");
   if (saved.kind === "trade_scenario") {
     const trade = saved.payload as TradeConstructionSeed;
@@ -54,9 +57,9 @@ export async function openRecent(item: RecentItem) {
   if (saved.kind === "cap_scenario") {
     const cap = saved.payload as CapScenarioSeed & { surface?: string };
     if (cap.surface === "scenario_simulator") return openWorkLocation("scenarios", "object", id);
-    const { adoptCapDraft } = await import("./cap-draft");
-    adoptCapDraft(cap.team, cap.season, id);
-    return openCapScenarioInWorkbench(cap);
+    const { openSavedCapDraft } = await import("./cap-draft");
+    if (!await openSavedCapDraft(cap.team, cap.season, id, scope)) throw new Error("Work unavailable");
+    return openWorkLocation("cap", "team", cap.team);
   }
   window.location.assign("/s/" + encodeURIComponent(saved.read_token));
 }

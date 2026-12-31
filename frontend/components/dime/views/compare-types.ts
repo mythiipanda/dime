@@ -1,6 +1,10 @@
 import type { Zone } from "./compare-zones";
+import { toolDraftScope } from "@/lib/tool-draft-scope";
 
-export const PICKS_KEY = "dime_compare_v1";
+export function comparePicksKey(projectId?: string | null) {
+  const scope = toolDraftScope(projectId);
+  return scope === null ? null : "dime_compare_v1" + scope;
+}
 export const DEFAULT_SEASON = "2025-26";
 
 export type Cite = { table?: string; as_of?: string | null };

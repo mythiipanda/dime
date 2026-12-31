@@ -420,6 +420,7 @@ export function CapOrientation({
   sheet,
   totals,
   lines,
+  afterMoves,
   state,
   showStatus,
   includePending,
@@ -428,6 +429,7 @@ export function CapOrientation({
   sheet: CapSheetResponse;
   totals: YearTotals | null;
   lines: CapSheetResponse["lines"][string] | undefined;
+  afterMoves?: boolean;
   state: ApronState | null | undefined;
   showStatus: boolean;
   includePending: boolean;
@@ -466,7 +468,7 @@ export function CapOrientation({
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3" aria-live="polite">
             <div>
               <p className="mb-1 text-meta leading-5 text-ink-2" title={partialTitle}>
-                {payrollLabel} <span className="text-ink-3">{cur}</span>
+                {payrollLabel}{afterMoves ? " after moves" : ""} <span className="text-ink-3">{cur}</span>
               </p>
               <span className="font-head text-title font-medium leading-tight tracking-tight tabular-nums text-ink max-sm:text-xl">
                 {formatMoneyCompact(totals.payroll)}

@@ -90,6 +90,7 @@ export function shellUrl(href: string, tab: ShellTab, thread?: string): URL {
   url.searchParams.delete("replay");
   url.searchParams.delete("files");
   if (!teamContextTabs.has(tab)) url.searchParams.delete("team");
+  if (tab !== "scout") url.searchParams.delete("opponent");
   if (tab !== "history") {
     url.searchParams.delete("player");
     url.searchParams.delete("season");

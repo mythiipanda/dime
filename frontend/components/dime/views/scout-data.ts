@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
-import { initialTeamParam } from "@/lib/open-in-view";
+import { initialTeamParam, NBA_TEAM_ABBRS } from "@/lib/open-in-view";
 
 export type Section = { source?: string; error?: string | null; rows?: unknown; note?: string; as_of?: string };
 export type PackTeam = {
@@ -67,7 +67,11 @@ export type ScoutFailure = { message: string; network: boolean; at: number };
 
 export function useScoutDossier() {
   const [team, setTeam] = useState(() => initialTeamParam() ?? "BOS");
-  const [opponent, setOpponent] = useState(() => initialTeamParam() === "NYK" ? "BOS" : "NYK");
+  const [opponent, setOpponent] = useState(() => {
+    const requested = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("opponent");
+    if (requested && requested !== team && NBA_TEAM_ABBRS.includes(requested)) return requested;
+    return team === "NYK" ? "BOS" : "NYK";
+  });
   const [completed, setCompleted] = useState<{ data: Dossier; team: string; opponent: string } | null>(null);
   const [error, setError] = useState<ScoutFailure | null>(null);
   const [loading, setLoading] = useState(false);
@@ -76,8 +80,9 @@ export function useScoutDossier() {
   useEffect(() => {
     const url = new URL(window.location.href);
     url.searchParams.set("team", team);
-    window.history.replaceState(null, "", url);
-  }, [team]);
+    url.searchParams.set("opponent", opponent);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
+  }, [team, opponent]);
 
   useEffect(() => {
     if (!team || !opponent || team === opponent) return;

@@ -120,7 +120,7 @@ test("desktop scenarios keep grouped moves together and numeric amounts exact in
     team="BOS" season="2026-27" groups={{ privateId: { partner: "OKC" } }} describe={move => move.kind}
     moves={[
       { kind: "trade_out", player: " =name", group: "privateId" },
-      { kind: "trade_in", player: "Guard", group: "privateId" },
+      { kind: "trade_in", player: "Guard", group: "privateId", amount: 7_691_357 },
       { kind: "extend", player: "Forward", first_year_amount: 1234567, years: 3 },
     ]}
   />));
@@ -128,9 +128,10 @@ test("desktop scenarios keep grouped moves together and numeric amounts exact in
   assert.deepEqual(names, ["BOS-2026-27-moves.csv"]);
   const csv = await blobs[0].text();
   assert.doesNotMatch(csv, /privateId/);
-  const [, first, second, third] = csv.split("\r\n");
+  const [header, first, second, third] = csv.split("\r\n");
+  assert.match(header, /"Amount \(USD\)"/);
   assert.match(first, /^"1".*"' =name".*"OKC"$/);
-  assert.match(second, /^"1".*"Guard".*"OKC"$/);
+  assert.match(second, /^"1".*"Guard".*"7691357".*"OKC"$/);
   assert.match(third, /^"2".*"1234567","3"/);
 });
 

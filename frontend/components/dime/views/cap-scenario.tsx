@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import { formatMoneyCompact } from "@/lib/money";
+import { pruneGroups } from "@/lib/move-groups";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
 import { SyncStatus } from "@/components/ds/SyncStatus";
@@ -14,6 +15,7 @@ import {
   describeScenarioMove,
   type CapSheetResponse,
   type ScenarioMove,
+  type ScenarioResponse,
 } from "@/lib/capsheet-fixture";
 import { RestrictionList } from "./cap-panels";
 import type { CapScenarioView } from "./use-cap-scenario";
@@ -64,6 +66,8 @@ function SigningForm({
             value={vm.signingAmount}
             onChange={(e) => vm.setSigningAmount(e.target.value)}
             inputMode="decimal"
+            aria-invalid={vm.invalidAmount || undefined}
+            aria-describedby={vm.invalidAmount ? "signing-amount-error" : undefined}
             className="w-full tabular-nums"
           />
         </label>
@@ -77,6 +81,11 @@ function SigningForm({
           Add signing
         </Button>
       </div>
+      {vm.invalidAmount && (
+        <p id="signing-amount-error" className="mt-2 text-meta text-red" role="status">
+          Enter a positive salary in millions, such as 4.25 for $4,250,000.
+        </p>
+      )}
     </form>
   );
 }
@@ -103,6 +112,11 @@ function serializeScenario(
   return `Cap scenario for ${sheet?.team ?? team} (${evaluationSeason}):\n${lines.join("\n")}\nPost-scenario payroll: ${scenario ? formatMoneyCompact(scenario.pay_after) : "not evaluated"}. Analyze this scenario: what restrictions trigger, what is the apron exposure, and what are the basketball consequences?`;
 }
 
+function scenarioIssues(scenario: ScenarioResponse) {
+  const issues = Array.isArray(scenario.issues) ? scenario.issues : [];
+  return [...new Set([...scenario.roster_issues, ...issues].filter(issue => typeof issue === "string" && issue.trim()))];
+}
+
 export function scenarioContext(
   vm: CapScenarioView,
   sheet: CapSheetResponse,
@@ -110,6 +124,13 @@ export function scenarioContext(
 ): ViewContext {
   const scenario = vm.evaluating || vm.scenarioError ? null : vm.scenario;
   const evaluationSeason = scenario?.season ?? vm.scenarioSeason ?? "mixed seasons";
+  // Cap evaluates one team. The imported result also checked the trade partner.
+  const importedIssues = Object.values(pruneGroups(vm.moves, vm.groups)).flatMap(group => {
+    const trade = group.partner ? `Trade with ${group.partner}` : "Trade";
+    if (group.verdict === false) return [`${trade} was illegal when imported.`];
+    if (group.verdict === null) return [`${trade} could not be verified when imported.`];
+    return [];
+  });
   return boundedViewContext({
     kind: "cap_scenario",
     summary: `${sheet?.team ?? team} cap scenario, ${evaluationSeason}, ${vm.moves.length} move${vm.moves.length === 1 ? "" : "s"}`,
@@ -119,7 +140,8 @@ export function scenarioContext(
       moves: vm.moves,
       source: sheet?.meta?.source, as_of: sheet?.meta?.salary_date,
       ...(scenario ? {
-        payroll_after: scenario.pay_after, issues: scenario.errors, hard_cap: scenario.hard_cap,
+        payroll_before: scenario.pay_before, payroll_after: scenario.pay_after,
+        issues: [...importedIssues, ...scenario.errors, ...scenarioIssues(scenario)], hard_cap: scenario.hard_cap,
         move_labels: vm.moves.slice(0, 6).map(describeScenarioMove),
         includes_illegal_moves: scenario.includes_illegal_moves, includes_unvalidated_moves: scenario.includes_unvalidated_moves,
       } : {}),
@@ -127,8 +149,10 @@ export function scenarioContext(
   });
 }
 
-function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
+function ScenarioMovesBlock({ vm, sheet }: { vm: CapScenarioView; sheet: CapSheetResponse }) {
   const { moves, scenario } = vm;
+  const base = scenario && sheet.totals[scenario.season];
+  const includesOptions = base && base.pending_option && base.committed + base.pending_option === scenario?.pay_before;
   return (
     <div className="mt-2 space-y-2">
       <ScenarioMoveList
@@ -147,9 +171,7 @@ function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
         }}
         onChange={vm.setMoves}
       />
-      {vm.evaluating && (
-        <p className="text-meta text-ink-3">Evaluating…</p>
-      )}
+      {vm.evaluating && <p role="status" className="text-meta text-ink-3">Evaluating…</p>}
       {vm.handoffNote && (
         <p className="text-meta leading-5 text-ink-3">
           {vm.handoffNote}
@@ -161,7 +183,7 @@ function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
         </p>
       )}
       {vm.scenarioError && (
-        <p className="text-meta text-red">{vm.scenarioError}</p>
+        <p role="alert" className="text-meta text-red">{vm.scenarioError}</p>
       )}
       {(scenario?.errors ?? []).map((err, i) => (
         <p key={i} className="text-meta text-red">
@@ -170,12 +192,16 @@ function ScenarioMovesBlock({ vm }: { vm: CapScenarioView }) {
             : `Move ${err.move ?? i}: ${err.error ?? "Move unavailable"}`}
         </p>
       ))}
-      {scenario && (
-        <p className="pt-1 text-meta tabular-nums text-ink">
-          <span className="text-ink-2">Payroll after:</span>{" "}
-          <span className="font-bold">{formatMoneyCompact(scenario.pay_after)}</span>
+      {scenario && <div role="status" className="space-y-1 pt-1 text-meta leading-5 text-ink-2">
+        <p className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+          {Number.isFinite(scenario.pay_before) && <span>Starting payroll {formatMoneyCompact(scenario.pay_before)}</span>}
+          <span><span>Payroll after:</span>{" "}<strong className="font-semibold text-ink">{formatMoneyCompact(scenario.pay_after)}</strong></span>
         </p>
-      )}
+        {!!includesOptions && <p>Starting payroll includes {formatMoneyCompact(base.pending_option)} in team options.</p>}
+        {scenario.includes_illegal_moves && <p className="font-medium text-red">Payroll includes illegal moves.</p>}
+        {scenario.includes_unvalidated_moves && <p className="font-medium text-orange">Some moves could not be checked for legality.</p>}
+        {scenarioIssues(scenario).map(issue => <p key={issue} className="max-w-prose wrap-anywhere">{issue}</p>)}
+      </div>}
     </div>
   );
 }
@@ -213,6 +239,7 @@ function ScenarioActions({
         variant="quiet"
         className="rounded-full"
         onClick={vm.saveToBoard}
+        disabled={!vm.scenario}
       >
         Save to board
       </Button>
@@ -225,7 +252,7 @@ function ScenarioActions({
           variant="quiet"
           className="rounded-full"
           onClick={vm.mintShare}
-          disabled={share.phase === "minting"}
+          disabled={share.phase === "minting" || !vm.scenario}
         >
           {share.phase === "minting"
             ? "Sharing…"
@@ -324,7 +351,7 @@ export function ScenarioWorkspace({
       )}
       {moves.length > 0 && (
         <div className="mt-2">
-          <ScenarioMovesBlock vm={vm} />
+          <ScenarioMovesBlock vm={vm} sheet={sheet} />
           <ScenarioActions vm={vm} sheet={sheet} team={team} />
           {restrictions.length > 0 && (
             <div className="mt-3 border-t border-material-line pt-3">

@@ -222,7 +222,7 @@ export function buildCapMoves(
   const salaryOf = (name: string, ownerIndex: number): number | undefined => {
     const roster = assets[teams[ownerIndex]];
     return roster?.state === "ready"
-      ? roster.players.find((player) => player.name === name)?.salary
+      ? roster.players.find((player) => player.name === name)?.contract?.salaryDollars
       : undefined;
   };
   const moves: ScenarioMove[] = [

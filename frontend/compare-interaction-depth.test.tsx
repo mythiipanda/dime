@@ -104,6 +104,40 @@ test("a comparison payload without player rows does not crash the handoff contro
   }
 });
 
+test("the previous season cannot be saved as the requested one after a failed update", async () => {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const previousFetch = globalThis.fetch;
+  let fail = true;
+  globalThis.fetch = async input => {
+    if (String(input).includes("2024-25")) {
+      if (fail) throw new TypeError("offline");
+      return Response.json({ ...fixture, players: fixture.players.map((p, index) => index ? p : { ...p, season: "2024-25" }) });
+    }
+    return Response.json(fixture);
+  };
+  try {
+    await act(async () => root.render(<CompareView initialPicks={picks} />));
+    const save = () => host.querySelector<HTMLButtonElement>('[title="Save as board"]');
+    const season = host.querySelector<HTMLSelectElement>('[data-compare-season="1"]')!;
+    assert.ok(save() && !save()?.disabled);
+    await act(async () => {
+      season.value = "2024-25";
+      season.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.match(host.textContent ?? "", /Showing the last completed comparison/);
+    assert.ok(save()?.disabled);
+    fail = false;
+    await act(async () => [...host.querySelectorAll("button")].find(button => button.textContent === "Try again")!.click());
+    assert.equal(save()?.disabled, false);
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previousFetch;
+    host.remove();
+  }
+});
+
 test("the interactive comparison strip follows picks immediately while the replacement request is pending", async () => {
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -132,6 +166,7 @@ test("the interactive comparison strip follows picks immediately while the repla
     assert.ok(strip.textContent?.includes("Beta Player"));
     assert.ok(strip.textContent?.includes("Gamma Player"));
     assert.match(host.textContent ?? "", /current results stay visible/, "the stale evidence is explicitly labeled while it remains on screen");
+    assert.ok(host.querySelector<HTMLButtonElement>('[title="Save as board"]')?.disabled);
     assert.ok((document.activeElement as HTMLElement).matches("[data-compare-remove]"), "focus lands on a neighboring remove control");
     const season = host.querySelector<HTMLSelectElement>('[data-compare-season="2"]')!;
     await act(async () => {

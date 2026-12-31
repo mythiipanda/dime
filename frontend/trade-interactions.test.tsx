@@ -184,6 +184,8 @@ test("removing the only package chip returns focus to the roster row", async () 
     await settle();
     const chip = host.querySelector("button[aria-label='Remove Kyrie Irving']") as HTMLButtonElement;
     assert.ok(chip, "the package chip renders");
+    assert.match(chip.textContent?.trim() ?? "", /^Kyrie Irving/, "decorative initials are separate from the spoken label");
+    assert.ok(chip.querySelector('[data-initials="KI"]'));
     await act(async () => chip.click());
     await act(async () => new Promise((resolve) => {
       requestAnimationFrame(() => setTimeout(resolve, 20));

@@ -1,7 +1,8 @@
-import { mintObject, updateObject, fetchOwnedObject } from "./objects-client";
+import { mintObject, updateObjectDetailed, fetchOwnedObject } from "./objects-client";
 import { fetchWarehouseBasis } from "./cap-draft";
-import { getClientId } from "./api";
-import { selectedProjectId } from "./project-selection";
+import { toolDraftScope as tradeDraftScope } from "./tool-draft-scope";
+
+export { tradeDraftScope };
 
 export type TradeLegInput = { from: string; to: string; players?: string | string[]; picks?: Record<string, unknown>[] };
 
@@ -32,16 +33,6 @@ function fnv1a(input: string): string {
 
 export function constructionKey(legs: TradeLegInput[], season: string): string {
   return fnv1a(season + "|" + JSON.stringify(canonicalLegs(legs)));
-}
-
-export function tradeDraftScope(projectId: string | null | undefined = selectedProjectId()) {
-  if (projectId === null) return null;
-  if (!projectId) return "";
-  try {
-    return `:${getClientId()}:${projectId}`;
-  } catch {
-    return null;
-  }
 }
 
 const mappingKey = (key: string, scope: string) => `dime_trade_draft${scope}:${key}`;
@@ -91,12 +82,13 @@ export async function syncTradeDraft(legs: TradeLegInput[], season: string, tpes
     ...(basis ? { basis } : {}),
   };
   if (existing) {
-    const updated = await updateObject(existing, { payload });
+    const updated = await updateObjectDetailed(existing, { payload });
     if (scope !== tradeDraftScope()) return false;
-    if (updated) {
+    if (updated.ok) {
       retainMapping(key, existing, scope);
       return true;
     }
+    if (!updated.permanent) return false;
     clearMapping(key, scope);
   }
   try {

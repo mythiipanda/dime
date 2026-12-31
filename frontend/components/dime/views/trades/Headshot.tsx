@@ -21,10 +21,12 @@ export function Headshot({
     setFailed(false);
   }, [id]);
   const color = teamColor(team);
-  const sizing = shape === "row" ? "size-7" : "size-5 @max-[24rem]:hidden";
+  const sizing = shape === "row" ? "size-7" : "size-5 @max-[24rem]:hidden before:content-[attr(data-initials)]";
+  const initials = name && !loaded ? playerInitials(name) : "";
   return (
     <span
       aria-hidden="true"
+      data-initials={shape === "chip" ? initials : undefined}
       className={`relative inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full font-head font-bold leading-none tracking-[0.02em] ${sizing}`}
       style={{
         fontSize: shape === "row" ? 10 : 8,
@@ -32,7 +34,7 @@ export function Headshot({
         color: color ? `color-mix(in srgb, ${color} 45%, var(--ink))` : "var(--ink-2)",
       }}
     >
-      {name && !loaded ? playerInitials(name) : ""}
+      {shape === "row" && initials}
       {source && !failed ? (
         <img
           key={source}

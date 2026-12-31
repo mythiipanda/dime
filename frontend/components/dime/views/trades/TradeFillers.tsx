@@ -37,11 +37,10 @@ export function TradeFillers({
       {needs > 0 && !active && (
         <button
           type="button"
-          className="flex h-7 items-center gap-2 rounded-full border border-line bg-surface px-2 text-meta transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
-          aria-label={`${team} needs ${money(needs / 1_000_000)} more outgoing. Suggest fillers`}
+          className="flex min-h-7 items-center gap-2 rounded-control border border-line bg-surface px-2 text-meta transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
           onClick={() => suggestFillers(side)}
         >
-          <span className="font-medium text-ink-3">{team} needs {money(needs / 1_000_000)} more outgoing</span>
+          <span className="font-medium text-ink-3">{team} needs {money(needs / 1_000_000)} more outgoing.</span>
           <span className="font-bold text-ink">Suggest fillers</span>
         </button>
       )}
@@ -70,7 +69,7 @@ export function TradeFillers({
             </span>
             <button
               type="button"
-              className="h-7 shrink-0 rounded-full border border-line px-2 text-meta text-ink-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+              className="h-7 shrink-0 rounded-full border border-line px-2 text-meta text-ink-2 transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent any-pointer-coarse:min-h-11"
               onClick={() =>
                 row.players
                   .split(",")

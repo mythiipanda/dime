@@ -20,7 +20,10 @@ function validMove(move: unknown): move is ScenarioMove {
 export function writeCapHandoff(handoff: CapHandoff) {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(handoff));
-  } catch {}
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function consumeCapHandoff(): CapHandoff | null {

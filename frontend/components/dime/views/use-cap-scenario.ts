@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { toast } from "sonner";
 import { apiPath } from "@/lib/api";
 import { BACKEND } from "@/lib/chat";
-import { listBoards, pinArtifact, saveBoard } from "@/lib/boards";
+import { boardsArePersistent, listBoards, pinArtifact, saveBoard } from "@/lib/boards";
 import { consumeCapHandoff } from "@/lib/cap-handoff";
+import { dollarsFromMillions } from "@/lib/cap-amount";
 import {
   syncCapDraft,
+  capDraftObjectFor,
   loadLastCapDraft,
   shareCapDraft,
   fetchWarehouseBasis,
@@ -23,7 +25,7 @@ import {
 import type { SyncStatusState } from "@/components/ds/SyncStatus";
 import type { CapScenarioSeed } from "@/lib/workbench-navigation";
 
-const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
+export const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
 const DEFAULT_SCENARIO_SEASON = "2026-27";
 
@@ -44,192 +46,6 @@ function scenarioSeasonForMoves(
     optionMoves.map((move) => move.season || DEFAULT_SCENARIO_SEASON),
   );
   return seasons.size === 1 ? Array.from(seasons)[0] : null;
-}
-
-function useSeedImport({
-  seed,
-  setTeam,
-  setDraftSeason,
-  setMoves,
-  setGroups,
-  setHandoffNote,
-}: {
-  seed: CapScenarioSeed | null | undefined;
-  setTeam: (next: string) => void;
-  setDraftSeason: (next: string) => void;
-  setMoves: (next: SetStateAction<ScenarioMove[]>) => void;
-  setGroups: (next: MoveGroupsMap) => void;
-  setHandoffNote: (next: string | null) => void;
-}) {
-  const seedImportBlocksRestore = useRef(Boolean(seed?.team));
-  useEffect(() => {
-    if (!seed?.team) return;
-    seedImportBlocksRestore.current = true;
-    setTeam(seed.team);
-    setDraftSeason(seed.season);
-    setMoves(seed.moves as ScenarioMove[]);
-    setGroups({});
-    setHandoffNote(
-      "Opened from a chat artifact. Edits here do not change the artifact.",
-    );
-  }, [seed]);
-  return seedImportBlocksRestore;
-}
-
-function useHandoffImport({
-  setTeam,
-  setDraftSeason,
-  setMoves,
-  setGroups,
-  setHandoffNote,
-}: {
-  setTeam: (next: string) => void;
-  setDraftSeason: (next: string) => void;
-  setMoves: (next: SetStateAction<ScenarioMove[]>) => void;
-  setGroups: (next: MoveGroupsMap) => void;
-  setHandoffNote: (next: string | null) => void;
-}) {
-  const handoffConsumed = useRef(false);
-  useEffect(() => {
-    const handoff = consumeCapHandoff();
-    if (!handoff) return;
-    handoffConsumed.current = true;
-    setTeam(handoff.team);
-    setDraftSeason(handoff.season);
-    setMoves(handoff.moves);
-    if (handoff.groups) setGroups(handoff.groups);
-    setHandoffNote(
-      handoff.source
-        ? `Imported from the trade machine (${handoff.source}). Edits here do not change the trade.`
-        : null,
-    );
-  }, []);
-  return handoffConsumed;
-}
-
-function useDraftRestore({
-  draftKey,
-  team,
-  scenarioSeason,
-  handoffConsumed,
-  seedImportBlocksRestore,
-  movesVersion,
-  movesRef,
-  setMoves,
-  setGroups,
-  setDraftSeason,
-  setBasisNote,
-}: {
-  draftKey: string;
-  team: string;
-  scenarioSeason: string | null;
-  handoffConsumed: { current: boolean };
-  seedImportBlocksRestore: { current: boolean };
-  movesVersion: { current: number };
-  movesRef: { current: ScenarioMove[] };
-  setMoves: (next: SetStateAction<ScenarioMove[]>) => void;
-  setGroups: (next: MoveGroupsMap) => void;
-  setDraftSeason: (next: string) => void;
-  setBasisNote: (next: string) => void;
-}) {
-  const settledDrafts = useRef<Set<string>>(new Set());
-  const [draftSettled, setDraftSettled] = useState(0);
-  useEffect(() => {
-    if (settledDrafts.current.has(draftKey)) return;
-    if (handoffConsumed.current || seedImportBlocksRestore.current || movesRef.current.length > 0) {
-      settledDrafts.current.add(draftKey);
-      setDraftSettled((count) => count + 1);
-      return;
-    }
-    let active = true;
-    const requestedSeason = scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
-    const versionAtStart = movesVersion.current;
-    loadLastCapDraft(team, requestedSeason).then((restored) => {
-      if (!active) return;
-      const unchanged = versionAtStart === movesVersion.current;
-      const settledSeason = restored && unchanged ? restored.season : requestedSeason;
-      settledDrafts.current.add(`${team}:${settledSeason}`);
-      setDraftSettled((count) => count + 1);
-      if (!restored || !unchanged) return;
-      setDraftSeason(restored.season);
-      if (restored.groups) setGroups(restored.groups);
-      if (restored.basis?.warehouse_revision) {
-        void fetchWarehouseBasis().then((current) => {
-          if (current && current !== restored.basis?.warehouse_revision)
-            setBasisNote(
-              `Salary data has been updated since this scenario was last evaluated. The figures shown are current.`,
-            );
-        });
-      }
-      setMoves((current) =>
-        current.length === 0 ? restored.moves : current,
-      );
-    });
-    return () => {
-      active = false;
-    };
-  }, [draftKey, team, scenarioSeason]);
-  return { settledDrafts, draftSettled };
-}
-
-function useDraftSync({
-  draftKey,
-  draftSettled,
-  team,
-  scenarioSeason,
-  moves,
-  groups,
-  movesRef,
-  settledDrafts,
-  setDraftSeason,
-}: {
-  draftKey: string;
-  draftSettled: number;
-  team: string;
-  scenarioSeason: string | null;
-  moves: ScenarioMove[];
-  groups: MoveGroupsMap;
-  movesRef: { current: ScenarioMove[] };
-  settledDrafts: { current: Set<string> };
-  setDraftSeason: (next: string) => void;
-}) {
-  const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
-  const syncSeq = useRef(0);
-  useEffect(() => {
-    if (!settledDrafts.current.has(draftKey)) return;
-    const currentSeason = scenarioSeason ?? DEFAULT_SCENARIO_SEASON;
-    setDraftSyncState("session-only");
-    const timer = setTimeout(() => {
-      const seq = ++syncSeq.current;
-      setDraftSyncState("syncing");
-      void syncCapDraft(
-        team,
-        currentSeason,
-        moves,
-        pruneGroups(moves, groups),
-      ).then((ok) => {
-        if (syncSeq.current === seq) setDraftSyncState(ok ? "synced" : "save-failed");
-        if (
-          ok &&
-          moves.length === 0 &&
-          movesRef.current.length === 0 &&
-          currentSeason !== DEFAULT_SCENARIO_SEASON
-        ) {
-          settledDrafts.current.delete(`${team}:${DEFAULT_SCENARIO_SEASON}`);
-          setDraftSeason(DEFAULT_SCENARIO_SEASON);
-        }
-        if (!ok) {
-          toast.error("Scenario changes aren't saving", {
-            id: `cap-sync-${draftKey}`,
-            description:
-              "Dime could not save the working scenario. It will retry as you keep editing.",
-          });
-        }
-      });
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [draftKey, draftSettled, team, scenarioSeason, moves, groups]);
-  return draftSyncState;
 }
 
 function validScenarioResponse(value: unknown): value is ScenarioResponse {
@@ -257,17 +73,18 @@ function useScenarioEvaluation({
   fixture: boolean;
   scenarioSeason: string | null;
 }) {
-  const [scenario, setScenario] = useState<ScenarioResponse | null>(null);
+  const [result, setResult] = useState<{ moves: ScenarioMove[]; team: string; scenario: ScenarioResponse } | null>(null);
   const [scenarioError, setScenarioError] = useState<string | null>(null);
   const [evaluating, setEvaluating] = useState(false);
   useEffect(() => {
     if (moves.length === 0) {
-      setScenario(null);
+      setResult(null);
       setScenarioError(null);
+      setEvaluating(false);
       return;
     }
     if (scenarioSeason === null) {
-      setScenario(null);
+      setResult(null);
       setScenarioError(
         "Option decisions span multiple seasons. Evaluate one season at a time.",
       );
@@ -276,8 +93,9 @@ function useScenarioEvaluation({
     }
     let cancelled = false;
     setEvaluating(true);
+    setScenarioError(null);
     if (fixture) {
-      setScenario({ ...capScenarioFixture, season: scenarioSeason });
+      setResult({ moves, team, scenario: { ...capScenarioFixture, season: scenarioSeason } });
       setEvaluating(false);
       return;
     }
@@ -298,11 +116,11 @@ function useScenarioEvaluation({
       })
       .then((value) => {
         if (cancelled) return;
-        if (!validScenarioResponse(value)) {
-          setScenario(null);
+        if (!validScenarioResponse(value) || value.season !== scenarioSeason) {
+          setResult(null);
           setScenarioError("The scenario service returned an unexpected result.");
         } else {
-          setScenario(value);
+          setResult({ moves, team, scenario: value });
           setScenarioError(null);
         }
         setEvaluating(false);
@@ -310,7 +128,7 @@ function useScenarioEvaluation({
       .catch((err) => {
         if (cancelled) return;
         if (err instanceof DOMException && err.name === "AbortError") return;
-        setScenario(null);
+        setResult(null);
         setScenarioError(
           err instanceof Error ? err.message : "Could not evaluate the scenario.",
         );
@@ -321,36 +139,47 @@ function useScenarioEvaluation({
       controller.abort();
     };
   }, [moves, team, fixture, scenarioSeason]);
+  const scenario = result?.moves === moves && result.team === team && result.scenario.season === scenarioSeason ? result.scenario : null;
   return { scenario, scenarioError, evaluating };
 }
 
 function useScenarioShare({
+  scope,
+  preserve,
   team,
   scenarioSeason,
   moves,
   groups,
 }: {
+  scope: string | null;
+  preserve?: string | null;
   team: string;
   scenarioSeason: string | null;
   moves: ScenarioMove[];
   groups: MoveGroupsMap;
 }) {
   const [share, setShare] = useState<ShareState>({ phase: "idle" });
+  const empty = moves.length === 0;
+  useEffect(() => {
+    setShare({ phase: "idle" });
+  }, [team, scenarioSeason, preserve, empty]);
 
   function mintShare() {
-    if (moves.length === 0 || share.phase === "minting") return;
-    setShare({ phase: "minting" });
+    if (scope === null || !scenarioSeason || empty || share.phase === "minting") return;
+    const attempt = { phase: "minting" } as const;
+    setShare(attempt);
     shareCapDraft(
       team,
-      scenarioSeason ?? DEFAULT_SCENARIO_SEASON,
+      scenarioSeason,
       moves,
-      groups,
+      pruneGroups(moves, groups),
+      { scope, preserve },
     )
       .then((shared) => {
         if (!shared) throw new Error("share failed");
-        setShare({ phase: "minted", link: shared.link, copied: false, moves });
+        setShare(current => current === attempt ? { phase: "minted", link: shared.link, copied: false, moves } : current);
       })
-      .catch(() => setShare({ phase: "error" }));
+      .catch(() => setShare(current => current === attempt ? { phase: "error" } : current));
   }
 
   function copyShareLink(link: string) {
@@ -370,26 +199,25 @@ function useBoardScenario({
   scenario,
   scenarioSeason,
   moves,
-  setTeam,
-  setMoves,
-  setDraftSeason,
+  groups,
+  openPlan,
 }: {
   team: string;
   sheet: CapSheetResponse | null;
   scenario: ScenarioResponse | null;
   scenarioSeason: string | null;
   moves: ScenarioMove[];
-  setTeam: (next: string) => void;
-  setMoves: (next: SetStateAction<ScenarioMove[]>) => void;
-  setDraftSeason: (next: string) => void;
+  groups: MoveGroupsMap;
+  openPlan: (team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap) => void;
 }) {
-  const [saveState, setSaveState] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ moves: ScenarioMove[]; message: string } | null>(null);
+  const saveState = saved?.moves === moves ? saved.message : null;
 
   function saveToBoard() {
     const boards = listBoards();
     const board = boards[0];
     if (!board) {
-      setSaveState("No board exists yet. Create a board first.");
+      setSaved({ moves, message: "No board exists yet. Create a board first." });
       return;
     }
     const artifact = {
@@ -402,12 +230,20 @@ function useBoardScenario({
         sheet?.season ??
         DEFAULT_SCENARIO_SEASON,
       moves,
+      groups: pruneGroups(moves, groups),
       pay_after: scenario?.pay_after ?? null,
       pinned_from: "cap_sheet_view",
     };
     const next = pinArtifact(board, artifact as never);
+    if (next === board) {
+      setSaved({ moves, message: `"${board.title}" is full. Remove a pin before saving this scenario.` });
+      return;
+    }
     saveBoard(next);
-    setSaveState(`Saved to "${board.title}"`);
+    const message = boardsArePersistent()
+      ? `Saved to "${board.title}" on this device.`
+      : "Local storage is unavailable. The pin will last only until you reload.";
+    setSaved({ moves, message });
   }
 
   function loadFromBoard() {
@@ -423,35 +259,35 @@ function useBoardScenario({
           team?: string;
           season?: string;
           moves?: ScenarioMove[];
+          groups?: MoveGroupsMap;
         };
         if (artifact.team && Array.isArray(artifact.moves)) {
-          setTeam(artifact.team);
-          if (typeof artifact.season === "string") setDraftSeason(artifact.season);
-          setMoves(artifact.moves);
-          setSaveState(`Loaded scenario from "${board.title}"`);
+          openPlan(artifact.team, artifact.season ?? DEFAULT_SCENARIO_SEASON, artifact.moves, artifact.groups);
+          setSaved({ moves: artifact.moves, message: `Loaded scenario from "${board.title}"` });
           return;
         }
       }
     }
-    setSaveState("No saved cap scenario found on any board");
+    setSaved({ moves, message: "No saved cap scenario found on any board" });
   }
 
   return { saveState, saveToBoard, loadFromBoard };
 }
 
-function useTeamEcho(team: string) {
+function useTeamEcho(team: string, scope: string | null) {
   useEffect(() => {
     try {
-      window.localStorage.setItem(LAST_CAP_TEAM_KEY, team);
+      if (scope !== null) window.localStorage.setItem(LAST_CAP_TEAM_KEY + scope, team);
     } catch {}
-  }, [team]);
+  }, [team, scope]);
 
   useEffect(() => {
+    if (scope === null) return;
     const url = new URL(window.location.href);
     if (url.searchParams.get("team") === team) return;
     url.searchParams.set("team", team);
-    window.history.replaceState({}, "", url);
-  }, [team]);
+    window.history.replaceState(window.history.state, "", url);
+  }, [team, scope]);
 }
 
 function useSigningForm(
@@ -459,15 +295,11 @@ function useSigningForm(
 ) {
   const [signingAmount, setSigningAmount] = useState("");
   const [signingLabel, setSigningLabel] = useState("");
-  const signingAmountValue = Number.parseFloat(signingAmount);
-  const canAddSigning =
-    signingLabel.trim().length > 0 &&
-    Number.isFinite(signingAmountValue) &&
-    signingAmountValue > 0;
+  const amount = dollarsFromMillions(signingAmount);
+  const canAddSigning = signingLabel.trim().length > 0 && amount !== null;
 
   function addSigning() {
     if (!canAddSigning) return;
-    const amount = Math.round(signingAmountValue * 1e6);
     setMoves((current) => [
       ...current,
       { kind: "signing", label: signingLabel.trim(), amount },
@@ -478,6 +310,7 @@ function useSigningForm(
 
   return {
     signingAmount,
+    invalidAmount: signingAmount.trim().length > 0 && amount === null,
     setSigningAmount,
     signingLabel,
     setSigningLabel,
@@ -487,12 +320,14 @@ function useSigningForm(
 }
 
 export function useCapScenario({
+  scope,
   team,
   setTeam,
   sheet,
   seed,
   fixture,
 }: {
+  scope: string | null;
   team: string;
   setTeam: (next: string) => void;
   sheet: CapSheetResponse | null;
@@ -502,11 +337,12 @@ export function useCapScenario({
   const [handoffNote, setHandoffNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
   const movesVersion = useRef(0);
-  const [moves, setMovesState] = useState<ScenarioMove[]>([]);
-  const movesRef = useRef<ScenarioMove[]>([]);
+  const [{ moves, edited, preserve }, setDraft] = useState<{ moves: ScenarioMove[]; edited: boolean; preserve?: string | null }>({ moves: [], edited: false });
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
   const setMoves = useCallback((next: SetStateAction<ScenarioMove[]>) => {
     movesVersion.current += 1;
-    setMovesState(next);
+    setDraft(current => ({ ...current, moves: typeof next === "function" ? next(current.moves) : next, edited: true }));
   }, []);
   const [groups, setGroups] = useState<MoveGroupsMap>({});
   const [draftSeason, setDraftSeason] = useState(DEFAULT_SCENARIO_SEASON);
@@ -515,60 +351,85 @@ export function useCapScenario({
     [moves, draftSeason],
   );
 
-  const seedImportBlocksRestore = useSeedImport({
-    seed,
-    setTeam,
-    setDraftSeason,
-    setMoves,
-    setGroups,
-    setHandoffNote,
-  });
-  const handoffConsumed = useHandoffImport({
-    setTeam,
-    setDraftSeason,
-    setMoves,
-    setGroups,
-    setHandoffNote,
-  });
+  const imported = useRef(false);
+  const openPlan = useCallback((nextTeam: string, season: string, next: ScenarioMove[], groups: MoveGroupsMap = {}, note: string | null = null, forked = false) => {
+    imported.current = true;
+    movesVersion.current += 1;
+    setTeam(nextTeam);
+    setDraftSeason(season);
+    setGroups(groups);
+    setBasisNote("");
+    setHandoffNote(note);
+    // Imports create a separate working copy. A fork already has its own object.
+    const preserve = forked ? null : capDraftObjectFor(nextTeam, scenarioSeasonForMoves(next, season) ?? season);
+    setDraft({ moves: next, edited: true, preserve });
+  }, [setTeam]);
 
   useEffect(() => {
-    movesRef.current = moves;
-  }, [moves]);
+    if (scope === null) return;
+    const handoff = consumeCapHandoff();
+    if (handoff) {
+      const forked = handoff.source === "forked share";
+      const note = forked ? "Opened a copy of a shared scenario."
+        : handoff.source ? `Imported from Trades (${handoff.source}). Edits here do not change the trade.` : null;
+      openPlan(handoff.team, handoff.season, handoff.moves, handoff.groups, note, forked);
+    } else if (seed?.team) {
+      openPlan(seed.team, seed.season, seed.moves as ScenarioMove[], {}, "Opened from a chat artifact. Edits here do not change the artifact.");
+    }
+  }, [scope, seed, openPlan]);
+
+  useTeamEcho(team, scope);
 
   useEffect(() => {
-    if (moves.length === 0) return;
-    const nextSeason = scenarioSeasonForMoves(moves, draftSeason);
-    if (nextSeason && nextSeason !== draftSeason) setDraftSeason(nextSeason);
-  }, [moves, draftSeason]);
+    if (scope === null || imported.current || moves.length) return;
+    let active = true;
+    const versionAtStart = movesVersion.current;
+    void loadLastCapDraft(team, DEFAULT_SCENARIO_SEASON, scope).then(restored => {
+      if (!active || !restored || versionAtStart !== movesVersion.current) return;
+      if ("unavailable" in restored) {
+        setDraft({ moves: [], edited: false, preserve: restored.unavailable });
+        return;
+      }
+      setDraftSeason(restored.season);
+      setGroups(restored.groups ?? {});
+      setDraft({ moves: restored.moves, edited: false });
+      const revision = restored.basis?.warehouse_revision;
+      if (revision) void fetchWarehouseBasis().then(current => {
+        if (active && current && current !== revision && versionAtStart === movesVersion.current) {
+          setBasisNote("Salary data has changed since this scenario was evaluated. The figures shown are current.");
+        }
+      });
+    });
+    return () => { active = false; };
+  }, [scope, team, restoreAttempt]);
 
-  const draftKey = `${team}:${scenarioSeason ?? DEFAULT_SCENARIO_SEASON}`;
-  useTeamEcho(team);
-
-  const { settledDrafts, draftSettled } = useDraftRestore({
-    draftKey,
-    team,
-    scenarioSeason,
-    handoffConsumed,
-    seedImportBlocksRestore,
-    movesVersion,
-    movesRef,
-    setMoves,
-    setGroups,
-    setDraftSeason,
-    setBasisNote,
-  });
-
-  const draftSyncState = useDraftSync({
-    draftKey,
-    draftSettled,
-    team,
-    scenarioSeason,
-    moves,
-    groups,
-    movesRef,
-    settledDrafts,
-    setDraftSeason,
-  });
+  useEffect(() => {
+    if (!edited) return;
+    if (scope === null || scenarioSeason === null) {
+      setDraftSyncState("session-only");
+      return;
+    }
+    if (moves.length) setDraftSeason(scenarioSeason);
+    let active = true;
+    setDraftSyncState("syncing");
+    void syncCapDraft(team, scenarioSeason, moves, pruneGroups(moves, groups), { scope, preserve }).then(ok => {
+      if (!active) return;
+      setDraftSyncState(ok ? "synced" : "save-failed");
+      if (!ok) {
+        toast.error("Scenario changes aren't saving", {
+          id: `cap-sync-${team}:${scenarioSeason}`,
+          description: "Dime could not save the working scenario. It will retry as you keep editing.",
+        });
+      } else if (!moves.length && scenarioSeason !== DEFAULT_SCENARIO_SEASON) {
+        imported.current = false;
+        // After clearing a future option, reopen the current draft without editing it.
+        setDraft({ moves: [], edited: false });
+        setDraftSeason(DEFAULT_SCENARIO_SEASON);
+        setRestoreAttempt(attempt => attempt + 1);
+      }
+    });
+    return () => { active = false; };
+  }, [scope, team, scenarioSeason, moves, groups, edited, preserve]);
 
   const { scenario, scenarioError, evaluating } = useScenarioEvaluation({
     moves,
@@ -578,6 +439,8 @@ export function useCapScenario({
   });
 
   const { share, mintShare, copyShareLink } = useScenarioShare({
+    scope,
+    preserve,
     team,
     scenarioSeason,
     moves,
@@ -590,18 +453,25 @@ export function useCapScenario({
     scenario,
     scenarioSeason,
     moves,
-    setTeam,
-    setMoves,
-    setDraftSeason,
+    groups,
+    openPlan,
   });
 
   const signing = useSigningForm(setMoves);
 
   function selectTeam(next: string) {
-    seedImportBlocksRestore.current = false;
+    if (next === team) return;
+    imported.current = false;
+    movesVersion.current += 1;
     setTeam(next);
     setDraftSeason(DEFAULT_SCENARIO_SEASON);
-    setMoves([]);
+    setDraft({ moves: [], edited: false });
+    setGroups({});
+    setBasisNote("");
+    setHandoffNote(null);
+    setDraftSyncState("synced");
+    signing.setSigningAmount("");
+    signing.setSigningLabel("");
   }
 
   return {
@@ -613,6 +483,8 @@ export function useCapScenario({
     evaluating,
     handoffNote,
     basisNote,
+    restoreFailed: !!preserve && !edited,
+    retryRestore: () => setRestoreAttempt(attempt => attempt + 1),
     draftSyncState,
     scenarioSeason,
     saveState,

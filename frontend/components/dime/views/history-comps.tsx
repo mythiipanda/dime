@@ -9,6 +9,7 @@ import { fmtDriver, ShapeChart } from "./history-shape-chart";
 import { Headshot, SEASONS } from "./history-shared";
 import type { AskFn, CompRow, CompsResponse } from "./history-shared";
 import { AskAction } from "../AskAction";
+import { comparePicksKey } from "./compare-types";
 
 type Pin = { player: string; season: string };
 
@@ -61,7 +62,9 @@ function PinControls({ player, season, pin, pinDiffers, pinId, comps, onPinChang
             const targetId = (comps?.player as { id?: number } | undefined)?.id;
             if (targetId == null || pinId == null || !pin) return;
             try {
-              window.localStorage.setItem("dime_compare_v1", JSON.stringify([
+              const key = comparePicksKey();
+              if (!key) return;
+              window.localStorage.setItem(key, JSON.stringify([
                 { id: targetId, name: player, season },
                 { id: pinId, name: pin.player, season: pin.season },
               ]));

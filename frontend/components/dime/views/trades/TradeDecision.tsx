@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ColumnsIcon, XIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { TextField } from "@/components/ds/TextField";
@@ -77,6 +77,8 @@ export function TradeDecision({ draft, assets, check, onEdit, scope, session }: 
   onEdit: (trade: TradeAlternative) => void;
 }) {
   const save = useSaveEvidence();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const pendingSave = useRef<ReturnType<typeof decisionEvidence> | null>(null);
   const [comparison, setComparison] = useState(session);
   const [remembered, setRemembered] = useState(Boolean(session));
   const [captured, setCaptured] = useState<TradeAlternative>();
@@ -141,10 +143,17 @@ export function TradeDecision({ draft, assets, check, onEdit, scope, session }: 
             else if (current && kept && !problem) setPair(comparison.slot === "A" ? [kept, current] : [current, kept]);
           }}>
             <DialogTrigger asChild>
-              <Button size="sm" disabled={!kept || !current || Boolean(problem)}><ColumnsIcon size={20} aria-hidden="true" />Compare trades</Button>
+              <Button ref={trigger} size="sm" disabled={!kept || !current || Boolean(problem)}><ColumnsIcon size={20} aria-hidden="true" />Compare trades</Button>
             </DialogTrigger>
             {pair && (
-              <DialogContent className="flex max-w-5xl! flex-col overflow-hidden!">
+              <DialogContent className="flex max-w-5xl! flex-col overflow-hidden!" onCloseAutoFocus={event => {
+                const evidence = pendingSave.current;
+                if (!evidence) return;
+                event.preventDefault();
+                pendingSave.current = null;
+                trigger.current?.focus();
+                save?.(evidence);
+              }}>
                 <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line p-4">
                   <div>
                     <DialogTitle className="font-head text-xl font-medium tracking-tight">{team} trade comparison</DialogTitle>
@@ -161,7 +170,10 @@ export function TradeDecision({ draft, assets, check, onEdit, scope, session }: 
                       <span>Edit <span className="max-sm:hidden">trade </span>{index ? "B" : "A"}</span>
                     </Button>
                   ))}
-                  {save && <Button size="sm" variant="primary" className="ml-auto max-sm:px-2" onClick={() => save(decisionEvidence(...pair, comparison.notes))}>Save to notebook</Button>}
+                  {save && <Button size="sm" variant="primary" className="ml-auto max-sm:px-2" onClick={() => {
+                    pendingSave.current = decisionEvidence(...pair, comparison.notes);
+                    setPair(undefined);
+                  }}>Save to notebook</Button>}
                 </div>
               </DialogContent>
             )}

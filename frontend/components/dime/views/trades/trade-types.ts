@@ -4,6 +4,7 @@ export type RosterPlayer = {
   contract?: {
     years: number;
     remainingSalary: number;
+    salaryDollars?: number;
   };
 };
 

@@ -89,6 +89,26 @@ test("edits update the same object in place — one live document per constructi
   }
 });
 
+test("a temporary save failure keeps the same trade and does not mint a duplicate", async () => {
+  freshDom();
+  const { adoptTradeDraft, syncTradeDraft } = await import("./lib/trade-draft");
+  const previousFetch = globalThis.fetch;
+  const writes: string[] = [];
+  window.localStorage.setItem("dime_object_token:obj-first", "fixture");
+  adoptTradeDraft(legs, "2026-27", "obj-first");
+  globalThis.fetch = async (_input, init) => {
+    if (init?.method) writes.push(init.method);
+    return init?.method === "PATCH" && writes.length === 1 ? new Response(null, { status: 503 }) : Response.json({ ok: true });
+  };
+  try {
+    assert.equal(await syncTradeDraft(legs, "2026-27"), false);
+    assert.equal(await syncTradeDraft(legs, "2026-27"), true);
+    assert.deepEqual(writes, ["PATCH", "PATCH"]);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
 test("trade autosave does not cross projects or clients or fall back to an old unscoped draft", async () => {
   freshDom();
   const { adoptTradeDraft, loadLastTradeDraft, loadTradeDraft } = await import("./lib/trade-draft");

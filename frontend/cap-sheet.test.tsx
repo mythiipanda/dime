@@ -54,6 +54,8 @@ async function mountCapSheet(
     failTeams?: string[];
     rejectTeams?: string[];
     sheet?: CapSheetResponse;
+    result?: Partial<ScenarioResponse>;
+    draftUnavailable?: boolean;
     restoredDraft?: { season: string; moves: ScenarioMove[] };
     storedDrafts?: { objectId: string; team?: string; season: string; moves: ScenarioMove[]; latest?: boolean; getDelayMs?: number }[];
   } = {},
@@ -110,9 +112,10 @@ async function mountCapSheet(
     if (url.includes("/api/cap/scenario")) {
       const body = JSON.parse(String(init?.body)) as ScenarioRequest;
       scenarioRequests.push(body);
-      return Response.json(scenarioResult(body));
+      return Response.json({ ...scenarioResult(body), ...options.result });
     }
     if (url.includes("/api/objects/") && (init?.method ?? "GET") === "GET") {
+      if (options.draftUnavailable) return new Response(null, { status: 503 });
       const objectId = decodeURIComponent(url.split("/api/objects/")[1]?.split(/[/?#]/)[0] ?? "");
       const draft = storedDrafts.find((entry) => entry.objectId === objectId);
       if (!draft) return new Response(null, { status: 404 });
@@ -391,6 +394,24 @@ test("share minting creates a persistent object and surfaces the copyable link",
       (button) => /copy/i.test(button.textContent ?? ""),
     );
     assert.ok(copyButton, "copy affordance present");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("changing teams clears the previous scenario's shared link", async () => {
+  const mounted = await mountCapSheet();
+  try {
+    await clickOption(mounted.host, "Jayson Tatum", "2028-29");
+    const share = [...mounted.host.querySelectorAll("button")].find(button => button.textContent?.trim() === "Share scenario");
+    assert.ok(share);
+    await click(share);
+    assert.match(mounted.host.textContent!, /Recipients see the capture you last shared/);
+    await chooseCapTeam(mounted.host, "Atlanta Hawks");
+    await flush();
+    await clickOption(mounted.host, "Jayson Tatum", "2028-29");
+    assert.doesNotMatch(mounted.host.textContent!, /Recipients see the capture you last shared/);
+    assert.match(mounted.host.textContent!, /Share scenario/);
   } finally {
     await mounted.cleanup();
   }
@@ -1266,6 +1287,45 @@ test("clearing a restored future draft archives only that draft object", async (
   }
 });
 
+test("switching away and back restores the working scenario without rewriting or archiving it", async () => {
+  const mounted = await mountCapSheet(undefined, {
+    restoredDraft: {
+      season: "2026-27",
+      moves: [{ kind: "signing", label: "Guard offer", amount: 5_000_000 }],
+    },
+  });
+  try {
+    assert.match(mounted.host.textContent ?? "", /Guard offer/);
+    await chooseCapTeam(mounted.host, "Atlanta Hawks");
+    assert.doesNotMatch(mounted.host.textContent ?? "", /Guard offer/);
+    await chooseCapTeam(mounted.host, "Boston Celtics");
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 900)); });
+    assert.deepEqual(mounted.objectRequests, [], "viewing or switching teams never writes to the working draft");
+    assert.match(mounted.host.textContent ?? "", /Guard offer/);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("a failed restore offers recovery and protects the saved object from a new edit", async () => {
+  const mounted = await mountCapSheet(undefined, {
+    draftUnavailable: true,
+    restoredDraft: {
+      season: "2028-29",
+      moves: [{ kind: "signing", label: "Existing offer", amount: 4_000_000 }],
+    },
+  });
+  try {
+    assert.match(mounted.host.querySelector('[role="alert"]')?.textContent ?? "", /Try again/);
+    await clickOption(mounted.host, "Jayson Tatum", "2028-29");
+    await flush();
+    assert.ok(mounted.objectRequests.some(request => request.method === "POST" && request.body.kind === "cap_scenario"));
+    assert.ok(mounted.objectRequests.every(request => !request.url.endsWith("obj-restored")));
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
 test("a team switch after an initial seed can restore that team's working draft", async () => {
   const restoredMove = { kind: "option_decision", player: "Jayson Tatum", season: "2028-29", exercise: false } satisfies ScenarioMove;
   const mounted = await mountCapSheet(undefined, {
@@ -1317,6 +1377,69 @@ test("imported exercised options are named as exercises, not declines", async ()
     assert.match(toggle.getAttribute("aria-label") ?? "", /clear the exercise from the scenario/);
     assert.match(toggle.getAttribute("title") ?? "", /clear the exercise from the scenario/);
     assert.ok(!/decline/.test(toggle.getAttribute("aria-label") ?? ""), "an exercise is never called a decline");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("a trade opens a separate scenario and explains its evaluation without overwriting existing work", async () => {
+  const mounted = await mountCapSheet(undefined, {
+    restoredDraft: {
+      season: "2026-27",
+      moves: [{ kind: "signing", label: "Existing offer", amount: 4_000_000 }],
+    },
+    handoff: {
+      team: "BOS", season: "2026-27", source: "BOS and NYK",
+      moves: [{ kind: "trade_in", player: "Example forward", amount: 5_000_000, group: "trade" }],
+      groups: { trade: { partner: "NYK", verdict: false } },
+    },
+    result: {
+      pay_before: 200_000_000, pay_after: 205_000_000, includes_illegal_moves: true,
+      roster_issues: ["Too many players"], issues: ["Too many players", "Salary matching failed"],
+    },
+  });
+  try {
+    await flush();
+    assert.ok(mounted.objectRequests.some(request => request.method === "POST" && request.body.kind === "cap_scenario"));
+    assert.ok(mounted.objectRequests.every(request => !request.url.endsWith("obj-restored")));
+    const text = mounted.host.textContent!;
+    assert.match(text, /Starting payroll.+\$200\.0M/);
+    assert.match(text, /Payroll after.+\$205\.0M/);
+    assert.match(text, /includes illegal moves/i);
+    assert.match(text, /Salary matching failed/);
+    assert.equal(text.match(/Too many players/g)?.length, 1);
+    assert.deepEqual(mounted.selections.at(-1)?.entities.issues, [
+      "Trade with NYK was illegal when imported.", "Too many players", "Salary matching failed",
+    ]);
+    assert.match(text, /Salary table before signings, waivers and trades/);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("a board round trip keeps imported trade evidence and a full board never reports success", async () => {
+  const mounted = await mountCapSheet(undefined, {
+    handoff: {
+      team: "BOS", season: "2026-27", source: "BOS and NYK",
+      moves: [{ kind: "trade_out", player: "Guard", group: "trade" }],
+      groups: { trade: { partner: "NYK", verdict: null } },
+    },
+  });
+  try {
+    const { listBoards, newBoard, pinArtifact, saveBoard } = await import("./lib/boards");
+    saveBoard(newBoard());
+    const button = (name: string) => [...mounted.host.querySelectorAll("button")].find(b => b.textContent?.trim() === name)!;
+    await click(button("Save to board"));
+    assert.match(mounted.host.textContent!, /on this device/);
+    await click(button("Load saved scenario"));
+    assert.ok((mounted.selections.at(-1)?.entities.issues as string[]).includes("Trade with NYK could not be verified when imported."));
+    let [board] = listBoards();
+    const pin = board.pins![0];
+    for (let i = 1; i < 60; i++) board = pinArtifact(board, pin.artifact);
+    saveBoard(board);
+    await click(button("Save to board"));
+    assert.match(mounted.host.textContent!, /is full\. Remove a pin/);
+    assert.doesNotMatch(mounted.host.textContent!, /on this device/);
   } finally {
     await mounted.cleanup();
   }

@@ -73,15 +73,18 @@ function contractSummaries(data: unknown, season: string) {
     if (!row || typeof row !== "object") continue;
     const record = row as { player?: unknown; years?: unknown };
     if (typeof record.player !== "string" || !Array.isArray(record.years)) continue;
+    let salaryDollars: number | undefined;
     const seasons = record.years.flatMap((year) => {
       if (!year || typeof year !== "object") return [];
       const entry = year as { season?: unknown; salary?: unknown };
       if (typeof entry.season !== "string" || entry.season < season) return [];
       if (typeof entry.salary !== "number" || !Number.isFinite(entry.salary) || entry.salary <= 0) return [];
+      if (entry.season === season) salaryDollars = entry.salary;
       return [entry.salary];
     });
     if (seasons.length === 0) continue;
     summaries.set(normalizePlayerName(record.player), {
+      salaryDollars,
       years: seasons.length,
       remainingSalary: seasons.reduce((total, salary) => total + salary, 0) / 1_000_000,
     });
@@ -420,15 +423,17 @@ export function useDraftSync(
   season: string,
 ) {
   const [draftSyncState, setDraftSyncState] = useState<SyncStatusState>("synced");
-  const syncSeq = useRef(0);
+  const pending = useRef<(() => void) | null>(null);
   useEffect(() => {
     const populated = pkgs.filter(
       (pkg) => pkg.players.length > 0 || pkg.picks.length > 0,
     ).length;
     if (scope === null || populated === 0 || teams.length < 2) return;
     setDraftSyncState("session-only");
-    const handle = setTimeout(() => {
-      const seq = ++syncSeq.current;
+    let active = true;
+    const save = () => {
+      clearTimeout(handle);
+      pending.current = null;
       setDraftSyncState("syncing");
       void syncTradeDraft(
         tradeLegs(teams, pkgs),
@@ -436,12 +441,18 @@ export function useDraftSync(
         inventory.length ? inventory : undefined,
         scope,
       ).then((ok) => {
-        if (syncSeq.current === seq) setDraftSyncState(ok ? "synced" : "save-failed");
+        if (active) setDraftSyncState(ok ? "synced" : "save-failed");
       });
-    }, 700);
-    return () => clearTimeout(handle);
+    };
+    const handle = setTimeout(save, 700);
+    pending.current = save;
+    return () => {
+      active = false;
+      pending.current = null;
+      clearTimeout(handle);
+    };
   }, [scope, teams, pkgs, inventory, season]);
-  return draftSyncState;
+  return { draftSyncState, flushDraft: () => pending.current?.() };
 }
 
 function tradeCapLines(value: unknown): TradeCapLines | undefined {

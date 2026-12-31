@@ -166,11 +166,11 @@ export function ShellContent(props: ShellContentProps) {
         {tab === "briefs" && <LibraryView index={index} onThread={pick} onBoard={openBoard} onAsk={newChat} />}
         {tab === "data" && <DataView />}
         {tab === "trades" && <div className="tools-view"><TradesView key={`${viewKey}-${project?.id ?? "loading"}`} projectId={project?.id ?? null} seed={tradeSeed} /></div>}
-        {tab === "compare" && <div className="tools-view"><CompareView key={viewKey} onOpenBoard={openBoard} /></div>}
+        {tab === "compare" && <div className="tools-view"><CompareView key={`${viewKey}-${project?.id ?? "loading"}`} projectId={project?.id ?? null} onOpenBoard={openBoard} /></div>}
         {tab === "draft" && <div className="tools-view"><DraftView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "matchups" && <div className="tools-view"><MatchupsView key={viewKey} onAsk={askBoard} /></div>}
         {tab === "scout" && <div className="tools-view"><ScoutView key={viewKey} onAsk={askBoard} /></div>}
-        {tab === "cap" && <div className="tools-view"><CapSheetView key={viewKey} seed={capSeed} /></div>}
+        {tab === "cap" && <div className="tools-view"><CapSheetView key={`${viewKey}-${project?.id ?? "loading"}`} projectId={project?.id ?? null} seed={capSeed} /></div>}
         {tab === "league" && <div className="tools-view"><LeagueCapView key={viewKey} /></div>}
         {tab === "planner" && <div className="tools-view"><PlannerView /></div>}
         {tab === "scenarios" && <div className="tools-view"><ScenarioSimulatorView key={viewKey} /></div>}

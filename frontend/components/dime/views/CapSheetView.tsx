@@ -23,7 +23,8 @@ import { CapGrid } from "./cap-grid";
 import { CapOrientation, type ApronState } from "./cap-panels";
 import { ScenarioWorkspace, scenarioContext } from "./cap-scenario";
 import { useToolSelection } from "@/components/shell/ToolAgent";
-import { useCapScenario, type CapScenarioView } from "./use-cap-scenario";
+import { LAST_CAP_TEAM_KEY, useCapScenario, type CapScenarioView } from "./use-cap-scenario";
+import { toolDraftScope } from "@/lib/tool-draft-scope";
 const TEAMS = NBA_TEAM_ABBRS;
 
 const TEAM_NAME_BY_ABBR: Record<string, string> = Object.fromEntries(
@@ -44,7 +45,6 @@ const TEAM_OPTIONS = TEAMS.map((abbr) => ({
   ),
 }));
 
-const LAST_CAP_TEAM_KEY = "dime_cap_last_team";
 
 function TeamObjectSwitcher({
   team,
@@ -68,12 +68,12 @@ function TeamObjectSwitcher({
   );
 }
 
-function initialCapTeam(): string {
+function initialCapTeam(scope: string | null): string {
   const explicit = initialTeamParam();
   if (explicit && TEAMS.includes(explicit)) return explicit;
   try {
-    if (typeof window !== "undefined") {
-      const saved = window.localStorage.getItem(LAST_CAP_TEAM_KEY);
+    if (typeof window !== "undefined" && scope !== null) {
+      const saved = window.localStorage.getItem(LAST_CAP_TEAM_KEY + scope);
       if (saved && TEAMS.includes(saved)) return saved;
     }
   } catch {}
@@ -254,15 +254,17 @@ function computeYearTotals(
   for (const move of moves) {
     if (
       move.kind === "option_decision" &&
-      move.season === season &&
-      move.exercise === false
+      move.season === season
     ) {
       const player = sheet.players.find((entry) => entry.player === move.player);
       const year = player?.years.find((entry) => entry.season === season);
       if (year?.counts_as_standard === false) continue;
-      if (year?.salary && year.option === "player")
+      if (year?.salary && year.option === "player" && move.exercise === false)
         rosterPayroll -= year.salary;
-      if (year?.salary && year.option === "team") pending -= year.salary;
+      if (year?.salary && year.option === "team" && typeof move.exercise === "boolean") {
+        pending -= year.salary;
+        if (move.exercise) rosterPayroll += year.salary;
+      }
     }
   }
   const committed = rosterPayroll + base.dead_money;
@@ -384,7 +386,8 @@ function CapSheetWorkspace({
         <CapOrientation
           sheet={sheet}
           totals={orientationTotals}
-          lines={sheet.lines[evaluationSeason] ?? sheet.lines[sheet.season]}
+          lines={vm.scenario?.lines ?? sheet.lines[evaluationSeason]}
+          afterMoves={!!vm.scenario}
           state={state}
           showStatus={moves.length === 0}
           includePending={includePending}
@@ -409,6 +412,11 @@ function CapSheetWorkspace({
         <h2 id="cap-grid-title" className="sr-only">
           {sheet.team} payroll estimate by season
         </h2>
+        {moves.some(move => move.kind !== "option_decision") && (
+          <p className="mb-2 text-meta leading-5 text-ink-2">
+            Salary table before signings, waivers and trades. Option decisions are reflected here.
+          </p>
+        )}
         <CapGrid
           sheet={sheet}
           seasons={seasons}
@@ -426,16 +434,19 @@ function CapSheetWorkspace({
 
 export default function CapSheetView({
   seed,
+  projectId,
 }: {
   seed?: import("@/lib/workbench-navigation").CapScenarioSeed | null;
+  projectId?: string | null;
 }) {
-  const [team, setTeam] = useState(initialCapTeam);
+  const [scope] = useState(() => toolDraftScope(projectId));
+  const [team, setTeam] = useState(() => initialCapTeam(scope));
   const [includePending, setIncludePending] = useState(false);
   const [signingOpen, setSigningOpen] = useState(false);
   const signingTriggerRef = useRef<HTMLButtonElement>(null);
   const fixture = useFixture();
   const { sheet, error, loading, retry } = useCapSheetData(team, fixture);
-  const vm = useCapScenario({ team, setTeam, sheet, seed, fixture });
+  const vm = useCapScenario({ scope, team, setTeam, sheet, seed, fixture });
   const { moves } = vm;
   const seasons = useMemo(() => seasonsFor(sheet), [sheet]);
   const totals = sheet && !moves.length ? computeYearTotals(sheet, moves, includePending, sheet.season) : null;
@@ -537,6 +548,7 @@ export default function CapSheetView({
                 variant="quiet"
                 className="font-medium text-ink-2 hover:text-ink max-md:min-h-11 max-[360px]:px-2"
                 onClick={vm.loadFromBoard}
+                disabled={loading || !!error}
               >
                 <span>Load <span className="sr-only sm:not-sr-only">saved </span>scenario</span>
               </Button>
@@ -549,6 +561,7 @@ export default function CapSheetView({
               aria-expanded={signingOpen}
               aria-controls={signingOpen ? "cap-signing-composer" : undefined}
               onClick={() => setSigningOpen((open) => !open)}
+              disabled={loading || !!error}
             >
               <PlusIcon aria-hidden="true" className="size-3.5" />
               Sign a free agent
@@ -559,6 +572,13 @@ export default function CapSheetView({
 
       {sheet && moves.length === 0 && vm.saveState && (
         <p className="mt-2 text-meta text-ink-2">{vm.saveState}</p>
+      )}
+
+      {sheet && !loading && !error && vm.restoreFailed && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-meta text-ink-2">
+          <span>Couldn’t load the saved scenario. New moves will start a separate scenario.</span>
+          <Button size="sm" variant="secondary" onClick={vm.retryRestore}>Try again</Button>
+        </div>
       )}
 
       {sheet && (loading || error) && (

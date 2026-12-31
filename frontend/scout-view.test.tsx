@@ -41,6 +41,32 @@ function userClick(element: HTMLElement) {
   element.click();
 }
 
+test("a scouting link restores the matchup and keeps both selections when swapping sides", async () => {
+  const dom = installDom();
+  const previousFetch = globalThis.fetch;
+  const root = createRoot(dom.window.document.getElementById("root")!);
+  const { default: ScoutView } = await import("./components/dime/views/ScoutView");
+  globalThis.fetch = async () => Response.json({}, { status: 503 });
+  try {
+    window.history.replaceState({}, "", "/scout?team=BOS&opponent=DEN");
+    await act(async () => root.render(<ScoutView />));
+    const opponent = document.querySelector<HTMLSelectElement>("#scout-opponent")!;
+    assert.equal(opponent.value, "DEN");
+    await act(async () => {
+      opponent.value = "BOS";
+      opponent.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.equal(window.location.search, "?team=DEN&opponent=BOS");
+    window.history.replaceState({}, "", "/scout?team=NYK&opponent=NYK");
+    await act(async () => root.render(<ScoutView key="reload" />));
+    assert.equal(window.location.search, "?team=NYK&opponent=BOS");
+  } finally {
+    await act(async () => root.unmount());
+    globalThis.fetch = previousFetch;
+    dom.window.close();
+  }
+});
+
 test("scout rotation renders per-game points rather than season totals", async () => {
   const dom = installDom();
   const previousFetch = globalThis.fetch;

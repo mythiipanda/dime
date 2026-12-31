@@ -109,9 +109,9 @@ export default function ScoutView({ onAsk }: { onAsk?: (text: string, context?: 
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex min-h-11 items-center gap-0">
+          <div className="flex min-h-11 items-center gap-2">
             <TeamSelect id="scout-team" label="Our team" value={team} onChange={changeTeam} />
-            <span className="px-0 text-meta text-ink-3" aria-hidden="true">vs</span>
+            <span className="text-meta text-ink-3" aria-hidden="true">vs</span>
             <TeamSelect id="scout-opponent" label="Opponent" value={opponent} onChange={changeOpponent} />
           </div>
           {team !== opponent && onAsk && model && (

@@ -15,7 +15,7 @@ import { Skeleton } from "../../ds/Skeleton";
 import { ChatCircleIcon, TableIcon, XIcon } from "@phosphor-icons/react";
 import { OverflowMenu, OverflowMenuItem, OverflowMenuSeparator } from "@/components/ds/OverflowMenu";
 import { SourceLine } from "@/components/ds/SourceLine";
-import { comparisonPicks, DEFAULT_SEASON, PICKS_KEY, type Cite, type CompareData, type Pick, type ResolvePlayer } from "./compare-types";
+import { comparisonPicks, DEFAULT_SEASON, comparePicksKey, type Cite, type CompareData, type Pick, type ResolvePlayer } from "./compare-types";
 import { comparisonLabels, playerColumnClass } from "./compare-slots";
 import { formatSeasonMetric, METRICS, metricComparison, MetricCompareRows } from "./compare-metrics";
 import { CompareVerdict } from "./compare-verdict";
@@ -43,11 +43,17 @@ function Section({ title, cite, artifact, children, wide }: { title: string; cit
   );
 }
 
-function readPicks() {
+function matchesPicks(players: CompareData["players"], picks: Pick[]) {
+  return players.length === picks.length && players.every((player, index) =>
+    player?.player_id === picks[index].id && player?.season === picks[index].season);
+}
+
+function readPicks(key: string | null) {
   const linked = comparisonPicks(new URL(window.location.href).searchParams.get("players"));
   if (linked.length) return linked;
+  if (!key) return [];
   try {
-    const saved = JSON.parse(window.localStorage.getItem(PICKS_KEY) ?? "[]");
+    const saved = JSON.parse(window.localStorage.getItem(key) ?? "[]");
     if (Array.isArray(saved)) {
       return saved.filter((item): item is Pick => Number.isSafeInteger(item?.id) && typeof item?.name === "string" && typeof item?.season === "string").slice(0, 4);
     }
@@ -55,15 +61,18 @@ function readPicks() {
   return [];
 }
 
-function rememberPicks(picks: Pick[], playersParam?: string) {
+function rememberPicks(key: string | null, picks: Pick[], playersParam?: string) {
+  if (!key || key !== comparePicksKey()) return;
   const url = new URL(window.location.href);
   if (playersParam) url.searchParams.set("players", playersParam);
   else url.searchParams.delete("players");
   if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url);
-  try { window.localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch {}
+  try { window.localStorage.setItem(key, JSON.stringify(picks)); } catch {}
 }
 
-export default function CompareView({ initialPicks, onOpenBoard }: { initialPicks?: Pick[]; onOpenBoard?: (id: string) => void }) {
+export default function CompareView({ initialPicks, onOpenBoard, projectId }: { initialPicks?: Pick[]; onOpenBoard?: (id: string) => void; projectId?: string | null }) {
+  const [picksKey] = useState(() => comparePicksKey(projectId));
+  const [actionError, setActionError] = useState<string | null>(null);
   const [picks, setPicks] = useState<Pick[]>(initialPicks ?? []);
   const [data, setData] = useState<CompareData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -80,20 +89,21 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
 
   useEffect(() => {
     if (!initialPicks) {
-      const restored = readPicks();
+      const restored = readPicks(picksKey);
       setPicks(restored);
       setStarted(restored.length >= 2);
     }
     setHydrated(true);
-  }, [initialPicks]);
+  }, [initialPicks, picksKey]);
 
   useEffect(() => {
     if (!hydrated) return;
+    setActionError(null);
     if (picks.length < 2 || !started) {
       setData(null);
       setLoading(false);
       setError(null);
-      if (!initialPicks) rememberPicks(picks);
+      if (!initialPicks) rememberPicks(picksKey, picks);
       return;
     }
     let active = true;
@@ -104,18 +114,18 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
       .then(response => response.json())
       .then((value: CompareData) => {
         if (!active) return;
-        if (!value || value.ok !== true || !Array.isArray(value.players)) setError(value?.error ?? "Could not load the comparison");
+        if (!value || value.ok !== true || !Array.isArray(value.players) || !matchesPicks(value.players, picks)) setError(value?.error ?? "Could not load the comparison");
         else {
           setData(value);
           if (!initialPicks) {
-            rememberPicks(value.players.map(player => ({ id: player.player_id, name: player.name, season: player.season })), playersParam);
+            rememberPicks(picksKey, value.players.map(player => ({ id: player.player_id, name: player.name, season: player.season })), playersParam);
           }
         }
       })
       .catch(() => { if (active) setError("Could not load the comparison"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [picks, hydrated, attempt, started, initialPicks]);
+  }, [picks, hydrated, attempt, started, initialPicks, picksKey]);
 
   const addPick = (player: ResolvePlayer) => {
     if (picks.some(pick => pick.id === player.id)) {
@@ -188,34 +198,38 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
 
   const activeData = started && picks.length >= 2 ? data : null;
   const players = useMemo(() => activeData?.players ?? [], [activeData]);
+  const current = !!activeData && !loading && !error && matchesPicks(players, picks);
   const stripSlots = useMemo(() => picks.map(pick => ({ pick, player: activeData?.players?.find(player => player.player_id === pick.id) })), [picks, activeData]);
 
   const exportReport = (format: "md" | "print") => {
+    if (!current) return;
+    setActionError(null);
     setExporting(true);
     try {
       const report = buildCompareReport(players);
       const base = `compare-${players.map(player => player.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")).join("-vs-")}`;
       if (!exportDocumentFile(report, `${base}-report`, format)) {
-        setError("Pop-up blocked. Allow pop-ups to export the PDF report.");
+        setActionError("Pop-up blocked. Allow pop-ups to export the PDF report.");
       }
     } finally { setExporting(false); }
   };
 
   const saveAsBoard = async () => {
-    if (!players.length || savingBoard) return;
-    setSavingBoard(true); setError(null);
+    if (!current || savingBoard || !picksKey || picksKey !== comparePicksKey()) return;
+    setSavingBoard(true); setActionError(null);
     try {
       const title = `Player comparison, ${players.map(player => player.name).join(" vs ")}`.slice(0, 150);
       const minted = await createComparisonBoard(title, {
         entity_type: "player",
-        season: DEFAULT_SEASON,
+        season: players[0].season,
         entities: players.map(player => ({ id: newEntityId(), kind: "player" as const, player_id: player.player_id, label: player.name, season: player.season })),
       });
       const segment = comparisonBoardUrlSegment(minted.object_id);
+      if (picksKey !== comparePicksKey()) return;
       if (onOpenBoard) onOpenBoard(segment);
       else window.location.href = `/?tab=boards&board=${encodeURIComponent(segment)}`;
     } catch {
-      setError("Could not save this comparison as a board");
+      setActionError("Could not save this comparison as a board. Try again.");
     } finally {
       setSavingBoard(false);
     }
@@ -276,7 +290,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
                 <ChatCircleIcon size={20} aria-hidden="true" />Send to Ask
               </Button>
               {activeData && (
-                <Button size="md" variant="quiet" loading={savingBoard} title="Save as board" onClick={() => void saveAsBoard()}>
+                <Button size="md" variant="quiet" disabled={!current || !picksKey} loading={savingBoard} title="Save as board" onClick={() => void saveAsBoard()}>
                   <TableIcon size={20} aria-hidden="true" />
                   <span className="max-[400px]:sr-only">Save as board</span>
                 </Button>
@@ -284,8 +298,8 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
               <OverflowMenu label="Comparison actions" size="icon">
                 {activeData && (
                   <>
-                    <OverflowMenuItem disabled={exporting} onSelect={() => exportReport("md")}>Export Markdown</OverflowMenuItem>
-                    <OverflowMenuItem disabled={exporting} onSelect={() => exportReport("print")}>{desktopApp ? "Export HTML" : "Export PDF"}</OverflowMenuItem>
+                    <OverflowMenuItem disabled={exporting || !current} onSelect={() => exportReport("md")}>Export Markdown</OverflowMenuItem>
+                    <OverflowMenuItem disabled={exporting || !current} onSelect={() => exportReport("print")}>{desktopApp ? "Export HTML" : "Export PDF"}</OverflowMenuItem>
                     <OverflowMenuSeparator />
                   </>
                 )}
@@ -336,6 +350,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
         </div>
       )}
       <div aria-live="polite" className="text-meta not-empty:mb-4">
+        {actionError && <span role="alert" className="text-red">{actionError}</span>}
         {loading && activeData && <span role="status" className="text-ink-3">Updating the comparison. The current results stay visible until the new comparison is ready.</span>}
         {error && activeData && !loading && <span role="alert" className="text-red">Could not update the comparison. Showing the last completed comparison. <button type="button" className="ml-2 font-bold underline" onClick={() => setAttempt(current => current + 1)}>Try again</button></span>}
       </div>
@@ -360,7 +375,7 @@ export default function CompareView({ initialPicks, onOpenBoard }: { initialPick
           )}
 
           <div className="grid gap-8 xl:grid-cols-2">
-          <Section title="Season line" cite={lineCite} artifact={comparePinArtifact(players)} wide>
+          <Section title="Season line" cite={lineCite} artifact={current ? comparePinArtifact(players) : undefined} wide>
             <div className="min-w-0 text-meta">
               <details className="mb-3">
                 <summary className="w-fit py-2 font-medium text-ink-2 hover:text-ink">Stat definitions</summary>

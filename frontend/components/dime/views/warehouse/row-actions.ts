@@ -1,5 +1,5 @@
 import { resolvePlayers } from "@/lib/api";
-import { DEFAULT_SEASON, PICKS_KEY, type Pick } from "../compare-types";
+import { DEFAULT_SEASON, comparePicksKey, type Pick } from "../compare-types";
 import type { SampleShape, WarehouseRow } from "./sample-grid";
 
 export type PlayerReference = {
@@ -64,9 +64,9 @@ async function comparePickFor(player: PlayerReference): Promise<Pick | null> {
   return { id, name: player.name, season: player.season ?? DEFAULT_SEASON };
 }
 
-function readComparePicks(): Pick[] {
+function readComparePicks(key: string): Pick[] {
   try {
-    const saved: unknown = JSON.parse(window.localStorage.getItem(PICKS_KEY) ?? "[]");
+    const saved: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
     return Array.isArray(saved) ? saved.filter((item): item is Pick => typeof item?.id === "number" && typeof item?.name === "string" && typeof item?.season === "string").slice(0, 4) : [];
   } catch {
     return [];
@@ -74,15 +74,16 @@ function readComparePicks(): Pick[] {
 }
 
 export async function addPlayerToCompare(player: PlayerReference, pinned: PlayerReference | null): Promise<"added" | "missing" | "full"> {
+  const key = comparePicksKey();
   const references = pinned && playerReferenceKey(pinned) !== playerReferenceKey(player) ? [player, pinned] : [player];
   const picks = (await Promise.all(references.map(comparePickFor))).filter((pick): pick is Pick => pick != null);
-  if (picks.length !== references.length) return "missing";
-  const existing = readComparePicks();
+  if (!key || key !== comparePicksKey() || picks.length !== references.length) return "missing";
+  const existing = readComparePicks(key);
   const additions = picks.filter(pick => !existing.some(entry => entry.id === pick.id));
   if (existing.length + additions.length > 4) return "full";
   existing.push(...additions);
   try {
-    window.localStorage.setItem(PICKS_KEY, JSON.stringify(existing));
+    window.localStorage.setItem(key, JSON.stringify(existing));
   } catch {
     return "missing";
   }

@@ -1,6 +1,15 @@
 import type { Locator, Page, Response as PlaywrightResponse } from "playwright/test";
 import { backendUrl, evidenceShot, expect, installTheme, settle, test } from "../../support/harness";
 
+async function futureDraftId(page: Page) {
+  return page.evaluate(() => {
+    const client = window.localStorage.getItem("dime_client");
+    const project = new URLSearchParams(window.location.search).get("project");
+    if (!project || !client) return null;
+    return window.localStorage.getItem(`dime_cap_draft:${client}:${project}:BOS:2028-29`);
+  });
+}
+
 function objectPath(objectId: string): string {
   return `/api/objects/${encodeURIComponent(objectId)}`;
 }
@@ -25,10 +34,10 @@ async function mintFutureOptionDraft(page: Page): Promise<{ toggle: Locator; obj
   await expect(page.getByText(/decline Jayson Tatum/)).toBeVisible();
   expect(await minted, "the option draft mint reaches the backend").not.toBeNull();
   await expect.poll(
-    () => page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29")),
+    () => futureDraftId(page),
     { timeout: 8_000 },
   ).not.toBeNull();
-  const objectId = await page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29"));
+  const objectId = await futureDraftId(page);
   if (!objectId) throw new Error("the future option draft is keyed to its option season");
   return { toggle, objectId };
 }
@@ -56,7 +65,7 @@ for (const width of [1440, 320]) {
     expect(archived, "clearing the draft archives the future-season object").not.toBeNull();
     expect(archived?.request().postDataJSON()).toEqual({ archived: true });
     await expect.poll(
-      () => page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29")),
+      () => futureDraftId(page),
       { timeout: 8_000 },
     ).toBeNull();
     await page.reload();
@@ -76,11 +85,13 @@ test("clearing a future-season draft does not archive the current-season object"
   const { toggle, objectId: futureObjectId } = await mintFutureOptionDraft(page);
   const currentObjectId = await page.evaluate(async backend => {
     const client = window.localStorage.getItem("dime_client");
-    if (!client) throw new Error("missing dime client identity");
+    const project = new URLSearchParams(window.location.search).get("project");
+    if (!client || !project) throw new Error("missing project identity");
     const response = await fetch(`${backend}/api/objects`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-dime-owner": client },
       body: JSON.stringify({
+        project_id: project,
         kind: "cap_scenario",
         title: "BOS working scenario · 2026-27",
         payload: {
@@ -92,7 +103,7 @@ test("clearing a future-season draft does not archive the current-season object"
     });
     const body = await response.json().catch(() => null);
     if (!response.ok || !body?.object_id || !body?.owner_token) throw new Error(`current object mint failed with ${response.status}`);
-    window.localStorage.setItem("dime_cap_draft:BOS:2026-27", body.object_id);
+    window.localStorage.setItem(`dime_cap_draft:${client}:${project}:BOS:2026-27`, body.object_id);
     window.localStorage.setItem(`dime_object_token:${body.object_id}`, body.owner_token);
     if (body.read_token) window.localStorage.setItem(`dime_object_rtoken:${body.object_id}`, body.read_token);
     return body.object_id as string;
@@ -171,7 +182,7 @@ test("a slow draft bootstrap cannot resurrect moves after the user clears them",
   const archived = await archiveResponse;
   expect(archived, "clearing the locally edited draft archives the future-season object").not.toBeNull();
   await expect.poll(
-    () => page.evaluate(() => window.localStorage.getItem("dime_cap_draft:BOS:2028-29")),
+    () => futureDraftId(page),
     { timeout: 8_000 },
   ).toBeNull();
   await expect(page.getByText(/decline Jayson Tatum/)).toHaveCount(0);

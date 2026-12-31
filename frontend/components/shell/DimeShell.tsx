@@ -221,6 +221,8 @@ export function DimeShell() {
       const hasThread = validThread(candidate);
       const selected = hasThread ? candidate : crypto.randomUUID();
       if (!hasThread) freshThreads.current.add(selected);
+      setTradeSeed(null);
+      setCapSeed(null);
       setTab(nextTab); setThread(selected); setReplay(replayName(url.search));
       setBoardId(nextTab === "boards" && validThread(url.searchParams.get("board")) ? url.searchParams.get("board") : null);
       setNotebookId((nextTab === "notebooks" || nextTab === "dashboards") && validThread(url.searchParams.get("nb")) ? url.searchParams.get("nb") : null);
@@ -284,6 +286,8 @@ export function DimeShell() {
       freshThreads.current.add(nextThread);
     }
     setTab(nextTab); setThread(nextThread); setReplay(null);
+    if (nextTab !== "trades") setTradeSeed(null);
+    if (nextTab !== "cap") setCapSeed(null);
     if (nextTab !== "boards") setBoardId(null);
     if (nextTab !== "notebooks" && nextTab !== "dashboards") setNotebookId(null);
     const url = shellUrl(window.location.href, nextTab, nextThread);

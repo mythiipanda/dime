@@ -168,7 +168,10 @@ export type ScenarioResponse = {
     waiver_date_defaulted?: boolean;
     estimate_basis?: string;
   }[];
+  pay_before?: number;
   pay_after: number;
+  lines?: CapLines;
+  issues?: string[];
   state: {
     over_tax: boolean;
     over_apron1: boolean;

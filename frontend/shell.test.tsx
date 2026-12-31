@@ -55,6 +55,7 @@ test("the project opens first and every tool and saved conversation stays reacha
   const capUrl = shellUrl("http://localhost/?tab=history&team=BOS&player=Jayson+Tatum", "cap", "thread-1");
   assert.equal(capUrl.searchParams.get("team"), "BOS"); assert.equal(capUrl.searchParams.get("player"), null);
   assert.equal(shellUrl("http://localhost/?team=BOS", "planner", "thread-1").searchParams.get("team"), "BOS");
+  assert.equal(shellUrl("http://localhost/scout?team=BOS&opponent=DEN", "cap").search, "?team=BOS");
   assert.equal(shellUrl("http://localhost/?object=obj-scenario", "scenarios", "thread-1").searchParams.get("object"), "obj-scenario");
   assert.equal(shellUrl("http://localhost/?object=obj-scenario", "cap", "thread-1").searchParams.get("object"), null);
   const historyUrl = shellUrl("http://localhost/?tab=cap&team=BOS&player=Jayson+Tatum", "history", "thread-1");

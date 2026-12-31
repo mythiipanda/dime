@@ -2,38 +2,32 @@ import type { ScenarioMove } from "./capsheet-fixture";
 import type { MoveGroupsMap } from "./move-groups";
 import { mintObject, updateObjectDetailed, fetchOwnedObject, pinShare, readTokenFor, shareLink } from "./objects-client";
 import { BACKEND } from "./chat";
+import { toolDraftScope } from "./tool-draft-scope";
 
-const mappingKey = (team: string, season: string) => `dime_cap_draft:${team}:${season}`;
-const latestKey = (team: string) => `dime_cap_last:${team}`;
+const mappingKey = (scope: string, team: string, season: string) => `dime_cap_draft${scope}:${team}:${season}`;
+const latestKey = (scope: string, team: string) => `dime_cap_last${scope}:${team}`;
 
-function draftMapping(team: string, season: string): string | null {
+function readKey(key: string): string | null {
   try {
-    return window.localStorage.getItem(mappingKey(team, season));
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function latestSeason(team: string): string | null {
+function retainMapping(scope: string, team: string, season: string, objectId: string) {
   try {
-    return window.localStorage.getItem(latestKey(team));
-  } catch {
-    return null;
-  }
-}
-
-function retainMapping(team: string, season: string, objectId: string) {
-  try {
-    window.localStorage.setItem(mappingKey(team, season), objectId);
-    window.localStorage.setItem(latestKey(team), season);
+    window.localStorage.setItem(mappingKey(scope, team, season), objectId);
+    window.localStorage.setItem(latestKey(scope, team), season);
   } catch {}
 }
 
-function clearMapping(team: string, season: string, objectId?: string) {
+function clearMapping(scope: string, team: string, season: string, objectId: string) {
   try {
-    if (objectId && window.localStorage.getItem(mappingKey(team, season)) !== objectId) return;
-    window.localStorage.removeItem(mappingKey(team, season));
-    if (window.localStorage.getItem(latestKey(team)) === season) window.localStorage.removeItem(latestKey(team));
+    const key = mappingKey(scope, team, season);
+    if (readKey(key) !== objectId) return;
+    window.localStorage.removeItem(key);
+    if (readKey(latestKey(scope, team)) === season) window.localStorage.removeItem(latestKey(scope, team));
   } catch {}
 }
 
@@ -51,34 +45,59 @@ export async function fetchWarehouseBasis(): Promise<string | null> {
   }
 }
 
-export async function syncCapDraft(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap): Promise<boolean> {
-  const existing = draftMapping(team, season);
+// Serialize successive edits, including a clear immediately after the first mint.
+const writes = new Map<string, Promise<boolean>>();
+type DraftTarget = { scope?: string | null; preserve?: string | null };
+
+export async function syncCapDraft(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap, { scope = toolDraftScope(), preserve }: DraftTarget = {}): Promise<boolean> {
+  if (scope === null) return false;
+  const key = latestKey(scope, team);
+  const write = Promise.resolve(writes.get(key)).then(() => writeCapDraft(scope, team, season, moves, groups, preserve));
+  writes.set(key, write);
+  try {
+    return await write;
+  } finally {
+    if (writes.get(key) === write) writes.delete(key);
+  }
+}
+
+async function writeCapDraft(scope: string, team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap, preserve?: string | null) {
+  if (scope !== toolDraftScope()) return false;
+  const key = mappingKey(scope, team, season);
+  const mapped = readKey(key);
+  const existing = mapped === preserve ? null : mapped;
   if (moves.length === 0) {
     if (existing) {
       const archived = await updateObjectDetailed(existing, { archived: true });
       if (!archived.ok) {
-        if (archived.permanent) clearMapping(team, season, existing);
+        if (archived.permanent) clearMapping(scope, team, season, existing);
         return false;
       }
-      clearMapping(team, season, existing);
+      clearMapping(scope, team, season, existing);
     }
     return true;
   }
   const revision = await fetchWarehouseBasis();
+  if (scope !== toolDraftScope() || readKey(key) !== mapped) return false;
   const basis = revision ? { warehouse_revision: revision, evaluated_at: new Date().toISOString() } : undefined;
   const payload = payloadFor(team, season, moves, groups, basis);
   if (existing) {
     const updated = await updateObjectDetailed(existing, { payload });
+    if (readKey(key) !== existing || scope !== toolDraftScope()) return false;
     if (updated.ok) {
-      retainMapping(team, season, existing);
+      retainMapping(scope, team, season, existing);
       return true;
     }
     if (!updated.permanent) return false;
-    clearMapping(team, season, existing);
+    clearMapping(scope, team, season, existing);
   }
   try {
-    const minted = await mintObject("cap_scenario", `${team} working scenario · ${season}`, payload);
-    retainMapping(team, season, minted.object_id);
+    const partner = moves[0]?.group && groups?.[moves[0].group]?.partner;
+    const title = partner ? `${team} trade with ${partner}` : `${team} working scenario`;
+    const minted = await mintObject("cap_scenario", `${title} · ${season}`, payload);
+    const current = readKey(key);
+    if (current && current !== preserve) return false;
+    retainMapping(scope, team, season, minted.object_id);
     return true;
   } catch {
     return false;
@@ -101,27 +120,37 @@ async function readCapDraft(objectId: string, season: string): Promise<CapDraft 
 }
 
 export async function loadCapDraft(team: string, season: string): Promise<CapDraft | null> {
-  const objectId = draftMapping(team, season);
+  const objectId = capDraftObjectFor(team, season);
+  return objectId ? readCapDraft(objectId, season) : null;
+}
+
+type UnavailableDraft = { unavailable: string; season: string; moves?: never };
+
+export async function loadLastCapDraft(team: string, preferredSeason: string, scope = toolDraftScope()): Promise<CapDraft | UnavailableDraft | null> {
+  if (scope === null) return null;
+  const key = latestKey(scope, team);
+  await writes.get(key);
+  if (scope !== toolDraftScope()) return null;
+  const last = readKey(key);
+  const season = last && readKey(mappingKey(scope, team, last)) ? last : preferredSeason;
+  const objectId = readKey(mappingKey(scope, team, season));
   if (!objectId) return null;
-  return readCapDraft(objectId, season);
+  const draft = await readCapDraft(objectId, season);
+  return draft ?? { unavailable: objectId, season };
 }
 
-export async function loadLastCapDraft(team: string, preferredSeason: string): Promise<CapDraft | null> {
-  const season = latestSeason(team) ?? preferredSeason;
-  const objectId = draftMapping(team, season);
-  if (objectId) {
-    const restored = await readCapDraft(objectId, season);
-    if (restored) return restored;
-  }
-  if (season === preferredSeason) return null;
-  const fallback = draftMapping(team, preferredSeason);
-  return fallback ? readCapDraft(fallback, preferredSeason) : null;
+export async function openSavedCapDraft(team: string, season: string, objectId: string, scope: string) {
+  // Finish pending edits against their original object before changing the team's working draft.
+  const pending = writes.get(latestKey(scope, team));
+  if ((pending && !await pending) || scope !== toolDraftScope()) return false;
+  retainMapping(scope, team, season, objectId);
+  return true;
 }
 
-export async function shareCapDraft(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap): Promise<{ link: string } | null> {
-  const synced = await syncCapDraft(team, season, moves, groups);
-  if (!synced) return null;
-  const objectId = draftMapping(team, season);
+export async function shareCapDraft(team: string, season: string, moves: ScenarioMove[], groups?: MoveGroupsMap, { scope = toolDraftScope(), preserve }: DraftTarget = {}): Promise<{ link: string } | null> {
+  if (scope === null || !await syncCapDraft(team, season, moves, groups, { scope, preserve })) return null;
+  if (scope !== toolDraftScope()) return null;
+  const objectId = capDraftObjectFor(team, season);
   if (!objectId) return null;
   let readToken = readTokenFor(objectId);
   if (!readToken) {
@@ -135,9 +164,11 @@ export async function shareCapDraft(team: string, season: string, moves: Scenari
 }
 
 export function adoptCapDraft(team: string, season: string, objectId: string) {
-  retainMapping(team, season, objectId);
+  const scope = toolDraftScope();
+  if (scope !== null) retainMapping(scope, team, season, objectId);
 }
 
 export function capDraftObjectFor(team: string, season: string): string | null {
-  return draftMapping(team, season);
+  const scope = toolDraftScope();
+  return scope === null ? null : readKey(mappingKey(scope, team, season));
 }

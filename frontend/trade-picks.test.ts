@@ -11,6 +11,19 @@ import { tradeVerdict } from "./lib/trade-terms";
 import { asResolvedArtifacts } from "./lib/stream/artifacts";
 import { tradeVerdictFixture } from "./lib/generative-fixture";
 
+test("cap moves use the matching contract dollars or omit unknown amounts, never rounded millions", () => {
+  const { teams, pkgs } = hydrateLegs([
+    { from: "BOS", to: "NYK", players: ["Forward"] },
+    { from: "NYK", to: "BOS", players: ["Guard"] },
+  ]);
+  const base = { state: "ready" as const, season: "2026-27", source: "fixture", picks: [] };
+  const cap = buildCapMoves(teams, pkgs, {
+    BOS: { ...base, players: [{ name: "Forward", salary: 7.7, contract: { years: 2, remainingSalary: 15.8, salaryDollars: 7_691_357 } }] },
+    NYK: { ...base, players: [{ name: "Guard", salary: 3.1 }] },
+  }, teams.indexOf("BOS"), "group");
+  assert.deepEqual(cap?.moves.map(move => move.amount), [7_691_357, undefined]);
+});
+
 test("pick identity preserves protection through evaluation serialization", () => {
   const pick = {
     year: 2028,

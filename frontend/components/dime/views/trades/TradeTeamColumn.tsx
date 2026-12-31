@@ -26,7 +26,7 @@ function TeamSelect({ abbr, index, taken, setTeamAt }: { abbr: string; index: nu
       onValueChange={(value) => setTeamAt(index, value)}
       options={options}
       aria-label={`Team ${index + 1}, ${options.find(option => option.value === abbr)?.name ?? abbr}`}
-      className="h-auto min-h-10 w-max min-w-0 max-w-full gap-2 rounded-full border-transparent bg-transparent px-2 py-1 font-head text-body font-medium text-ink shadow-none hover:bg-hover [&_img]:size-8"
+      className="h-auto min-h-10 w-max min-w-0 max-w-full gap-2 rounded-full border-transparent bg-transparent px-2 py-1 font-head text-body font-medium text-ink shadow-none hover:bg-hover any-pointer-coarse:min-h-11 [&_img]:size-8"
       contentClassName="w-80"
     />
   );

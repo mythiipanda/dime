@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { Button } from "@/components/ds/Button";
 import { exactnessLabel } from "@/lib/contract-labels";
+import { dollarsFromMillions } from "@/lib/cap-amount";
 import type { ManualEntry, TpeRow } from "./trade-types";
 import { money } from "./trade-utils";
 
@@ -34,8 +35,8 @@ function ExceptionEntryForm({
       className="flex flex-wrap items-center gap-2"
       onSubmit={(event) => {
         event.preventDefault();
-        const millions = Number(entry.amount);
-        if (!Number.isFinite(millions) || millions <= 0) {
+        const amount = dollarsFromMillions(entry.amount);
+        if (amount === null) {
           setManualEntry({ side, amount: entry.amount, error: "Enter a positive exception amount in millions." });
           return;
         }
@@ -43,7 +44,7 @@ function ExceptionEntryForm({
           ...rows,
           {
             team: abbr,
-            amount: Math.round(millions * 1_000_000),
+            amount,
             kind: "ordinary",
             exactness: "user_declared",
           },

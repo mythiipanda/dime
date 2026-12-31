@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
+import { dollarsFromMillions } from "./lib/cap-amount";
+
+test("signings and exceptions preserve whole dollars and reject partial numeric parses", () => {
+  assert.equal(dollarsFromMillions("$7.691357M"), 7_691_357);
+  assert.equal(dollarsFromMillions(".5"), 500_000);
+  assert.equal(dollarsFromMillions("4.25"), 4_250_000);
+  for (const text of ["", "0", "1,250,000", "12.5M bad", "0.0000001", "-2", "1e7", "3.1.4", "999999999999999"]) {
+    assert.equal(dollarsFromMillions(text), null, text);
+  }
+});
 
 function freshDom() {
   const dom = new JSDOM("", { url: "http://localhost/" });
@@ -8,6 +18,64 @@ function freshDom() {
 }
 
 const moves = [{ kind: "trade_out" as const, player: "Player One", amount: 40000000 }];
+
+test("cap autosave isolates each project and client, including after a project switch during a save", async () => {
+  freshDom();
+  const { adoptCapDraft, loadLastCapDraft, syncCapDraft } = await import("./lib/cap-draft");
+  const previousFetch = globalThis.fetch;
+  const first = "/cap?project=" + "a".repeat(32);
+  const second = "/cap?project=" + "b".repeat(32);
+  const select = (url: string) => window.history.replaceState({}, "", url);
+  const writes: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (String(input).includes("/warehouse/basis")) {
+      select(second);
+      return Response.json({ warehouse_revision: "fixture" });
+    }
+    if (init?.method && init.method !== "GET") writes.push(init.method);
+    return Response.json({ object_id: "obj-first", payload: { team: "BOS", season: "2026-27", moves } });
+  };
+  try {
+    window.localStorage.setItem("dime_client", "anon:first");
+    window.localStorage.setItem("dime_object_token:obj-first", "fixture");
+    window.localStorage.setItem("dime_cap_draft:BOS:2026-27", "obj-first");
+    select(first);
+    assert.equal(await loadLastCapDraft("BOS", "2026-27"), null, "unscoped drafts are not adopted automatically");
+    adoptCapDraft("BOS", "2026-27", "obj-first");
+    assert.deepEqual((await loadLastCapDraft("BOS", "2026-27"))?.moves, moves);
+    assert.equal(await syncCapDraft("BOS", "2026-27", moves), false);
+    assert.deepEqual(writes, []);
+    assert.equal(await loadLastCapDraft("BOS", "2026-27"), null);
+    select(first);
+    window.localStorage.setItem("dime_client", "anon:second");
+    assert.equal(await loadLastCapDraft("BOS", "2026-27"), null);
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test("opening a saved scenario waits for pending edits to finish on their original object", async () => {
+  freshDom();
+  const { adoptCapDraft, capDraftObjectFor, openSavedCapDraft, syncCapDraft } = await import("./lib/cap-draft");
+  const previousFetch = globalThis.fetch;
+  const patches: string[] = [];
+  globalThis.fetch = async (input, init) => {
+    if (init?.method === "PATCH") patches.push(new URL(String(input)).pathname);
+    return Response.json({ warehouse_revision: "fixture" });
+  };
+  try {
+    adoptCapDraft("BOS", "2026-27", "obj-current");
+    window.localStorage.setItem("dime_object_token:obj-current", "fixture");
+    const first = syncCapDraft("BOS", "2026-27", moves);
+    const second = syncCapDraft("BOS", "2026-27", [...moves, { kind: "signing", amount: 2_000_000, label: "Guard" }]);
+    const opening = openSavedCapDraft("BOS", "2026-27", "obj-other", "");
+    assert.deepEqual(await Promise.all([first, second, opening]), [true, true, true]);
+    assert.deepEqual(patches, ["/api/objects/obj-current", "/api/objects/obj-current"]);
+    assert.equal(capDraftObjectFor("BOS", "2026-27"), "obj-other");
+  } finally {
+    globalThis.fetch = previousFetch;
+  }
+});
 
 test("first sync mints a draft object keyed per team+season; reload restores the exact moves", async () => {
   freshDom();

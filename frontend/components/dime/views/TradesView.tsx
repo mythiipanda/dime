@@ -85,7 +85,7 @@ export default function TradesView({
   const [loadNote, setLoadNote] = useState<string | null>(null);
   const [basisNote, setBasisNote] = useState("");
   const playerIds = usePlayerIds(assets);
-  const draftSyncState = useDraftSync(scope, teams, pkgs, inventory, season);
+  const { draftSyncState, flushDraft } = useDraftSync(scope, teams, pkgs, inventory, season);
 
   useEffect(() => {
     if (scope === null) return;
@@ -168,7 +168,7 @@ export default function TradesView({
     const group = mintGroupId();
     const built = buildCapMoves(teams, pkgs, assets, teamIndex, group);
     if (!built) return;
-    writeCapHandoff({
+    const transferred = writeCapHandoff({
       team: built.team,
       season,
       moves: built.moves,
@@ -181,6 +181,11 @@ export default function TradesView({
         },
       },
     });
+    if (!transferred) {
+      setLoadNote("Could not open this trade in Cap. Check that this tab can store data and try again.");
+      return;
+    }
+    flushDraft();
     navigateToCap();
   }
 
