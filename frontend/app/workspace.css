@@ -10,7 +10,7 @@
 }
 .command-search input { min-height: var(--control-md); }
 .command-search input:focus-visible { outline: none; }
-.command-search:has(input:focus-visible) { border-color: var(--accent-ink); box-shadow: inset 0 -1px var(--accent-ink); }
+.command-search:has(input:focus-visible) { border-bottom: 2px solid var(--accent-ink); }
 .command-dismiss {
   min-height: var(--control-xs);
   padding: 0 8px;

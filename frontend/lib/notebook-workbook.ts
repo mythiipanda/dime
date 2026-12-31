@@ -1,5 +1,6 @@
 import writeExcelFile, { type Cell, type FileContent, type Row, type SheetOptions } from "write-excel-file/universal-single-thread";
 import { insertElementMarkupAccordingToOrderOfSiblings as insertElement } from "write-excel-file/utility";
+import { printColors } from "./export-document";
 import { notebookDocument } from "./dashboard";
 import type { Notebook } from "./notebooks";
 
@@ -14,14 +15,14 @@ function text(value: string) {
 
 function header(columns: string[]): Row {
   return columns.map(value => ({
-    ...text(value), textColor: "#FFFFFF", backgroundColor: "#1B283A", fontWeight: "bold",
+    ...text(value), textColor: printColors.paper, backgroundColor: printColors.ink, fontWeight: "bold",
     height: 24, alignVertical: "center",
   }));
 }
 
 function valueCell(value: string | number | boolean | null, column: string, band: boolean): Cell {
   if (value === null) return null;
-  const backgroundColor = band ? "#F0F4F9" : "#FFFFFF";
+  const backgroundColor = band ? printColors.shade : printColors.paper;
   if (typeof value === "number" && !(Number.isInteger(value) && Math.abs(value) >= 1e15)) {
     let format: string | undefined;
     if (/\((\$|USD)\)$/.test(column)) format = Number.isInteger(value) ? "#,##0" : "#,##0.00";
@@ -56,7 +57,7 @@ export function workbookSheets(book: Notebook, dashboard: boolean, generated: st
     const sheet = columns.length ? sheetName(i, block.heading) : "";
     const notes = [block.metric, ...(block.lines ?? [])].filter(Boolean).join("\n");
     overview.push([block.heading, sheet, block.meta?.join("\n") ?? "", notes, block.query ?? ""].map(value => ({
-      ...text(value), wrap: true, alignVertical: "top", bottomBorderStyle: "thin", bottomBorderColor: "#DCE3EB",
+      ...text(value), wrap: true, alignVertical: "top", bottomBorderStyle: "thin", bottomBorderColor: printColors.line,
     })));
     if (!sheet) return;
     sheets.push({

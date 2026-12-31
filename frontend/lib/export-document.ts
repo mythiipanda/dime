@@ -26,6 +26,7 @@ export interface ExportDocument {
   blocks: ExportBlock[];
 }
 
+export const printColors = { paper: "#FFFFFF", ink: "#191919", line: "#E4E4E4", shade: "#F6F6F6" } as const;
 export const day = sharedDate;
 export const num = (value: unknown) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("en-US", { maximumFractionDigits: 2 }) : "-";
 
@@ -205,13 +206,13 @@ export function exportDocumentHtml(report: ExportDocument): string {
 <title>${escapeHtml(report.title)}</title><style>
 :root{--meta:.8125rem;--ui:.875rem;--section:1.125rem;--title:1.875rem;--metric:2rem;--card:1rem;--control:.5rem}
 *{box-sizing:border-box}
-body{max-width:1080px;margin:48px auto;padding:0 24px;color:#191919;background:#fafafa;font:var(--ui)/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body{max-width:1080px;margin:48px auto;padding:0 24px;color:${printColors.ink};background:#fafafa;font:var(--ui)/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 header{margin-bottom:24px}h1,h2,p{margin:0}h1{font-size:var(--title);letter-spacing:-.035em}
 header p,.meta,summary{color:#606060;font-size:var(--meta)}header p{margin-top:4px}
-main{display:grid;gap:16px}section{min-width:0;padding:24px;border:1px solid #e4e4e4;border-radius:var(--card);background:white}
+main{display:grid;gap:16px}section{min-width:0;padding:24px;border:1px solid ${printColors.line};border-radius:var(--card);background:${printColors.paper}}
 h2{font-size:var(--section);letter-spacing:-.015em}strong{display:block;font-size:var(--metric);margin-top:8px;letter-spacing:-.04em}
 section p{margin-top:12px;white-space:pre-wrap}details{margin-top:12px}summary{cursor:pointer;width:fit-content}
-pre{white-space:pre-wrap;background:#f6f6f6;padding:12px;font-size:var(--meta);border-radius:var(--control);overflow-wrap:anywhere}
+pre{white-space:pre-wrap;background:${printColors.shade};padding:12px;font-size:var(--meta);border-radius:var(--control);overflow-wrap:anywhere}
 .records{overflow-x:auto;margin-top:12px}table{border-collapse:collapse;width:100%;font-size:var(--meta)}
 th,td{border-bottom:1px solid #eee;padding:8px;text-align:left;min-width:6em}th{color:#555;font-weight:500}
 .amount{position:relative;text-align:right;isolation:isolate}.amount span{position:absolute;top:4px;bottom:4px;z-index:-1;background:#d9ecff}
