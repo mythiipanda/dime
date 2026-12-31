@@ -423,31 +423,47 @@ test("a source mentioning a missing tool never starts a fallback call", async ()
 
 test("a real missing call is recovered only when the tool is callable in this session", async () => {
     for (const available of [false, true]) {
-        const bridge = makeBridge();
-        bridge.tools[0].name = "get_warehouse_freshness";
+        const bridge = makeBridge({ rows: [{ pts: 42, detail: "x".repeat(4400), tail: "outside preview" }] });
+        const query = { sql: "SELECT pts, detail, tail FROM synthetic" };
         const sim = await simulate([
             {
-                text: "Checking the data vintage.",
+                text: "Checking the points total.",
                 after({ session }) {
                     session.getActiveToolNames = () => ["codemode", "submit_answer"];
-                    session.getCallableToolNames = () => available ? ["get_warehouse_freshness"] : [];
+                    session.getCallableToolNames = () => available ? ["sql_exec"] : [];
                     session.messages.push(
                         assistantMessage("", "toolUse", undefined, [
-                            { type: "toolCall", id: "current", name: "get_warehouse_freshness", arguments: { season: "2025-26" } },
-                            { type: "toolCall", id: "other", name: "get_warehouse_freshness", arguments: { season: "2021-22" } },
+                            { type: "toolCall", id: "current", name: "sql_exec", arguments: query },
+                            { type: "toolCall", id: "other", name: "sql_exec", arguments: { sql: "SELECT other FROM synthetic" } },
                         ]),
-                        { role: "toolResult", toolName: "get_warehouse_freshness", toolCallId: "current", isError: true,
-                            content: [{ type: "text", text: "Tool get_warehouse_freshness not found" }] },
+                        { role: "toolResult", toolName: "sql_exec", toolCallId: "current", isError: true,
+                            content: [{ type: "text", text: "Tool sql_exec not found" }] },
                         assistantMessage("Let me check."),
                     );
                 },
             },
-            { calls: [submitCall(CLEAN_TEXT)] },
+            {
+                get calls() {
+                    const [ref] = bridge.results.keys();
+                    return [available ? figureSubmission(ref) : submitCall(CLEAN_TEXT)];
+                },
+            },
         ], { bridge });
         try {
-            assert.deepEqual(bridge.executions.map(item => item.args), available ? [{ season: "2025-26" }] : []);
+            assert.equal(sim.events.find(event => event.type === "answer")?.path, "submit");
+            assert.deepEqual(bridge.executions.map(item => item.args), available ? [query] : []);
             assert.equal(sim.events.some(e => e.name === "warehouse_direct_bridge"), available);
             assert.equal(sim.events.some(e => e.name === "tool_not_found_correction"), !available);
+            const followUp = sim.probe.prompts.at(-1);
+            if (available) {
+                const [ref] = bridge.results.keys();
+                assert.match(followUp, /"pts":42.*truncated/);
+                assert.doesNotMatch(followUp, /outside preview/);
+                assert.ok(followUp.includes(`tools.read_source({ref: "${ref}"})`));
+                assert.match(followUp, /do not re-run this same query/);
+            } else {
+                assert.doesNotMatch(followUp, /tools\.read_source\(\{ref:/);
+            }
         } finally { cleanup(sim); }
     }
 });

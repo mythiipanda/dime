@@ -496,7 +496,6 @@
     "backend/tests/test_verify_cba_legality.py": 826,
     "backend/tests/test_visual_inline_spec.py": 4,
     "backend/tests/test_waiver_stretch_properties.py": 1911,
-    "backend/tests/test_warehouse_direct_bridge.py": 6,
     "backend/tests/test_warehouse_env_scan.py": 7,
     "backend/tests/test_warehouse_freshness.py": 223,
     "backend/tests/test_warehouse_guide_coverage.py": 6,
