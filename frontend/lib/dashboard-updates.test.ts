@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { affectedTiles, applyUpdates, previewUpdates, sameResults, type Tile } from "./dashboard-updates";
+import { affectedTiles, applyUpdates, previewUpdates, sameResults, sourceVersionsMatch, type Tile } from "./dashboard-updates";
 import { newNotebook } from "./notebooks";
 import type { SourceSummary } from "./integrations";
 
@@ -23,6 +23,17 @@ test("updates only identify tiles using an earlier revision of the same project 
   assert.deepEqual(affectedTiles([cell], [{ ...source, project_id: "c".repeat(32) }]), []);
   assert.deepEqual(affectedTiles([cell], [{ ...source, revision: 1 }]), []);
   assert.equal(affectedTiles([cell], [source])[0].changes[0].from.revision, 2);
+});
+
+test("refresh requires the same project and table even when the revision matches", () => {
+  assert.equal(sourceVersionsMatch(cell, [original]), true);
+  assert.equal(sourceVersionsMatch(cell, undefined), false);
+  assert.equal(sourceVersionsMatch(cell, [{ ...original, table: latest }]), false);
+  assert.equal(sourceVersionsMatch(cell, [{ ...original, project_id: "c".repeat(32) }]), false);
+  assert.equal(sourceVersionsMatch(cell, [original, { ...original, table: latest }]), false);
+  const [{ changes }] = affectedTiles([cell], [source]);
+  assert.equal(sourceVersionsMatch(cell, [{ ...source, table }], changes), false);
+  assert.equal(sourceVersionsMatch(cell, [{ ...source, table: latest + "_v3" }], changes), true);
 });
 
 test("review replaces a table identifier without touching text, comments or an unrelated cell", async t => {

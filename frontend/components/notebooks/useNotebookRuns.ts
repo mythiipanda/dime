@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { postChatStream } from "@/lib/api";
-import { askCellContext, updateCell, type Notebook, type NotebookCell } from "@/lib/notebooks";
+import { sourceVersionsMatch } from "@/lib/dashboard-updates";
+import { askCellContext, MAX_CELL_SOURCE, updateCell, type Notebook, type NotebookCell } from "@/lib/notebooks";
 import { queryCell, type CellPatch, type WaitNotice } from "@/lib/notebook-query";
 import { useNotebookEditor } from "../useNotebookEditor";
 
@@ -49,24 +50,28 @@ export function useNotebookRuns(notebookId: string, projectId?: string) {
 
   async function runCell(id: string, offset = 0) {
     const cell = notebook?.cells.find(item => item.id === id);
-    if (!notebook || !cell || active.current.has(id)) return;
+    if (!notebook || !cell || cell.source.length > MAX_CELL_SOURCE || active.current.has(id)) return;
     const controller = new AbortController();
     active.current.set(id, controller);
-    if (offset === 0) markExecution(id);
-    setRunning(current => ({ ...current, [id]: true }));
+    const hasInput = !!cell.source.trim();
+    if (hasInput) {
+      if (offset === 0) markExecution(id);
+      setRunning(current => ({ ...current, [id]: true }));
+    }
     try {
       const patch = cell.kind === "sql" ? await queryCell(cell, offset, controller.signal) : await ask(notebook, cell, controller.signal, projectId);
       if (controller.signal.aborted || active.current.get(id) !== controller) return;
       mutate(current => current.cells.some(item => item.id === id && item.source === cell.source) ? updateCell(current, id, patch) : current, true);
     } finally {
       active.current.delete(id);
-      setRunning(current => ({ ...current, [id]: false }));
+      if (hasInput) setRunning(current => ({ ...current, [id]: false }));
     }
   }
 
-  async function refreshAll(onWait: WaitNotice) {
+  async function refreshQueries(onWait: WaitNotice, id?: string): Promise<"changed" | void> {
     if (!notebook || active.current.size) return;
-    const cells = notebook.cells.filter(cell => cell.kind === "sql" && cell.dashboard);
+    const cells = notebook.cells.filter(cell => cell.kind === "sql" && cell.dashboard && (!id || cell.id === id));
+    if (!cells.length || cells.some(cell => cell.source.length > MAX_CELL_SOURCE)) return;
     const controller = new AbortController();
     for (const cell of cells) active.current.set(cell.id, controller);
     setRefreshing(true);
@@ -74,9 +79,10 @@ export function useNotebookRuns(notebookId: string, projectId?: string) {
     const updates = new Map<string, CellPatch>();
     try {
       for (const cell of cells) {
-        const result = await queryCell(cell, cell.result?.offset ?? 0, controller.signal, onWait);
+        const patch = await queryCell(cell, cell.result?.offset ?? 0, controller.signal, onWait);
         if (controller.signal.aborted) return;
-        updates.set(cell.id, result);
+        if (patch.result && !sourceVersionsMatch(cell, patch.result.sources)) return "changed";
+        updates.set(cell.id, patch);
       }
       mutate(current => ({ ...current, cells: current.cells.map(cell => updates.has(cell.id) ? { ...cell, ...updates.get(cell.id) } : cell) }), true);
     } finally {
@@ -90,5 +96,5 @@ export function useNotebookRuns(notebookId: string, projectId?: string) {
     active.current.get(id)?.abort();
   }
 
-  return { editor, running, runningCell, refreshing, execOrder, runCell, cancel, refreshAll };
+  return { editor, running, runningCell, refreshing, execOrder, runCell, cancel, refreshQueries };
 }

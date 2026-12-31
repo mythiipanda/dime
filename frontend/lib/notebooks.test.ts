@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addCell, askCellContext, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, sqlCellChart, updateCell, validNotebook, type Notebook, type NotebookCell } from "./notebooks";
+import { addCell, askCellContext, cellArtifact, markdownCellDisplay, moveCell, newNotebook, notebookArtifact, notebookContext, fitNotebookPayload, notebookFromPayload, notebookMarkdown, notebookPayload, removeCell, sqlCellChart, updateCell, validNotebook, validNotebookDraft, type Notebook, type NotebookCell } from "./notebooks";
 import type { TableArtifactPayload, MemoArtifactPayload } from "./stream/types";
 
 const sqlCell: NotebookCell = { id: "cell-1", kind: "sql", source: "SELECT PLAYER, PTS FROM t", result: { columns: ["PLAYER", "PTS"], rows: [["Shai", 31.4], ["Jokic", 29.0]], ms: 42, capped: false, total_rows: 2, offset: 0, limit: 25 }, ran_at: "2026-11-19T01:00:00Z" };
@@ -18,6 +18,14 @@ test("validNotebook accepts real notebooks and rejects malformed cells", () => {
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "sql", source: "s", result: { answer: "wrong kind" } }] }), false);
   assert.equal(validNotebook({ ...nb(), cells: [{ id: "x", kind: "ask", source: "s", result: { columns: ["A"] } }] }), false);
   assert.equal(validNotebook({ ...nb(), title: "x".repeat(161) }), false);
+});
+
+test("oversized input is recoverable only as a draft and can never be silently shortened", () => {
+  const input = { ...nb(), cells: [{ ...sqlCell, source: "x".repeat(8001) }] };
+  assert.equal(validNotebookDraft(input), true);
+  assert.equal(validNotebook(input), false);
+  assert.throws(() => notebookPayload(input), /8,000 characters/);
+  assert.equal(validNotebookDraft({ ...input, cells: [sqlCell, sqlCell] }), false);
 });
 
 test("cell helpers add, patch, remove and reorder immutably", () => {

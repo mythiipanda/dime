@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadStoredNotebook, saveNotebookCopy, saveStoredNotebook } from "@/lib/notebook-store";
-import { validNotebook, type Notebook } from "@/lib/notebooks";
+import { MAX_CELL_SOURCE, validNotebookDraft, type Notebook } from "@/lib/notebooks";
 import { ObjectRevisionConflict } from "@/lib/objects-client";
 
 type Session = {
@@ -30,7 +30,7 @@ function rememberDraft(notebook: Notebook) {
 function readDraft(id: string) {
   try {
     const draft = JSON.parse(window.sessionStorage.getItem(draftKey(id)) ?? "null");
-    return validNotebook(draft) && draft.id === id ? draft : null;
+    return validNotebookDraft(draft) && draft.id === id ? draft : null;
   } catch {
     return null;
   }
@@ -45,10 +45,12 @@ function forgetDraft(notebook: Notebook) {
 
 export function useNotebookEditor(notebookId: string | null, pauseRefresh = false) {
   const [state, setState] = useState<EditorState>({ notebook: null, status: notebookId ? "loading" : "saved" });
+  const [attempt, setAttempt] = useState(0);
   const active = useRef<Session | null>(null);
 
   const flush = useCallback(async (session: Session): Promise<Notebook> => {
     window.clearTimeout(session.timer);
+    session.timer = undefined;
     if (session.conflict) throw new ObjectRevisionConflict();
     if (session.writing) return session.writing;
     if (!session.dirty) return session.notebook;
@@ -114,13 +116,40 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
     }).catch(error => {
       if (!cancelled) setState({ notebook: null, status: "failed", message: error.message });
     });
+    function savePending() {
+      const session = active.current;
+      if (session?.timer !== undefined) void flush(session).catch(() => {});
+    }
+    function prepareClose(event: Event) {
+      const session = active.current;
+      if (!session?.dirty) return;
+      const { waitUntil } = (event as CustomEvent<{ waitUntil: (save: Promise<boolean>) => void }>).detail;
+      // A dirty session with no queue or write is waiting for the analyst to resolve a failure.
+      const saving = session.writing ?? (session.timer !== undefined ? flush(session) : undefined);
+      waitUntil(saving ? saving.then(() => !session.dirty, () => false) : Promise.resolve(false));
+    }
+    window.addEventListener("pagehide", savePending);
+    window.addEventListener("dime:prepare-close", prepareClose);
     return () => {
       cancelled = true;
+      window.removeEventListener("pagehide", savePending);
+      window.removeEventListener("dime:prepare-close", prepareClose);
       const session = active.current;
       active.current = null;
-      if (session?.dirty && !session.conflict) void flush(session).catch(() => {});
+      if (session?.timer !== undefined) void flush(session).catch(() => {});
     };
-  }, [notebookId, flush, replaceNotebook]);
+  }, [notebookId, flush, replaceNotebook, attempt]);
+
+  useEffect(() => {
+    if (state.status !== "failed" && state.status !== "conflict") return;
+    function protectDraft(event: BeforeUnloadEvent) {
+      if (!active.current?.dirty) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", protectDraft);
+    return () => window.removeEventListener("beforeunload", protectDraft);
+  }, [state.status]);
 
   const refresh = useCallback(async () => {
     const session = active.current;
@@ -148,6 +177,12 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
     session.notebook = next;
     session.dirty = true;
     rememberDraft(next);
+    if (!session.conflict && next.cells.some(cell => cell.source.length > MAX_CELL_SOURCE)) {
+      window.clearTimeout(session.timer);
+      session.timer = undefined;
+      setState({ notebook: next, status: "failed" });
+      return;
+    }
     setState({ notebook: next, status: session.conflict ? "conflict" : "pending" });
     if (session.conflict || session.writing) return;
     window.clearTimeout(session.timer);
@@ -167,11 +202,14 @@ export function useNotebookEditor(notebookId: string | null, pauseRefresh = fals
     const saved = action === "reload" ? await loadStoredNotebook(draft.id) : await saveNotebookCopy(draft);
     if (active.current?.notebook !== draft) return;
     if (action === "reload") replaceNotebook(saved);
-    else forgetDraft(draft);
+    else {
+      active.current.dirty = false;
+      forgetDraft(draft);
+    }
     return saved;
   }, [replaceNotebook]);
 
-  return { ...state, mutate, replaceNotebook, flushPendingSave, recover, refresh };
+  return { ...state, mutate, replaceNotebook, flushPendingSave, recover, refresh, retryLoad: () => setAttempt(n => n + 1) };
 }
 
 export type NotebookEditor = ReturnType<typeof useNotebookEditor>;

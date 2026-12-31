@@ -63,15 +63,21 @@ function installObjectFetch(initialCells?: NotebookCell[]) {
   return () => { globalThis.fetch = previous; };
 }
 
-async function mount(importsOnly = false, initialCells?: NotebookCell[]) {
+async function mount(importsOnly = false, initialCells?: NotebookCell[], projectId?: string) {
   const dom = testDom;
   dom.window.document.body.innerHTML = "<div id='root'></div>";
   dom.window.localStorage.clear();
+  dom.window.sessionStorage.clear();
   Object.assign(globalThis, { localStorage: dom.window.localStorage, IS_REACT_ACT_ENVIRONMENT: true });
   Object.assign(dom.window.HTMLElement.prototype, { scrollIntoView() {} });
   const restoreFetch = installObjectFetch(initialCells);
   const { NotebooksPanel } = await import("./components/NotebooksPanel");
-  function Harness() { const [id, setId] = useState<string | null>(null); return <NotebooksPanel notebookId={id} onOpen={setId} importsOnly={importsOnly} />; }
+  function Harness() {
+    const [id, setId] = useState<string | null>(null);
+    const [dashboard, setDashboard] = useState(false);
+    return <NotebooksPanel notebookId={id} onOpen={setId} importsOnly={importsOnly} projectId={projectId}
+      dashboard={dashboard} onSwitch={() => setDashboard(value => !value)} />;
+  }
   const root = createRoot(dom.window.document.getElementById("root")!);
   await act(async () => { root.render(<Harness />); await new Promise(resolve => setTimeout(resolve, 40)); });
   return {
@@ -232,6 +238,64 @@ test("imports-only SQL completion navigates metadata locally and pins or follows
   }
 });
 
+test("a project source starts an editable, versioned query without running SQL or contacting a model", async () => {
+  requests.length = 0;
+  const mounted = await mount(true, [], "home");
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    assert.match(mounted.host.textContent!, /Boston contracts/);
+    assert.match(mounted.host.textContent!, /Version 3 · 8 rows/);
+    assert.match(mounted.host.textContent!, /Player, Cap hit/);
+    await click(button(mounted.host, "Add query"));
+    const editor = mounted.host.querySelector<HTMLTextAreaElement>("[aria-label='SQL cell source']")!;
+    assert.equal(testDom.window.document.activeElement, editor);
+    assert.equal(editor.value, "SELECT *\nFROM src_" + "f".repeat(32) + "_v3");
+    assert.match(mounted.host.textContent!, /Boston contracts · Pinned v3/);
+    assert.equal(requests.filter(r => r.path === "/api/integrations").length, 1);
+    assert.ok(!requests.some(r => ["/api/sql/rerun", "/api/v2/chat/stream", "/api/warehouse/tables"].includes(r.path)));
+    await press(editor, "Enter", { ctrlKey: true });
+    assert.equal(requests.find(r => r.path === "/api/sql/rerun")?.body.sql, editor.value);
+    assert.equal(testDom.window.document.activeElement, buttonByLabel(mounted.host, "Run SQL cell"));
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("the SQL download keeps table sort and raw precision and protects spreadsheet text", async t => {
+  const mounted = await mount(true, [
+    { id: "salary", kind: "sql", source: "SELECT * FROM contracts", result: {
+      columns: ["@Player", "Salary"],
+      rows: [[" @reserve", -11.24567], ["=starter", 2001000.1155], ['Name, "quoted"', null]],
+    } },
+  ]);
+  let csv: Blob | undefined;
+  t.mock.method(URL, "createObjectURL", (blob: Blob) => { csv = blob; return "blob:csv"; });
+  t.mock.method(testDom.window.HTMLAnchorElement.prototype, "click", () => {});
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    const region = mounted.host.querySelector<HTMLElement>(".artifact-table-region")!;
+    region.scrollTo = () => {};
+    await click(button(region, "Salary"));
+    assert.equal(mounted.host.querySelectorAll(".notebook-cell-table [aria-label$='as CSV']").length, 0);
+    await click(buttonByLabel(mounted.host, "Download SQL result as CSV"));
+    assert.equal(await csv?.text(), ['"\'@Player","Salary"', '"\'=starter","2001000.1155"', '"\' @reserve","-11.24567"', '"Name, ""quoted""",""'].join("\r\n"));
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("a blank notebook only suggests sources from its project", async () => {
+  const mounted = await mount(true, [], "away");
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    assert.doesNotMatch(mounted.host.textContent!, /Boston contracts/);
+    assert.ok(button(mounted.host, "Open Sources"));
+    assert.ok(button(mounted.host, "SQL cell"));
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
 test("SQL editor keeps completion caret, passive overlay and Ctrl+Enter run", async () => {
   requests.length = 0;
   const mounted = await mount();
@@ -269,4 +333,85 @@ test("running SQL cells expose cancel and dim the editor shell", async () => {
   assert.match(mounted.host.querySelector(".nb-sql-shell")?.className ?? "", /opacity-70/);
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 240)); });
   await mounted.cleanup();
+});
+
+test("dashboard refresh keeps the saved batch when a floating source changes after the version check", async () => {
+  const id = "f".repeat(32);
+  const table = "src_" + id;
+  const origin = { id, table, project_id: "home", title: "Boston contracts", revision: 3, row_count: 8, updated_at: now() };
+  const mounted = await mount(true, [
+    { id: "earlier", kind: "sql", source: "SELECT 1", result: { columns: ["A"], rows: [[1]] }, dashboard: { title: "Earlier query", display: "metric" } },
+    { id: "total", kind: "sql", source: "SELECT COUNT(*) AS Players FROM " + table, result: { columns: ["Players"], rows: [[8]], sources: [origin] },
+      dashboard: { title: "Player count", display: "metric" } },
+  ]);
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    await click(button(mounted.host, "Dashboard"));
+    const serve = globalThis.fetch;
+    const changed = { ...origin, revision: 4, row_count: 9 };
+    globalThis.fetch = async (input, init) => {
+      const path = new URL(String(input)).pathname;
+      if (path === "/api/integrations") return Response.json({ sources: [{ ...changed, columns: ["Player"] }] });
+      if (path === "/api/sql/rerun" && String(init?.body).includes(table))
+        return Response.json({ rows: { columns: ["Players"], rows: [{ Players: 9 }], sources: [changed] } });
+      return serve(input, init);
+    };
+    requests.length = 0;
+    await click(button(mounted.host, "Refresh queries"));
+    assert.equal(requests.filter(request => request.method === "PATCH").length, 0);
+    assert.match(mounted.host.textContent!, /Boston contracts · v3/);
+    assert.match(mounted.host.textContent!, /Review updates \(1\)/);
+    await click(button(mounted.host, "Review updates (1)"));
+    const preview = testDom.window.document.querySelector("[role='dialog']")!;
+    assert.match(preview.textContent!, /v3 → v4/);
+    assert.match(preview.textContent!, /\+1/);
+    await click(button(preview, "Update 1 tile"));
+    assert.equal(requests.filter(request => request.method === "PATCH").length, 1);
+    assert.match(mounted.host.textContent!, /Boston contracts · v4/);
+    assert.equal(mounted.host.querySelector("[aria-label='Earlier query'] strong")?.textContent, "1");
+    await act(async () => { await new Promise(requestAnimationFrame); });
+    assert.equal(document.activeElement?.textContent, "Refresh queries");
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("opening a dashboard calculation reveals and focuses its exact notebook cell", async () => {
+  const mounted = await mount(true, [
+    { id: "first", kind: "sql", source: "SELECT 3" },
+    { id: "second", kind: "sql", source: "SELECT 4", result: { columns: ["Players"], rows: [[4]] },
+      dashboard: { title: "Players", display: "metric" } },
+  ]);
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    await click(button(mounted.host, "Dashboard"));
+    await click(mounted.host.querySelector("article footer summary")!);
+    await click(button(mounted.host, "Edit in notebook"));
+    assert.ok(mounted.host.querySelector<HTMLDetailsElement>("#nbcell-second details")?.open);
+    assert.equal(testDom.window.document.activeElement, mounted.host.querySelector("#nbcell-second textarea"));
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("a partial page cannot masquerade as a single dashboard value or an empty query", async () => {
+  const mounted = await mount(true, [
+    { id: "last", kind: "sql", source: "SELECT Salary FROM contracts",
+      result: { columns: ["Salary"], rows: [[120]], offset: 25, total_rows: 26 },
+      dashboard: { title: "Contract salaries", display: "metric" } },
+    { id: "large", kind: "sql", source: "SELECT Notes FROM contracts",
+      result: { columns: ["Notes"], rows: [], capped: true, total_rows: 2 },
+      dashboard: { title: "Contract notes", display: "table" } },
+  ]);
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    await click(button(mounted.host, "Dashboard"));
+    assert.match(mounted.host.textContent!, /Rows 26–26 of 26/);
+    assert.equal(mounted.host.querySelector(".dashboard-metric"), null);
+    assert.match(mounted.host.querySelector("article table")!.textContent!, /120/);
+    assert.doesNotMatch(mounted.host.textContent!, /returned no rows/);
+    assert.match(mounted.host.textContent!, /size limit/);
+  } finally {
+    await mounted.cleanup();
+  }
 });

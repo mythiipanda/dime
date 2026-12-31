@@ -21,6 +21,16 @@ export function affectedTiles(cells: Tile[], sources: SourceSummary[]): UpdatePl
   });
 }
 
+export function sourceVersionsMatch(cell: NotebookCell, sources: SqlSource[] = [], changes: SourceChange[] = []) {
+  const saved = cell.result?.sources;
+  if (!saved?.length) return true;
+  return sources.length === saved.length && saved.every(from => {
+    const revision = changes.find(item => item.from.table === from.table)?.to.revision ?? from.revision;
+    const table = from.table === `src_${from.id}` ? from.table : `src_${from.id}_v${revision}`;
+    return sources.some(row => row.id === from.id && row.project_id === from.project_id && row.table === table && row.revision === revision);
+  });
+}
+
 function nextQuery({ cell, changes }: UpdatePlan) {
   const pinned = new Map<string, string>();
   for (const { from, to } of changes) {
@@ -49,11 +59,8 @@ export async function previewUpdates(plan: UpdatePlan[], signal: AbortSignal, on
     const patch = await queryCell(next, item.cell.result?.offset ?? 0, signal, onWait);
     signal.throwIfAborted();
     if (patch.error) throw new Error(`“${item.cell.dashboard.title}” couldn’t run. ${patch.error}`);
-    for (const source of item.cell.result?.sources ?? []) {
-      const version = item.changes.find(change => change.from.table === source.table)?.to.revision ?? source.revision;
-      if (!patch.result?.sources?.some(row => row.id === source.id && row.revision === version && row.project_id === source.project_id))
-        throw new Error("The source versions changed while the preview was running. Check for updates and try again.");
-    }
+    if (!sourceVersionsMatch(item.cell, patch.result?.sources, item.changes))
+      throw new Error("The source versions changed while the preview was running. Check for updates and try again.");
     previews.push({ ...item, next: { ...next, ...patch } });
   }
   return previews;

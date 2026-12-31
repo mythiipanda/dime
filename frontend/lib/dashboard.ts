@@ -1,11 +1,26 @@
-import { type DashboardPin, type Notebook, type NotebookCell } from "./notebooks";
+import { type DashboardPin, type Notebook, type NotebookCell, type NotebookCellResult } from "./notebooks";
 import { type ExportBlock, type ExportDocument } from "./export-document";
+import { rowsCsv } from "./csv";
+
+export { rowsCsv };
 
 export function pinDefaults(cell: NotebookCell, index: number): DashboardPin {
   const subject = cell.kind === "sql"
     ? cell.result?.sources?.[0]?.title ?? cell.result?.columns?.join(", ")
     : cell.source.trim().split("\n")[0]?.replace(/^#+\s*/, "");
   return { title: (subject?.trim() || `${cell.kind === "sql" ? "Query" : "Cell"} ${index + 1}`).slice(0, 120), display: "auto" };
+}
+
+export function isPartialResult(result?: NotebookCellResult) {
+  return !!(result?.offset || result?.capped || result?.bytes_capped ||
+    (result?.total_rows ?? 0) > (result?.rows?.length ?? 0));
+}
+
+export function emptyResultMessage(result?: NotebookCellResult) {
+  if (result?.offset && result.offset >= (result.total_rows ?? 0)) return "No more rows on this page.";
+  if (result?.capped || result?.bytes_capped) return "No rows fit within the size limit. Try selecting fewer columns.";
+  if (result?.total_rows) return "No rows were saved. Run the query again.";
+  return "This query returned no rows.";
 }
 
 export function dashboardData(cell: NotebookCell) {
@@ -18,7 +33,7 @@ export function dashboardData(cell: NotebookCell) {
   const value = pin?.value_column ?? numeric[0];
   const label = pin?.label_column ?? columns.find(name => name !== value && !numeric.includes(name)) ?? columns.find(name => name !== value);
   const canBar = label !== undefined && numeric.includes(value) && columns.includes(label) && label !== value;
-  const canMetric = rows.length === 1 && numeric.includes(value);
+  const canMetric = rows.length === 1 && numeric.includes(value) && !isPartialResult(result);
   let display = pin?.display ?? "auto";
   if (display === "auto") {
     if (columns.length === 1 && canMetric) display = "metric";
@@ -79,7 +94,7 @@ function exportBlock(cell: NotebookCell, index: number): ExportBlock {
   if (cell.dashboard && valid && display === "bar")
     visual.bars = { column: columns.indexOf(value), domain, values: series.map(point => point.value) };
   if (!columns.length) lines.push("No saved result");
-  else if (!rows.length) lines.push("This query returned no rows.");
+  else if (!rows.length) lines.push(emptyResultMessage(cell.result));
   return { heading, meta, lines, query: cell.source, wide: cell.dashboard?.wide, ...visual, ...(columns.length ? { table: { columns, rows: rows.map(row => row.map(value => String(value ?? "—"))) } } : {}) };
 }
 
@@ -96,15 +111,6 @@ export function notebookDocument(book: Notebook, dashboard: boolean, generated =
 export function cellCsv(cell: NotebookCell) {
   const { columns, rows } = dashboardData(cell);
   return rowsCsv(columns, rows);
-}
-
-export function rowsCsv(columns: string[], rows: unknown[][]) {
-  const escape = (value: unknown) => {
-    const text = String(value ?? "");
-    const safe = typeof value === "string" && /^[\s\uFEFF]*[=+@-]/.test(text) ? "'" + text : text;
-    return '"' + safe.replaceAll('"', '""') + '"';
-  };
-  return [columns, ...rows].map(row => row.map(escape).join(",")).join("\r\n");
 }
 
 export function downloadText(filename: string, text: string, type: string) {

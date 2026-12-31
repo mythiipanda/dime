@@ -23,6 +23,7 @@ export function useSourceUpdates(bookId: string, cells: Tile[]) {
       last = controller;
       setFailed(false);
       listSources(undefined, controller.signal).then(rows => {
+        if (!Array.isArray(rows)) throw new Error("Missing sources");
         if (!controller.signal.aborted) setSources(rows);
       }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
     }
@@ -35,11 +36,13 @@ export function useSourceUpdates(bookId: string, cells: Tile[]) {
       window.removeEventListener("dime:work-changed", check);
     };
   }, [bookId, connected, request]);
+  const recheck = () => setRequest(n => n + 1);
   return {
     plan: affectedTiles(cells, sources ?? []),
     checking: connected && !sources && !failed,
     failed: connected && failed,
-    retry: () => setRequest(n => n + 1),
+    recheck,
+    retry: () => { setSources(undefined); recheck(); },
   };
 }
 
@@ -79,9 +82,10 @@ type Props = {
   book: Notebook;
   save: (update: (current: Notebook) => Notebook, immediate?: boolean) => void;
   close: () => void;
+  restoreFocus: () => void;
 };
 
-export function SourceUpdates({ plan, book, save, close }: Props) {
+export function SourceUpdates({ plan, book, save, close, restoreFocus }: Props) {
   const [previews, setPreviews] = useState<TilePreview[]>();
   const [failure, setFailure] = useState("");
   const [waiting, setWaiting] = useState(0);
@@ -99,7 +103,7 @@ export function SourceUpdates({ plan, book, save, close }: Props) {
   const versions = new Map(plan.flatMap(({ changes }) => changes.map(({ from, to }) => [from.table, `${to.title} · v${from.revision} → v${to.revision}`])));
   const count = plan.length;
   return <Dialog open onOpenChange={show => { if (!show) close(); }}>
-    <DialogContent className="update-dialog">
+    <DialogContent className="update-dialog" onCloseAutoFocus={event => { event.preventDefault(); restoreFocus(); }}>
       <header>
         <DialogTitle className="font-head text-section font-semibold tracking-tight">Review source updates</DialogTitle>
         <DialogDescription className="mt-1 text-ui text-ink-2">

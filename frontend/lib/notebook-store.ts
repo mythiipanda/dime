@@ -23,7 +23,7 @@ export async function createStoredNotebook(title = "Untitled notebook", cells: N
 export async function loadStoredNotebook(objectId: string): Promise<Notebook> {
   const record = await fetchOwnedObject(objectId);
   const notebook = record && record.kind === "notebook" ? notebookFromPayload(record) : null;
-  if (!notebook) throw new Error("The notebook is no longer available.");
+  if (!notebook) throw new Error("Couldn’t open this notebook. Check your connection and access, then try again.");
   return notebook;
 }
 

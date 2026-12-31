@@ -5,19 +5,25 @@ import type { SourceSummary } from "./integrations";
 export type SqlTable = WarehouseCatalogTable & { title?: string; version?: string };
 export type Completion = { label: string; detail: string; value: string; start: number; end: number };
 
+export function pinnedSourceTable(source: SourceSummary) {
+  if (!/^[a-f0-9]{32}$/.test(source.id) || !Number.isSafeInteger(source.revision) || source.revision < 1) return;
+  return `src_${source.id}_v${source.revision}`;
+}
+
 export function sourceTables(sources: SourceSummary[], projectId?: string, projects?: Project[]): SqlTable[] {
   const names = new Map(projects?.map(project => [project.id, project.name]));
   const current = sources.filter(source => source.project_id === projectId);
   const others = sources.filter(source => source.project_id !== projectId);
   return [...current, ...others].flatMap(source => {
-    if (!/^[a-f0-9]{32}$/.test(source.id) || !Number.isSafeInteger(source.revision) || source.revision < 1) return [];
+    const pinned = pinnedSourceTable(source);
+    if (!pinned) return [];
     const name = `src_${source.id}`;
     const project = source.project_id !== projectId && names.get(source.project_id);
     const title = project ? `${source.title} · ${project}` : source.title;
     const columns = source.columns.map(name => ({ name }));
     return [
       { name, title, columns, version: "Latest" },
-      { name: `${name}_v${source.revision}`, title, columns, version: `Pinned v${source.revision}` },
+      { name: pinned, title, columns, version: `Pinned v${source.revision}` },
     ];
   });
 }

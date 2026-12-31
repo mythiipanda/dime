@@ -91,6 +91,36 @@ async function press(element: Element, key: string, init: Record<string, unknown
   await act(async () => { element.dispatchEvent(new view.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })); await new Promise(resolve => setTimeout(resolve, 60)); });
 }
 
+function prepareClose() {
+  const saves: Promise<boolean>[] = [];
+  window.dispatchEvent(new CustomEvent("dime:prepare-close", {
+    detail: { waitUntil: (save: Promise<boolean>) => saves.push(save) },
+  }));
+  return saves;
+}
+
+test("a second click while creating a notebook does not create another object", async () => {
+  const mounted = await mount();
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  try {
+    const serve = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      if (new URL(String(input)).pathname === "/api/objects" && init?.method === "POST") await paused;
+      return serve(input, init);
+    };
+    const create = button(mounted.host, "Create notebook")!;
+    await click(create, 0);
+    await click(create, 0);
+    await act(async () => { release(); });
+    assert.equal(mounted.records.size, 1);
+    assert.ok(mounted.host.querySelector("[aria-label='Notebook title']"));
+  } finally {
+    release();
+    await mounted.cleanup();
+  }
+});
+
 test("adding a cell moves focus into the new cell editor", async () => {
   requests.length = 0;
   const mounted = await mount();
@@ -140,8 +170,25 @@ test("Ctrl+Enter runs an ask cell without advancing", async () => {
   const turn = requests.find(request => request.path === "/api/v2/chat/stream")?.body;
   assert.equal(turn?.q, "How good is the Wolves defense?");
   assert.equal((turn?.context as { kind?: string }).kind, "notebook_cell");
+  assert.equal(activeElement()?.getAttribute("aria-label"), "Run ask cell");
   assert.equal(mounted.host.querySelectorAll("section[id^='nbcell-']").length, sectionsBefore, "Ctrl+Enter must not add or advance to another cell");
   await mounted.cleanup();
+});
+
+test("an empty question describes its own error and keeps keyboard focus in the editor", async () => {
+  const mounted = await mount();
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    await click(button(mounted.host, "Ask cell"));
+    const editor = mounted.host.querySelector("[aria-label='Question cell source']")!;
+    await press(editor, "Enter", { shiftKey: true });
+    assert.equal(activeElement()?.getAttribute("aria-label"), "Question cell source");
+    const error = document.getElementById(editor.getAttribute("aria-describedby")!);
+    assert.match(error?.textContent ?? "", /Question required/);
+    assert.equal(mounted.host.querySelectorAll("section[id^='nbcell-']").length, 1);
+  } finally {
+    await mounted.cleanup();
+  }
 });
 
 test("deleting a running cell aborts its query and removes it cleanly", async () => {
@@ -205,6 +252,101 @@ test("edits typed during a save advance only from the acknowledged revision", as
   assert.equal(requests.filter(item => item.method === "PATCH").length, 2, "cleanup should not save the same draft twice");
 });
 
+test("saving a copy after a failed write leaves the original untouched when the editor closes", async () => {
+  const mounted = await mount();
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    const serve = globalThis.fetch;
+    let writes = 0;
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === "PATCH" && ++writes === 1) return new Response(null, { status: 503 });
+      return serve(input, init);
+    };
+    await type(mounted.host.querySelector("[aria-label='Notebook title']")!, "Revised payroll");
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)); });
+    await click(button(mounted.host, "Save as copy"));
+    assert.equal(mounted.records.get("obj-2")?.title, "Revised payroll (copy)");
+    assert.equal(mounted.records.get("obj-1")?.title, "Untitled notebook");
+    assert.equal(writes, 1);
+    assert.equal(testDom.window.sessionStorage.getItem("dime_notebook_draft:obj-1"), null);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("preparing to close saves a pending edit once and joins the same in-flight write", async () => {
+  requests.length = 0;
+  const mounted = await mount();
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    assert.equal(prepareClose().length, 0);
+    await type(mounted.host.querySelector("[aria-label='Notebook title']")!, "Saved on quit");
+    await act(async () => {
+      const saves = [...prepareClose(), ...prepareClose()];
+      assert.equal(saves.length, 2, "both requests must register synchronously");
+      assert.deepEqual(await Promise.all(saves), [true, true]);
+    });
+    assert.equal(prepareClose().length, 0);
+    assert.equal(mounted.records.get("obj-1")?.title, "Saved on quit");
+  } finally {
+    await mounted.cleanup();
+  }
+  assert.equal(requests.filter(item => item.method === "PATCH").length, 1);
+});
+
+test("preparing to close blocks on a rejected write and leaves retry to the analyst", async () => {
+  const mounted = await mount();
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    const serve = globalThis.fetch;
+    let writes = 0;
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === "PATCH" && ++writes === 1) return new Response(null, { status: 503 });
+      return serve(input, init);
+    };
+    await type(mounted.host.querySelector("[aria-label='Notebook title']")!, "Keep this draft");
+    await act(async () => { assert.deepEqual(await Promise.all(prepareClose()), [false]); });
+    await act(async () => { assert.deepEqual(await Promise.all(prepareClose()), [false]); });
+    assert.equal(writes, 1);
+    const retry = button(mounted.host, "Retry save")!;
+    retry.focus();
+    await click(retry);
+    assert.equal(writes, 2);
+    assert.equal(mounted.records.get("obj-1")?.title, "Keep this draft");
+    assert.equal(activeElement()?.textContent, "Saved");
+    assert.equal(prepareClose().length, 0);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
+test("an oversized note stays editable across navigation and saves only after shortening", async () => {
+  const mounted = await mount();
+  try {
+    await click(button(mounted.host, "Create notebook"));
+    await click(button(mounted.host, "Note cell"));
+    const note = () => mounted.host.querySelector<HTMLTextAreaElement>("[aria-label='Note cell source']")!;
+    const source = "x".repeat(8000) + " closing argument";
+    await type(note(), source);
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)); });
+    assert.equal(note().value.length, source.length);
+    assert.equal(note().getAttribute("aria-invalid"), "true");
+    assert.match(mounted.host.textContent!, /8,000 characters/);
+    assert.deepEqual(mounted.records.get("obj-1")?.payload, { cells: [] });
+    await click(button(mounted.host, "Back to notebooks"));
+    await click(button(mounted.host, "Open"));
+    assert.equal(note().value.length, source.length);
+    await type(note(), "Shorter argument");
+    assert.equal(note().closest("details")!.open, true, "shortening the draft must leave its editor open");
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 500)); });
+    const saved = mounted.records.get("obj-1")?.payload as { cells: { source: string }[] };
+    assert.equal(saved.cells[0].source, "Shorter argument");
+    assert.equal(testDom.window.sessionStorage.getItem("dime_notebook_draft:obj-1"), null);
+  } finally {
+    await mounted.cleanup();
+  }
+});
+
 test("an agent run refreshes clean work, while a stale draft stays available to save as a copy", async () => {
   requests.length = 0;
   const mounted = await mount();
@@ -223,6 +365,7 @@ test("an agent run refreshes clean work, while a stale draft stays available to 
     });
     assert.equal(title.value, "My draft");
     assert.match(mounted.host.textContent ?? "", /A newer version was saved/);
+    await act(async () => { assert.deepEqual(await Promise.all(prepareClose()), [false]); });
     await type(title, "My final draft");
     await click(button(mounted.host, "Save as copy"));
     assert.equal(mounted.records.get("obj-2")?.title, "My final draft (copy)");

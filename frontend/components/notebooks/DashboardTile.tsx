@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { ArrowClockwiseIcon, DownloadSimpleIcon, DotsThreeIcon } from "@phosphor-icons/react";
+import { useState, type ComponentProps, type FormEvent } from "react";
+import { ArrowClockwiseIcon, DownloadSimpleIcon, DotsThreeIcon, NotebookIcon } from "@phosphor-icons/react";
 import { AnswerMarkdown } from "@/components/ds/AnswerMarkdown";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
@@ -11,7 +11,7 @@ import { RecordsTable } from "@/components/ds/RecordsTable";
 import { Select } from "@/components/ds/Select";
 import { TextField } from "@/components/ds/TextField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cellCsv, cellSources, dashboardData, downloadText, metricText, shownRows } from "@/lib/dashboard";
+import { cellCsv, cellSources, dashboardData, downloadText, emptyResultMessage, isPartialResult, metricText, shownRows } from "@/lib/dashboard";
 import { markdownCellDisplay, type DashboardPin } from "@/lib/notebooks";
 import type { Tile } from "@/lib/dashboard-updates";
 
@@ -23,19 +23,25 @@ type Props = {
   refresh: () => void;
   outdated: boolean;
   checking: boolean;
+  edit?: () => void;
   save: Save;
 };
+
+function TileSelect({ label, ...props }: ComponentProps<typeof Select> & { label: string }) {
+  const current = props.options.find(item => item.value === props.value)?.label ?? "Select…";
+  return <label>{label}<Select {...props} aria-label={`${label}, ${current}`} /></label>;
+}
 
 function TileSettings({ cell, save, running, refresh, outdated, checking }: Props) {
   const [open, setOpen] = useState(false);
   const [pin, setPin] = useState(cell.dashboard);
   const data = dashboardData({ ...cell, dashboard: pin });
-  const { columns, numeric, rows } = data;
+  const { columns, numeric } = data;
   const displays = [
     { value: "auto", label: "Automatic" },
     { value: "table", label: "Table" },
     ...(numeric.length && columns.length > 1 ? [{ value: "bar", label: "Bar chart" }] : []),
-    ...(numeric.length && rows.length === 1 ? [{ value: "metric", label: "Single value" }] : []),
+    ...(data.canMetric ? [{ value: "metric", label: "Single value" }] : []),
   ];
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -58,24 +64,24 @@ function TileSettings({ cell, save, running, refresh, outdated, checking }: Prop
           <ArrowClockwiseIcon size={16} aria-hidden="true" />Refresh query
         </Button>}
         {!!cell.result?.rows?.length && <Button variant="quiet" size="sm" onClick={() => downloadText(cell.dashboard.title + ".csv", cellCsv(cell), "text/csv")}>
-          <DownloadSimpleIcon size={16} aria-hidden="true" />Save CSV
+          <DownloadSimpleIcon size={16} aria-hidden="true" />{isPartialResult(cell.result) ? "Save page as CSV" : "Save CSV"}
         </Button>}
       </div>}
       <form className="dashboard-settings" onSubmit={submit}>
         <label>Title<TextField required maxLength={120} value={pin.title} onChange={event => setPin({ ...pin, title: event.target.value })} /></label>
         {cell.kind === "sql" && <>
-          <label>Display<Select aria-label="Display" options={displays} value={pin.display}
-            onValueChange={display => setPin({ title: pin.title, wide: pin.wide, display: display as DashboardPin["display"] })} /></label>
-          {pin.display === "bar" && <label>Label column<Select aria-label="Label column"
+          <TileSelect label="Display" options={displays} value={pin.display}
+            onValueChange={display => setPin({ title: pin.title, wide: pin.wide, display: display as DashboardPin["display"] })} />
+          {pin.display === "bar" && <TileSelect label="Label column"
             value={data.label ?? ""} options={columns.map(value => ({ value, label: value }))}
-            onValueChange={label_column => setPin({ ...pin, label_column })} /></label>}
-          {(pin.display === "bar" || pin.display === "metric") && <label>Value column<Select aria-label="Value column"
+            onValueChange={label_column => setPin({ ...pin, label_column })} />}
+          {(pin.display === "bar" || pin.display === "metric") && <TileSelect label="Value column"
             value={data.value ?? ""} options={numeric.map(value => ({ value, label: value }))}
-            onValueChange={value_column => setPin({ ...pin, value_column })} /></label>}
+            onValueChange={value_column => setPin({ ...pin, value_column })} />}
           {!data.valid && <p role="alert" className="text-meta text-red">Select different columns or switch to a table.</p>}
         </>}
-        <label className="flex items-center gap-2"><Checkbox checked={!!pin.wide} onChange={event => setPin({ ...pin, wide: event.target.checked })} />Full width</label>
-        <div className="flex justify-between gap-2">
+        <label className="flex items-center gap-2 any-pointer-coarse:min-h-11"><Checkbox checked={!!pin.wide} onChange={event => setPin({ ...pin, wide: event.target.checked })} />Full width</label>
+        <div className="flex flex-wrap justify-between gap-2">
           <Button variant="quiet" size="sm" onClick={() => { setOpen(false); save(); }}>Remove from dashboard</Button>
           <Button type="submit" size="sm" variant="primary" disabled={!pin.title.trim() || !data.valid}>Save</Button>
         </div>
@@ -84,16 +90,22 @@ function TileSettings({ cell, save, running, refresh, outdated, checking }: Prop
   </Popover>;
 }
 
+function barValue(value: number | null) {
+  if (value === null) return "—";
+  if (value && Math.abs(value) < 0.0001) return String(value);
+  return value.toLocaleString(undefined, { maximumFractionDigits: 4 });
+}
+
 export function QueryResult({ cell, scale }: { cell: Tile; scale?: readonly [number, number] }) {
   const data = dashboardData(cell);
   const domain = scale ?? data.domain;
   if (!cell.result) return <p className="text-ui text-ink-2">Run the query to see its results.</p>;
-  if (!data.rows.length) return <p className="text-ui text-ink-2">This query returned no rows.</p>;
+  if (!data.rows.length) return <p className="text-ui text-ink-2">{emptyResultMessage(cell.result)}</p>;
   const table = <RecordsTable showHeading={false} title={cell.dashboard.title} rows={data.rows.map(row =>
     Object.fromEntries(data.columns.map((name, i) => [name, row[i]])))} />;
   if (data.display === "table") return table;
   if (!data.valid) return <>
-    <p role="status" className="mb-4 text-meta text-ink-2">The result columns changed. Update the display settings or use the table below.</p>
+    <p role="status" className="mb-4 text-meta text-ink-2">This result no longer fits the selected display. Update the tile settings or use the table below.</p>
     {table}
   </>;
   return <>
@@ -102,31 +114,39 @@ export function QueryResult({ cell, scale }: { cell: Tile; scale?: readonly [num
       <span className={data.value === "USD millions" ? "sr-only" : undefined}>{data.value}</span>
     </div> : <div className="dashboard-bars">
       <div className="dashboard-scale"><span>{data.label}</span><span>{data.value}</span></div>
+      {domain[0] < 0 && <p className="text-meta text-ink-2 [overflow-wrap:anywhere]">
+        Scale from {barValue(domain[0])} to {barValue(domain[1])}. The line marks zero.
+      </p>}
       {data.series.map((entry, index) => <div key={index} className="dashboard-bar">
         <span title={entry.name}>{entry.name}</span>
-        <DataBar value={entry.value} domain={domain} signed={domain[0] < 0} tone="accent" labelPosition="hidden" size="emphasis" />
-        <span>{entry.value?.toLocaleString(undefined, { maximumFractionDigits: 4 }) ?? "—"}</span>
+        <DataBar value={entry.value} domain={domain} signed={domain[0] < 0} tone="accent" labelPosition="hidden" size="emphasis"
+          baselineClassName={domain[1] === 0 ? "bg-ink-2 -translate-x-full" : "bg-ink-2"} />
+        <span>{barValue(entry.value)}</span>
       </div>)}
     </div>}
-    <QuietDetails label="View data" subtle>{table}</QuietDetails>
+    <QuietDetails label="View data" subtle className="any-pointer-coarse:[&>summary]:min-h-11">
+      {data.display === "metric" && data.value === "USD millions" &&
+        <p className="mb-2 text-ui tabular-nums">{metricText(data.value, data.series[0].value, "exact")}</p>}
+      {table}
+    </QuietDetails>
   </>;
 }
 
 export function DashboardTile(props: Props) {
-  const { cell, running, refresh, outdated } = props;
+  const { cell, running, refresh, outdated, checking, edit } = props;
   const pin = cell.dashboard;
   const sql = cell.kind === "sql";
   const note = cell.kind === "markdown";
   const origins = cellSources(cell);
   const ran = cell.ran_at ? new Date(cell.ran_at) : undefined;
-  const rows = cell.dashboard.display === "metric" && cell.result?.rows?.length === 1 ? "" : shownRows(cell);
+  const rows = cell.dashboard.display === "metric" && dashboardData(cell).canMetric ? "" : shownRows(cell);
   const attribution = [...origins, rows].filter(Boolean).join(" · ");
   return <article className="dashboard-tile" data-wide={!!pin.wide} aria-label={pin.title} aria-busy={running}>
     <header>
       <h2>{pin.title}</h2>
       <TileSettings {...props} />
     </header>
-    {outdated && <Button variant="accentTint" size="xs" className="self-start" disabled={running} onClick={refresh} aria-label={`Review source update for ${pin.title}`}>New source version</Button>}
+    {outdated && <Button variant="accentTint" size="xs" className="self-start" disabled={running || checking} onClick={refresh} aria-label={`Review source update for ${pin.title}`}>Review source update</Button>}
     {cell.error && <p role="alert" className="mb-3 text-ui text-red">{cell.error}{cell.result && " Showing the last saved result."}</p>}
     {sql ? <QueryResult cell={cell} /> : <div className="nb-md text-ui">
       <AnswerMarkdown>{note ? markdownCellDisplay(cell.source, pin.title) || cell.source : cell.result?.answer || "Run this question in the notebook to see the answer."}</AnswerMarkdown>
@@ -135,8 +155,11 @@ export function DashboardTile(props: Props) {
       <p>{attribution}{ran && <time dateTime={cell.ran_at} title={ran.toLocaleString()}>
         {attribution && " · "}{ran.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
       </time>}</p>
-      <QuietDetails label={sql ? "Query" : "Question"} subtle>
+      <QuietDetails label={sql ? "Query" : "Question"} subtle className="any-pointer-coarse:[&>summary]:min-h-11">
         <pre>{cell.source}</pre>
+        {edit && <Button variant="secondary" className="mt-2" size="sm" disabled={running || checking} onClick={edit}>
+          <NotebookIcon size={16} aria-hidden="true" />Edit in notebook
+        </Button>}
       </QuietDetails>
     </footer>}
   </article>;

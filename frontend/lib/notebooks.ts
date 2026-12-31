@@ -44,7 +44,8 @@ export interface Notebook {
   updated_at: string;
 }
 
-const MAX_CELLS = 40;
+export const MAX_CELLS = 40;
+export const MAX_CELL_SOURCE = 8000;
 const MAX_STORED_ROWS = 25;
 const MAX_CONTEXT_ROWS = 10;
 
@@ -75,8 +76,8 @@ function validResult(value: unknown, kind: NotebookCellKind): value is NotebookC
   return true;
 }
 
-export function validCell(value: unknown): value is NotebookCell {
-  if (!object(value) || !text(value.id) || !value.id || (value.kind !== "sql" && value.kind !== "ask" && value.kind !== "markdown") || !text(value.source) || value.source.length > 8000) return false;
+function validDraftCell(value: unknown): value is NotebookCell {
+  if (!object(value) || !text(value.id) || !value.id || (value.kind !== "sql" && value.kind !== "ask" && value.kind !== "markdown") || !text(value.source)) return false;
   if (value.dashboard !== undefined) {
     const pin = value.dashboard;
     if (!object(pin) || !text(pin.title) || !pin.title.trim() || pin.title.length > 120 || !text(pin.display)
@@ -93,18 +94,27 @@ export function validCell(value: unknown): value is NotebookCell {
   return value.result === undefined || validResult(value.result, value.kind);
 }
 
-export function validNotebook(value: unknown): value is Notebook {
+export function validCell(value: unknown): value is NotebookCell {
+  return validDraftCell(value) && value.source.length <= MAX_CELL_SOURCE;
+}
+
+export function validNotebookDraft(value: unknown): value is Notebook {
   if (!object(value) || !text(value.id) || !value.id || !text(value.title) || value.title.length > 160 || !date(value.created_at) || !date(value.updated_at)) return false;
   if (!Array.isArray(value.cells) || value.cells.length > MAX_CELLS) return false;
   const ids = new Set<string>();
   for (const cell of value.cells) {
-    if (!validCell(cell) || ids.has(cell.id)) return false;
+    if (!validDraftCell(cell) || ids.has(cell.id)) return false;
     ids.add(cell.id);
   }
   return true;
 }
 
+export function validNotebook(value: unknown): value is Notebook {
+  return validNotebookDraft(value) && value.cells.every(cell => cell.source.length <= MAX_CELL_SOURCE);
+}
+
 function storedCell(cell: NotebookCell): NotebookCell {
+  if (cell.source.length > MAX_CELL_SOURCE) throw new Error("Shorten each cell to 8,000 characters before saving.");
   const result = cell.result ? {
     ...cell.result,
     rows: cell.result.rows?.slice(0, MAX_STORED_ROWS),
@@ -112,7 +122,6 @@ function storedCell(cell: NotebookCell): NotebookCell {
   } : undefined;
   return {
     ...cell,
-    source: cell.source.slice(0, 8000),
     ...(result ? { result } : {}),
     ...(cell.error ? { error: cell.error.slice(0, 2000) } : {}),
   };
