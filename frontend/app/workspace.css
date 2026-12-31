@@ -15,7 +15,21 @@
   font-weight: 450;
 }
 .project-menu > button > span { width: 100%; justify-content: flex-start; gap: 12px; }
-.project-menu > button[aria-current] { color: var(--accent-ink); }
+.project-menu button[aria-current] { font-weight: 550; }
+.project-menu button[aria-current] svg { color: var(--accent-ink); }
+.project-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--control-md);
+  padding: 8px 12px;
+  text-align: left;
+  font-size: var(--type-ui);
+  font-weight: 450;
+  line-height: 20px;
+  border-radius: var(--radius-control);
+}
 .project-home {
   width: min(48rem, calc(100% - 64px));
   margin: 0 auto;
@@ -148,7 +162,7 @@
   .project-home { margin-top: 48px; }
 }
 @media (pointer: coarse) {
-  .project-menu > button, .project-title, .project-add.project-add, .project-dashboard.project-dashboard, .project-switcher.project-switcher { min-height: var(--control-touch); }
+  .project-menu > button, .project-choice, .project-title, .project-add.project-add, .project-dashboard.project-dashboard, .project-switcher.project-switcher { min-height: var(--control-touch); }
 }
 @media (max-width: 980px) {
   .project-starts button { padding-inline: 8px; gap: 8px; }
@@ -174,7 +188,6 @@
 }
 @media (max-width: 480px) {
   .project-title > svg:first-child { display: none; }
-  .project-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .project-heading { gap: 8px; }
   .project-recent { gap: 8px; }
   .project-dashboard.project-dashboard { padding-inline: 4px; }
