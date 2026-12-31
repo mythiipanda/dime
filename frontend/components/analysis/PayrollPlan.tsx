@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
 import { Checkbox } from "@/components/ds/Checkbox";
@@ -11,6 +11,10 @@ import { useToolSelection } from "@/components/shell/ToolAgent";
 import { bostonTax } from "@/lib/boston-tax";
 import { contractMapping, contractPreview, money, salaryUnits, type contracts, type ContractMapping } from "@/lib/contracts";
 import { sourceContext } from "@/lib/integrations";
+import { loadStoredNotebook } from "@/lib/notebook-store";
+import type { PayrollLink } from "@/lib/notebooks";
+import { openSourceTool, openWorkLocation, type PlanLocation } from "@/lib/open-work";
+import { validThread } from "@/lib/shell-navigation";
 import { payrollCells, payrollSql } from "@/lib/payroll-notebook";
 import { isBostonExample } from "@/lib/example-spreadsheets";
 import { folded } from "@/lib/table-analysis";
@@ -26,7 +30,56 @@ function spendingLimit(text: string) {
   return null;
 }
 
-export function PayrollPlan({ source, header }: AnalysisProps) {
+type SavedPlan = { book: string; title: string; revision?: number; link: PayrollLink };
+
+export function PayrollPlan({ plan, ...props }: AnalysisProps & { plan?: PlanLocation }) {
+  if (plan) return <SavedPayroll {...props} plan={plan} />;
+  return <NewPayroll {...props} />;
+}
+
+function SavedPayroll({ source, header, plan }: AnalysisProps & { plan: PlanLocation }) {
+  const [saved, setSaved] = useState<SavedPlan>();
+  const [error, setError] = useState("");
+  const { book, group } = plan;
+  useEffect(() => {
+    let active = true;
+    if (!validThread(book) || !validThread(group)) {
+      setError("This payroll plan link is incomplete.");
+      return;
+    }
+    loadStoredNotebook(book).then(current => {
+      if (!active) return;
+      const link = current.cells.find(cell => cell.payroll?.group === group && cell.result?.sources?.some(row =>
+        row.id === source.id && row.project_id === source.project_id && row.revision === source.revision))?.payroll;
+      if (!link) {
+        setError("The saved plan changed. Reopen it from the current dashboard.");
+        return;
+      }
+      setSaved({ book, title: current.title, revision: current.revision, link });
+    }).catch(() => { if (active) setError("Couldn’t open this plan. Check the dashboard or its version history."); });
+    return () => { active = false; };
+  }, [source, book, group]);
+  const mapping = useMemo(() => {
+    if (!saved) return;
+    const { player, salary, units, filters } = saved.link;
+    return { player, salary, units, filters };
+  }, [saved]);
+  const roster = useMemo(() => mapping && contractPreview(source, mapping), [source, mapping]);
+  const back = () => openWorkLocation("dashboards", "nb", validThread(book) ? book : null);
+  if (error || roster?.error) return <>
+    {header()}
+    <p role="alert" className="text-ui text-red">{error || roster?.error}</p>
+    <div className="mt-4 flex flex-wrap gap-2">
+      <Button size="sm" onClick={back}>View dashboard</Button>
+      <Button size="sm" variant="quiet" onClick={() => openSourceTool("cap", source)}>Start a new plan</Button>
+    </div>
+  </>;
+  if (!saved || !mapping || !roster || roster.error !== null)
+    return <>{header()}<p role="status" className="text-ui text-ink-2">Opening payroll plan…</p></>;
+  return <Roster source={source} header={header} mapping={mapping} roster={roster} saved={saved} />;
+}
+
+function NewPayroll({ source, header }: AnalysisProps) {
   const example = isBostonExample(source);
   const [mapping, setMapping] = useSheetDraft(source, "mapping", contractMapping(source), saved =>
     !example && source.columns.includes(saved.player) && source.columns.includes(saved.salary) &&
@@ -43,21 +96,32 @@ export function PayrollPlan({ source, header }: AnalysisProps) {
   return <Roster key={JSON.stringify(mapping)} source={source} header={intro} mapping={mapping} roster={preview} example={example} />;
 }
 
-function Roster({ source, header, mapping, roster, example }: AnalysisProps & {
-  mapping: ContractMapping; roster: ReturnType<typeof contracts>; example: boolean;
+function Roster({ source, header, mapping, roster, example, saved }: AnalysisProps & {
+  mapping: ContractMapping; roster: ReturnType<typeof contracts>; example?: boolean; saved?: SavedPlan;
 }) {
   const { items } = roster;
-  const scope = JSON.stringify(mapping);
-  const [toggled, setToggled] = useSheetDraft<number[]>(source, "contracts:" + scope, [], list =>
+  const scope = saved ? `${saved.book}:${saved.link.group}` : JSON.stringify(mapping);
+  const start = saved?.link;
+  const initialToggles = useMemo(() => {
+    if (!start) return [];
+    const original = start.included && new Set(start.included);
+    return items.filter(row => {
+      const picked = original ? original.has(row.name) : start.example !== "signed" || row.status === "Signed";
+      return row.option === picked;
+    }).map(row => row.index);
+  }, [items, start]);
+  const [toggled, setToggled] = useSheetDraft<number[]>(source, "contracts:" + scope, initialToggles, list =>
     Array.isArray(list) && list.every(index => Number.isInteger(index) && !!items[index]));
   const changes = new Set(toggled);
   const [filter, setFilter] = useState<"All" | "Options">("All");
-  const initial = example ? money(bostonTax.taxDollars) : "";
+  const initial = start?.threshold ? money(start.threshold) : example ? money(bostonTax.taxDollars) : "";
   const [budget, setBudget] = useSheetDraft(source, "budget:" + scope, initial, text => typeof text === "string" && text.length <= 32);
   const [search, setSearch] = useState("");
   const selected = (item: (typeof items)[number]) => item.option === changes.has(item.index);
   const included = items.filter(selected);
-  const baseline = items.reduce((total, item) => total + (item.option ? 0 : item.cents), 0);
+  const initialSelection = new Set(initialToggles);
+  const baseline = items.reduce((total, item) => item.option === initialSelection.has(item.index) ? total + item.cents : total, 0);
+  const changed = toggled.length !== initialToggles.length || toggled.some(index => !initialSelection.has(index)) || budget !== initial;
   const total = included.reduce((sum, item) => sum + item.cents, 0);
   const threshold = spendingLimit(budget);
   const room = threshold ? threshold * 100 - total : undefined;
@@ -82,17 +146,24 @@ function Roster({ source, header, mapping, roster, example }: AnalysisProps & {
   }
 
   const save = <SaveAnalysis source={source} disabled={!included.length || threshold === null}
-    title={example ? `Boston plan · ${bostonTax.season}` : `Payroll plan · ${source.title}`}
+    title={saved ? (saved.title.slice(0, 146) + " · Alternative") : example ? `Boston plan · ${bostonTax.season}` : `Payroll plan · ${source.title}`}
     cells={() => payrollCells(source, { ...mapping, included: names, threshold: threshold ?? undefined })} />;
   return <>
     {header(save)}
+    {saved && <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-ui text-ink-2">
+      <span>Based on</span>
+      <button type="button" className="text-left font-medium text-accent-ink underline-offset-4 hover:underline [overflow-wrap:anywhere]"
+        onClick={() => openWorkLocation("dashboards", "nb", saved.book)}>{saved.title}</button>
+      {saved.revision && <span className="text-meta">Version {saved.revision}</span>}
+      {changed && <span className="text-meta">· Unsaved changes</span>}
+    </div>}
     <section aria-label="Plan totals" className="grid min-w-0 gap-4 border-y border-line py-6">
       <div className="grid min-w-0 gap-4 @lg:grid-cols-[minmax(0,1fr)_minmax(12rem,auto)] @lg:items-end">
         <div role="status" className="grid min-w-0 gap-1 tabular-nums">
           <span className="text-ui text-ink-2">Projected payroll · {included.length} of {items.length} contracts</span>
           <strong className="font-head text-title font-semibold tracking-tight [overflow-wrap:anywhere]">{money(total / 100)}</strong>
           <span className="text-ui text-ink-2">{delta === 0
-            ? (options.length ? "Starting payroll excludes options" : "Starting payroll includes every contract")
+            ? (saved ? "Matches saved payroll" : options.length ? "Starting payroll excludes options" : "Starting payroll includes every contract")
             : `${delta > 0 ? "+" : "−"}${money(Math.abs(delta) / 100)} from ${money(baseline / 100)}`}</span>
         </div>
         <div className="grid min-w-0 gap-1">
@@ -118,8 +189,8 @@ function Roster({ source, header, mapping, roster, example }: AnalysisProps & {
         {items.length > 20 && <TextField className="max-w-48" type="search" value={search} aria-label="Find player" placeholder="Find player"
           onChange={event => setSearch(event.target.value)} />}
         <div className="ml-auto flex gap-2">
-          <Button size="sm" variant="quiet" disabled={!changes.size && budget === initial}
-            onClick={() => { setToggled([]); setBudget(initial); }}>
+          <Button size="sm" variant="quiet" disabled={!changed}
+            onClick={() => { setToggled(initialToggles); setBudget(initial); }}>
             <ArrowCounterClockwiseIcon size={16} aria-hidden="true" />Reset
           </Button>
         </div>

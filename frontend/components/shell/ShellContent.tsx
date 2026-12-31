@@ -118,6 +118,8 @@ export function ShellContent(props: ShellContentProps) {
   const label = viewLabel(tab, localData);
   const sourceId = params.get("source");
   const revision = params.get("sourceRevision");
+  const payroll = tab === "cap" && params.has("payroll")
+    ? { book: params.get("nb") ?? "", group: params.get("payroll") ?? "" } : undefined;
   const chat = thread && (showingChat || agentOpen) ? <ChatView
             key={`${thread}-${replay ?? "live"}`}
             thread={replay ? `replay:${replay}:${thread}` : thread}
@@ -143,7 +145,8 @@ export function ShellContent(props: ShellContentProps) {
         </div> : (tool && index.checkingData) || (localData && !project) ? <ToolRouteLoading /> :
         localData && project && tab === "scout" ? <FilmRoom key={project.id} projectId={project.id} /> :
         localData && project && (tab === "compare" || tab === "cap") ? <SpreadsheetWorkspace
-          key={`${tab}:${project.id}:${sourceId}:${revision}`} tab={tab} projectId={project.id} sourceId={sourceId} revision={revision}
+          key={`${tab}:${project.id}:${sourceId}:${revision}:${payroll?.book}:${payroll?.group}`} tab={tab} projectId={project.id}
+          sourceId={sourceId} revision={revision} plan={payroll}
         /> : localData ? <div className="project-home">
           <h1>{label}</h1>
           <p className="text-body text-ink-2">This view needs an NBA warehouse. You can use these tools with your own files.</p>

@@ -1,16 +1,18 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowsClockwiseIcon, CaretRightIcon, NotebookIcon, PlayIcon, PlusIcon, PushPinIcon, SquaresFourIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CaretDownIcon, CaretRightIcon, NotebookIcon, PlayIcon, PlusIcon, PushPinIcon, SquaresFourIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ds/Button";
+import { openSourceTool } from "@/lib/open-work";
+import { OverflowMenu, OverflowMenuItem } from "@/components/ds/OverflowMenu";
+import { money } from "@/lib/contracts";
 import { Checkbox } from "@/components/ds/Checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import type { Notebook, NotebookCell } from "@/lib/notebooks";
 import { pinDefaults } from "@/lib/dashboard";
-import type { Tile, UpdatePlan } from "@/lib/dashboard-updates";
+import { linkedUpdates, type Tile, type UpdatePlan } from "@/lib/dashboard-updates";
 import type { SourceSummary } from "@/lib/integrations";
 import { mapSqlIdentifiers, sourceIdentifier } from "@/lib/sql-identifiers";
-import { linkedUpdates } from "@/lib/dashboard-updates";
 import { SourceUpdates, useSourceUpdates } from "./SourceUpdates";
 import { DashboardTile } from "./DashboardTile";
 import type { useNotebookRuns } from "./useNotebookRuns";
@@ -92,6 +94,31 @@ function QueryList({ queries, sources, edit }: { queries: Tile[]; sources: Sourc
   </div>;
 }
 
+function ReopenPlan({ book, disabled }: { book: Notebook; disabled: boolean }) {
+  const seen = new Set<string>();
+  const plans = book.cells.flatMap(cell => {
+    const link = cell.payroll;
+    const source = cell.result?.sources?.[0];
+    if (!link || !source || !cell.dashboard || seen.has(link.group)) return [];
+    seen.add(link.group);
+    return [{ source, link, title: cell.dashboard.title }];
+  });
+  if (!plans.length) return null;
+  const open = ({ source, link }: typeof plans[number]) => openSourceTool("cap", source, { book: book.id, group: link.group });
+  if (plans.length === 1)
+    return <Button variant="quiet" size="sm" disabled={disabled} onClick={() => open(plans[0])}>Reopen plan</Button>;
+  return <OverflowMenu label="Reopen plan" align="start" trigger={<>Reopen plan<CaretDownIcon size={16} aria-hidden="true" /></>}>
+    {plans.map((plan, index) => <OverflowMenuItem key={plan.link.group} disabled={disabled} onSelect={() => open(plan)}>
+      <span className="max-w-64 text-left [overflow-wrap:anywhere]">
+        {index + 1}. {plan.title}
+        <span className="block text-meta text-ink-2">
+          {plan.source.title} · v{plan.source.revision}{plan.link.threshold ? ` · ${money(plan.link.threshold)} limit` : ""}
+        </span>
+      </span>
+    </OverflowMenuItem>)}
+  </OverflowMenu>;
+}
+
 type DashboardProps = Pick<ReturnType<typeof useNotebookRuns>, "running" | "refreshing" | "refreshQueries" | "cancel"> & {
   book: Notebook;
   save: SavePins;
@@ -125,8 +152,10 @@ export function Dashboard({ book, running, refreshing, refreshQueries, cancel, s
   }
   return <div className="dashboard">
     <div className="dashboard-toolbar">
-      <p role="status">{refreshing ? `Running query ${refreshing.current} of ${refreshing.total}…` :
-        `${cells.length} ${cells.length === 1 ? "tile" : "tiles"}${book.revision ? ` · Version ${book.revision}` : ""}`}</p>
+      <p className="flex flex-wrap items-center justify-between gap-2"><span role="status">{refreshing ? `Running query ${refreshing.current} of ${refreshing.total}…` :
+        `${cells.length} ${cells.length === 1 ? "tile" : "tiles"}${book.revision ? ` · Version ${book.revision}` : ""}`}</span>
+        <ReopenPlan book={book} disabled={busy} />
+      </p>
       <div className="flex flex-wrap items-center gap-2">
         {book.cells.length > 0 && <ChooseCells book={book} save={save} />}
         {refreshing ? <Button size="sm" variant="secondary" onClick={() => cancel(Object.keys(running)[0])}>Cancel refresh</Button>

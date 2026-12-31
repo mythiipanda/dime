@@ -14,13 +14,19 @@ export function openWorkLocation(tab: ShellTab, key: string, id: string | null) 
   window.dispatchEvent(new window.PopStateEvent("popstate"));
 }
 
-export function openSourceTool(tab: "sources" | "compare" | "cap" | "scout", source?: SourceSummary) {
+export type PlanLocation = { book: string; group: string };
+
+export function openSourceTool(tab: "sources" | "compare" | "cap" | "scout", source?: Pick<SourceSummary, "id" | "project_id" | "revision">, plan?: PlanLocation) {
   const url = shellUrl(window.location.href, tab);
   if (tab !== "sources") url.searchParams.set("files", "1");
   if (source) {
     url.searchParams.set("project", source.project_id);
     url.searchParams.set("source", source.id);
     url.searchParams.set("sourceRevision", String(source.revision));
+    if (tab === "cap" && plan) {
+      url.searchParams.set("nb", plan.book);
+      url.searchParams.set("payroll", plan.group);
+    }
   }
   window.history.pushState({}, "", url);
   window.dispatchEvent(new window.PopStateEvent("popstate"));

@@ -46,6 +46,27 @@ test("a saved research comparison and a payroll plan share one versioned project
   await expect(tile("Difference")).toContainText("Assists");
   await expect(tile("Projected payroll")).toContainText("$193.31M");
   await expect(page.getByText("8 tiles · Version 2", { exact: true })).toBeVisible();
+
+  const nextDay = await page.context().newPage();
+  try {
+    await nextDay.setViewportSize({ width: 320, height: 680 });
+    await nextDay.goto(page.url());
+    const action = (name: string) => nextDay.getByRole("button", { name, exact: true });
+    await action("Reopen plan").click();
+    await expect(nextDay.getByText("$3,689,578 remaining")).toBeVisible();
+    await expect(nextDay.getByLabel("Spending limit (USD)")).toHaveValue("$197,000,000");
+    const walsh = nextDay.getByRole("checkbox", { name: "Include Jordan Walsh" });
+    await expect(walsh).toBeChecked();
+    await walsh.uncheck();
+    await expect(nextDay.getByText("$6,095,783 remaining")).toBeVisible();
+    await action("Reset").click();
+    await expect(walsh).toBeChecked();
+    await action(title).click();
+    expect(new URL(nextDay.url()).searchParams.has("payroll")).toBe(false);
+    await expect(nextDay.getByText("8 tiles · Version 2", { exact: true })).toBeVisible();
+  } finally {
+    await nextDay.close();
+  }
 });
 test("Ask respects a detached selection and restores a reviewed comparison without sending", async ({ page }) => {
   const button = (name: string) => page.getByRole("button", { name, exact: true });

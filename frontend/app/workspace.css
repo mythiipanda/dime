@@ -324,7 +324,7 @@
   .dashboard-tile { padding: 12px 16px; }
 }
 @container (max-width: 400px) {
-  .dashboard-tile header { flex-wrap: wrap; gap: 4px; }
+  .dashboard-tile header { gap: 4px; }
   .dashboard-toolbar { gap: 12px; }
   .dashboard-bar { gap: 8px; }
 }
@@ -385,7 +385,8 @@
 .dashboard-tile .dashboard-metric { margin-block: 0; }
 @container (max-width: 420px) {
   .dashboard-toolbar { gap: 8px; padding: 12px 0 16px; }
-  .dashboard-toolbar > div { flex: 1 0 100%; }
+  .dashboard-toolbar > div, .dashboard-toolbar > p { flex: 1 0 100%; }
+  .dashboard-toolbar > p button { flex: none; }
   .dashboard-toolbar button { flex: 1; padding-inline: 8px; }
 }
 @media (max-width: 640px) {

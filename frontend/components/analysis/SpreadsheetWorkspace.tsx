@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ds/Skeleton";
 import { SourceForm } from "@/components/sources/SourceForm";
 import { bostonTax } from "@/lib/boston-tax";
 import { bostonContractsTitle, finalsReport, importBostonContracts, importFinalsStarters } from "@/lib/example-spreadsheets";
-import { openSourceTool } from "@/lib/open-work";
+import { openSourceTool, type PlanLocation } from "@/lib/open-work";
 import { spreadsheet } from "@/lib/table-analysis";
 import { notifyProjectItemsChanged } from "@/lib/project-selection";
 import type { SourceSnapshot } from "@/lib/integrations";
@@ -25,10 +25,11 @@ type Props = {
   tab: "compare" | "cap";
   projectId: string;
   sourceId: string | null;
+  plan?: PlanLocation;
   revision: string | null;
 };
 
-export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision }: Props) {
+export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision, plan }: Props) {
   const payroll = tab === "cap";
   const version = revision === null ? undefined : /^[1-9]\d*$/.test(revision) ? Number(revision) : NaN;
   const sheet = useSpreadsheet(projectId, sourceId === null ? undefined : { id: sourceId, revision: version }, tab);
@@ -126,7 +127,7 @@ export function SpreadsheetWorkspace({ tab, projectId, sourceId, revision }: Pro
     {sheet.loading && <div className="grid gap-3" role="status" aria-label="Loading spreadsheet">
       <Skeleton className="h-8 w-64 max-w-full" /><Skeleton className="h-24" />
     </div>}
-    {source && (payroll ? <PayrollPlan key={source.id + source.revision} source={source} header={header} />
+    {source && (payroll ? <PayrollPlan key={source.id + source.revision} source={source} header={header} plan={plan} />
       : <Research key={source.id + source.revision} source={source} header={header} />)}
   </section>;
 }
